@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -125,6 +126,39 @@ func (c *combatClock) waitForEntityTicks(columns ...[2]int32) {
 		}
 	}
 	c.t.Fatalf("missing ticking columns %v, paired %v ages %v", columns, paired, ages)
+}
+
+// waitPlayerFrames holds the world clock still while a tracker gets
+// another pass. Observe every packet before and during the wait. The
+// fixture must have installed a minecraft.custom:minecraft.play_time
+// objective for this player before the action.
+func (c *combatClock) waitPlayerFrames(objective string, n int64) {
+	c.t.Helper()
+	frame := func() int64 {
+		args := c.command("scoreboard players get @s "+objective, "commands.scoreboard.players.get.success")
+		if len(args) >= 2 {
+			if m, ok := args[1].(map[string]any); ok {
+				if v, ok := m[""].(int32); ok {
+					return int64(v)
+				}
+			}
+			if v, err := strconv.ParseInt(mobKBComponentTextBB(args[1]), 10, 32); err == nil {
+				return v
+			}
+		}
+		c.t.Fatalf("missing player frame %v", args)
+		return 0
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	target := frame() + n
+	for frame() < target {
+		if time.Now().After(deadline) {
+			c.t.Fatalf("player clock did not reach %d", target)
+		}
+	}
+	if now := c.now(); now != c.age {
+		c.t.Fatalf("world advanced during player frames to %d, want %d", now, c.age)
+	}
 }
 
 func (c *combatClock) command(command, key string) []any {

@@ -4,9 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"reflect"
-	"strconv"
 	"testing"
-	"time"
 
 	"mc-go/conformance"
 	"mc-go/internal/protocol"
@@ -125,33 +123,6 @@ func TestFrozenItemPickupParity(t *testing.T) {
 		command := func(cmd string) { c.command(cmd, "") }
 		// Pickup runs on admitted player frames, even with the world frozen.
 		// Pin both clocks and drain the slot update before taking any snapshot.
-		frame := func() int64 {
-			args := c.command("scoreboard players get @s TouchClock", "commands.scoreboard.players.get.success")
-			if len(args) >= 2 {
-				if m, ok := args[1].(map[string]any); ok {
-					if v, ok := m[""].(int32); ok {
-						return int64(v)
-					}
-				}
-				if v, err := strconv.ParseInt(mobKBComponentTextBB(args[1]), 10, 32); err == nil {
-					return v
-				}
-			}
-			t.Fatalf("missing player frame %v", args)
-			return 0
-		}
-		settle := func() {
-			deadline := time.Now().Add(10 * time.Second)
-			target := frame() + 3
-			for frame() < target {
-				if time.Now().After(deadline) {
-					t.Fatalf("player clock did not reach %d", target)
-				}
-			}
-			if c.now() != c.age {
-				t.Fatal("world advanced during player frames")
-			}
-		}
 		reset := func(mode string) {
 			command("kill @e[type=item]")
 			command("gamemode " + mode)
@@ -171,7 +142,7 @@ func TestFrozenItemPickupParity(t *testing.T) {
 		}
 		step := func() { c.advance(1) }
 		snap := func() []float64 {
-			settle()
+			c.waitPlayerFrames("TouchClock", 3)
 			if source == 0 || meta < 1 {
 				t.Fatalf("unpaired item %d count %d", source, meta)
 			}

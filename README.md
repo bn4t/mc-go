@@ -98,6 +98,10 @@ For repeatable first-step tests across a chunk boundary, wait for a
 temporary item’s age to advance in every involved column on the same
 step. The equipment test removes those items before it summons the mobs.
 
+The frozen-world checks use the player’s play time to wait for a
+tracker update after a world step. A command can report the new state
+before the client has received the matching flag.
+
 Skeletons keep their stray conversion timer in commands and saves.
 The inactive value is `-1`. A skeleton with its AI disabled holds an
 armed timer. With AI enabled, the previous step’s powder snow contact

@@ -597,6 +597,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and retained fields for piglins, zombies and skeletons.
       `TestStrayTimerParity` and `TestStrayContactParity` follow skeleton
       timer edits, flag changes and powder snow entry and exit.
+      The flag check includes three player frames after the world step
+      so the observer sees the tracker’s post-step update.
       `TestStrayTimerNativeHandoff` follows an armed timer across two restarts.
       `TestMountedZombificationParity`, `TestRiderConversionCapacityParity`
       and `TestConvertedVehicleSeatsParity` check rider timers, replacement
@@ -35674,3 +35676,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestStrayTimerParity` checks 24 skeletons and the metadata sent on pairing, edits and dry ticks. `TestStrayContactParity` checks eight cells through step 143, including three add-before-remove transitions. `TestConvertCarryParity` retains the replacement data checks for three species and now checks the last original tick and the next step. `TestStrayTimerNativeHandoff` checks one UUID on vanilla, Go and vanilla again. `TestStrayTimerValues` and `TestStrayTimerPassengerReload` check numeric types and a saved rider.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The restart fixture keeps AI disabled. The contact test uses walled cells and does not cover navigation between snow patches.
+
+## Slice — Reading the skeleton flag after a world step (2026-12-25)
+
+- **Measured** An official run returned -1 for all seven dry skeletons before the observer had received skeleton 2’s false flag. A previous run received the same flag within the query window. The last data reply alone does not establish that a tracker pass occurred.
+- **Implemented** Share the play-time barrier used by the frozen pickup test. Keep the same observer active through three measured player frames and require game time to stay fixed.
+- **Pinned** `TestStrayTimerParity` keeps the two initial true flags for each armed skeleton, all eight required false updates, all silent cases and every numeric check. `TestFrozenItemPickupParity` uses the same three frames as before.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This measures delivery across tracker passes without assigning a fixed network latency.

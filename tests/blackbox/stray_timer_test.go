@@ -46,6 +46,7 @@ func checkStrayTimerBB(c *combatClock, i int, want int32) {
 func TestStrayTimerParity(t *testing.T) {
 	withStrayTimerBB(t, func(c *combatClock) {
 		t := c.t
+		c.command("scoreboard objectives add SnowClock minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
 		raw := []string{"", "-1", "0", "1", "-2", "127b", "32767s", "5.75f", "-1.25d", "2147483648L", "-2147483651L", "2147483649.25d", "\"7\"", "{}", "1b", "65535", "10", "10", "10", "10", "10", "10", "10", "10"}
 		want := []int32{-1, -1, 0, 1, -2, 127, 32767, 5, -2, -2147483648, 2147483645, 2147483647, -1, -1, 1, 65535, 10, 10, 10, 10, 10, 10, 10, 10}
 		var flags [24][]byte
@@ -100,6 +101,7 @@ func TestStrayTimerParity(t *testing.T) {
 			checkStrayTimerBB(c, i, want[i])
 		}
 		c.advance(1)
+		c.waitPlayerFrames("SnowClock", 3)
 		for i, w := range want {
 			checkStrayTimerBB(c, i, w)
 		}
@@ -125,6 +127,7 @@ func TestStrayTimerParity(t *testing.T) {
 		}
 		copy(want[16:], []int32{-1, -1, -1, -2, 1, 10, 3, 0})
 		c.advance(1)
+		c.waitPlayerFrames("SnowClock", 3)
 		for i, w := range want {
 			checkStrayTimerBB(c, i, w)
 		}
@@ -132,6 +135,7 @@ func TestStrayTimerParity(t *testing.T) {
 			c.command("data merge entity "+snowTargetBB(i)+" {NoAI:0b}", "commands.data.entity.modified")
 		}
 		c.advance(1)
+		c.waitPlayerFrames("SnowClock", 3)
 		for i := 0; i < 7; i++ {
 			checkStrayTimerBB(c, i, -1)
 		}
