@@ -196,7 +196,7 @@ func (s *Server) stepLivePreparationOwned(job *joinPreparationJob) (joinPreparat
 				return joinPreparationFacts, false, nil
 			}
 			fresh := job.plan.facts[job.published : job.published+1]
-			s.discardNativeBoatWindowCopiesOwned(d, fresh)
+			s.activateNativeWindowOwned(d, fresh)
 			sess.sentMu.Lock()
 			sess.queuePreparedColumnsLocked(fresh)
 			sess.sentMu.Unlock()

@@ -31,7 +31,7 @@ func (s *Server) playerItemTouchTick(sess *Session) {
 	var nearby, nearbyOrbs []*Entity
 	s.entities.mu.RLock()
 	for _, e := range s.entities.byID {
-		if e.Dim != sess.dimName() {
+		if e.Dormant || e.Dim != sess.dimName() {
 			continue
 		}
 		if e.Type == itemType && !e.FakeItem && e.X+.125 > minX && e.X-.125 < maxX && e.Y+.25 > minY && e.Y < maxY && e.Z+.125 > minZ && e.Z-.125 < maxZ {

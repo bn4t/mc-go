@@ -4583,7 +4583,7 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 	itemType := mustEntityType("item")
 	var patrol bool
 	for _, e := range s.entities.byID {
-		if e.Type == itemType && !e.Item.Empty() {
+		if !e.Dormant && e.Type == itemType && !e.Item.Empty() {
 			items = append(items, e)
 		}
 		// The ender dragon runs its own tick (enderdragon.go).

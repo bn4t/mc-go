@@ -106,7 +106,7 @@ func (s *Server) queueForcedArrivalOwned(sess *Session, d *dimension, cx, cz int
 	}
 	queueOrder(ready, cx, cz)
 	ready = ready[:min(len(ready), maxChunkBatch)]
-	s.discardNativeBoatWindowCopiesOwned(d, ready)
+	s.activateNativeWindowOwned(d, ready)
 	sess.sentMu.Lock()
 	sess.queuePreparedColumnsLocked(ready)
 	sess.arrivalBatch = len(ready)

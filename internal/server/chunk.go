@@ -823,7 +823,7 @@ func (s *Server) prepareWindowColumnsOwned(d *dimension, columns, lightColumns [
 // finishWindowOwned publishes an already prepared window under ownership.
 func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh [][2]int) error {
 	var forgot [][2]int
-	s.discardNativeBoatWindowCopiesOwned(sess.dimension(), fresh)
+	s.activateNativeWindowOwned(sess.dimension(), fresh)
 	sess.sentMu.Lock()
 	sess.queuePreparedColumnsLocked(fresh)
 	for k := range sess.queued {

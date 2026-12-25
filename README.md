@@ -1237,6 +1237,13 @@ On 26.2, dropping one item or a whole stack from the hotbar uses the
 player's position, eye height and aim. The client predicts the hotbar
 change. The server records the thrower and applies a 40-tick pickup delay.
 
+When a server restarts, dropped items and unmounted ordinary mobs in a
+native save wait for their chunk to load. Their timers stay at the saved
+values while the chunk is inactive. A forced chunk can admit them before
+a player joins. This protects pending throws, including pickup credit for
+a returning player. Vehicle trees and later chunk unloading have separate
+rules.
+
 The player’s `Inventory` list uses native slot order in entity queries,
 `/data` and saved player files. Occupied hotbar slots 0–8 come first,
 then main storage slots 9–35. The list skips empty slots. Armor and

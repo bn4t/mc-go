@@ -29,7 +29,12 @@ func (s *Server) Start() error {
 	}
 	if s.WorldDir != "" {
 		var err error
-		s.simulationAction(func() { err = s.initializeRandomSequencesOwned() })
+		s.simulationAction(func() {
+			err = s.initializeRandomSequencesOwned()
+			if err == nil {
+				s.parkNativeRootsOwned()
+			}
+		})
 		if err != nil {
 			return err
 		}

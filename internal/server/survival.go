@@ -693,9 +693,12 @@ func (s *Server) itemTickBeforeMobs(interleave bool) []*Entity {
 		// Item physics belong to ItemEntity + XP orbs alone — a
 		// thrown projectile (egg/snowball/potion) also carries an
 		// Item field for rendering but flies on projectile rules.
+		if e.Dormant {
+			continue
+		}
 		if e.Type == itemType || e.Type == orbType {
 			items = append(items, e)
-		} else if interleave && !e.Dormant && (e.Type == cube || e.Type == piglin && e.CanPickUpLoot) {
+		} else if interleave && (e.Type == cube || e.Type == piglin && e.CanPickUpLoot) {
 			collector = true
 		}
 	}

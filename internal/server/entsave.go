@@ -66,7 +66,11 @@ func (s *Server) captureNativeEntitySelectionOwned(d *dimension) nativeEntitySel
 				continue
 			}
 		}
-		m := entitySaveMap(&e, now, s.entities).m
+		at := now
+		if e.awaitingColumn {
+			at = s.nativeEntityRegions[d.name].parkedAt
+		}
+		m := entitySaveMap(&e, at, s.entities).m
 		// entitySaveMap's caller puts id on the /data reply itself;
 		// on disk it is part of the compound, and a record without
 		// one is dropped on load.
@@ -96,6 +100,15 @@ func (s *Server) restoreEntities(d *dimension) error {
 			if nativeEntityRootSaveable(entity) {
 				state.owned[chunk] = true
 				state.boatRoots.record(save, chunk)
+				// Vehicle trees and boss encounters have separate arrival paths.
+				if entity.Riding == 0 && len(entity.Passengers) == 0 && (entity.Living && entity.dragon == nil || entity.Type == mustEntityType("item")) {
+					if state.pending == nil {
+						state.pending = map[[2]int][]int32{}
+					}
+					cx, cz := chunkCenterAt(entity.X, entity.Z)
+					key := [2]int{cx, cz}
+					state.pending[key] = append(state.pending[key], entity.ID)
+				}
 			} else {
 				state.opaque[chunk] = append(state.opaque[chunk], original)
 			}

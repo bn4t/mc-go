@@ -527,7 +527,7 @@ func (s *Server) reparkDim(dim string) {
 // in. All() snapshots copies, so the flag writes through GetPtr.
 func (s *Server) wakeDormant(dim string) {
 	for _, e := range s.entities.All() {
-		if e.presenceOnly || !e.Dormant || e.Dim != dim {
+		if e.presenceOnly || !e.Dormant || e.awaitingColumn || e.Dim != dim {
 			continue
 		}
 		if ptr, ok := s.entities.GetPtr(e.ID); ok {

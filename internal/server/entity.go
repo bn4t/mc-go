@@ -917,14 +917,11 @@ type Entity struct {
 	// deathTime window) before the death-poof event and removal.
 	Dying      bool
 	deathTicks int32
-	// Dormant marks an entity parked the way vanilla parks one whose
-	// chunk never loads: a mob teleported or summoned into a
-	// dimension holding no players. It exists, keeps its fields, and
-	// persists — but it is invisible to @e selectors, never spawns
-	// to a session, and never ticks. It wakes when a session enters
-	// its dimension, the way vanilla's entity activates once a player
-	// tickets its chunk.
+	// Dormant entities persist but do not tick, pair or resolve in selectors.
 	Dormant bool
+	// A first admission from a native save needs a ticket for the exact
+	// column. A dimension-wide wake after travel is insufficient.
+	awaitingColumn bool
 	// WanderTicks counts AI steps; the wander angle derives from it so
 	// movement is deterministic for tests. Strolling/StrollTX/StrollTZ
 	// model vanilla's RandomStrollGoal: idle ~interval ticks between

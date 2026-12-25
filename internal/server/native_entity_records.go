@@ -38,6 +38,8 @@ type nativeEntityRegionState struct {
 	unsettled  map[[2]int32]bool
 	opaque     map[[2]int32][]map[string]any
 	boatRoots  nativeBoatRootPositions
+	pending    map[[2]int][]int32
+	parkedAt   int64
 }
 
 // These detached primitive receipts belong to a particular successful load
@@ -105,12 +107,65 @@ func (s *Server) nativeBoatCommandVisible(entity *Entity) bool {
 	return dim != nil && s.nativeBoatColumnActive(dim, cx, cz)
 }
 
-func (s *Server) discardNativeBoatWindowCopiesOwned(dim *dimension, columns [][2]int) {
-	if len(columns) != 0 {
-		s.discardNativeBoatCopiesOnActivationOwned(dim, func(cx, cz int) bool {
-			return slices.Contains(columns, [2]int{cx, cz})
-		})
+// Pending roots participate in native saves, but have no client or
+// simulation presence until their own column is admitted. Start performs
+// this transition before opening RCON or starting the clock. A standalone
+// LoadWorld can still be used for manual world editing and stepping.
+func (s *Server) parkNativeRootsOwned() {
+	for dim, state := range s.nativeEntityRegions {
+		if state.dir != s.WorldDir || len(state.pending) == 0 {
+			continue
+		}
+		state.parkedAt = s.clock.count
+		for key, ids := range state.pending {
+			if s.forcedChunks[dim][chunkLong(key[0], key[1])] {
+				delete(state.pending, key)
+				continue
+			}
+			for _, id := range ids {
+				if e, ok := s.entities.GetPtr(id); ok && e.Dim == dim {
+					e.awaitingColumn, e.Dormant = true, true
+				}
+			}
+		}
 	}
+}
+
+func (s *Server) activateNativeWindowOwned(dim *dimension, columns [][2]int) {
+	if dim == nil || len(columns) == 0 {
+		return
+	}
+	state := s.nativeEntityRegions[dim.name]
+	if state == nil || state.dir != s.WorldDir {
+		return
+	}
+	if len(state.pending) != 0 {
+		for _, key := range columns {
+			for _, id := range state.pending[key] {
+				e, ok := s.entities.GetPtr(id)
+				if !ok || !e.awaitingColumn || e.Dim != dim.name {
+					continue
+				}
+				// Effect deadlines, including hidden downgrades, use the local
+				// simulation clock. Rebase once, without replaying missed pulses.
+				delta := s.clock.count - state.parkedAt
+				for id, inst := range e.Effects {
+					for p := &inst; p != nil; p = p.hidden {
+						if p.expiry >= 0 {
+							p.expiry += delta
+						}
+						p.born += delta
+					}
+					e.Effects[id] = inst
+				}
+				e.awaitingColumn, e.Dormant = false, false
+			}
+			delete(state.pending, key)
+		}
+	}
+	s.discardNativeBoatCopiesOnActivationOwned(dim, func(cx, cz int) bool {
+		return slices.Contains(columns, [2]int{cx, cz})
+	})
 }
 
 // Native region roots are restored eagerly. When more columns become active,

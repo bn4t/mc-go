@@ -180,9 +180,7 @@ func (s *Server) runForceLoad(player string, args []string) (out reply) {
 				if add {
 					// A column added earlier in the range is already active
 					// when the next column's native roots are admitted.
-					s.discardNativeBoatCopiesOnActivationOwned(s.dims[dim], func(cx, cz int) bool {
-						return cx == x && cz == z
-					})
+					s.activateNativeWindowOwned(s.dims[dim], [][2]int{{x, z}})
 					set[k] = true
 				} else {
 					s.retireForcedAreaOwned(dim, k)

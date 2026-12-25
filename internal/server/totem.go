@@ -696,7 +696,7 @@ func (s *Server) mobEffectTickStep() {
 	// the session arm (poison 25, wither 40, regen 50 >>amplifier).
 	cloudType, cloudOK := EntityTypeID("area_effect_cloud")
 	for _, e := range s.entities.All() {
-		if e.Dying || len(e.Effects) == 0 {
+		if e.awaitingColumn || e.Dying || len(e.Effects) == 0 {
 			continue
 		}
 		// AreaEffectCloud isn't a LivingEntity — its effects map is the
