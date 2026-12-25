@@ -365,8 +365,6 @@ type Session struct {
 	wireSwingActive bool
 	wireSwingAge    int32
 	wireSwingHand   int32
-	// Decoration state for the unselected maps carried by this session.
-	inventoryMaps map[mapInventoryKey]mapInventoryView
 	// locTicks paces the location advancement trigger, which vanilla
 	// fires for a player every twenty ticks (tickCount % 20).
 	locTicks int32

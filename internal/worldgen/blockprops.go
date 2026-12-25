@@ -37,6 +37,7 @@ const (
 	bpDampeningShift = 44
 	bpCollisionFace  = 48 // + direction index: Block.isFaceFull(collision shape, dir)
 	bpNoCollision    = 54 // the collision shape is empty
+	bpMapColor       = 55 // six-bit base color before surface shading
 )
 
 // Directions in the sturdy-face bit order.
@@ -72,6 +73,10 @@ func props(b world.Block) uint64 {
 	}
 	return 0
 }
+
+// MapColor returns the unshaded palette index for a block state.
+// A zero value is transparent on a filled map.
+func MapColor(b world.Block) byte { return byte(props(b) >> bpMapColor & 63) }
 
 func isAir(b world.Block) bool         { return props(b)&bpAir != 0 }
 func isSolidState(b world.Block) bool  { return props(b)&bpSolid != 0 }

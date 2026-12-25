@@ -307,6 +307,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       incomplete.
       Native filled maps preserve their shared allocation sequence and saved
       records across dimensions and both directions of the 26.2 handoff.
+      `TestHeldMapTerrainParity` and `TestHeldMapScaleParity` compare hand
+      selection, terrain edits, saved pixels and wire patches across all five
+      Overworld scales. Banner and frame behavior remains open.
       `TestExplorerMapComponentParity` checks decorated map item bytes,
       typed inventory components and predicted pickup and replacement.
 - [~] Chunk streaming, light packet. `TestFullChunkWindowParity`
@@ -35292,3 +35295,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLootParity` observes item metadata, XP eligibility and the exact next sample for each confirmed victim. `TestMobLootNamedDraws` replays the interleaving and checks save revisions. `TestMobLootSequenceRegistration` includes a noncaptain pillager with no active pool.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The differential count checks cover pigs, spiders and zombies. Additional entry conditions, equipment drops and other mob tables remain partial.
+
+## Slice — paint and persist terrain on held maps (2026-12-25)
+
+- **Measured** the official server at a fixed world age with an unlocked map in the selected hand, off hand or ordinary storage. At (8.5, 0.5) the first patch covers the full 128×128 map with its western edge still clear. A 1×128 strip follows. Replacing an edited area with grass via an unselected copy leaves the map unchanged until the off hand equips it. The cleared 12×14 rectangle can arrive in two adjacent pieces, eastern columns first. A second fixture at (−19.625, −7.75) measures all five scales. The official block state accessor reports 62 palette entries across 32,366 states. The low 55 bits of every previously measured property row stayed unchanged.
+- **Implemented** the sixteen-phase scan, continuation across changed columns, per-scale coverage, slope and fluid shading, transparent surfaces and waterlogged blocks. Spawn heights and the map surface now use one column snapshot. Mutations invalidate the shared result. Each holder tracks unsent rectangles and marker changes separately. Copy-on-write colors and independent record and index revisions protect locked copies and newer edits from an earlier save receipt.
+- **Pinned** the full first and remaining packet hashes, five 16,384-byte color planes, edits to stone, wool, glass, water and slabs, the silent inventory interval and native saves in `TestHeldMapTerrainParity` and `TestHeldMapScaleParity`. `TestMapPixelSaveRevisions` checks overlapping writes. `TestReadColumnMatchesBox` and `TestMapAndSpawnShareTerrain` check generated and edited cells, negative chunk edges and restores. A diagnostic `BenchmarkHeldMap` run on this shared host (GOMAXPROCS=2, 16 sweeps per scale) changed first-sweep allocation at scales 0, 2 and 4 from 32.9, 69.7 and 74.8 MB to 0.49, 1.05 and 0.98 MB. Time fell from 402, 649 and 736 ms to 125, 192 and 199 ms under variable load. Unchanged scans allocated zero bytes in both trials.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These witnesses cover flat Overworld terrain. Ceiling shading, End terrain, multiple concurrent carriers, banner toggles and framed maps need separate evidence.

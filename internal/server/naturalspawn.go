@@ -288,20 +288,27 @@ func (s *Server) roughBiomeAt(d *dimension, p world.Pos) string {
 	return s.quartBiome(d, p.X>>2, p.Y>>2, p.Z>>2)
 }
 
-// spawnColumns caches a chunk's per-column heights: the WORLD_SURFACE
-// height (getRandomPosWithin), MOTION_BLOCKING and
-// MOTION_BLOCKING_NO_LEAVES (getTopNonCollidingPos). A height is the
-// first cell above the column's top matching block (minY when none).
-type spawnColumns struct {
-	valid    [256]bool
-	surface  [256]int
-	motion   [256]int
-	noLeaves [256]int
+// Each entry comes from a single column snapshot. Spawning needs the
+// first Y above each of three height predicates. A held map needs the
+// top visible color and fluid depth, which can lie below that surface.
+type terrainColumn struct {
+	surface, motion, noLeaves int32
+	mapY, depth               int32
+	color                     byte
+	valid                     bool
 }
 
-// spawnColumnHeights returns column (x, z)'s heights, scanning it once
-// and again only after a block write in that column.
+type spawnColumns struct {
+	columns [256]terrainColumn
+	version uint64
+}
+
 func (s *Server) spawnColumnHeights(d *dimension, x, z int) (surface, motion, noLeaves int) {
+	c := s.terrainColumn(d, x, z)
+	return int(c.surface), int(c.motion), int(c.noLeaves)
+}
+
+func (s *Server) terrainColumn(d *dimension, x, z int) terrainColumn {
 	st := &s.naturalSpawn
 	ck := [2]int{x >> 4, z >> 4}
 	col := (z&15)*16 + x&15
@@ -321,17 +328,33 @@ func (s *Server) spawnColumnHeights(d *dimension, x, z int) (surface, motion, no
 		c = &spawnColumns{}
 		m[ck] = c
 	}
-	if c.valid[col] {
-		a, b, cc := c.surface[col], c.motion[col], c.noLeaves[col]
+	if v := c.columns[col]; v.valid {
 		st.colMu.Unlock()
-		return a, b, cc
+		return v
+	}
+	version := c.version
+	st.colMu.Unlock()
+	v := scanTerrainColumn(d, x, z)
+	st.colMu.Lock()
+	// A mutation racing the scan may already have invalidated this
+	// column. Never overwrite that invalidation with an older snapshot.
+	if c.version == version {
+		c.columns[col] = v
 	}
 	st.colMu.Unlock()
-	top := d.minY + d.height - 1
-	blocks := make([]world.Block, d.height)
-	d.w.FillBox(world.Pos{X: x, Y: d.minY, Z: z}, world.Pos{X: x, Y: top, Z: z}, blocks)
+	return v
+}
+
+func scanTerrainColumn(d *dimension, x, z int) terrainColumn {
+	var buf [384]world.Block
+	blocks := buf[:]
+	if d.height > len(buf) {
+		blocks = make([]world.Block, d.height)
+	}
+	blocks = blocks[:d.height]
+	d.w.ReadColumn(world.Pos{X: x, Y: d.minY, Z: z}, blocks)
 	hp := world.HeightmapPredicates
-	surface, motion, noLeaves = d.minY, d.minY, d.minY
+	surface, motion, noLeaves := d.minY, d.minY, d.minY
 	gotS, gotM, gotN := false, false, false
 	for i := len(blocks) - 1; i >= 0 && !(gotS && gotM && gotN); i-- {
 		b := blocks[i]
@@ -349,11 +372,11 @@ func (s *Server) spawnColumnHeights(d *dimension, x, z int) (surface, motion, no
 			noLeaves, gotN = y, true
 		}
 	}
-	st.colMu.Lock()
-	c.valid[col] = true
-	c.surface[col], c.motion[col], c.noLeaves[col] = surface, motion, noLeaves
-	st.colMu.Unlock()
-	return
+	color, y, depth := columnMapColor(blocks[:surface-d.minY], d.minY)
+	return terrainColumn{
+		surface: int32(surface), motion: int32(motion), noLeaves: int32(noLeaves),
+		mapY: int32(y), depth: int32(depth), color: color, valid: true,
+	}
 }
 
 func (s *Server) spawnColumnDirty(w *world.World, p world.Pos) {
@@ -361,7 +384,8 @@ func (s *Server) spawnColumnDirty(w *world.World, p world.Pos) {
 	st.colMu.Lock()
 	if m := st.cols[w]; m != nil {
 		if c := m[[2]int{p.X >> 4, p.Z >> 4}]; c != nil {
-			c.valid[(p.Z&15)*16+p.X&15] = false
+			c.version++
+			c.columns[(p.Z&15)*16+p.X&15].valid = false
 		}
 	}
 	st.colMu.Unlock()

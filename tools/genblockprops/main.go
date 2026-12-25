@@ -4,7 +4,7 @@
 // (full/center/rigid support per direction), full collision cube,
 // random ticking, skylight propagation, redstone conduction,
 // post-processing, light emission and dampening, full collision faces
-// per direction, empty collision — by running the 26.2
+// per direction, empty collision, map palette index — by running the 26.2
 // server jar as an oracle: a small Java harness bootstraps the game's
 // registries and asks every block state through its public accessors,
 // with an empty block getter at the origin.
@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"fmt"
+	"go/format"
 	"log"
 	"os"
 	"os/exec"
@@ -85,6 +86,9 @@ public class Probe {
         if (Block.isFaceFull(s.getCollisionShape(g, p), dirs[i])) b |= 1L << (48 + i);
       }
       if (s.getCollisionShape(g, p).isEmpty()) b |= 1L << 54;
+      int color = s.getMapColor(g, p).id;
+      if (color < 0 || color >= 64) throw new IllegalStateException("invalid map color: " + color);
+      b |= ((long) color) << 55;
       sb.append("ROW ").append(id).append(' ').append(b).append(' ').append(s.toString()).append('\n');
       if (s == s.getBlock().defaultBlockState()) {
         Class<?> c = s.getBlock().getClass();
@@ -200,7 +204,11 @@ func main() {
 		fmt.Fprintf(&w, "\t%q: %q,\n", k, classes[k])
 	}
 	w.WriteString("}\n")
-	if err := os.WriteFile("internal/worldgen/blockprops_gen.go", w.Bytes(), 0o644); err != nil {
+	source, err := format.Source(w.Bytes())
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile("internal/worldgen/blockprops_gen.go", source, 0o644); err != nil {
 		log.Fatal(err)
 	}
 	fmt.Printf("wrote %d states\n", len(bits))

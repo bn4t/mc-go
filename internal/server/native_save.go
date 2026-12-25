@@ -183,7 +183,7 @@ func (s *Server) startNativeWorldSaveOwned(full bool) (*nativeWorldSaveJob, erro
 		snapshot.players = s.captureNativePlayersOwned(false)
 	}
 	job.entityOwnership = snapshot.entityOwnership
-	job.mapSaveThrough = snapshot.maps.next
+	job.mapSaveThrough = snapshot.maps.revision
 	job.sequenceSaveThrough = s.randomSequences.revision
 	if snapshot.captureErr == nil {
 		s.beginNativeEntityWritesOwned(job.entityOwnership)

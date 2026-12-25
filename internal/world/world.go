@@ -173,6 +173,37 @@ func (w *World) GetBlock(p Pos) Block {
 	return block
 }
 
+// ReadColumn fills dst from bottom upward, including raw cave and void
+// air like FillBox. All cells in this vertical line live on one shard.
+// Use its point-read lock directly so frequent height scans do not need
+// to group requests, launch workers or copy from a response buffer.
+func (w *World) ReadColumn(bottom Pos, dst []Block) {
+	if len(dst) == 0 {
+		return
+	}
+	s := w.shardFor(bottom.X, bottom.Z)
+	var base *BaseChunk
+	if s.base != nil {
+		base = s.base.chunk(bottom.X>>4, bottom.Z>>4)
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for i := range dst {
+		p := Pos{X: bottom.X, Y: bottom.Y + i, Z: bottom.Z}
+		if len(s.data) != 0 {
+			if b, ok := s.data[p]; ok {
+				dst[i] = b
+				continue
+			}
+		}
+		if base != nil {
+			dst[i] = base.At(p.X&15, p.Y, p.Z&15)
+		} else {
+			dst[i] = s.gen(p)
+		}
+	}
+}
+
 // SetBlock stores an override on the owning shard before notifying hooks.
 func (w *World) SetBlock(p Pos, b Block) {
 	tracked := false

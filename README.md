@@ -1575,7 +1575,8 @@ Locked and decorated maps send their saved pixels even in an unselected
 inventory slot. Explorer maps show the destination and track the player
 beyond the map edge. An active explorer marker prevents scaling a copy
 with a ring of paper. A cartography table still offers scaling. Terrain
-updates while exploring with a map in hand remain partial.
+changes made with a map in either hand persist in its native record.
+A locked copy keeps its original pixels.
 On Linux and macOS, completed native saves check the world filesystem and
 notify connected 26.2 operators with permission level 3 or higher when
 available space falls below 64 MiB. Each notification uses the current operator list,
@@ -1702,7 +1703,10 @@ still carry their data in the packet. Other valid replies receive full registry 
 When a player creates a map that lands in their unselected inventory, the
 server sends the initial blank color patch and player marker. The unselected
 map receives marker-only updates as the player moves out of range and back.
-Held-map terrain updates remain open.
+Holding an unlocked Overworld map in either hand paints terrain at scales
+0 through 4. Moving it into storage pauses exploration. Players carrying
+the same map can receive rectangular updates as its colors change.
+Banner interactions and map display in item frames remain incomplete.
 The 26.2 game-event debug subscription reports events that reach sculk
 sensor listeners to authorized players tracking the source chunk.
 The hive debug subscription reports occupant count, honey level and smoke

@@ -31,3 +31,24 @@ func TestBlockPropsOrder(t *testing.T) {
 		t.Error("leaves/fluid/replaceable bits")
 	}
 }
+
+func TestBlockMapColors(t *testing.T) {
+	seen := map[byte]bool{}
+	for _, bits := range vanillaStateProps {
+		seen[byte(bits>>bpMapColor&63)] = true
+	}
+	if len(seen) != 62 {
+		t.Fatalf("palette size %d", len(seen))
+	}
+	for name, want := range map[string]byte{"air": 0, "glass": 0, "grass_block": 1, "lava": 4, "snow": 8, "dirt": 10, "stone": 11, "bedrock": 11, "water": 12, "red_wool": 28, "white_terracotta": 36} {
+		if got := MapColor(blockNamed(name)); got != want {
+			t.Errorf("%s: %d want %d", name, got, want)
+		}
+	}
+	for axis, want := range map[string]byte{"x": 34, "y": 13, "z": 34} {
+		b, ok := world.BlockStateOf("oak_log", map[string]string{"axis": axis})
+		if !ok || MapColor(b) != want {
+			t.Errorf("oak axis %s: %d want %d", axis, MapColor(b), want)
+		}
+	}
+}

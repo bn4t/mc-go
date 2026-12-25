@@ -90,6 +90,8 @@ func (ms *mapStore) loadNative(root string) error {
 	}
 	ms.mu.Lock()
 	ms.data, ms.next = records, next
+	ms.dirty = nil
+	ms.indexRevision = 0
 	ms.mu.Unlock()
 	return nil
 }
@@ -169,8 +171,10 @@ func (md mapData) nativePayload() map[string]any {
 }
 
 type nativeMapSnapshot struct {
-	records map[int32]mapData
-	next    int64
+	revision    int64
+	updateIndex bool
+	records     map[int32]mapData
+	next        int64
 }
 
 func (ms *mapStore) captureNativeSave() nativeMapSnapshot {
@@ -179,19 +183,22 @@ func (ms *mapStore) captureNativeSave() nativeMapSnapshot {
 	if len(ms.dirty) == 0 {
 		return nativeMapSnapshot{}
 	}
-	return nativeMapSnapshot{records: maps.Clone(ms.dirty), next: ms.next}
+	return nativeMapSnapshot{records: maps.Clone(ms.dirty), next: ms.next, revision: ms.revision, updateIndex: ms.indexRevision != 0}
 }
 
-// Allocation is the only map mutation. Drop only dirty entries that
-// existed in a completed snapshot so later allocations stay pending.
+// A held map can acquire new colors while an earlier save is in flight.
+// A successful write acknowledges only the revisions it captured.
 func (ms *mapStore) completeNativeSave(through int64) {
 	if through == 0 {
 		return
 	}
 	ms.mu.Lock()
 	defer ms.mu.Unlock()
-	for id := range ms.dirty {
-		if int64(id) < through {
+	if ms.indexRevision <= through {
+		ms.indexRevision = 0
+	}
+	for id, md := range ms.dirty {
+		if md.revision <= through {
 			delete(ms.dirty, id)
 		}
 	}
@@ -210,6 +217,9 @@ func (snapshot nativeMapSnapshot) write(root string) error {
 		if err := writeNativeSavedDataPayload(file, snapshot.records[id].nativePayload()); err != nil {
 			return fmt.Errorf("map record %d: %w", id, err)
 		}
+	}
+	if !snapshot.updateIndex {
+		return nil
 	}
 	return writeNativeSavedDataPayload(filepath.Join(dir, nativeMapIndexFile), map[string]any{"map": int32(snapshot.next - 1)})
 }
