@@ -1170,6 +1170,13 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	if isCubeMob(typeName) {
 		m["Size"] = cubeSizeOf(e) - 1
 		m["wasOnGround"] = nbtBool(e.CubeWasGround)
+		if typeName == "sulfur_cube" {
+			timers := e.sulfurTimers()
+			m["fuse"] = timers.fuse
+			m["pickup_timer"] = timers.pickup
+			m["from_bucket"] = nbtBool(e.FromBucket)
+			m["CanPickUpLoot"] = nbtBool(e.BodyItem.Empty())
+		}
 	}
 	if typeName == "command_block_minecart" {
 		commandMinecartSavedFields(e, m)
@@ -1476,6 +1483,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	// instance, so it joins the touched set.
 	if isCubeMob(name) {
 		loadCubeFields(e, name, save["Size"], save["wasOnGround"])
+		if name == "sulfur_cube" {
+			loadSulfurFields(e, save["pickup_timer"], save["fuse"], save["from_bucket"])
+		}
 	}
 	applyPackedAttrs(e, save["attributes"])
 	if e.Living {
@@ -1797,7 +1807,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	// swaps the inventory in; the llama family's setStrength clamps
 	// [1,5] and its Variant lands the enum id; Horse's Variant int is
 	// the packed type|markings value.
-	if mountScreenTypes[name] || nautilusMount(name) || name == "pig" || name == "strider" {
+	if mountScreenTypes[name] || nautilusMount(name) || name == "pig" || name == "strider" || name == "sulfur_cube" {
 		gear, _ := save["equipment"].(map[string]any)
 		saddle, body := mountEquipment(gear)
 		if !menuRemoteStackEqual(e.SaddleItem, saddle) {
@@ -2041,6 +2051,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 	if isCubeMob(name) {
 		known["Size"], known["wasOnGround"] = true, true
+		if name == "sulfur_cube" {
+			known["fuse"], known["from_bucket"], known["pickup_timer"] = true, true, true
+		}
 	}
 	if name == "experience_orb" {
 		known["Value"], known["Count"] = true, true

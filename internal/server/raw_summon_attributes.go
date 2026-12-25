@@ -10,14 +10,16 @@ func applyRawLivingSummonAttributes(e *Entity, tag *snbtTag) bool {
 	name, _ := EntityTypeName(e.Type)
 	cube := isCubeMob(name)
 	if cube {
-		var size, ground any
-		if v := tag.vals["Size"]; v != nil {
-			size = snbtToValue(v)
+		read := func(k string) any {
+			if v := tag.vals[k]; v != nil {
+				return snbtToValue(v)
+			}
+			return nil
 		}
-		if v := tag.vals["wasOnGround"]; v != nil {
-			ground = snbtToValue(v)
+		loadCubeFields(e, name, read("Size"), read("wasOnGround"))
+		if name == "sulfur_cube" {
+			loadSulfurFields(e, read("pickup_timer"), read("fuse"), read("from_bucket"))
 		}
-		loadCubeFields(e, name, size, ground)
 	}
 	if list := tag.vals["attributes"]; list != nil && list.kind == snbtList {
 		applyPackedAttrs(e, snbtToValue(list))

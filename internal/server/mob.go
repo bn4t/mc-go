@@ -2443,6 +2443,7 @@ type livingMeta struct {
 	pose       int32
 	tongueTgt  int32
 	cubeSize   int32
+	maxFuse    int32
 	tameFlags  byte
 	ownerUUID  [16]byte
 	eqFlags    byte
@@ -2510,6 +2511,7 @@ func snapLivingMeta(e *Entity) livingMeta {
 		pose:       e.Pose,
 		tongueTgt:  e.FrogTongueTarget,
 		cubeSize:   cubeSizeOf(e),
+		maxFuse:    e.sulfurTimers().maxFuse,
 		tameFlags:  tamableFlagsByte(e),
 		ownerUUID:  e.ownerUUID,
 		eqFlags:    equineFlagsByte(e),
@@ -2657,6 +2659,7 @@ func (e *Entity) ensureMetaInit() {
 		// cube returns to its defined value with the entry still dirty.
 		e.metaSent.health = -1
 		e.metaSent.cubeSize = 1
+		e.metaSent.maxFuse = -1
 	}
 	e.metaSent.salmonSize = 1
 	e.metaSent.villProf = e.VillagerProfDefault
@@ -3073,6 +3076,9 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 				b.Byte(18)
 				b.Byte(1)
 				b.VarInt(cs)
+			}
+			if name == "sulfur_cube" {
+				sulfurMetadata(&b, e, last.maxFuse, last.bucket)
 			}
 		case name == "allay":
 			// DATA_DANCING (16, boolean) — the JukeboxListener's
@@ -3655,6 +3661,9 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 				b.Byte(18)
 				b.Byte(1)
 				b.VarInt(cs)
+			}
+			if name == "sulfur_cube" {
+				sulfurMetadata(&b, e, -1, false)
 			}
 		case "wolf":
 			tamableMetaPack(&b, e)
@@ -4653,6 +4662,9 @@ func (s *Server) mobTickStep() {
 			s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
 			continue
 		}
+		if e.sulfur.fuse > 0 {
+			e.sulfur.fuse--
+		}
 		if e.Dying {
 			// Leashable.tickLeash keeps running for a dying mob: the
 			// moment it can't interact with the level the leash
@@ -5243,6 +5255,9 @@ func (s *Server) mobTickStep() {
 		// NoAI. Trading pauses it independently of movement and goal selection.
 		if ambName == "wandering_trader" && s.traderDespawn(e) {
 			continue
+		}
+		if !e.NoAI && e.sulfur.pickup > 0 {
+			e.sulfur.pickup--
 		}
 		if !e.NoAI && e.Riding == 0 && !nonMobLiving[ambName] {
 			// Pufferfish.tick's inflate/deflate walk runs on the

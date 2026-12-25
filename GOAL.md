@@ -577,7 +577,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       Custom gear effects and complete equipment drop coverage remain open.
       `TestCubeDataParity` checks size, health, saved attributes,
       ground state and age through pairing, edits and growth.
-      `TestSulfurCubeNativeHandoff` checks a locked baby across a native
+      `TestSulfurCubeTimerParity` separates the two countdowns from the
+      initial fuse sent to trackers. `TestSulfurCubeNativeHandoff` checks
+      a locked baby, its body item, timers and bucket flag across a native
       vanilla to Go to vanilla restart.
       `TestSlimeSplitParity` checks the per-parent event, spawn and
       removal sequence on the twentieth death tick over three generations.
@@ -35422,3 +35424,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCubeBoundsParity` makes 60 selector checks one billionth of a block on either side of each positive face. It also teleports a marker from ten eye anchors and compares the three resulting coordinates. `TestCubeDimensions` covers all three types through size 127, spawn envelopes and a second collision scale.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Mounted boxes, all scale-dependent eye updates and general movement remain partial.
+
+## Slice — sulfur cube timers and bucket tracking (2026-12-25)
+
+- **Measured** 26.2 entity replies, native data and metadata entries 19 and 20. The live fuse falls even with AI off. Its initial tracking value remains fixed through ordinary countdowns. A positive pickup timer decreases only with AI. The bucket key is lowercase and loot eligibility follows an empty body slot.
+- **Implemented** two distinct timer clocks, tracker and save values for the fuse, bucket state and live body reload. A native load uses the saved remaining fuse as the new tracking value. Match each cube by its observed spawn cell and ID when comparing metadata.
+- **Pinned** `TestSulfurCubeTimerParity` checks 14 summons including negative, fractional, oversized and incorrectly typed tags, three frozen edits and nine world steps. `TestSulfurCubeNativeHandoff` follows the body stack and typed counters across both transfers. `TestSulfurCubeTimerReload` saves a running fuse at 27 and checks it after restart.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers timer state and ordinary countdowns. Explosive body contents at detonation, ignition, bucket interactions and pickup transitions remain separate.

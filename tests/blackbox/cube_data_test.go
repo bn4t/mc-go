@@ -26,6 +26,75 @@ type cubeSpawnBB struct {
 	maximum, speed, attack, armor float64
 }
 
+// Expect every actor in its assigned cell even if a pairing arrives
+// after the next summon. A clock receipt alone cannot establish pairing.
+func cubeFramesBB(c *combatClock, kinds []string) ([][]string, func()) {
+	t := c.t
+	// Record the full body following the assigned entity ID. Pairing and
+	// the initial dirty resend are separate observations, even for Size 0.
+	actors := map[int32]int{}
+	spawned := make([]bool, len(kinds))
+	got, want := make([][]string, len(kinds)), make([][]string, len(kinds))
+	positions := map[[3]float64]int{}
+	for i := range kinds {
+		positions[[3]float64{float64(-16+i%5*8) + .5, -50, float64(5+i/5*8) + .5}] = i
+	}
+	c.observe = func(p conformance.Packet) {
+		switch p.ID {
+		case server.IDPlaySpawnEntity:
+			add, ok := fwDecodeSpawn(fwPkt{id: p.ID, data: p.Data})
+			current, known := positions[[3]float64{add.x, add.y, add.z}]
+			if !ok || !known || spawned[current] || add.eid <= 0 {
+				t.Fatalf("unexpected spawn %v", add)
+			}
+			ty, _ := server.EntityTypeID(kinds[current])
+			if _, exists := actors[add.eid]; exists || add.typ != ty {
+				t.Fatalf("cube %d unexpected spawn %v", current, add)
+			}
+			actors[add.eid] = current
+			spawned[current] = true
+		case server.IDPlayEntityMetadata:
+			r := protocol.NewPacketReader(p.Data)
+			id, err := r.VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i, ok := actors[id]; ok {
+				got[i] = append(got[i], fmt.Sprintf("%x", p.Data[len(p.Data)-r.Remaining():]))
+			}
+		}
+	}
+	// A frozen tracking pass may follow the first time receipt. Keep
+	// collecting until the expected frames are present before stepping.
+	syncFrames := func() {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			if c.now() != c.age {
+				t.Fatal("unexpected game time")
+			}
+			pending := false
+			for i := range kinds {
+				if !spawned[i] && time.Now().After(deadline) {
+					t.Fatalf("no spawn for cube %d", i)
+				}
+				if (!spawned[i] || len(got[i]) < len(want[i])) && time.Now().Before(deadline) {
+					pending = true
+					continue
+				}
+				if !slices.Equal(got[i], want[i]) {
+					t.Fatalf("cube %d at %d: metadata %v, want %v", i, c.age, got[i], want[i])
+				}
+			}
+			if !pending {
+				return
+			}
+		}
+	}
+
+	return want, syncFrames
+}
+
 func TestCubeDataParity(t *testing.T) {
 	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "creative", "view-distance": "4", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor("P")}, func(s *server.Server) { s.ViewDistance = 4; s.GameMode = server.GameModeCreative })
 	defer tg.cleanup()
@@ -118,65 +187,12 @@ func TestCubeDataParity(t *testing.T) {
 				}
 			}
 
-			// Record the full body following the assigned entity ID. Pairing and
-			// the initial dirty resend are separate observations, even for Size 0.
-			actors := map[int32]int{}
-			spawned := make([]bool, len(cases))
-			got, want := make([][]string, len(cases)), make([][]string, len(cases))
-			current := -1
-			c.observe = func(p conformance.Packet) {
-				switch p.ID {
-				case server.IDPlaySpawnEntity:
-					add, ok := fwDecodeSpawn(fwPkt{id: p.ID, data: p.Data})
-					if !ok || current < 0 || spawned[current] || add.eid <= 0 {
-						t.Fatalf("unexpected spawn %v", add)
-					}
-					ty, _ := server.EntityTypeID(cases[current].kind)
-					if _, exists := actors[add.eid]; exists || add.typ != ty {
-						t.Fatalf("cube %d unexpected spawn %v", current, add)
-					}
-					actors[add.eid] = current
-					spawned[current] = true
-				case server.IDPlayEntityMetadata:
-					r := protocol.NewPacketReader(p.Data)
-					id, err := r.VarInt()
-					if err != nil {
-						t.Fatal(err)
-					}
-					if i, ok := actors[id]; ok {
-						got[i] = append(got[i], fmt.Sprintf("%x", p.Data[len(p.Data)-r.Remaining():]))
-					}
-				}
-			}
-			// A frozen tracking pass may follow the first time receipt. Keep
-			// collecting until the expected frames are present before stepping.
-			syncFrames := func() {
-				t.Helper()
-				deadline := time.Now().Add(5 * time.Second)
-				for {
-					if c.now() != c.age {
-						t.Fatal("unexpected game time")
-					}
-					pending := false
-					for i := range cases {
-						if !spawned[i] {
-							t.Fatalf("no spawn for cube %d", i)
-						}
-						if len(got[i]) < len(want[i]) && time.Now().Before(deadline) {
-							pending = true
-							continue
-						}
-						if !slices.Equal(got[i], want[i]) {
-							t.Fatalf("cube %d at %d: metadata %v, want %v", i, c.age, got[i], want[i])
-						}
-					}
-					if !pending {
-						return
-					}
-				}
-			}
+			kinds := make([]string, len(cases))
 			for i, tc := range cases {
-				current = i
+				kinds[i] = tc.kind
+			}
+			want, syncFrames := cubeFramesBB(c, kinds)
+			for i, tc := range cases {
 				tag := tc.extra
 				if tag != "" {
 					tag = "," + tag

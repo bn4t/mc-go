@@ -81,7 +81,10 @@ entity data. The collision box and eye height use the resulting size,
 including for baby sulfur cubes. Size also sets initial health and movement
 speed. Explicit attributes can override both. A growing sulfur cube becomes
 size two and heals to its new maximum. A locked baby keeps its age and size
-across a native save and reload.
+across a native save and reload. Sulfur cubes save `from_bucket`,
+`pickup_timer` and the remaining `fuse`. The pickup delay pauses with AI
+disabled. The fuse continues counting down. Ignition and explosion
+behavior still need separate verification.
 
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading

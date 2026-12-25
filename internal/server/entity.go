@@ -623,6 +623,7 @@ type Entity struct {
 	// vanilla's internal getSize() (NBT Size+1); 0 means the
 	// defined default 1.
 	CubeSize int32
+	sulfur   sulfurCubeTimers
 	// CubeMobMoveControl state — the jumpDelay countdown, the picked
 	// heading (RandomDirectionGoal or attack target), its repick
 	// timer, the aggressive flag, the last-tick grounded edge for the
