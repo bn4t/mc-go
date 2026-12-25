@@ -313,6 +313,8 @@ remembers a name entered before the first input. Repeating the same
 filtered name leaves the preview and cost alone. Switching to spectator
 can still change an open preview. The original item comes back unrenamed
 if the player leaves without taking the result.
+The anvil name comparison checks the pickaxe in the opening screen,
+on the cursor, and in the input slot before testing preview changes.
 
 Storage menus close if you move out of reach or someone replaces the
 block, even if an identical one goes back before the next tick. Turning

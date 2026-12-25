@@ -963,6 +963,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   TestAnvilNameFieldsParity and TestAnvilNameLifetimeParity cover
   rename packet decoding, stored edits, repeated and blank names, mode
   changes, damage states and closing with an unclaimed preview.
+  TestAnvilDefaultHoverNameWireParity requires the opening stack,
+  both pickup revisions and the two preview revisions.
   TestStorageValidityParity covers reach and replacement at 13 storage
   blocks. TestStorageTurnParity and TestStorageMenuRecreationParity
   distinguish rotation, family swaps and replacement in the same tick.
@@ -36007,3 +36009,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestMerchantSelectionSpectatorParity replays the two-payment sequence with a five-byte zero, repeated selections, invalid hints, switching offers, a full refresh, close, exact inventory and a late hint. TestMerchantSpectatorSelection checks loss of reach before a hint, preview, stock, ownership and refunds. TestMerchantSelectionParity keeps all 21 original scenarios.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The inventory now has 166 checked and 90 partial entries. This applies to an existing merchant screen. Wider merchant generation and pricing coverage remains open.
+
+## Slice — Anvil hover name comparison receipts (2026-12-25)
+
+- **Measured** One official run reported an empty first input after the scripted pickaxe transfer. Other runs, including the full anvil script, had a pickaxe at that point. The dedicated name trace shows opening revision one, pickup two, insertion three, and no change for the default name.
+- **Implemented** Wait for the pickaxe in each location before the next action. Follow the silent default-name edit with a command receipt and check unchanged revision three. Require preview revisions four and five with their corresponding costs.
+- **Pinned** TestAnvilDefaultHoverNameWireParity passed with the location and revision checks on both targets, including the return to the default name. TestAnvilNameLifetimeParity independently checks the preview bytes and mode switches.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparison still requires an uninterrupted open menu and the original costs and results.
