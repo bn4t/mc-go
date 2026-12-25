@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"mc-go/internal/data"
 	"mc-go/internal/nbt"
 	"mc-go/internal/world"
 )
@@ -190,32 +189,27 @@ func parseItemCount(tok string) (int32, bool) {
 	return int32(n), true
 }
 
-// A player command can put anything on the head. The other slots
-// require an item whose default equipment slot matches, even if the
-// item's normal use is restricted to a different kind of entity.
-func playerEquipmentAccepts(id int32, name string) bool {
+// Player /item commands check the effective equipment slot. The
+// allowed-entity filter is for using the item, so a command can put
+// horse gear on a player. Hands and the head accept arbitrary items.
+func playerEquipmentAccepts(id int32, it ItemStack) bool {
+	var slot string
 	switch id {
-	case itemSlotHead:
-		return true
 	case itemSlotChest:
-		return name == "elytra" || strings.HasSuffix(name, "_chestplate")
+		slot = "chest"
 	case itemSlotLegs:
-		return strings.HasSuffix(name, "_leggings")
+		slot = "legs"
 	case itemSlotFeet:
-		return strings.HasSuffix(name, "_boots")
+		slot = "feet"
 	case itemSlotSaddle:
-		return name == "saddle"
+		slot = "saddle"
 	case itemSlotBody:
-		// The armor reports cover the protective pieces. Wool carpets
-		// and harnesses also equip on the body without adding armor.
-		for _, mod := range itemArmorAttributes[name] {
-			if mod.slot == "body" {
-				return true
-			}
-		}
-		return data.HasItemTag("wool_carpets", name) || data.HasItemTag("harnesses", name)
+		slot = "body"
+	default:
+		return true
 	}
-	return true
+	spec, ok := it.equipment()
+	return ok && spec.Slot == slot
 }
 
 // playerSlotValid reports whether a global index names a slot the player
@@ -2090,7 +2084,7 @@ func (s *Server) itemAccepts(d *dataEntity, id int32, st ItemStack) bool {
 		if !playerSlotValid(id) {
 			return false
 		}
-		if !st.Empty() && !playerEquipmentAccepts(id, mustItemName(st.ID)) {
+		if !st.Empty() && !playerEquipmentAccepts(id, st) {
 			return false
 		}
 		return true

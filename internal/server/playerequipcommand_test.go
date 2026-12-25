@@ -31,17 +31,48 @@ white_harness wolf_armor yellow_carpet yellow_harness
 	if len(expected) != 44 {
 		t.Fatal("body fixture size", len(expected))
 	}
-	for name := range world.ItemIDs {
-		if got := playerEquipmentAccepts(itemSlotSaddle, name); got != (name == "saddle") {
+	for name, id := range world.ItemIDs {
+		item := ItemStack{ID: id, Count: 1}
+		if got := playerEquipmentAccepts(itemSlotSaddle, item); got != (name == "saddle") {
 			t.Errorf("saddle accepts %s = %v", name, got)
 		}
-		if got := playerEquipmentAccepts(itemSlotBody, name); got != expected[name] {
+		if got := playerEquipmentAccepts(itemSlotBody, item); got != expected[name] {
 			t.Errorf("body accepts %s = %v, want %v", name, got, expected[name])
 		}
 		delete(expected, name)
 	}
 	if len(expected) != 0 {
 		t.Fatalf("unregistered body items %v", expected)
+	}
+}
+
+func TestPlayerCommandEquipmentOverrides(t *testing.T) {
+	stone := ItemStack{ID: world.ItemIDs["stone"], Count: 1}
+	slots := map[int32]string{
+		itemSlotFeet: "feet", itemSlotLegs: "legs", itemSlotChest: "chest",
+		itemSlotBody: "body", itemSlotSaddle: "saddle",
+	}
+	for id, name := range slots {
+		stone.Equippable = equipmentSpec{Slot: name, Entities: []string{}}.patch()
+		for other, otherName := range slots {
+			if playerEquipmentAccepts(other, stone) != (other == id) {
+				t.Errorf("%s override in %s", name, otherName)
+			}
+		}
+		for _, free := range []int32{itemSlotHead, itemSlotOffhand, itemSlotMainhand, 0} {
+			if !playerEquipmentAccepts(free, stone) {
+				t.Errorf("%s override rejected by %d", name, free)
+			}
+		}
+	}
+	for slot, name := range map[int32]string{
+		itemSlotFeet: "iron_boots", itemSlotLegs: "iron_leggings", itemSlotChest: "elytra",
+		itemSlotBody: "red_carpet", itemSlotSaddle: "saddle",
+	} {
+		it := ItemStack{ID: world.ItemIDs[name], Count: 1, Equippable: equipmentRemoved}
+		if playerEquipmentAccepts(slot, it) {
+			t.Errorf("accepted %s without equipment component", name)
+		}
 	}
 }
 
