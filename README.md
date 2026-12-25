@@ -1168,7 +1168,9 @@ Starting a sprint while frozen returns the world to that state afterward.
 The overworld patrol timer pauses while any of `spawn_mobs`,
 `spawn_monsters` or `spawn_patrols` is false. Turning all three on resumes
 the countdown. The flat-world test checks the first patrol's crossbows
-and leader banner. Later patrol routes can still differ from vanilla.
+and leader banner. The raider flags `PatrolLeader` and `Patrolling` and
+the optional `patrol_target` survive saves and can be edited independently.
+Later patrol routes can still differ from vanilla.
 
 On protocol 776, block use and mining measure from the player's eyes to
 the nearest point of the selected block. The distance must be less than

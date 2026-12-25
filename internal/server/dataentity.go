@@ -1571,6 +1571,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	e.NoAI = !boat && nbtTruth(save["NoAI"])
 	e.CanPickUpLoot = nbtTruth(save["CanPickUpLoot"])
 	loadMobDropChances(e, save["drop_chances"])
+	if patrollingTypes[name] {
+		loadPatrolFields(e, save["PatrolLeader"], save["Patrolling"], save["patrol_target"])
+	}
 	e.PersistenceRequired = nbtTruth(save["PersistenceRequired"])
 	e.Invulnerable = nbtTruth(save["Invulnerable"])
 	e.CustomNameVisible = nbtTruth(save["CustomNameVisible"])
@@ -1986,6 +1989,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 
 	known := map[string]bool{
 		"AbsorptionAmount": true, "Air": true, "CanPickUpLoot": true, "active_effects": true, "drop_chances": true,
+		"PatrolLeader": true, "Patrolling": true, "patrol_target": true,
 		"CustomName": true, "DeathTime": true, "FallFlying": true,
 		"Fire": true, "Health": true, "HurtTime": true,
 		"Invulnerable": true, "LeftHanded": true, "Motion": true,

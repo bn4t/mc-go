@@ -527,6 +527,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       in a frozen world and conversion on a completed world step.
       Natural spawning (caps, packs, placements, despawn) and
       chunk-generation creatures: `TestNaturalSpawn*Parity`.
+      `TestPatrolDataParity` checks both saved flags and target edits for all
+      six raider types. `TestPatrolDataNativeHandoff` follows a tagged leader
+      across vanilla, Go and vanilla by UUID.
       `TestPatrolSpawnParity` checks the first natural patrol against
       the world census, including equipment and a single leader.
       `TestPatrolMoveParity` checks the first shared waypoint and the
@@ -35463,3 +35466,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCubeHopDrivePhaseParity` still checks the first movement and 40 individual world steps. `TestCubeHopParity` keeps the 80-step slime and 200-step magma cube observations, velocity and contact checks. Both passed against the official server and Go with independent age receipts.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The initial failure remains in the bounds log. These receipts establish the new starting conditions without attributing the earlier failure to a specific cause. Random jump timing and fluid transitions remain open.
+
+## Slice — Patrol flags and target persistence (2026-12-25)
+
+- **Measured** Seventeen official summons, including one non-raider control, show independent byte flags and a three-int target. A longer numeric array contributes its first three coordinates. Short and textual inputs lose the target. Negative fractional coordinates truncate toward zero while flag bytes use floor and narrowing.
+- **Implemented** Read both flags and the optional target on tagged summons, nested riders, live edits and native load. Clear removed targets, including their old coordinates. Keep the known keys out of raw extra data. Move the equipment handoff into its own blackbox-tagged file after default vet exposed the unavailable shared helper in the previous three builds.
+- **Pinned** `TestPatrolDataParity` checks fresh and replaced data plus removal on the 16 raiders. `TestPatrolDataNativeHandoff` matches a saved pillager by UUID, checking the target and both flags before and after two steps with AI disabled. The unit round trip includes a mounted pillager.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Route navigation, active raids and arbitrary terrain require separate checks.

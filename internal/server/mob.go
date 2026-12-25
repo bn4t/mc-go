@@ -961,25 +961,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			if fv, ok := tag.vals["HurtTime"]; ok {
 				e.HurtTime = itemSavedShort(snbtToValue(fv), 0)
 			}
-			// Tagged summons skip finalizeSpawn, so an explicit
-			// PatrolLeader flag loads the flag without the banner the
-			// spawn-time roll would have placed.
-			if bv, ok := tag.vals["PatrolLeader"]; ok && snbtNum(bv) > 0 && patrollingTypes[name] {
-				e.PatrolLeader = true
-			}
-			// PatrollingMonster.readAdditionalSaveData's remaining
-			// pair: the Patrolling flag and the patrol_target
-			// [I;x,y,z] block position.
-			if bv, ok := tag.vals["Patrolling"]; ok && snbtNum(bv) > 0 && patrollingTypes[name] {
-				e.Patrolling = true
-			}
-			if lv, ok := tag.vals["patrol_target"]; ok && patrollingTypes[name] && len(lv.items) == 3 {
-				e.PatrolTarget = world.Pos{
-					X: int(snbtNum(lv.items[0])),
-					Y: int(snbtNum(lv.items[1])),
-					Z: int(snbtNum(lv.items[2])),
-				}
-				e.HasPatrolTarget = true
+			if patrollingTypes[name] {
+				readPatrolTags(e, tag)
 			}
 			// Mob.readAdditionalSaveData's home pair — any
 			// home_radius != -1 latches hasHome; a non-negative one
@@ -2069,6 +2052,9 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 			continue
 		}
 		loadedAttributes := applyRawLivingSummonAttributes(g, sub)
+		if patrollingTypes[pname] {
+			readPatrolTags(g, sub)
+		}
 		if dc := sub.vals["drop_chances"]; dc != nil {
 			loadMobDropChances(g, snbtToValue(dc))
 		}
