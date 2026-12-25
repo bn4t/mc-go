@@ -1137,7 +1137,11 @@ func nbtPrettyMapSeq(t map[string]any, seq []string) []component {
 		out = append(out,
 			component{emptyKey: ":"},
 			component{emptyKey: " "})
-		out = append(out, nbtPrettyElems(t[k])...)
+		if child, ok := t[k].(map[string]any); ok && k == "minecraft:equippable" {
+			out = append(out, nbtPrettyMapSeq(child, equipmentFieldOrder)...)
+		} else {
+			out = append(out, nbtPrettyElems(t[k])...)
+		}
 		if i+1 < len(keys) {
 			out = append(out, component{emptyKey: ","}, component{emptyKey: " "})
 		}

@@ -99,6 +99,12 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		return nil
 	}
 	switch typ {
+	case compEquippable:
+		e, err := readEquipmentSpec(r, t.source.protocol)
+		if err != nil {
+			return err
+		}
+		return e.write(b, t.target.protocol)
 	case compUseCooldown:
 		p, err := readUseCooldown(r)
 		if err != nil {

@@ -22,15 +22,20 @@ import (
 )
 
 func main() {
-	blocks := readJSON("vanilla/reports/blocks.json")
-	registries := readJSON("vanilla/reports/registries.json")
+	// The bundled generator writes into generated/reports by default.
+	reports := "vanilla/reports/"
+	if _, err := os.Stat(reports); os.IsNotExist(err) {
+		reports = "vanilla/generated/reports/"
+	}
+	blocks := readJSON(reports + "blocks.json")
+	registries := readJSON(reports + "registries.json")
 
 	writeWorldBlocks(blocks)
 	writeWorldBlockStates(blocks)
 	writeWorldItems(registries)
 	writeEntityTypes(registries)
 	writeLootFunctions(registries)
-	writeWear()
+	writeWear(reports)
 	fmt.Println("generated:")
 	fmt.Println("  internal/world/blocks_gen.go")
 	fmt.Println("  internal/world/blockstates_gen.go")
@@ -38,6 +43,7 @@ func main() {
 	fmt.Println("  internal/server/entitytypes_gen.go")
 	fmt.Println("  internal/server/lootfunctions_gen.go")
 	fmt.Println("  internal/server/wear_gen.go")
+	fmt.Println("  internal/server/equippable_gen.go")
 }
 
 func readJSON(path string) map[string]any {
@@ -670,8 +676,9 @@ func writeLootFunctions(registries map[string]any) {
 // non-instant block wears, defaulting to 1) and the weapon
 // component's item_damage_per_attack (what a landed hit wears,
 // defaulting to 1). Items with neither component are absent.
-func writeWear() {
-	dents, err := os.ReadDir("vanilla/reports/minecraft/components/item")
+func writeWear(reports string) {
+	dir := reports + "minecraft/components/item/"
+	dents, err := os.ReadDir(dir)
 	if err != nil {
 		fatalf("read components dir: %v", err)
 	}
@@ -679,6 +686,7 @@ func writeWear() {
 	weapon := map[string]int{}
 	hurtExempt := map[string]int{}
 	equippable := map[string]int{}
+	prototypes := make(map[string]map[string]any)
 	attackSpeed := map[string]float64{}
 	attackDamage := map[string]float64{}
 	for _, de := range dents {
@@ -686,7 +694,7 @@ func writeWear() {
 			continue
 		}
 		name := strings.TrimSuffix(de.Name(), ".json")
-		comp := readJSON("vanilla/reports/minecraft/components/item/" + de.Name())
+		comp := readJSON(dir + de.Name())
 		c, _ := comp["components"].(map[string]any)
 		if c == nil {
 			continue
@@ -709,6 +717,7 @@ func writeWear() {
 		}
 		if eq, ok := c["minecraft:equippable"].(map[string]any); ok {
 			equippable[name] = 1
+			prototypes[name] = eq
 			if v, ok := eq["damage_on_hurt"].(bool); ok && !v {
 				hurtExempt[name] = 1
 			}
@@ -770,6 +779,7 @@ func writeWear() {
 	writeSortedF(&b, attackDamage)
 	b.WriteString("}\n")
 	writeFile("internal/server/wear_gen.go", b.String())
+	writeEquippable(prototypes)
 }
 
 // regEntries returns name (prefix-stripped) -> protocol id for one

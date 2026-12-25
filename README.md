@@ -690,6 +690,16 @@ updates, including changes in stack count. Both slots persist under
 The two-player test waits for the new observer's play-time counter
 to start before checking those updates.
 
+Item commands and creative inventory updates preserve
+`minecraft:equippable`, including explicit removal, equipment sounds,
+asset and overlay IDs, entity filters and behavior flags. An empty list
+of allowed entities and an omitted filter remain distinct. The server
+compares overrides with the 84 equipment defaults and omits unchanged
+values from saved and network items. Support for individual actions is
+tracked separately. To regenerate these defaults and the registry tables,
+run `go run ./tools/genregistries` with the official reports in
+`vanilla/reports` or the default `vanilla/generated/reports` directory.
+
 Default head, chest, leg, foot and body armor modifiers also use the canonical
 attribute map, including zero toughness entries and slot restrictions. Armor
 and toughness reduce damage without counting equipped items twice; retained

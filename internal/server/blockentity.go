@@ -667,6 +667,11 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	if it.RepairCost > 0 {
 		comps["minecraft:repair_cost"] = it.RepairCost
 	}
+	if it.Equippable == equipmentRemoved {
+		comps["!minecraft:equippable"] = map[string]any{}
+	} else if e, ok := it.Equippable.override(); ok {
+		comps["minecraft:equippable"] = e.nbtValue()
+	}
 	if cd := it.UseCooldown; cd.Removed {
 		comps["!minecraft:use_cooldown"] = map[string]any{}
 	} else if cd.Seconds > 0 {

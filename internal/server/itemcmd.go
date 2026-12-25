@@ -1177,6 +1177,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	patch.normalizeWritableBook()
 	patch.normalizeSwingAnimation()
 	patch.normalizeUseCooldown()
+	patch.normalizeEquippable()
 	patch.normalizeMapDecorations()
 	return patch, reply{}, true
 }
@@ -1233,6 +1234,9 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", blockEntityComponent)), false
 			}
 			seenBlockEntity = true
+		}
+		if component == "equippable" && it.Equippable != "" {
+			return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:equippable")), false
 		}
 		if it.UseCooldown != (UseCooldownPatch{}) {
 			if component == "use_cooldown" {
@@ -1316,6 +1320,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			case "instrument":
 				it.Instrument = ""
 				it.InstrumentRemoved = true
+			case "equippable":
+				it.Equippable = equipmentRemoved
 			case "use_cooldown":
 				it.UseCooldown = UseCooldownPatch{Removed: true}
 			case "swing_animation":
@@ -1698,6 +1704,10 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			}
 			it.Instrument = strings.TrimPrefix(vtag.str, "minecraft:")
 			it.InstrumentRemoved = false
+		case "equippable":
+			if message := it.setEquippable(snbtToValue(vtag)); message != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:equippable", message), false
+			}
 		case "use_cooldown":
 			if message := it.setUseCooldown(vtag); message != "" {
 				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:use_cooldown", message), false

@@ -1454,6 +1454,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       list filters, result counts and failures after an earlier write.
       `TestDedicatedItemCustomDataParity` checks custom item data in chest
       commands, data writes, item predicates and region saves.
+      `TestEquippableWireParity` and `TestCreativeEquippableParity`
+      check equipment component overrides and removals, canonical
+      values, slot bytes, query text and rejected mutations.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -36164,3 +36167,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestNautilusBreathWireParity` checks seven rides including a young zombie nautilus, two prior effects, a horse control and two dismount expiry sequences. `TestNautilusBreathTimelineParity` matches renewal packets to scores and world ages over a sprint, 120 steps and a normal run. `TestNautilusRiderClock` checks inactive mounts, passenger order, links and remaining duration.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire checks cover the rider's effect stream. Tracking by another player and continuous underwater movement remain separate checks.
+
+## Slice — equippable item component (2026-12-25)
+
+- **Measured** The official report lists 84 equipment prototypes. The 26.2 server used component ID 32 with eight slot ordinals, two sound holders, optional asset and overlay IDs, an optional entity set and five flags. A tag, an empty list and an omitted set each had different bytes. Replacing a prototype with its own values produced an empty patch. The observed query output and the Equippable codec field order also establish the printing order for fields in the same hash bucket.
+- **Implemented** The registry generator emits the prototype fields. Isolated runs with `vanilla/reports` and `vanilla/generated/reports` produced identical tables and left the six existing outputs byte-identical to the earlier generator. Item stacks store overrides and removals, compare them during stacking, and restore them through native NBT. The creative and inventory codecs resolve sound and entity IDs by protocol. Item commands validate component fields and retain default removal only for items that have the component.
+- **Pinned** `TestEquippableWireParity` checks 43 commands including 16 rejected changes, every emitted slot body and exact item query text. `TestCreativeEquippableParity` checks the 27 successful packets through the length-prefixed creative path. Internal checks cover all 84 defaults, inventory and save round trips, both supported protocol profiles and truncated components.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The packet inventory remains partial. These checks cover storage and transfer of the component. Equipment decisions during riding, use, damage and dispensing need their own behavior checks.

@@ -125,6 +125,8 @@ func (p hashedSlotPrediction) matches(actual ItemStack) bool {
 			actual.BookWritableRemoved = false
 		case kind == compInstrument && actual.InstrumentRemoved:
 			actual.InstrumentRemoved = false
+		case kind == compEquippable && actual.Equippable == equipmentRemoved:
+			actual.Equippable = ""
 		case kind == compUseCooldown && actual.UseCooldown.Removed:
 			actual.UseCooldown = UseCooldownPatch{}
 		case kind == compSwingAnimation && actual.SwingRemoved:

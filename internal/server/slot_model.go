@@ -286,6 +286,8 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 			it.BookWritableRemoved = true
 		case compInstrument:
 			it.InstrumentRemoved = true
+		case compEquippable:
+			it.Equippable = equipmentRemoved
 		case compUseCooldown:
 			it.UseCooldown = UseCooldownPatch{Removed: true}
 		case compSwingAnimation:
@@ -312,6 +314,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 	it.normalizeWritableBook()
 	it.normalizeSwingAnimation()
 	it.normalizeUseCooldown()
+	it.normalizeEquippable()
 	it.normalizeMapDecorations()
 	it.rememberPatchOrder(string(order))
 	return it, nil

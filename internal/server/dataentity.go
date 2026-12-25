@@ -69,6 +69,12 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 		seq := save.seq
 		if len(args) > 3 {
 			seq = nil
+			if strings.Contains(args[3], "minecraft:equippable") {
+				steps, ok := readNBTPath(args[3], true)
+				if n := len(steps); ok && n >= 2 && steps[n-2].key == "components" && steps[n-1].key == "minecraft:equippable" {
+					seq = equipmentFieldOrder
+				}
+			}
 		}
 		var comp component
 		if m, ok := target.(map[string]any); ok {
