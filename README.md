@@ -1789,6 +1789,9 @@ prepare raw terrain on bounded workers while the simulation can serve
 existing players.
 Parity tests verify functional behavior, including ordering and tick-based
 rules. Wall-clock deadlines catch stalls, and benchmarks track performance.
+For example, `TestBlockEntityPiggybackParity` observes each chest, sign and
+furnace update before placing the next block. It checks the exact bytes and
+requires the sign data immediately after the sign's block update.
 
 Differential blackbox tests boot mc-go and the vanilla jar and compare wire
 behavior using scripted protocol clients. The suite also exercises mc-go

@@ -444,6 +444,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and 30 frozen or ticking movements at different reach values.
       Placement tests cover front editors, authorized item data, a
       deopped creative player and rotation from the offhand.
+      TestBlockEntityPiggybackParity verifies the exact order and contents
+      of three separate block updates and the sign data packet.
       `TestHopperTransferParity` covers transfer, hopper and furnace
       sided rules and the smoker and blast furnace fuel rate. The furnace
       family's recipe sets are the data pack's own, and what each of the
@@ -35768,3 +35770,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestBeaconRejectionParity follows each choice from before opening through connection closure and the observer's next tracker pass. TestBeaconPrivatePaymentParity spends the same payment after all five silent choices. TestBeaconRejectedSelectionCleanup checks the snapshot, both pickup delays and a second cleanup callback.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks use creative mode and the standard payment tag. They leave beam timing and further click gestures open.
+
+## Slice — 26.2 independent block and sign update flushes (2026-12-25)
+
+- **Measured** On a loaded vanilla server a 700 ms pause between commands still allowed two changes to share a section packet. With three distinct flushes the chest, oak sign and furnace each produced a block update. Only the oak sign added block entity data, directly after its update.
+- **Implemented** The comparison client waits for the target column, completed batch and active simulation. It keeps packet capture active through each placement, game tick and two player ticks. The next placement follows a check of the preceding packet IDs, state and position.
+- **Pinned** TestBlockEntityPiggybackParity compares all four payloads byte for byte. It independently checks the block at each position, including the sign data position, and rejects additional packets.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This fixture covers isolated writes. TestSectionBlockUpdatesWireParity covers grouped changes.
