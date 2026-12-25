@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"mc-go/internal/world"
 )
 
 func TestEnderChestParity(t *testing.T) {
@@ -28,15 +30,17 @@ func TestEnderChestParity(t *testing.T) {
 		reopen     bool
 		moveChest  bool
 		expectOpen bool
+		updated    []int16
+		cursor     string
 	}{
 		{tag: "setup", expectOpen: true},
-		{tag: "pickup-dirt", slot: 54, button: 0, mode: 0},
-		{tag: "place-ender0", slot: 0, button: 0, mode: 0},
-		{tag: "half-cobble", slot: 55, button: 1, mode: 0},
-		{tag: "place-one", slot: 2, button: 1, mode: 0},
-		{tag: "merge-rest", slot: 2, button: 0, mode: 0},
-		{tag: "shift-ender0", slot: 0, button: 0, mode: 1},
-		{tag: "shift-player", slot: 55, button: 0, mode: 1},
+		{tag: "pickup-dirt", slot: 54, button: 0, mode: 0, updated: []int16{54}, cursor: fmt.Sprintf("%d#64", world.ItemIDs["dirt"])},
+		{tag: "place-ender0", slot: 0, button: 0, mode: 0, updated: []int16{0}},
+		{tag: "half-cobble", slot: 55, button: 1, mode: 0, updated: []int16{55}, cursor: fmt.Sprintf("%d#16", world.ItemIDs["cobblestone"])},
+		{tag: "place-one", slot: 2, button: 1, mode: 0, updated: []int16{2}, cursor: fmt.Sprintf("%d#15", world.ItemIDs["cobblestone"])},
+		{tag: "merge-rest", slot: 2, button: 0, mode: 0, updated: []int16{2}},
+		{tag: "shift-ender0", slot: 0, button: 0, mode: 1, updated: []int16{0, 62}},
+		{tag: "shift-player", slot: 55, button: 0, mode: 1, updated: []int16{55, 2}},
 		{tag: "close", closeFirst: true},
 		{tag: "reopen", reopen: true, expectOpen: true},
 		{tag: "close2", closeFirst: true},
@@ -72,7 +76,10 @@ func TestEnderChestParity(t *testing.T) {
 				d.sink.take()
 				d.reopen(newX, -61, 0, seq, s.tag)
 			case !s.expectOpen:
-				d.click(s.tag, s.slot, s.button, s.mode, false, false)
+				d.click(s.tag, s.slot, s.button, s.mode, false, false, s.updated...)
+				if s.cursor != "" {
+					d.awaitSnapshot(s.tag, func(snap clickSnap) bool { return snap.carried == s.cursor })
+				}
 			}
 			if s.expectOpen {
 				openSeq := int32(11)

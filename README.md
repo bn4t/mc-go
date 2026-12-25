@@ -297,7 +297,9 @@ Double-click collection in an ordinary Java 26.2 chest uses live slots and
 returns a full inventory view when the click carries an older menu state.
 The chest comparison waits for the requested window's full slot list and
 cursor after reopening a chest or returning to the player inventory. The scripted
-client keeps its remote chest column loaded throughout. In the menu
+client keeps its remote chest column loaded throughout. The ender-chest
+comparison waits for the slots changed by each click, including both
+ends of a quick move and the carried stack after a partial placement. In the menu
 removal comparison, the observer waits for its destination chunk and
 reports its position before checking the other player's spawn.
 

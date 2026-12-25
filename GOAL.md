@@ -949,6 +949,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   stays loaded through both players' joins. TestInventoryCommandResultsParity
   reads the stored result and success scores for ten commands. Menu titles, ender
   chest over shared player storage with close/reopen/break persistence;
+  TestEnderChestParity checks the changed slots and nonempty cursor
+  before comparing each click and reopening the player's storage.
   creative middle-click clone, close-returns-cursor (order + full
   probes), hopper/crafting/barrel/furnace menu parity with the table's
   grid-return, survival click restrictions, /gamemode command parity;
@@ -35976,3 +35978,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestStorageValidityParity, TestStorageTurnParity and TestStorageMenuRecreationParity cover 26 openings, nine rotations and swaps, and 17 same-tick replacements. TestStorageCursorReturnParity checks eight ordered pickup and return sequences. TestLecternStorageValidityParity checks seven opening snapshots and four book removals. The focused traces matched all 93 cursor and 42 lectern messages. TestStorageMenuLateInput and TestEnderChestAccessLifetime cover the pre-close interval and overlapping viewers.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons cover the tested blocks and menu packets. Arbitrary component patches, every container gesture and entity cargo remain separate coverage areas.
+
+## Slice — Ender chest click receipts (2026-12-25)
+
+- **Measured** During a loaded comparison the Go snapshot still showed 16 carried blocks and an empty ender slot immediately after placing one, then again after merging the rest. The vanilla snapshots showed 15 carried and one stored, followed by an empty cursor and 16 stored. Later inventory snapshots matched.
+- **Implemented** Wait for the exact source and destination updates before comparing each step. Check the three nonempty cursor values as well. Keep the original click sequence, command confirmations and complete storage and title comparisons.
+- **Pinned** TestEnderChestParity compares the same 12 steps on both servers, including the two quick moves, three openings and rebuilding at another position. The paired run with these receipts passed.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the comparison only. The state transitions and packet assertions remain required.
