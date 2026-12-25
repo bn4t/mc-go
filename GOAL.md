@@ -603,6 +603,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       First-hit player XP/value/pickup has a live-oracle pin; broader
       damage, death and drop parity remains incomplete. Live XP-orb counters
       have summon/data codec pins; disk restart and orb health damage remain open.
+      `TestPlayerActionDropParity` checks single and whole-stack hotbar
+      drops at five aim angles, including slot prediction, item metadata,
+      pickup delay and the remaining inventory.
       `TestColdItemThrowerNativeSaveParity` checks the original thrower UUID
       and pickup criterion after both directions of native world handoff.
       Mob falls now use
@@ -35484,3 +35487,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPatrolRouteParity` observes all four ticking columns before summoning. It compares the position, motion, orientation, ground flag, patrol flags and destination on every step for 220 ticks on one pair and 126 ticks on three others, including their starting states. `TestPatrolDriveFrames`, `TestPatrolRouteBounds` and `TestPatrolCompanionRange` cover replan cadence, a wall opening, corner clearance, range and companion boundaries.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This comparison covers grounded starts on a flat world. Changes of elevation, fluid paths, ungrounded starts, randomized fallback choices, other goals and full tracker packet timing still need comparison.
+
+## Slice — Predicted hotbar drops and player throw trajectories (2026-12-25)
+
+- **Measured** The single-item and whole-stack Player Action packets produced item entities directly above the player's horizontal position. Five yaw and pitch combinations, including a downward throw, showed a forward speed of 0.3 with radial scatter, an upward bias of 0.1 and vertical scatter. Vanilla paired two matching item metadata updates with each spawn, preserved the thrower UUID and set a 40-tick pickup delay. No selected-slot correction or block acknowledgment arrived.
+- **Implemented** Use the existing player throw path for both 776 actions, preserving stack components, attribution and statistics. Keep the predicted inventory revision and the legacy protocol's existing correction behavior.
+- **Pinned** `TestPlayerActionDropParity` waits for the actual hotbar receipt and item spawn, then checks the release point, encoded velocity bounds, duplicate metadata, owner fields, authoritative inventory and silence through two world steps. `TestPredictedDropHeld` also checks a named stack, the maximum revision and an empty-hand repeat.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The differential samples standing Survival players. Random velocity samples are checked against the launch envelope. Other poses and spectators still require separate confirmation.

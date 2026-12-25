@@ -196,11 +196,18 @@ func (s *Server) dropHeld(sess *Session, whole bool) {
 	if sess.inv[slot].Count <= 0 {
 		sess.inv[slot] = ItemStack{}
 	}
-	updated := sess.inv[slot]
-	sess.invState.Add(1)
-	s.dropItemLocked(sess, out)
-	sess.invMu.Unlock()
-	_ = s.sendContainerSlot(sess, slot, updated)
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.invMu.Unlock()
+		// PlayerAction drops are client-predicted. The throw, including
+		// owner attribution, follows the same path as a player menu toss.
+		s.throwPlayerStack(sess, out)
+	} else {
+		updated := sess.inv[slot]
+		sess.invState.Add(1)
+		s.dropItemLocked(sess, out)
+		sess.invMu.Unlock()
+		_ = s.sendContainerSlot(sess, slot, updated)
+	}
 	s.fireInventoryChanged(sess)
 }
 

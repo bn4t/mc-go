@@ -16,13 +16,15 @@ type combatClock struct {
 	peer    *conformance.PlayClient
 	age     int64
 	observe func(conformance.Packet)
+	extra   []int32
 }
 
 func (c *combatClock) command(command, key string) []any {
 	c.t.Helper()
 	var result []any
 	found := false
-	for _, f := range capturePlayCommand(c.t, c.peer, command, server.IDPlaySpawnEntity, server.IDPlayEntityMetadata, server.IDPlayEntityEvent, server.IDPlayRemoveEntity, server.IDPlayLevelEvent, server.IDPlaySetEquipment, server.IDPlayTakeItem, server.LatestVersion().IDs.PlaySound) {
+	ids := []int32{server.IDPlaySpawnEntity, server.IDPlayEntityMetadata, server.IDPlayEntityEvent, server.IDPlayRemoveEntity, server.IDPlayLevelEvent, server.IDPlaySetEquipment, server.IDPlayTakeItem, server.LatestVersion().IDs.PlaySound}
+	for _, f := range capturePlayCommand(c.t, c.peer, command, append(ids, c.extra...)...) {
 		if c.observe != nil {
 			c.observe(f)
 		}

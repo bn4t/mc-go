@@ -1226,6 +1226,10 @@ pickup sound, followed by changed slots in the active menu. In Survival,
 excess items drop for the recipient. If part of that stack fit, its slot
 updates follow the command feedback on the next player tick.
 
+On 26.2, dropping one item or a whole stack from the hotbar uses the
+player's position, eye height and aim. The client predicts the hotbar
+change. The server records the thrower and applies a 40-tick pickup delay.
+
 The player’s `Inventory` list uses native slot order in entity queries,
 `/data` and saved player files. Occupied hotbar slots 0–8 come first,
 then main storage slots 9–35. The list skips empty slots. Armor and

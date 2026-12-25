@@ -34,6 +34,48 @@ func TestDropHeldItemAndStack(t *testing.T) {
 	}
 }
 
+func TestPredictedDropHeld(t *testing.T) {
+	s := New("unused")
+	sess := placeSession(t, s, "Predict", 8.5, -60, 8.5)
+	sess.setPos(8.5, -60, 8.5, 90, 0, true)
+	sess.held.Store(2)
+	source := ItemStack{ID: ItemStone, Count: 4, Name: "Keep name"}
+	slot := invSlotForHotbar(2)
+	sess.setStack(slot, source)
+	sess.invState.Store(32767)
+	for len(sess.sendCh) > 0 {
+		materializeOutboundPacket(t, sess, <-sess.sendCh)
+	}
+	s.dropHeld(sess, false)
+	s.dropHeld(sess, true)
+	s.dropHeld(sess, true) // empty hand
+	if got := sess.invState.Load(); got != 32767 || !sess.stackAt(slot).Empty() {
+		t.Fatalf("predicted drops changed revision to %d or left a remainder", got)
+	}
+	counts := map[int32]int{}
+	for _, e := range s.entities.All() {
+		if e.Type != mustEntityType("item") {
+			continue
+		}
+		if e.Thrower != sess.entityID.Load() || !e.HasThrowerUUID || e.ThrowerUUID != sess.getUUID() || e.PickupDelay != 40 || e.Item != source.withCount(e.Item.Count) {
+			t.Fatalf("drop lost ownership, delay or components: %v %v %v", e.ThrowerUUID, e.PickupDelay, e.Item)
+		}
+		if e.X != 8.5 || e.Z != 8.5 || e.Y != -60+float64(float32(1.62))-float64(float32(.3)) || e.MotionX < -.321 || e.MotionX > -.279 {
+			t.Fatalf("wrong origin or direction %v %v %v %v", e.X, e.Y, e.Z, e.MotionX)
+		}
+		counts[e.Item.Count]++
+	}
+	if len(counts) != 2 || counts[1] != 1 || counts[3] != 1 {
+		t.Fatalf("dropped counts %v", counts)
+	}
+	for len(sess.sendCh) > 0 {
+		p := materializeOutboundPacket(t, sess, <-sess.sendCh)
+		if p.id == IDPlayContainerSlot || p.id == IDPlaySetPlayerInventory || p.id == IDPlayBlockChangedAck {
+			t.Fatalf("unexpected prediction correction %#x", p.id)
+		}
+	}
+}
+
 func TestSwapHands(t *testing.T) {
 	s := New("unused")
 	sess := placeSession(t, s, "Swapper", 8.5, -60, 8.5)
