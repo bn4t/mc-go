@@ -958,6 +958,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   blocks including all three anvil conditions. TestWorkstationOwnershipParity
   checks private inputs, previews and returns for two players at eight
   workstation types, including crafting result and grid revision order.
+  TestAnvilNameFieldsParity and TestAnvilNameLifetimeParity cover
+  rename packet decoding, stored edits, repeated and blank names, mode
+  changes, damage states and closing with an unclaimed preview.
   TestStorageValidityParity covers reach and replacement at 13 storage
   blocks. TestStorageTurnParity and TestStorageMenuRecreationParity
   distinguish rotation, family swaps and replacement in the same tick.
@@ -35986,3 +35989,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestEnderChestParity compares the same 12 steps on both servers, including the two quick moves, three openings and rebuilding at another position. The paired run with these receipts passed.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the comparison only. The state transitions and packet assertions remain required.
+
+## Slice — Rename Item fields and preview lifetime (2026-12-25)
+
+- **Measured** Vanilla accepts the standard string bounds of 32,767 UTF-16 units and 98,301 encoded bytes even outside an anvil. Filters and the shorter 50-unit menu limit apply later. A name entered before placing a pickaxe reached the first preview. Repeated and equivalent filtered names were silent. The preview survived both damage transitions and accepted an edit after switching to spectator.
+- **Implemented** Record the Rename Item packet as checked. The existing decoder, per-window text and anvil wear checks matched these observations. Add exact preview, revision, cost and owner-inventory assertions for changes and silent requests.
+- **Pinned** TestAnvilNameFieldsParity checks 15 input bodies including nonminimal lengths, a replacement character, both string limits and typed failures. TestAnvilNameLifetimeParity exercises the first input, filtered repeats, the default name, whitespace, mode changes, wear, distance, stale requests, a fresh window and block replacement. The paired diagnostic matched all 30 opening, preview, correction and closure messages.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The inventory now has 165 checked and 91 partial entries. This packet coverage leaves wider component display, enchantment and repair calculations to their own tests.

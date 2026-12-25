@@ -308,7 +308,11 @@ looms, cartography tables and enchanting tables keep each player's inputs
 and previews private. Walking out of range or replacing the work block
 closes the screen, even with the world clock frozen. The owner gets the
 original inputs back. A second player opening and closing the same
-station cannot collect them. Anvils remain usable as they wear down.
+station cannot collect them. Anvils remain usable as they wear down. An anvil
+remembers a name entered before the first input. Repeating the same
+filtered name leaves the preview and cost alone. Switching to spectator
+can still change an open preview. The original item comes back unrenamed
+if the player leaves without taking the result.
 
 Storage menus close if you move out of reach or someone replaces the
 block, even if an identical one goes back before the next tick. Turning
