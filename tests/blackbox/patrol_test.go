@@ -26,6 +26,7 @@ package blackbox
 // leader's pushed waypoint.
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"sort"
@@ -40,10 +41,11 @@ import (
 )
 
 type patrolObs struct {
-	heads     map[int32][]int32 // eid -> head component ids
-	mainhand  map[int32]string  // eid -> mainhand item name
-	pillagers map[int32]bool    // pillager eids seen
-	chat      []string
+	heads         map[int32][]int32 // eid -> head component ids
+	mainhand      map[int32]string  // eid -> mainhand item name
+	pillagers     map[int32]bool    // pillager eids seen
+	chat          []string
+	sprintReports int
 }
 
 // patrolLeg joins Cap2 and wires the shared packet plumbing: keepalive
@@ -86,6 +88,9 @@ func patrolLegView(t *testing.T, addr string, view int8) (*patrolObs, func(time.
 			}
 		case server.IDPlaySystemChatCB:
 			obs.chat = append(obs.chat, chatTextBlackbox(t, p.Data))
+			if copperSprintReport(fmt.Sprintf("%#x:%s", p.ID, p.Data)) {
+				obs.sprintReports++
+			}
 		case server.IDPlaySpawnEntity:
 			r := protocol.NewPacketReader(p.Data)
 			eid, _ := r.VarInt()

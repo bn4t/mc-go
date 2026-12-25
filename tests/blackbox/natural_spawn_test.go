@@ -81,32 +81,27 @@ func spawnGameTime(t *testing.T, obs *patrolObs, pw *protocol.Writer, pump func(
 	return 0
 }
 
-// spawnSprint runs /tick sprint n and waits until it is over — vanilla's
-// sprint is asynchronous, commands queued behind it would interleave.
-// Done is the sprint report, or (should a report go missing) the game
-// clock having advanced the n ticks with the sprint no longer running.
+// Wait for the operator report before issuing another command. A time
+// query sent during the sprint may interleave with it, or consume the
+// report while reading its own response. Check the clock afterwards too.
 func spawnSprint(t *testing.T, obs *patrolObs, pw *protocol.Writer, pump func(time.Duration), n int) {
 	t.Helper()
 	before := spawnGameTime(t, obs, pw, pump)
 	start := len(obs.chat)
+	reports := obs.sprintReports
 	sendCommand(t, pw, fmt.Sprintf("tick sprint %d", n))
 	deadline := time.Now().Add(300 * time.Second)
-	lastPoll := time.Now()
 	for time.Now().Before(deadline) {
 		pump(300 * time.Millisecond)
-		for _, line := range obs.chat[start:] {
-			if strings.Contains(line, "tick.sprint.report") {
-				pump(300 * time.Millisecond)
-				return
-			}
+		if obs.sprintReports == reports {
+			continue
 		}
-		if time.Since(lastPoll) > 15*time.Second {
-			lastPoll = time.Now()
-			if now := spawnGameTime(t, obs, pw, pump); now >= before+int64(n) {
-				t.Logf("tick sprint %d: no report, but the clock moved %d ticks", n, now-before)
-				return
-			}
+		now := spawnGameTime(t, obs, pw, pump)
+		if obs.sprintReports != reports+1 || now-before < int64(n) {
+			t.Fatalf("sprint %d had %d completion reports and %d world ticks", n, obs.sprintReports-reports, now-before)
 		}
+		t.Logf("sprint %d report confirmed, game time %d to %d", n, before, now)
+		return
 	}
 	// An in-process mc-go that stalls is easiest read from its stacks.
 	_ = pprof.Lookup("goroutine").WriteTo(os.Stderr, 1)

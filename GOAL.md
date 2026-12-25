@@ -1093,6 +1093,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   Tick controls check decimal syntax, float bounds and command stores.
   `TestSprintPlayerFramesParity` counts player and world frames through five
   sprints, including the next frozen player frame after each report.
+  `TestNaturalSpawnArenaParity` requires a decoded completion message
+  and a world clock check for each of four longer sprints.
   A second player verifies ordered state and step broadcasts, including
   the remaining step count in a join snapshot.
   `TestTeamComponentCommandParity` checks styled names
@@ -35327,3 +35329,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSharedMapTerrainParity` checks both packet streams through eight transitions, including exact colors, marker order, the one-column edge and three two-pixel changes. `TestMapCarrierMarkerOrder` checks gaps, simultaneous arrivals and separate map IDs. `TestHeldMapNetherParity` and `TestHeldMapEndParity` compare ten pairs of packet hashes, fully reconstructed planes and flushed saved pixels. The Nether test checks rotation against the measured game time before normalizing that single byte for the hash.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The End sample uses placed blocks in the void. End generation, banner toggles, framed maps and broader decoration interactions need separate evidence.
+
+## Slice — Explicit completion of spawn arena sprints (2026-12-25)
+
+- **Measured** the previous arena probe twice took its elapsed-clock fallback, at advances of 1,205 and 4,005 ticks. A clock query could consume the operator broadcast while waiting for its own response. The frame and copper probes already checked the native operator message structure.
+- **Implemented** a completion counter in the arena's packet reader, using the existing typed operator message decoder. It counts the nested translation with its integer rate and formatted duration. The arena sends no further command until it sees that report, then checks the elapsed game time and requires exactly one report.
+- **Pinned** `TestNaturalSpawnArenaParity` keeps its sealed and open spawn checks and requires all four sprint receipts per endpoint. `TestCopperSprintReportDecoder` exercises the message shape. `TestSprintPlayerFramesParity` separately checks exact frame counts with a frozen clock.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The arena runs on a live clock. Its elapsed time includes normal ticks while the commands are in flight. This change strengthens the probe only.
