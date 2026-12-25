@@ -332,6 +332,12 @@ world with books stored that way, keep a backup. Those files lack the
 selected page, and loading the lectern as empty can lose the old stack
 on the next save.
 
+In the [stock client lectern check](GOAL.md#slice--survival-book-exchange-in-the-stock-client-2026-12-25),
+a player wrote and signed a book on vanilla, took it from a lectern on
+mc-go, then wrote and signed a second book. The second book reopened on
+page two after a cold restart and again on vanilla. Taking the book put
+both signed originals in the same inventory.
+
 A Java 26.2 left click carrying an older revision also applies to the live
 crafting grid or cartography table's additional-input slot, then refreshes
 the menu.
