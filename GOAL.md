@@ -418,6 +418,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Directional shared-face collision gates and source-only waterloggable
       containers are wire-pinned; animated shulker and moving-piston collision
       consumers now have scoped pins, with remaining physical consumers open.
+      TestMovingPistonCollisionParity checks all 80 targets after a
+      fresh teleport and a measured player tick.
       Scheduled block/fluid deadlines and repeated intervals are wire-pinned.
       `TestProjectileSyncParity` checks the arrow tracker through continuous
       steps, freeze and full position corrections on long displacements.
@@ -35929,3 +35931,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestBeaconPacketFieldsParity compares 18 wire inputs, including both ends of the effect registry. TestBeaconPaidSpectatorParity verifies the sound, payment, both menus and stored powers. TestBeaconReachParity and TestBeaconReplacementParity preserve the other viewer's state on stale requests. The replacement check also requires the dropped payment’s periodic zero move and removal on both clients.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The packet inventory now has 164 checked and 92 partial entries. The Set Beacon result concerns packet handling. It does not establish every beam, effect duration or inventory interaction.
+
+## Slice — Moving piston position receipts (2026-12-25)
+
+- **Measured** Two unchanged runs missed different eastward retraction movements on the official server. Each returned the previous reset position, 3.4. Both runs matched all 80 expected positions on Go. A fixed delay could finish before a new teleport had been acknowledged.
+- **Implemented** Require a matching absolute position packet before a unique command marker. The reader confirms the teleport and echoes its coordinates. Query the server's starting position before sending one movement, then count a player frame before reading the result.
+- **Pinned** TestMovingPistonCollisionParity keeps the original eight scenarios, five phases, two targets per phase and all block predicates. TestPistonItemPushParity covers the dropped item control.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The world clock advances only by the original piston steps. The extra player frames are for admitting movement and do not change any expected coordinate.

@@ -289,8 +289,8 @@ Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions
 with native templates, jigsaw editor/generation, test-block editors and
 test-instance controller records/reset/native saves,
-block-entity update coalescing, moving-piston collision timing and measured
-dropped-item pushes, retracting source-base ejection of NoGravity armor stands
+block-entity update coalescing, moving-piston collision timing from confirmed
+player positions, measured dropped-item pushes, retracting source-base ejection of NoGravity armor stands
 and NoGravity dropped items in all six directions,
 container validity, chest events and ordinary main/offhand placement and consumption.
 Double-click collection in an ordinary Java 26.2 chest uses live slots and

@@ -50,6 +50,39 @@ func TestMovingPistonCollisionParity(t *testing.T) {
 		}
 		sendCommand(t, pw, "gamemode creative @s")
 		sendCommand(t, pw, "tick freeze")
+
+		setupPlayerTickBarrierBB(t, pw)
+		collect := func(marker string) []string { return waitForExactSayBB(t, sink, marker, 15*time.Second) }
+		// The reader acknowledges and echoes the teleport before receiving
+		// the following marker. A position query alone can still describe
+		// the earlier probe's correction, which has the same coordinates.
+		startProbe := func(x, y float64) {
+			serial++
+			marker := fmt.Sprintf("PISSTART%dX", serial)
+			sendCommand(t, pw, fmt.Sprintf("tp @s %.2f %.2f 0.5", x, y))
+			sendCommand(t, pw, "say "+marker)
+			syncPrefix := fmt.Sprintf("%#x:", server.IDPlaySyncPos)
+			found := false
+			for _, line := range collect(marker) {
+				body, ok := strings.CutPrefix(line, syncPrefix)
+				if !ok {
+					continue
+				}
+				_, pos, known, valid := resolveSinkTeleport([]byte(body), [3]float64{}, [3]bool{})
+				if !valid {
+					t.Fatalf("%s malformed teleport %x", marker, body)
+				}
+				found = known == [3]bool{true, true, true} && math.Abs(pos[0]-x) < 1e-6 && pos[1] == y && pos[2] == .5
+			}
+			if !found {
+				t.Fatalf("%s missing absolute teleport to %g %g .5", marker, x, y)
+			}
+			sx, sy := dataGetVec2(t, sink, pw, "@s", "Pos")
+			if math.Abs(sx-x) > 1e-6 || math.Abs(sy-y) > 1e-6 {
+				t.Fatalf("%s setup at %g %g want %g %g", marker, sx, sy, x, y)
+			}
+		}
+
 		var out []float64
 		for _, tc := range cases {
 			sign := tc.sign
@@ -120,11 +153,7 @@ func TestMovingPistonCollisionParity(t *testing.T) {
 				}
 				for j, target := range probes {
 					start := wx(3.4)
-					sendCommand(t, pw, fmt.Sprintf("tp @s %.2f %.2f 0.5", start, y))
-					sx, _ := dataGetVec2(t, sink, pw, "@s", "Pos")
-					if math.Abs(sx-start) > 1e-6 {
-						t.Fatalf("%s %s phase%d setupx=%v", addr, tc.name, phase, sx)
-					}
+					startProbe(start, y)
 					var b protocol.Buffer
 					b.Double(wx(target))
 					b.Double(y)
@@ -133,7 +162,7 @@ func TestMovingPistonCollisionParity(t *testing.T) {
 					if err := pw.WritePacket(server.IDPlayMovePosSB, b.Bytes()); err != nil {
 						t.Fatal(err)
 					}
-					time.Sleep(100 * time.Millisecond)
+					waitPlayerTicksBB(t, pw, collect, fmt.Sprintf("PISMOVE%dX", serial), 1)
 					got, _ := dataGetVec2(t, sink, pw, "@s", "Pos")
 					accepted := phase == 0 || (phase == 1 && j == 1)
 					if tc.kind == "retract" {
@@ -152,8 +181,7 @@ func TestMovingPistonCollisionParity(t *testing.T) {
 						t.Errorf("%s %s phase%d target%.2f got%v want%v", addr, tc.name, phase, target, got, want)
 					}
 				}
-				sendCommand(t, pw, fmt.Sprintf("tp @s %.2f %.2f 0.5", wx(3.4), y))
-				dataGetVec2(t, sink, pw, "@s", "Pos")
+				startProbe(wx(3.4), y)
 				if phase < 4 {
 					shulkerStepTicks(t, pw, sink, 1)
 				}
