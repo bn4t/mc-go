@@ -161,8 +161,9 @@ type ItemStack struct {
 	// map id is itself 0). MapPost is minecraft:map_post_processing
 	// stored likewise: 0 absent, mapPostLock / mapPostScale the
 	// internal encodings — the wire writes MapPost-1 (lock 0, scale 1).
-	MapID   int32 `json:"map_id,omitempty"`
-	MapPost int32 `json:"map_post,omitempty"`
+	MapID    int32        `json:"map_id,omitempty"`
+	MapPatch mapItemPatch `json:"map_patch,omitzero"`
+	MapPost  int32        `json:"map_post,omitempty"`
 	// FireworkExp is the minecraft:firework_explosion component — the
 	// one explosion a firework_star carries. Canonical string
 	// "shape|c1,c2|f1,f2|trail|twinkle" (shape name, comma-separated
@@ -255,7 +256,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.LootTable == other.LootTable && it.LootSeed == other.LootSeed &&
 		it.BookWritable == other.BookWritable && it.BookWritten == other.BookWritten &&
 		it.Trim == other.Trim &&
-		it.MapID == other.MapID && it.MapPost == other.MapPost &&
+		it.MapID == other.MapID && it.MapPost == other.MapPost && it.MapPatch == other.MapPatch &&
 		it.BaseColor == other.BaseColor &&
 		it.FireworkExp == other.FireworkExp && it.Fireworks == other.Fireworks &&
 		it.Dye == other.Dye && it.DyedColor == other.DyedColor && it.hasDyedColor() == other.hasDyedColor() &&
@@ -372,8 +373,10 @@ const (
 	// map_id is a bare VarInt (MapId wraps the data id); the map
 	// post-processing enum is a bare VarInt too — lock 0, scale 1
 	// (measured on 26.2: MapPostProcessing { LOCK, SCALE }).
-	compMapID   = 46
-	compMapPost = 48
+	compMapColor       = 45
+	compMapID          = 46
+	compMapDecorations = 47
+	compMapPost        = 48
 
 	// dye is a bare DyeColor VarInt (DyeColor.STREAM_CODEC is BY_ID);
 	// dyed_color is the DyedItemColor rgb as one big-endian int
@@ -524,6 +527,7 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.MapID != 0 {
 		add++
 	}
+	add += it.MapPatch.count()
 	if it.MapPost != 0 {
 		add++
 	}
@@ -724,6 +728,7 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(compMapID)
 		b.VarInt(it.MapID - 1)
 	}
+	it.MapPatch.write(b)
 	if it.MapPost != 0 {
 		b.VarInt(compMapPost)
 		b.VarInt(it.MapPost - 1)

@@ -1273,7 +1273,8 @@ middle-clicking an item with an empty cursor copies a full stack. Copying
 a 2×2 result leaves the ingredients and crafting statistic unchanged.
 
 On 26.2, the server checks the client's inventory predictions for damage,
-repair cost, literal names, enchantments, map IDs, potion duration, ominous
+repair cost, literal names, enchantments, map IDs, map colors, target markers,
+translated explorer map names, potion duration, ominous
 bottle level, dye and dyed color, instruments, note block sounds and selected
 fish and axolotl variants. It also checks removal of the instrument and swing
 animation. Unsupported components still receive corrections.

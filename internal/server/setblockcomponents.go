@@ -47,6 +47,7 @@ func modeledItemComponents(base ItemStack, components map[string]any) ItemStack 
 	patch.CustomData = base.CustomData
 	patch.normalizeSwingAnimation()
 	patch.normalizeUseCooldown()
+	patch.normalizeMapDecorations()
 	patch.rememberComponentKeys(keys)
 	return patch
 }

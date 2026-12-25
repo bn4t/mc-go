@@ -307,6 +307,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       incomplete.
       Native filled maps preserve their shared allocation sequence and saved
       records across dimensions and both directions of the 26.2 handoff.
+      `TestExplorerMapComponentParity` checks decorated map item bytes,
+      typed inventory components and predicted pickup and replacement.
 - [~] Chunk streaming, light packet. `TestFullChunkWindowParity`
       checks every stationary view distance from 2 to 32 and back.
       `TestChunkWindowParity` covers default and late preferences.
@@ -35241,3 +35243,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** Exercise `TestLootParity` with the tagged helpers and `TestFrozenItemPickupParity` as a second decoder consumer. Check both the default build and the tagged test package.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. No gameplay code or loot assertions changed.
+
+## Slice — Explorer map item components and predicted clicks (2026-12-25)
+
+- **Measured** The savanna map carries four components in order. The item encodes its map ID as a VarInt, its target as a compound with double coordinates and float rotation, its color as a signed int and its name as a translation. Vanilla kept colors 0 and -1 and omitted the default empty decorations on a filled map.
+- **Implemented** Keep the typed patch on each stack across the slot codec, command parsing, inventory comparison, block entities and native and compact saves. Compare component checksums independently of their wire order.
+- **Pinned** `TestExplorerMapComponentParity` checks three complete slot packets, the inventory compounds, predicted pickup and placement, and the absence of corrections. Unit controls round-trip the 136-byte offer item and reject each missing or incorrect checksum.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The translated name support here covers a single filled-map key. General styled translations and arbitrary item component combinations remain partial.

@@ -116,11 +116,11 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		return nil
 	case compDamage, compRepairCost, compBaseColor, compOminousBottleAmplifier, compMapID, compMapPost, compDye, compRarity, compSalmonSize, compAxolotlVariant, compTropicalPattern, compTropicalBaseColor, compTropicalPatternColor:
 		return integer()
-	case compDyedColor:
+	case compDyedColor, compMapColor:
 		return fixed(4)
 	case compCustomName, compItemName:
 		return t.nbt(r, b, false, depth+1)
-	case compCustomData, compBlockEntityData:
+	case compCustomData, compBlockEntityData, compMapDecorations:
 		if typ == compBlockEntityData {
 			if err := mapBuiltin(slotBlockEntityDomain, false); err != nil {
 				return err

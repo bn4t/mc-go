@@ -1163,6 +1163,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	patch.Count = count
 	patch.normalizeSwingAnimation()
 	patch.normalizeUseCooldown()
+	patch.normalizeMapDecorations()
 	return patch, reply{}, true
 }
 
@@ -1268,6 +1269,12 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				it.BookWritable = ""
 			case "written_book_content":
 				it.BookWritten = ""
+			case "map_color":
+				it.MapPatch.Color, it.MapPatch.ColorSet = 0, false
+			case "map_decorations":
+				it.MapPatch.Decorations = ""
+			case "item_name":
+				it.MapPatch.Translation = ""
 			case "map_id":
 				it.MapID = 0
 			case "map_post_processing":
@@ -1403,6 +1410,24 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			} else {
 				it.Ench = levels
 			}
+		case "map_color":
+			color, ok := nbtCodecInt(snbtToValue(vtag))
+			if !ok {
+				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			}
+			it.MapPatch.Color, it.MapPatch.ColorSet = color, true
+		case "map_decorations":
+			data, ok := mapDecorations(snbtToValue(vtag))
+			if !ok {
+				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			}
+			it.MapPatch.Decorations = data
+		case "item_name":
+			name, ok := mapTranslation(snbtToValue(vtag))
+			if !ok {
+				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			}
+			it.MapPatch.Translation = name
 		case "map_id":
 			// MapId is a bare int: filled_map[map_id=3].
 			if vtag.kind != snbtNumber {

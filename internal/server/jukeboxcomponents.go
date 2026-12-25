@@ -28,6 +28,7 @@ func jukeboxDiscComponents(disc ItemStack) map[string]any {
 	if disc.MapID != 0 {
 		out["minecraft:map_id"] = disc.MapID - 1
 	}
+	disc.MapPatch.save(out)
 	if disc.BannerPatterns != "" {
 		list := nbt.List{Elem: nbt.TagCompound}
 		for _, layer := range strings.Split(disc.BannerPatterns, ",") {

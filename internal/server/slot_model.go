@@ -189,6 +189,10 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 			if err != nil {
 				return ItemStack{}, err
 			}
+			if name, ok := mapTranslation(value); ok {
+				it.MapPatch.Translation = name
+				break
+			}
 			compound, ok := value.(map[string]any)
 			if !ok || len(compound) != 1 || compound["translate"] != "block.minecraft.ominous_banner" {
 				return ItemStack{}, fmt.Errorf("slot: custom item_name unmodeled")
@@ -223,6 +227,22 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 			}
 			it.BottleAmpSet = true
 			it.BottleAmp = value
+		case compMapDecorations:
+			value, err := (&slotProjector{}).readNBT(r, false, 0)
+			if err != nil {
+				return ItemStack{}, err
+			}
+			data, ok := mapDecorations(value)
+			if !ok {
+				return ItemStack{}, fmt.Errorf("slot: invalid map decorations")
+			}
+			it.MapPatch.Decorations = data
+		case compMapColor:
+			value, err := r.Int()
+			if err != nil {
+				return ItemStack{}, err
+			}
+			it.MapPatch.Color, it.MapPatch.ColorSet = value, true
 		case compMapID:
 			value, err := r.VarInt()
 			if err != nil || value < 0 || value == 1<<31-1 {
@@ -289,6 +309,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 	}
 	it.normalizeSwingAnimation()
 	it.normalizeUseCooldown()
+	it.normalizeMapDecorations()
 	it.rememberPatchOrder(string(order))
 	return it, nil
 }

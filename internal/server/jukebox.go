@@ -305,6 +305,7 @@ func jukeboxDiscFromNBT(fields map[string]any) ItemStack {
 	if patch, _, ok := parseItemPatch(strings.Join(entries, ","), 0); ok {
 		patch.ID, patch.Count = disc.ID, disc.Count
 		patch.normalizeUseCooldown()
+		patch.normalizeMapDecorations()
 		patch.Trim = disc.Trim
 		if ominous {
 			patch.Ominous = true

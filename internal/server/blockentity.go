@@ -739,6 +739,7 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	if it.MapID != 0 {
 		comps["minecraft:map_id"] = it.MapID - 1
 	}
+	it.MapPatch.save(comps)
 	if it.BottleAmpSet {
 		comps["minecraft:ominous_bottle_amplifier"] = it.BottleAmp
 	}

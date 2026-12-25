@@ -67,6 +67,39 @@ func slotMapChecksum(pairs []uint64) uint32 {
 	return crc32.Checksum(append(raw, 3), slotChecksumTable)
 }
 
+func slotDoubleChecksum(n float64) uint32 {
+	raw := [9]byte{11}
+	binary.LittleEndian.PutUint64(raw[1:], math.Float64bits(n))
+	return crc32.Checksum(raw[:], slotChecksumTable)
+}
+
+func slotDecorationChecksum(encoded itemCustomData) (uint32, bool) {
+	decorations := encoded.compound()
+	if decorations == nil {
+		return 0, false
+	}
+	pair := func(key string, sum uint32) uint64 { return uint64(slotStringChecksum(key))<<32 | uint64(sum) }
+	pairs := make([]uint64, 0, len(decorations))
+	for id, v := range decorations {
+		d, _ := v.(map[string]any)
+		kind, typeOK := d["type"].(string)
+		x, xOK := d["x"].(float64)
+		z, zOK := d["z"].(float64)
+		rotation, rotationOK := d["rotation"].(float32)
+		if !typeOK || !xOK || !zOK || !rotationOK || len(d) != 4 {
+			return 0, false
+		}
+		value := slotMapChecksum([]uint64{
+			pair("type", slotStringChecksum(kind)),
+			pair("x", slotDoubleChecksum(x)),
+			pair("z", slotDoubleChecksum(z)),
+			pair("rotation", slotNumberChecksum(10, math.Float32bits(rotation))),
+		})
+		pairs = append(pairs, pair(id, value))
+	}
+	return slotMapChecksum(pairs), true
+}
+
 // Consume each prediction from a local copy. Leftover fields mean the
 // client missed a component. Unknown, duplicate and absent fields cannot
 // suppress a correction either.
@@ -98,6 +131,8 @@ func (p hashedSlotPrediction) matches(actual ItemStack) bool {
 			return false
 		}
 	}
+	// A component map's checksum is independent of its wire order.
+	actual.patchOrder = ""
 	return actual == (ItemStack{ID: p.id, Count: p.count})
 }
 
@@ -111,6 +146,21 @@ func (it *ItemStack) takePredictionChecksum(kind int32) (uint32, bool) {
 		n := it.RepairCost
 		it.RepairCost = 0
 		return slotIntChecksum(n), n != 0
+	case compMapColor:
+		color, set := it.MapPatch.Color, it.MapPatch.ColorSet
+		it.MapPatch.Color, it.MapPatch.ColorSet = 0, false
+		return slotIntChecksum(color), set
+	case compMapDecorations:
+		encoded := it.MapPatch.Decorations
+		it.MapPatch.Decorations = ""
+		return slotDecorationChecksum(encoded)
+	case compItemName:
+		name := it.MapPatch.Translation
+		it.MapPatch.Translation = ""
+		if name == "" {
+			return 0, false
+		}
+		return slotMapChecksum([]uint64{uint64(slotStringChecksum("translate"))<<32 | uint64(slotStringChecksum(name))}), true
 	case compMapID:
 		n := it.MapID
 		it.MapID = 0
