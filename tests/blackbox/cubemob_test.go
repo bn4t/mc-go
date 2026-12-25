@@ -23,11 +23,7 @@ func TestCubeHopParity(t *testing.T) {
 	run := func(name, addr string) (cubeTrace, cubeTrace, float64, float64) {
 		p := newCubeProbe(t, name, addr)
 		defer p.c.Close()
-		p.command("gamemode spectator @s")
-		p.command("tp @s 8.5 -60 25")
-		p.command("gamerule do_mob_spawning false")
-		p.command("tick rate 40")
-		p.command("tick freeze")
+		p.prepareArena()
 
 		slime := &cubeTrace{name: "slime", selector: "@e[type=slime,tag=CubeHopS,limit=1]"}
 		p.bodies = append(p.bodies, slime)

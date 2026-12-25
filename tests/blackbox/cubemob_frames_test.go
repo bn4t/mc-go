@@ -198,28 +198,88 @@ func (p *cubeProbe) step(n int) {
 	}
 }
 
-func (p *cubeProbe) position(b *cubeTrace) [3]float64 {
+// A pairing packet alone does not establish an entity-ticking column.
+// Observe a world step on both columns before the cubes even exist.
+// This preserves the first-step assertion and the opposite ID phases.
+func (p *cubeProbe) prepareArena() {
 	p.t.Helper()
-	for _, line := range p.command("data get entity " + b.selector + " Pos") {
-		if !strings.Contains(line, "data.entity.query") {
-			continue
+	p.command("gamemode spectator @s")
+	p.command("tp @s 8.5 -60 25")
+	p.reply("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
+	p.command("tick rate 40")
+	p.command("tick freeze")
+	var clocks [2]string
+	for i, x := range []float64{8.5, 28.5} {
+		tag := fmt.Sprintf("CubeClock%d", i)
+		clocks[i] = "@e[type=item,tag=" + tag + ",limit=1]"
+		p.reply(fmt.Sprintf(`summon item %.1f -50 8.5 {Tags:["%s"],NoGravity:1b,Item:{id:"minecraft:stone",count:1}}`, x, tag), "commands.summon.success")
+	}
+	ages := func() (a [2]int) {
+		for i, selector := range clocks {
+			n, ok := p.data(selector, "Age").(float64)
+			if !ok || n < 0 || n != math.Trunc(n) {
+				p.t.Fatalf("bad %s age %v", selector, n)
+			}
+			a[i] = int(n)
 		}
-		v, ok := parseSNBT(line)
-		values, valid := v.([]any)
-		if !ok || !valid || len(values) != 3 {
-			continue
+		return
+	}
+	last := ages()
+	for range 20 {
+		p.step(1)
+		next := ages()
+		p.t.Logf("cube column ages %v to %v", last, next)
+		if next == [2]int{last[0] + 1, last[1] + 1} {
+			return
 		}
-		var pos [3]float64
-		for i := range pos {
-			pos[i], valid = hrNum(values[i])
-			if !valid || math.IsNaN(pos[i]) || math.IsInf(pos[i], 0) {
-				p.t.Fatal("invalid physical cube position")
+		for i, n := range next {
+			if n < last[i] || n > last[i]+1 {
+				p.t.Fatalf("clock %d age %d to %d", i, last[i], n)
 			}
 		}
-		return pos
+		last = next
 	}
-	p.t.Fatalf("missing %s physical position", b.name)
-	return [3]float64{}
+	p.t.Fatalf("cube columns did not tick together, ages %v", last)
+}
+
+func (p *cubeProbe) reply(command, key string) []any {
+	p.t.Helper()
+	for _, line := range p.command(command) {
+		if k, args, ok := componentArgs(line); ok && k == key {
+			return args
+		}
+	}
+	p.t.Fatalf("no %s for %q", key, command)
+	return nil
+}
+
+func (p *cubeProbe) data(selector, path string) any {
+	p.t.Helper()
+	args := p.reply("data get entity "+selector+" "+path, "commands.data.entity.query")
+	if len(args) != 2 {
+		p.t.Fatalf("bad %s %s arguments %v", selector, path, args)
+	}
+	r := snbtReader{s: mobKBComponentTextBB(args[1])}
+	v := r.value()
+	if r.truncated || v == nil {
+		p.t.Fatalf("bad %s %s data %v", selector, path, args[1])
+	}
+	return v
+}
+
+func (p *cubeProbe) position(b *cubeTrace) (pos [3]float64) {
+	p.t.Helper()
+	values, valid := p.data(b.selector, "Pos").([]any)
+	if !valid || len(values) != 3 {
+		p.t.Fatalf("bad %s position %v", b.name, values)
+	}
+	for i := range pos {
+		pos[i], valid = hrNum(values[i])
+		if !valid || math.IsNaN(pos[i]) || math.IsInf(pos[i], 0) {
+			p.t.Fatal("invalid physical cube position")
+		}
+	}
+	return
 }
 
 // A per-frame physical acceleration check does not compare random headings.
@@ -230,11 +290,7 @@ func TestCubeHopDrivePhaseParity(t *testing.T) {
 	defer targets.cleanup()
 	for _, leg := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		p := newCubeProbe(t, leg.name, leg.addr)
-		p.command("gamemode spectator @s")
-		p.command("tp @s 8.5 -60 25")
-		p.command("gamerule do_mob_spawning false")
-		p.command("tick rate 40")
-		p.command("tick freeze")
+		p.prepareArena()
 		p.bodies = []*cubeTrace{
 			{name: "slime", selector: "@e[type=slime,tag=CubeProbeS,limit=1]"},
 			{name: "magma_cube", selector: "@e[type=magma_cube,tag=CubeProbeM,limit=1]"},

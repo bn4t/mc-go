@@ -548,6 +548,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestCubeBoundsParity` checks the three positive collision faces and
       eye heights of slimes, magma cubes and sulfur cubes at ten sizes
       and ages, including a baby with a custom size.
+      `TestCubeHopDrivePhaseParity` establishes both ticking columns, then
+      checks the first movement and 40 steps of driven and coasting motion.
       `TestMobAirMotionWireParity` checks precise spawn velocity, NoAI
       release and the impact packet sequence through a quiet frame.
       `TestMobFallNativeHandoff` checks the first AI reset on both
@@ -35453,3 +35455,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSulfurCubePickupParity` checks 100 entity snapshots, remaining item counts, spawn and collection identities, sound body except random seed, equipment bytes and removal timing. Unit cases include component retention, item availability, death and non-player equipment drops. `TestThrownItemPickupParity` covers the piglin and sulfur cube advancement paths.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Ordering among competing mobs and multiple nearby stacks, direct hand feeding and priming remain open.
+
+## Slice — Cube hop column readiness (2026-12-25)
+
+- **Measured** On the cube bounds regression run, the official magma cube at (28.5, −60, 8.5) had zero first-step horizontal displacement before a normal hop. The configuration used an obsolete spawning rule and established pairing without an independent tick witness. The new official run advanced both item ages from 0 to 1 before summoning the cubes.
+- **Implemented** Require a successful 26.2 `spawn_mobs` rule change and a one-step increment on two hovering items in the spawn columns. Read age and position from the typed query value. Keep the original spawn positions, two opposite ID phases, first-step range and subsequent acceleration tolerances.
+- **Pinned** `TestCubeHopDrivePhaseParity` still checks the first movement and 40 individual world steps. `TestCubeHopParity` keeps the 80-step slime and 200-step magma cube observations, velocity and contact checks. Both passed against the official server and Go with independent age receipts.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The initial failure remains in the bounds log. These receipts establish the new starting conditions without attributing the earlier failure to a specific cause. Random jump timing and fluid transitions remain open.
