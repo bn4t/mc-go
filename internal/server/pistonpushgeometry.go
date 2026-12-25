@@ -17,7 +17,7 @@ func pistonForwardContact(body cellBox, boxes []cellBox, axis int, sign, step fl
 			b[axis+3] = b[axis]
 			b[axis] -= step
 		}
-		if !pistonBoxesIntersect(body, b) {
+		if !body.intersects(b) {
 			continue
 		}
 		penetration := b[axis+3] - body[axis]
@@ -27,10 +27,6 @@ func pistonForwardContact(body cellBox, boxes []cellBox, axis int, sign, step fl
 		amount = math.Max(amount, math.Min(step, penetration))
 	}
 	return amount
-}
-
-func pistonBoxesIntersect(a, b cellBox) bool {
-	return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]
 }
 
 func pistonMotionAxis(dir rsDir) (axis int, sign float64) {
@@ -65,7 +61,7 @@ func pistonPositionCarriedBoxes(mp movingPiston, boxes []cellBox, progress float
 // The rear face must remain on the base's interior side within .01: an
 // entity already escaping behind the base is not pulled back through it.
 func pistonBaseBackoff(body, base cellBox, axis int, motionSign, step float64) float64 {
-	if !pistonBoxesIntersect(body, base) {
+	if !body.intersects(base) {
 		return 0
 	}
 	rearCut, clearance := math.Max(0, base[axis]-body[axis]), base[axis+3]-body[axis]

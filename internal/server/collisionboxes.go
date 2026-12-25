@@ -12,6 +12,12 @@ import (
 // AABB list.
 type cellBox [6]float64
 
+// Both boxes use the same coordinate space. Touching faces alone
+// have no overlapping volume.
+func (a cellBox) intersects(b cellBox) bool {
+	return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]
+}
+
 // collisionBoxesOf decomposes a block state into its collision boxes
 // — the blocks whose getCollisionShape isn't the unit cube, measured
 // from the 26.2 decompiled constants (SlabBlock.column(16,0,8),

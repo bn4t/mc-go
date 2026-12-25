@@ -966,6 +966,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   compare 51 clicks against private slots and both inventory sections.
   TestBeaconValidChoicesParity pays for all 32 accepted combinations
   across levels zero through four and compares both menus.
+  TestBeaconEffectRadiusParity and TestBeaconConstructRadiusParity
+  check body overlap, scaled players and spectator exclusions at the
+  separate power and construction boundaries.
   Empty, fluid and mob buckets share one measured use path,
   with cod/axolotl/tadpole release pinned from a player and a dispenser by
   `TestBucketParity`/`TestDispenserMobBucketParity`. Bucket replacement also checks both
@@ -35811,3 +35814,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBeaconPaymentClicksParity` and `TestBeaconPaymentRoutesParity` trace 51 left, right, shift and hotbar clicks with two viewers, exact stacks, cursor corrections and menu revisions. `TestBeaconValidChoicesParity` spends 32 ingots and checks payment consumption, selection sounds and just the changed power values for both viewers across five levels. `TestBeaconPaymentCapacity` and `TestBeaconQuickMoveDestinations` cover the inventory rules directly.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases do not establish drag distribution, every custom item component or all other menus.
+
+## Slice — Beacon power range and construction credit (2026-12-25)
+
+- **Measured** For a level-one beacon at (8, −40, 8) the official server gave Speed to a standing player at X 29.3 and withheld it at X 29.30000005. Feet at Y −61.8 fell outside while Y −61.7999999 qualified. At double scale, X 18.6 earned construction credit and X 18.6000001 earned only Speed. Spectators in the center received neither, while a supported survival player received both.
+- **Implemented** Both areas use the player's current collision box and require positive overlap on all three axes. The construction box remains centered four blocks below the beacon. Power range grows with pyramid level and has the extra dimension height above it. Shared the strict box intersection calculation with piston collision checks.
+- **Pinned** `TestBeaconEffectRadiusParity` checks 11 actual positions, including opposite sides, a corner, below the base and high overhead. `TestBeaconConstructRadiusParity` rebuilds the beacon for 15 activations, comparing advancement progress with Speed packets at both scales. `TestBeaconBodyOverlap` and `TestCellBoxTouchingFaces` exercise the geometry directly.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The first unsupported survival control tripped vanilla's flying check. The corrected case supplies solid footing before the 80-tick step. These comparisons cover standing players at two scales, not every pose or dimension.

@@ -196,15 +196,10 @@ func (s *Server) scanBeaconBeam(d *dimension, pos world.Pos, be *beaconEnt) bool
 	return true
 }
 
-// beaconApplyEffects is BeaconBlockEntity.applyEffects on the 80-tick
-// rescan cadence: every player inside the power box gets the chosen
-// primary re-applied, and at level 4 a distinct secondary alongside it.
-// The box is the block pos inflated by levels*10+10 then stretched to
-// the top of the world, so a player anywhere above the beacon but not
-// deeper than the base is in range. Duration is (9+levels*2)*20 ticks —
-// long enough to bridge the 80-tick gap — and the amplifier climbs to 1
-// only when the secondary slot boosts the same effect on a maxed
-// pyramid.
+// Beacon powers reach non-spectators whose body intersects the block
+// box expanded by ten blocks per level plus ten, with the upper face
+// extended by a dimension height. A matching secondary at level four
+// boosts the primary, while a distinct secondary adds a second effect.
 func (s *Server) beaconApplyEffects(d *dimension, pos world.Pos, be *beaconEnt) {
 	if be.primary == "" {
 		return
@@ -225,23 +220,27 @@ func (s *Server) beaconApplyEffects(d *dimension, pos world.Pos, be *beaconEnt) 
 			sid, hasSec = id, true
 		}
 	}
-	xMin, xMax := float64(pos.X)-dist, float64(pos.X)+1+dist
-	zMin, zMax := float64(pos.Z)-dist, float64(pos.Z)+1+dist
-	yMin, yMax := float64(pos.Y)-dist, float64(pos.Y)+1+dist+float64(d.height)
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess.state.Load() != StatePlay || !sess.spawned.Load() || sess.dimName() != d.name {
-			return true
-		}
-		x, y, z, _, _, _ := sess.Pos()
-		if x < xMin || x > xMax || z < zMin || z > zMax || y < yMin || y > yMax {
-			return true
-		}
+	x, y, z := float64(pos.X), float64(pos.Y), float64(pos.Z)
+	area := cellBox{x - dist, y - dist, z - dist, x + 1 + dist, y + 1 + dist + float64(d.height), z + 1 + dist}
+	s.forEachBeaconPlayer(d, area, func(sess *Session) {
 		// A first application requests blending as well as ambient,
 		// visible particles and icon. Refresh clears the blend bit.
 		s.applyMobEffectWire(sess, pid, amp, duration, false, 0x0f)
 		if hasSec {
 			s.applyMobEffectWire(sess, sid, 0, duration, false, 0x0f)
+		}
+	})
+}
+
+func (s *Server) forEachBeaconPlayer(d *dimension, area cellBox, visit func(*Session)) {
+	s.sessions.Range(func(_, v any) bool {
+		sess := v.(*Session)
+		if sess.state.Load() != StatePlay || !sess.spawned.Load() || sess.dimName() != d.name || sess.mode() == GameModeSpectator {
+			return true
+		}
+		x, y, z, _, _, _ := sess.Pos()
+		if area.intersects(s.playerBodyBox(sess, x, y, z)) {
+			visit(sess)
 		}
 		return true
 	})
@@ -334,22 +333,13 @@ func (s *Server) beaconBaseDepth(d *dimension, pos world.Pos) int {
 	return depth
 }
 
-// fireConstructBeaconNear grants construct_beacon(level) to every
-// player inside vanilla's activation box around the beacon: x/z ±10,
-// y from pos.Y-9 to pos.Y+5 (the AABB corner at pos.Y-4 inflated by 5).
+// Constructing a beacon awards nearby players in a separate box
+// centered four blocks below its base, with no upward extension.
 func (s *Server) fireConstructBeaconNear(d *dimension, pos world.Pos, levels int) {
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess.state.Load() != StatePlay || !sess.spawned.Load() || sess.dimName() != d.name {
-			return true
-		}
-		x, y, z, _, _, _ := sess.Pos()
-		if x >= float64(pos.X-10) && x <= float64(pos.X+10) &&
-			z >= float64(pos.Z-10) && z <= float64(pos.Z+10) &&
-			y >= float64(pos.Y-9) && y <= float64(pos.Y+5) {
-			s.fireConstructBeacon(sess, levels)
-		}
-		return true
+	x, y, z := float64(pos.X), float64(pos.Y), float64(pos.Z)
+	area := cellBox{x - 10, y - 9, z - 10, x + 10, y + 5, z + 10}
+	s.forEachBeaconPlayer(d, area, func(sess *Session) {
+		s.fireConstructBeacon(sess, levels)
 	})
 }
 

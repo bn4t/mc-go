@@ -947,6 +947,11 @@ let the beam through. Stone and tinted glass block it. An obstruction
 suspends effects and sound while keeping the last pyramid level. The
 selection sound follows the last completed scan. Pyramid checks and
 effect refreshes run every 80 ticks of world age, including after restart.
+A player's body must overlap the relevant area to receive a power or earn
+construction credit. A larger player can reach farther across an edge.
+The construction area extends ten blocks horizontally, nine below and five
+above the beacon's block coordinates. Effects reach farther and extend up
+through the dimension. Spectators receive neither.
 
 Overworld and End clocks retain independent totals, fractions, rates and pause
 state across native saves and restart. `/time set` and `/time add` use the source
