@@ -561,7 +561,10 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Damage, health, death, drops, XP
       Entity drops have 137 named-sequence comparisons. `TestEntityLootSourceParity`
       separates attacker and projectile and checks both accepted and rejected
-      ghast hits. Mob reward tests check 148 deaths, including juvenile
+      ghast hits. `TestGhastShootParity` and `TestGhastDiagonalParity` check
+      three consecutive fireballs per bearing, exact launch bytes, owner,
+      charge transitions, warning, recovery and a redirected hit.
+      Mob reward tests check 148 deaths, including juvenile
       and equipment cases. `TestMobExperienceMergeParity` covers seven
       award placements with all forty ID residues represented.
       Custom gear effects and complete equipment drop coverage remain open.
@@ -35366,3 +35369,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEntityDataArgument` supplies misleading lists and compounds, binary hover data, a valid orb and missing or truncated values. `TestMobExperienceMergeParity` exercises the actual orb value, count and age in multi-orb scenes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the test reader only. It does not extend the server's command grammar.
+
+## Slice — ghast launch vectors and charge tracking (2026-12-25)
+
+- **Measured** Vanilla fired at game times 72, 132 and 192 on the axial line and 66, 126 and 186 on the diagonal. Warning 1015 led each shot by ten ticks. The charging flag appeared one tick after the warning and cleared on the first tracking pass after launch with game time still frozen. Go initially rounded the velocity through signed shorts and used continuous trig for the muzzle position. `Entity.calculateViewVector` uses float degree products and the server sine table.
+- **Implemented** Use the shared view vector with the measured rounding order, retain the original double velocity for the large fireball and release changes to entry 16 after the current living tracker pass. A fresh observer can still see the current state. The fixture keeps AI active at zero flying speed so an early random flight cannot carry the shooter out of vertical range.
+- **Pinned** `TestGhastShootParity` and `TestGhastDiagonalParity` check three cycles each, matching the 33 bytes of origin, velocity and rotation plus the paired owner, and require a separate ownerless projectile to kill its target after a player attack. `TestGhastShotFrame` and `TestGhastChargeFrame` isolate encoding and the tracker handoff.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The time of initial target acquisition is random. Moving targets, obstacles during charge and other projectile types remain separate coverage.

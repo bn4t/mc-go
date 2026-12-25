@@ -1371,8 +1371,9 @@ const dragonEyeHeight = 8 * 0.85
 
 // dragonViewVector is Entity.calculateViewVector(xRot, yRot).
 func dragonViewVector(pitch, yaw float32) dvec {
-	f := float64(pitch) * 0.017453292
-	g := float64(-yaw) * 0.017453292
+	// Both degree products round to float before the table lookup.
+	f := float64(pitch * 0.017453292)
+	g := float64(-yaw * 0.017453292)
 	h, i := mthCos(g), mthSin(g)
 	j, k := mthCos(f), mthSin(f)
 	return dvec{float64(i * j), float64(-k), float64(h * j)}

@@ -10,6 +10,10 @@ import (
 func (s *Server) mobSyncLivingFrame(e *Entity) {
 	s.refreshMobCollisionScale(e)
 	s.mobSyncFlush(e)
+	if st := e.flyer; st != nil && st.chargingPending {
+		st.chargingPending = false
+		e.MetaDirty = true
+	}
 	// The first living frame reads movement speed after the tracker
 	// flush. A tracker-only frame, including one during a world freeze,
 	// must not materialize the attribute or shift its next wire update.

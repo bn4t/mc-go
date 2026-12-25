@@ -1,234 +1,202 @@
 package blackbox
 
 import (
-	"math"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
-// TestGhastShootParity pins Ghast$GhastShootFireballGoal and the
-// reflected-fireball rule (javap-measured, see internal/server/ghast.go):
-//
-//   - Shoot leg: a survival player fourteen blocks from a ghast on the
-//     same level draws the charge cycle — level event 1015 (warning) at
-//     chargeTime 10, DATA_IS_CHARGING (index 16, boolean) on the tick
-//     after, and at chargeTime 20 level event 1016 plus one fireball
-//     add_entity (data = the ghast's id) 4 blocks out along the facing
-//     and 2.5 above the ghast's feet at |delta| 0.1, the flag dropping
-//     the same tick; the next shot follows 60 ticks later
-//     (chargeTime −40 → 20). A stone + slab wall in front of the player
-//     catches the balls below the eye line, and mob_griefing is off so
-//     the blasts set no fire.
-//   - Reflect leg: an ownerless fireball batted by the player flies the
-//     player's look into a NoAI ghast — Ghast.hurtServer's
-//     isReflectedFireball arm deals 1000, so the ghast dies (entity
-//     event 3).
+// Capture all three shots and a separate player-reflected fireball. The
+// expected suffixes are X/Y/Z, LpVec3 and all three angles. IDs vary
+// across worlds, so check the owner against the paired shooter.
 func TestGhastShootParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil,
-		map[string]string{"ops.json": opsJSONFor("P")}, nil)
-	defer targets.cleanup()
-	ghastType, _ := server.EntityTypeID("ghast")
-	fbType, _ := server.EntityTypeID("fireball")
+	compareGhastShots(t, [3]int{0, -60, 14}, "3fe0000000000004c04cc000000000004025000000000000f9ff735afbf1008000")
+}
 
-	type shot struct {
-		at      time.Time
-		h, dy   float64
-		speed   float64
-		ownerOK bool
-	}
-	type result struct {
-		warn, fire     []time.Time
-		chargeOn       []time.Time
-		chargeOff      []time.Time
-		shots          []shot
-		reflectDied    bool
-		reflectFbFound bool
-	}
+func TestGhastDiagonalParity(t *testing.T) {
+	compareGhastShots(t, [3]int{5, -57, 13}, "40104188d0000000c04b400000000000402388866800000049ef7528f539007100")
+}
 
-	run := func(addr string) result {
-		var r result
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		fw := startFlyerWire(t, c, pr, pw)
-		sendCommand(t, pw, "gamemode creative P")
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		sendCommand(t, pw, "gamerule minecraft:mob_griefing false")
-		sendCommand(t, pw, "gamerule minecraft:natural_health_regeneration false")
-		sendCommand(t, pw, "tp P 0.5 -60 0.5 0 0")
-		sendCommand(t, pw, "fill -8 -60 2 8 -60 2 minecraft:stone")
-		sendCommand(t, pw, "fill -8 -59 2 8 -59 2 minecraft:stone_slab")
-		time.Sleep(800 * time.Millisecond)
-
-		start := fw.mark()
-		sendCommand(t, pw, "summon minecraft:ghast 0.5 -60 16.5")
-		time.Sleep(1500 * time.Millisecond)
-		sendCommand(t, pw, "gamemode survival P")
-		for i := 0; i < 11; i++ {
-			sendCommand(t, pw, "effect give P minecraft:instant_health 1 10 true")
-			time.Sleep(time.Second)
-		}
-		sendCommand(t, pw, "gamemode creative P")
-		tr := newFwTracker()
-		for _, p := range fw.since(0)[:start] {
-			tr.feed(p)
-		}
-		var ghastEID int32 = -1
-		for _, p := range fw.since(start) {
-			switch p.id {
-			case server.IDPlaySpawnEntity:
-				s, ok := fwDecodeSpawn(p)
-				if !ok {
-					break
+func compareGhastShots(t *testing.T, block [3]int, expected string) {
+	t.Helper()
+	tg := requireBlackboxFiles(t, map[string]string{"view-distance": "3", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor("P")}, func(s *server.Server) { s.ViewDistance = 3 })
+	defer tg.cleanup()
+	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, host.addr, "P")
+			c := &combatClock{t: t, peer: peer}
+			c.freeze()
+			c.command("gamemode creative @s", "")
+			c.command("gamerule minecraft:mob_griefing false", "commands.gamerule.set")
+			c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
+			c.command("gamerule minecraft:natural_health_regeneration false", "commands.gamerule.set")
+			c.command("kill @e[type=!player]", "")
+			place := func(x, z float64) {
+				c.command(fmt.Sprintf("tp @s %g -60 %g 0 0", x, z), "commands.teleport.success.location.single")
+				if err := peer.Move(x, -60, z, 0, 0, true); err != nil {
+					t.Fatal(err)
 				}
-				if s.typ == ghastType && ghastEID < 0 {
-					ghastEID = s.eid
-				}
-				if s.typ == fbType && ghastEID >= 0 {
-					gp := tr.pos[ghastEID]
-					r.shots = append(r.shots, shot{
-						at:      p.at,
-						h:       math.Hypot(s.x-gp[0], s.z-gp[2]),
-						dy:      s.y - gp[1],
-						speed:   fwLen(s.vx, s.vy, s.vz),
-						ownerOK: s.data == ghastEID,
-					})
-				}
-			case server.IDPlayEntityMetadata:
-				eid, ents := fwDecodeMeta(p.data)
-				if eid != ghastEID {
-					break
-				}
-				for _, e := range ents {
-					if e.idx == 16 && e.typ == 8 {
-						if e.b && len(r.chargeOn) == len(r.chargeOff) {
-							r.chargeOn = append(r.chargeOn, p.at)
-						} else if !e.b && len(r.chargeOn) > len(r.chargeOff) {
-							r.chargeOff = append(r.chargeOff, p.at)
-						}
-					}
-				}
-			case server.IDPlayLevelEvent:
-				if ev, _, _, _, ok := fwLevelEvent(p); ok {
-					switch ev {
-					case 1015:
-						r.warn = append(r.warn, p.at)
-					case 1016:
-						r.fire = append(r.fire, p.at)
-					}
+				if c.now() != c.age {
+					t.Fatal("world advanced during teleport")
 				}
 			}
-			tr.feed(p)
-		}
-
-		// Reflect leg.
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		sendCommand(t, pw, "tp P 40.5 -60 20.5 0 0")
-		time.Sleep(800 * time.Millisecond)
-		m := fw.mark()
-		sendCommand(t, pw, "summon minecraft:ghast 40.5 -60 28.5 {NoAI:1b}")
-		sendCommand(t, pw, "summon minecraft:fireball 40.5 -58.9 22.5 {Motion:[0.0d,0.0d,0.0d]}")
-		time.Sleep(1200 * time.Millisecond)
-		var gEID, fEID int32 = -1, -1
-		for _, p := range fw.since(m) {
-			if p.id == server.IDPlaySpawnEntity {
-				if s, ok := fwDecodeSpawn(p); ok {
+			place(.5, .5)
+			c.command("fill -8 -60 2 8 -60 2 stone", "commands.fill.success")
+			c.command("fill -8 -59 2 8 -59 2 stone_slab", "commands.fill.success")
+			c.command("effect give @s minecraft:resistance 300 4 true", "commands.effect.give.success.single")
+			ghastType, _ := server.EntityTypeID("ghast")
+			ballType, _ := server.EntityTypeID("fireball")
+			var ghast, ball int32
+			var warns, fires, ons, offs, shots []int64
+			launched := map[int32]bool{}
+			var dead, reflect bool
+			c.observe = func(pkt conformance.Packet) {
+				f := fwPkt{id: pkt.ID, data: pkt.Data}
+				switch pkt.ID {
+				case server.IDPlaySpawnEntity:
+					s, ok := fwDecodeSpawn(f)
+					if !ok {
+						t.Fatal("malformed spawn")
+					}
 					if s.typ == ghastType {
-						gEID = s.eid
+						if s.eid <= 0 || ghast != 0 {
+							t.Fatalf("unexpected ghast %d, tracked %d", s.eid, ghast)
+						}
+						ghast = s.eid
 					}
-					if s.typ == fbType {
-						fEID = s.eid
+					if s.typ == ballType {
+						if reflect {
+							if ball != 0 || s.data != 0 {
+								t.Fatalf("expected a single ownerless fireball, got %+v", s)
+							}
+							ball = s.eid
+							return
+						}
+						if s.eid <= 0 || launched[s.eid] || ghast <= 0 || s.data != ghast {
+							t.Fatalf("invalid shot %d owner %d, ghast %d", s.eid, s.data, ghast)
+						}
+						launched[s.eid] = true
+						r := protocol.NewPacketReader(pkt.Data)
+						r.VarInt()
+						r.UUID()
+						r.VarInt()
+						segment, err := r.Read(33)
+						owner, end := r.VarInt()
+						if err != nil || end != nil || owner != ghast || r.Remaining() != 0 || fmt.Sprintf("%x", segment) != expected {
+							t.Fatalf("shot %d origin, velocity and angles %x, want %s. owner %d, ghast %d", s.eid, segment, expected, owner, ghast)
+						}
+						shots = append(shots, c.age)
 					}
-				}
-			}
-		}
-		r.reflectFbFound = gEID >= 0 && fEID >= 0
-		if r.reflectFbFound {
-			m = fw.mark()
-			sendAttackEntity(pw, fEID)
-			deadline := time.Now().Add(4 * time.Second)
-			for time.Now().Before(deadline) && !r.reflectDied {
-				time.Sleep(100 * time.Millisecond)
-				for _, p := range fw.since(m) {
-					if p.id == server.IDPlayEntityEvent {
-						rd := protocol.NewPacketReader(p.data)
-						eid, _ := rd.Int()
-						st, _ := rd.Byte()
-						if eid == gEID && st == 3 {
-							r.reflectDied = true
+				case server.IDPlayEntityMetadata:
+					id, entries := fwDecodeMeta(pkt.Data)
+					if id != ghast || reflect {
+						return
+					}
+					for _, e := range entries {
+						if e.idx == 16 && e.typ == 8 {
+							if e.b {
+								ons = append(ons, c.age)
+							} else {
+								if len(shots) != len(offs)+1 {
+									t.Fatal("charge cleared before launch")
+								}
+								offs = append(offs, c.age)
+							}
 						}
 					}
+				case server.IDPlayLevelEvent:
+					if ev, x, y, z, ok := fwLevelEvent(f); ok && (ev == 1015 || ev == 1016) {
+						if [3]int{x, y, z} != block || len(pkt.Data) != 17 || string(pkt.Data[12:]) != "\x00\x00\x00\x00\x00" {
+							t.Fatalf("event %d body %x at %d %d %d, want local event at %v with zero data", ev, pkt.Data, x, y, z, block)
+						}
+						if ev == 1015 {
+							warns = append(warns, c.age)
+						}
+						if ev == 1016 {
+							fires = append(fires, c.age)
+						}
+					}
+				case server.IDPlayEntityEvent:
+					r := protocol.NewPacketReader(pkt.Data)
+					id, err := r.Int()
+					event, err2 := r.Byte()
+					if err != nil || err2 != nil || r.Remaining() != 0 {
+						t.Fatal("malformed event")
+					}
+					if reflect && id == ghast && event == 3 {
+						dead = true
+					}
 				}
 			}
-		}
-		return r
+			// Keep the shooter within vertical range without disabling its AI.
+			source := fmt.Sprintf("%.1f %d %.1f", float64(block[0])+.5, block[1], float64(block[2])+.5)
+			c.command("summon ghast "+source+` {attributes:[{id:"minecraft:flying_speed",base:0.0d}],PersistenceRequired:1b}`, "commands.summon.success")
+			c.now()
+			if ghast <= 0 {
+				t.Fatal("no shooter")
+			}
+			c.command("gamemode survival @s", "commands.gamemode.success.self")
+			start := c.age
+			// The first acquisition is random. Keep the capture live through
+			// the cooldown, then use single steps around the next warning.
+			for c.age-start < 300 && len(fires) < 3 {
+				if len(fires) > 0 && c.age == fires[len(fires)-1]+2 {
+					c.advance(44)
+				} else {
+					c.advance(1)
+				}
+				// While game time is frozen the tracker continues to run. Drain
+				// that frame before stepping past a transition, even if the first
+				// time query arrived before the metadata packet.
+				deadline := time.Now().Add(5 * time.Second)
+				for (len(warns) > len(ons) && c.age == warns[len(warns)-1]+1) || len(fires) > len(offs) {
+					if c.now() != c.age || time.Now().After(deadline) {
+						t.Fatalf("charge transition missing at %d, warning %v on %v shot %v off %v", c.age, warns, ons, fires, offs)
+					}
+				}
+			}
+			c.advance(2)
+			t.Logf("start=%d warning=%v charging=%v fire=%v clear=%v shots=%v", start, warns, ons, fires, offs, shots)
+			if len(warns) != 3 || len(ons) != 3 || len(fires) != 3 || len(offs) != 3 || !slices.Equal(fires, shots) {
+				t.Fatal("expected three complete firing cycles")
+			}
+			for i, fire := range fires {
+				if fire-warns[i] != 10 || i > 0 && fire-fires[i-1] != 60 {
+					t.Fatalf("cycle %d warning or cooldown mismatch", i)
+				}
+				if d := ons[i] - warns[i]; d != 1 {
+					t.Fatalf("cycle %d charging after %d ticks", i, d)
+				}
+				if d := offs[i] - fire; d != 0 {
+					t.Fatalf("cycle %d cleared after %d ticks", i, d)
+				}
+			}
+			c.command("gamemode creative @s", "commands.gamemode.success.self")
+			c.command("kill @e[type=!player]", "")
+			c.advance(21)
+			reflect = true
+			ghast = 0
+			place(8.5, 4.5)
+			c.command("summon ghast 8.5 -60 12.5 {NoAI:1b}", "commands.summon.success")
+			c.command("summon fireball 8.5 -58.9 6.5 {Motion:[0.0d,0.0d,0.0d]}", "commands.summon.success")
+			c.now()
+			if ghast <= 0 || ball <= 0 {
+				t.Fatalf("missing reflected pair %d %d", ghast, ball)
+			}
+			var b protocol.Buffer
+			b.VarInt(ball)
+			if err := peer.SendPacket(server.IDPlayAttackSB, b.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			c.advance(18)
+			if !dead {
+				t.Fatal("reflected fireball failed to kill its target")
+			}
+		})
 	}
-
-	check := func(name string, r result) {
-		t.Logf("%s: warn=%d fire=%d chargeOn=%d chargeOff=%d shots=%d reflect(found=%v died=%v)",
-			name, len(r.warn), len(r.fire), len(r.chargeOn), len(r.chargeOff), len(r.shots), r.reflectFbFound, r.reflectDied)
-		for i, s := range r.shots {
-			t.Logf("%s shot %d: t=%s h=%.3f dy=%.3f |v|=%.4f owner=%v", name, i, s.at.Format("05.000"), s.h, s.dy, s.speed, s.ownerOK)
-		}
-		for i, w := range r.warn {
-			t.Logf("%s warn %d: %s", name, i, w.Format("05.000"))
-		}
-		for i, w := range r.fire {
-			t.Logf("%s fire %d: %s", name, i, w.Format("05.000"))
-		}
-		for i := range r.chargeOn {
-			off := "-"
-			if i < len(r.chargeOff) {
-				off = r.chargeOff[i].Format("05.000")
-			}
-			t.Logf("%s charging %d: on=%s off=%s", name, i, r.chargeOn[i].Format("05.000"), off)
-		}
-		if len(r.warn) == 0 || len(r.fire) == 0 || len(r.chargeOn) == 0 || len(r.chargeOff) == 0 {
-			t.Errorf("%s: no complete charge cycle", name)
-			return
-		}
-		if g := r.fire[0].Sub(r.warn[0]); g < 300*time.Millisecond || g > 900*time.Millisecond {
-			t.Errorf("%s: warning→shot %v, want ~0.5s (10 ticks)", name, g)
-		}
-		if g := r.chargeOn[0].Sub(r.warn[0]); g < 0 || g > 300*time.Millisecond {
-			t.Errorf("%s: warning→charging %v, want ~1 tick", name, g)
-		}
-		// The flag drops on the shot tick; set_entity_data then rides
-		// the next sendChanges pass.
-		if g := r.chargeOff[0].Sub(r.fire[0]); g < -100*time.Millisecond || g > 700*time.Millisecond {
-			t.Errorf("%s: shot→charging off %v, want the shot tick (+ sync cadence)", name, g)
-		}
-		if len(r.fire) > 1 {
-			if g := r.fire[1].Sub(r.fire[0]); g < 2500*time.Millisecond || g > 3700*time.Millisecond {
-				t.Errorf("%s: shot period %v, want ~3s (60 ticks)", name, g)
-			}
-		} else {
-			t.Errorf("%s: only %d shot(s) in 11s", name, len(r.fire))
-		}
-		if len(r.shots) != len(r.fire) {
-			t.Errorf("%s: %d fireball spawns for %d level events 1016", name, len(r.shots), len(r.fire))
-		}
-		for i, s := range r.shots {
-			if !s.ownerOK {
-				t.Errorf("%s shot %d: add_entity data is not the ghast id", name, i)
-			}
-			if s.h < 3.0 || s.h > 5.0 || s.dy < 2.0 || s.dy > 3.0 {
-				t.Errorf("%s shot %d: spawn offset (h %.3f, y %.3f), want (4, 2.5)", name, i, s.h, s.dy)
-			}
-			if math.Abs(s.speed-0.1) > 0.01 {
-				t.Errorf("%s shot %d: |delta| %.4f, want 0.1", name, i, s.speed)
-			}
-		}
-		if !r.reflectFbFound {
-			t.Errorf("%s: reflect leg never saw the ghast + fireball spawns", name)
-		} else if !r.reflectDied {
-			t.Errorf("%s: the batted fireball did not kill the ghast (1000 reflected damage)", name)
-		}
-	}
-	van := run(targets.vanilla)
-	mc := run(targets.mcgo)
-	check("vanilla", van)
-	check("mc-go", mc)
 }

@@ -96,7 +96,7 @@ func (s *Server) ghastStep(e *Entity) bool {
 		s.ghastShootTick(e, st, tx, ty, tz)
 	} else if st.shootOn {
 		st.shootOn = false
-		s.ghastSetCharging(e, st, false)
+		st.setGhastCharging(false)
 	}
 	// GhastMoveControl.tick.
 	if st.moveTo {
@@ -123,11 +123,12 @@ func (s *Server) ghastStep(e *Entity) bool {
 	return true
 }
 
-// ghastSetCharging is Ghast.setCharging — DATA_IS_CHARGING.
-func (s *Server) ghastSetCharging(e *Entity, st *flyerState, on bool) {
+// New observers see the current charge immediately. Existing observers
+// receive its transition on the next tracking pass after the AI frame.
+func (st *flyerState) setGhastCharging(on bool) {
 	if st.charging != on {
 		st.charging = on
-		e.MetaDirty = true
+		st.chargingPending = true
 	}
 }
 
@@ -141,12 +142,8 @@ func (s *Server) ghastShootTick(e *Entity, st *flyerState, tx, ty, tz float64) {
 			s.broadcastLevelEvent(e.Dim, 1015, bp, 0)
 		}
 		if st.chargeTime == 20 {
-			// getViewVector(1.0): (sin(−yaw)·cos(pitch), −sin(pitch),
-			// cos(−yaw)·cos(pitch)).
-			p := float64(e.Pitch) * math.Pi / 180
-			y := -float64(e.Yaw) * math.Pi / 180
-			vx, vz := math.Sin(y)*math.Cos(p), math.Cos(y)*math.Cos(p)
-			fx, fy, fz := e.X+vx*4, e.Y+2+0.5, e.Z+vz*4
+			view := viewVector(e.Pitch, e.Yaw)
+			fx, fy, fz := e.X+view[0]*4, e.Y+2.5, e.Z+view[2]*4
 			if !e.Silent {
 				s.broadcastLevelEvent(e.Dim, 1016, bp, 0)
 			}
@@ -160,7 +157,7 @@ func (s *Server) ghastShootTick(e *Entity, st *flyerState, tx, ty, tz float64) {
 	} else if st.chargeTime > 0 {
 		st.chargeTime--
 	}
-	s.ghastSetCharging(e, st, st.chargeTime > 10)
+	st.setGhastCharging(st.chargeTime > 10)
 }
 
 // ghastFlyToPosition is RandomFloatAroundGoal.getSuitableFlyToPosition

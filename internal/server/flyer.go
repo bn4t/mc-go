@@ -61,15 +61,16 @@ type flyerState struct {
 
 	// Ghast: GhastShootFireballGoal.chargeTime, DATA_IS_CHARGING, and
 	// GhastMoveControl's floatDuration + wanted position.
-	shootOn      bool
-	chargeTime   int32
-	charging     bool
-	chargingSent bool
-	floatDur     int32
-	moveTo       bool
-	wantX        float64
-	wantY        float64
-	wantZ        float64
+	shootOn         bool
+	chargeTime      int32
+	charging        bool
+	chargingSent    bool
+	chargingPending bool
+	floatDur        int32
+	moveTo          bool
+	wantX           float64
+	wantY           float64
+	wantZ           float64
 
 	// Phantom: ID_SIZE, anchorPoint, moveTargetPoint, attackPhase and
 	// the four goals' counters plus PhantomMoveControl.speed.
@@ -380,7 +381,7 @@ func flyerMetaDirty(b *protocol.Buffer, e *Entity, name string) {
 			}
 		}
 	case "ghast":
-		if st.charging != st.chargingSent {
+		if !st.chargingPending && st.charging != st.chargingSent {
 			st.chargingSent = st.charging
 			b.Byte(16)
 			b.Byte(8)

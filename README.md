@@ -69,8 +69,11 @@ tables, including wool colors, cooked meat and fish, potion arrows,
 rare drops and the ordered disc choices for skeleton kills. Baby zombies
 still roll their table. A reflected large fireball must have a player
 as its responsible attacker to trigger the ghast's special hit.
-Supported block
-and vehicle containers with a zero loot seed use the same stream for both
+A ghast warns ten ticks before launch, starts charging on the next tick
+and clears its charge when it fires. With a target in sight, subsequent
+shots are sixty ticks apart. The spawn packet carries the shooter's ID
+and the original projectile velocity.
+Supported block and vehicle containers with a zero loot seed use the same stream for both
 rolling items and assigning slots.
 
 Generic living summons and passengers now apply modern attributes and permanent
