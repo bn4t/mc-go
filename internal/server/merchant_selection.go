@@ -180,7 +180,9 @@ func (s *Server) handleSelectTrade(sess *Session, p protocol.Packet) {
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
-	if w == nil || w.merchant == nil || sess.dead || sess.mode() == GameModeSpectator {
+	// Selecting an offer still arranges payments after a mode switch.
+	// Taking the result is a separate click with its own spectator check.
+	if w == nil || w.merchant == nil || sess.dead || (sess.ver.Protocol != ProtocolVersion && sess.mode() == GameModeSpectator) {
 		return
 	}
 	m := w.merchant

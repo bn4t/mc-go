@@ -713,7 +713,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       checks explicit offers, two hands, titles, inventory order, stock and
       level/XP on villagers and wandering traders. Selection, adjusted
       costs, purchases, stale clicks, drag distribution, double-click
-      restrictions and refunds are pinned for explicit offers. Two buyers
+      restrictions and refunds are pinned for explicit offers.
+      TestMerchantSelectionSpectatorParity checks payment changes after
+      a mode switch, a blocked purchase and payment returns. Two buyers
       share stock and XP. Reach changes, merchant teleport, death and
       disconnect now have menu lifecycle checks. Refusals and Hero of
       the Village discounts are also covered. Payment sounds, shared voice
@@ -35997,3 +35999,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestAnvilNameFieldsParity checks 15 input bodies including nonminimal lengths, a replacement character, both string limits and typed failures. TestAnvilNameLifetimeParity exercises the first input, filtered repeats, the default name, whitespace, mode changes, wear, distance, stale requests, a fresh window and block replacement. The paired diagnostic matched all 30 opening, preview, correction and closure messages.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The inventory now has 165 checked and 91 partial entries. This packet coverage leaves wider component display, enchantment and repair calculations to their own tests.
+
+## Slice — Offer selection after switching to spectator (2026-12-25)
+
+- **Measured** An open merchant on the official server still arranged both payments when the buyer entered spectator mode. The first offer combined 64 wheat and sent four slot changes. Go originally sent none. A result click in spectator mode returned one 39-slot refresh with an empty cursor at revision six. Both signed index extremes were silent.
+- **Implemented** Allow Select Trade for a viewer who already has a valid protocol 776 merchant window, including after a spectator switch. Keep the separate spectator restriction on purchases and the checks for player state, ownership and distance. Mark Select Trade checked in the packet inventory.
+- **Pinned** TestMerchantSelectionSpectatorParity replays the two-payment sequence with a five-byte zero, repeated selections, invalid hints, switching offers, a full refresh, close, exact inventory and a late hint. TestMerchantSpectatorSelection checks loss of reach before a hint, preview, stock, ownership and refunds. TestMerchantSelectionParity keeps all 21 original scenarios.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The inventory now has 166 checked and 90 partial entries. This applies to an existing merchant screen. Wider merchant generation and pricing coverage remains open.

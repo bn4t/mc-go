@@ -197,13 +197,57 @@ func verifyTradePackets(t *testing.T, stage string, got []conformance.Packet, wi
 }
 
 func TestMerchantSelectionParity(t *testing.T) {
-	runMobAirProbe(t, "TradeMoves", func(p *mobAirProbe) {
+	testMerchantSelections(t, "TradeMoves", tradeSelections(), false)
+}
+
+// Once an offer screen is open the player may still move payments by
+// selecting an offer after a switch to spectator. Attempting to buy
+// must only refresh the current menu, including every payment and item.
+func TestMerchantSelectionSpectatorParity(t *testing.T) {
+	testMerchantSelections(t, "TradeView", []tradePlan{switchingTradePlan()}, true)
+}
+
+func checkSpectatorOfferBB(p *entityReachProbe, win int32, state *int32) {
+	t := p.t
+	t.Helper()
+	for _, hint := range []int32{2147483647, -2147483648} {
+		reply := merchantPackets(p, func() {
+			var b protocol.Buffer
+			b.VarInt(hint)
+			sendChatWirePacket(t, p.client, server.IDPlaySelectTradeSB, b.Bytes())
+		})
+		verifyTradePackets(t, fmt.Sprintf("hint %d", hint), reply, win, state, nil, nil)
+	}
+	reply := merchantPackets(p, func() { sendStaleCollectClick(t, p.client, win, *state, 2, 0) })
+	// After the first selection the combined 64 wheat are in slot 0.
+	// The second cost is empty and slot 2 holds the emerald preview.
+	var slots [39]tradeCell
+	for _, cell := range []tradeCell{{0, 64, "wheat"}, {2, 3, "emerald"}, {4, 4, "emerald"}, {30, 8, "wheat"}, {33, 21, "paper"}} {
+		slots[cell.slot] = cell
+	}
+	*state = (*state + 1) & 32767
+	var want protocol.Buffer
+	want.VarInt(win)
+	want.VarInt(*state)
+	want.VarInt(int32(len(slots)))
+	for _, cell := range slots {
+		want.Raw(cell.body(t))
+	}
+	want.VarInt(0)
+	if len(reply) != 1 || reply[0].ID != server.IDPlayContainerContent || !bytes.Equal(reply[0].Data, want.Bytes()) {
+		t.Fatalf("spectator click got %v want one refresh %x", reply, want.Bytes())
+	}
+}
+
+func testMerchantSelections(t *testing.T, name string, cases []tradePlan, spectator bool) {
+	t.Helper()
+	runMobAirProbe(t, name, func(p *mobAirProbe) {
 		t := p.t
 		p.command("gamemode survival")
 		p.command("gamerule minecraft:spawn_mobs false")
 		enableInventoryClock(p.entityReachProbe)
 		owner := tradeInventory{state: 1}
-		for index, tc := range tradeSelections() {
+		for index, tc := range cases {
 			t.Log(tc.name)
 			owner.prepare(p.entityReachProbe, tc.items)
 			tag := fmt.Sprintf("trade_move%d", index)
@@ -224,13 +268,24 @@ func TestMerchantSelectionParity(t *testing.T) {
 			if a != nil || b != nil || d != nil || win != int32(index+1) || state != 1 || size != 39 {
 				t.Fatalf("initial menu %x", opening[1].Data)
 			}
+			if spectator {
+				p.command("gamemode spectator")
+			}
 			for i, step := range tc.steps {
 				got := merchantPackets(p.entityReachProbe, func() {
 					var choice protocol.Buffer
-					choice.VarInt(step.offer)
+					if spectator && i == 0 {
+						// A nonminimal VarInt for the first offer, zero.
+						choice.Raw([]byte{0x80, 0x80, 0x80, 0x80, 0})
+					} else {
+						choice.VarInt(step.offer)
+					}
 					sendChatWirePacket(t, p.client, server.IDPlaySelectTradeSB, choice.Bytes())
 				})
 				verifyTradePackets(t, fmt.Sprintf("%s step %d offer %d", tc.name, i, step.offer), got, win, &state, nil, step.changes)
+				if spectator && i == 0 {
+					checkSpectatorOfferBB(p.entityReachProbe, win, &state)
+				}
 			}
 			closePackets := merchantPackets(p.entityReachProbe, func() {
 				var close protocol.Buffer
@@ -238,30 +293,42 @@ func TestMerchantSelectionParity(t *testing.T) {
 				sendChatWirePacket(t, p.client, server.IDPlayCloseContainerSB, close.Bytes())
 			})
 			owner.verifyClose(p.entityReachProbe, tc, closePackets)
+			if spectator {
+				stale := merchantPackets(p.entityReachProbe, func() { sendChatWirePacket(t, p.client, server.IDPlaySelectTradeSB, []byte{0}) })
+				if len(stale) != 0 {
+					t.Fatalf("closed menu selection got %v", stale)
+				}
+			}
 			p.command("tp @e[tag=" + tag + ",limit=1] 30.5 -60 20.5")
 		}
 	})
 }
+
+func switchingTradePlan() tradePlan {
+	examples := merchantExamples()
+	return tradePlan{
+		name:    "repeat and switch two payments",
+		offhand: tradeCell{kind: "wheat", count: 7},
+		recipes: examples["wheat"].source + "," + examples["paper"].source + "," + examples["sold"].source,
+		items:   []string{`weapon.mainhand with wheat 8`, `weapon.offhand with wheat 7`, `inventory.0 with wheat 3`, `inventory.1 with emerald 4`, `hotbar.3 with paper 21`, `inventory.9 with wheat 61`},
+		steps: []tradeSelection{{0, []tradeCell{{0, 64, "wheat"}, {2, 3, "emerald"}, {slot: 3}, {slot: 12}}},
+			{0, []tradeCell{{slot: 30}, {38, 8, "wheat"}}},
+			{1, []tradeCell{{0, 21, "paper"}, {1, 4, "emerald"}, {2, 2, "book"}, {slot: 4}, {slot: 33}, {37, 8, "wheat"}, {38, 64, "wheat"}}},
+			{2, []tradeCell{{0, 4, "emerald"}, {slot: 1}, {slot: 2}, {36, 21, "paper"}}},
+			{3, nil},
+			{0, []tradeCell{{0, 64, "wheat"}, {2, 3, "emerald"}, {35, 4, "emerald"}, {slot: 37}, {38, 8, "wheat"}}},
+			{127, nil},
+			{-1, nil},
+			{1, []tradeCell{{0, 21, "paper"}, {1, 4, "emerald"}, {2, 2, "book"}, {slot: 35}, {slot: 36}, {37, 8, "wheat"}, {38, 64, "wheat"}}}},
+		returns: []tradeCell{{0, 21, "paper"}, {1, 4, "emerald"}}, slots: []tradeCell{{36, 21, "paper"}, {37, 4, "emerald"}},
+		inventory: []tradeCell{{0, 21, "paper"}, {1, 4, "emerald"}, {7, 8, "wheat"}, {8, 64, "wheat"}},
+	}
+}
+
 func tradeSelections() []tradePlan {
 	examples := merchantExamples()
 	return []tradePlan{
-		{
-			name:    "repeat and switch two payments",
-			offhand: tradeCell{kind: "wheat", count: 7},
-			recipes: examples["wheat"].source + "," + examples["paper"].source + "," + examples["sold"].source,
-			items:   []string{`weapon.mainhand with wheat 8`, `weapon.offhand with wheat 7`, `inventory.0 with wheat 3`, `inventory.1 with emerald 4`, `hotbar.3 with paper 21`, `inventory.9 with wheat 61`},
-			steps: []tradeSelection{{0, []tradeCell{{0, 64, "wheat"}, {2, 3, "emerald"}, {slot: 3}, {slot: 12}}},
-				{0, []tradeCell{{slot: 30}, {38, 8, "wheat"}}},
-				{1, []tradeCell{{0, 21, "paper"}, {1, 4, "emerald"}, {2, 2, "book"}, {slot: 4}, {slot: 33}, {37, 8, "wheat"}, {38, 64, "wheat"}}},
-				{2, []tradeCell{{0, 4, "emerald"}, {slot: 1}, {slot: 2}, {36, 21, "paper"}}},
-				{3, nil},
-				{0, []tradeCell{{0, 64, "wheat"}, {2, 3, "emerald"}, {35, 4, "emerald"}, {slot: 37}, {38, 8, "wheat"}}},
-				{127, nil},
-				{-1, nil},
-				{1, []tradeCell{{0, 21, "paper"}, {1, 4, "emerald"}, {2, 2, "book"}, {slot: 35}, {slot: 36}, {37, 8, "wheat"}, {38, 64, "wheat"}}}},
-			returns: []tradeCell{{0, 21, "paper"}, {1, 4, "emerald"}}, slots: []tradeCell{{36, 21, "paper"}, {37, 4, "emerald"}},
-			inventory: []tradeCell{{0, 21, "paper"}, {1, 4, "emerald"}, {7, 8, "wheat"}, {8, 64, "wheat"}},
-		},
+		switchingTradePlan(),
 		{
 			name:    "offhand excluded",
 			offhand: tradeCell{kind: "wheat", count: 7},

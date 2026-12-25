@@ -257,3 +257,38 @@ func TestMerchantPurchaseRequiresCurrentPaymentAndStock(t *testing.T) {
 		t.Fatal("sold-out offer changed the payment or cursor")
 	}
 }
+
+func TestMerchantSpectatorSelection(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	buyer := placeSession(t, s, "Viewer", 2.5, 70, 3.5)
+	wheat := ItemStack{ID: world.ItemIDs["wheat"], Count: 4}
+	result := ItemStack{ID: world.ItemIDs["emerald"], Count: 2}
+	e := s.entities.Spawn(&Entity{Type: mustEntityType("villager"), Living: true, Dim: dimOverworld, X: 3.5, Y: 70, Z: 3.5, VillagerLevel: 1, Offers: []merchantOffer{{buy: wheat, sell: result, maxUses: 3}}})
+	buyer.setStack(slotHotbarStart, wheat)
+	s.tradeVillager(buyer, e.ID, 0)
+	w := buyer.window
+	if w == nil || w.merchant == nil || w.merchant != e.trading {
+		t.Fatal("missing merchant")
+	}
+	buyer.setMode(GameModeSpectator)
+	hint := protocol.Packet{ID: IDPlaySelectTradeSB, Data: []byte{0}}
+	buyer.setPos(17, 70, 3.5, 0, 0, true)
+	s.handleSelectTrade(buyer, hint)
+	if !w.merchant.slots[0].Empty() || buyer.stackAt(slotHotbarStart) != wheat || buyer.windowState != 1 {
+		t.Fatal("out-of-range hint accepted")
+	}
+	buyer.setPos(2.5, 70, 3.5, 0, 0, true)
+	s.handleSelectTrade(buyer, hint)
+	if w.merchant.slots[0] != wheat || w.merchant.slots[2] != result || !buyer.stackAt(slotHotbarStart).Empty() || buyer.windowState != 4 {
+		t.Fatal("spectator selection did not move the payment and show the result")
+	}
+	s.handleContainerClick776(buyer, clickWindowPacket(t, buyer, w.id, 2, 0, 0))
+	if w.merchant.slots[0] != wheat || w.merchant.slots[2] != result || !buyer.carriedBuffer().Empty() || e.Offers[0].uses != 0 || buyer.windowState != 5 {
+		t.Fatal("spectator click must refresh without buying")
+	}
+	s.retireMenu(buyer, w)
+	if buyer.stackAt(slotHotbarStart) != wheat || !buyer.stackAt(slotHotbarStart+1).Empty() || e.trading != nil {
+		t.Fatal("wrong returned payment or merchant owner")
+	}
+}

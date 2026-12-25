@@ -744,6 +744,9 @@ the generated stock. Only one buyer can trade
 with a merchant at a time. A main-hand opening counts as a conversation.
 Changing merchants, losing reach, or the merchant dying or teleporting
 closes the old window and returns the cursor before the unused payments.
+Switching to spectator with a trade open still lets the player select
+an offer and move payment stacks. Clicking the result refreshes the
+screen without a purchase. Closing returns the unused payments.
 The initial inventory
 precedes the offers. The screen uses the entity’s display name, and the
 offer packet includes its current level, experience and stock. Native saves
