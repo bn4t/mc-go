@@ -19,8 +19,10 @@ func TestPlayerActionDropParity(t *testing.T) {
 	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
 		t.Run(host.name, func(t *testing.T) {
 			peer := openChatTestPeer(t, host.addr, "Pickup")
-			c := &combatClock{t: t, peer: peer, extra: []int32{server.IDPlayContainerSlot, server.IDPlaySetPlayerInventory, server.IDPlayBlockChangedAck}}
-			c.freeze()
+			c := &combatClock{t: t, peer: peer}
+			c.freezeAt(4, .5, -59, 8.5, map[[2]int32]bool{{-1, 0}: true, {0, 0}: true})
+			move := server.LatestVersion().IDs.PlayMoveEntityPos
+			c.extra = []int32{server.IDPlayContainerSlot, server.IDPlaySetPlayerInventory, server.IDPlayBlockChangedAck, move}
 			c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
 			c.command("fill -16 -60 6 16 -60 14 minecraft:stone", "commands.fill.success")
 			query := func(target string) any {
@@ -61,6 +63,7 @@ func TestPlayerActionDropParity(t *testing.T) {
 				var installed, sent bool
 				var spawn fwSpawn
 				var frames int
+				var positioned bool
 				c.observe = func(p conformance.Packet) {
 					if held, _, ok := openBookHeldSlot(t, p, 0); ok {
 						if sent {
@@ -85,6 +88,23 @@ func TestPlayerActionDropParity(t *testing.T) {
 							}
 							spawn = a
 						}
+					case move:
+						r := protocol.NewPacketReader(p.Data)
+						id, err := r.VarInt()
+						if err != nil {
+							t.Fatal(err)
+						}
+						if spawn.eid == 0 || id != spawn.eid || positioned {
+							return
+						}
+						dx, a := r.Short()
+						dy, b := r.Short()
+						dz, d := r.Short()
+						ground, g := r.Byte()
+						if a != nil || b != nil || d != nil || g != nil || dx != 0 || dy != 0 || dz != 0 || ground != 0 || r.Remaining() != 0 || frames != 1 {
+							t.Fatalf("first frozen position %x followed %d metadata packets for %v", p.Data, frames, q)
+						}
+						positioned = true
 					case server.IDPlayEntityMetadata:
 						r := protocol.NewPacketReader(p.Data)
 						id, err := r.VarInt()
@@ -100,6 +120,9 @@ func TestPlayerActionDropParity(t *testing.T) {
 								t.Fatalf("bad item metadata %x", p.Data)
 							}
 							frames++
+							if frames == 2 && !positioned {
+								t.Fatalf("second stack metadata preceded the first position for %v", q)
+							}
 						}
 					}
 				}
@@ -121,9 +144,9 @@ func TestPlayerActionDropParity(t *testing.T) {
 					t.Fatal(err)
 				}
 				deadline = time.Now().Add(12 * time.Second)
-				for spawn.eid == 0 {
+				for spawn.eid == 0 || frames < 2 || !positioned {
 					if time.Now().After(deadline) {
-						t.Fatalf("missing item for %v", q)
+						t.Fatalf("missing item or first tracker update for %v: spawn %d position %t metadata %d", q, spawn.eid, positioned, frames)
 					}
 					c.now()
 				}

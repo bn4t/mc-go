@@ -147,6 +147,10 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
 - Pickup probes should establish source pairing before allowing collection,
   then assert actual source/recipient IDs, XP or inventory changes, count and
   retirement together. Keep world age separate from admitted player frames.
+  For a cold pickup, query from the console before login after observing
+  empty-server game ticks. Check both saved UUIDs, the actual delay and
+  the criterion on separate admitted steps. For a frozen throw, check the
+  first position packet between the two stack metadata receipts.
 - Initial play readiness does not prove destination visibility after a teleport.
   Before transient-entity probes, observe the arena chunk and authoritative
   actor position; retain the original spawn/survivor/outcome assertions.

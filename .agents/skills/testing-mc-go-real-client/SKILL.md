@@ -690,3 +690,23 @@ roots for duplicates again after flush and after process exit. Record
 the population in each observation separately. The deterministic
 `TestNativeEntityUUIDSurvivesRuntimeIDReuse` exercises the collision even
 when the live spawn population varies.
+
+### Check a thrown item across a restart
+
+On Survival with the world frozen, observe the hotbar update before
+pressing Q. Match the thrown item UUID and thrower to the player action.
+At release the tracker sends the stack, a zero relative position and the
+stack again. Keep the observer connected across all three packets.
+Ctrl+Q on a different slot tests a whole stack. Compare the custom drop
+statistic per action and the dropped-item statistics per item.
+
+For a delayed mob pickup, place an AI-disabled persistent piglin before
+the throw, keep the ingot in reach and move the thrower clear. Flush a
+copy after 39 world steps. Confirm age 39, pickup delay 1, no offhand
+equipment and no award yet. On each cold server, observe game time
+advance without players, freeze via console and query both entities
+before joining. With the same player, verify both UUIDs and the held
+inventory. Step once to clear the delay, once to collect and once to
+see equipment. Check the award on the thrower's connection and in
+the flushed advancement file. Log changed flags separately, including
+zombification immunity. Keep this copy separate from the finished run.

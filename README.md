@@ -1241,6 +1241,8 @@ updates follow the command feedback on the next player tick.
 On 26.2, dropping one item or a whole stack from the hotbar uses the
 player's position, eye height and aim. The client predicts the hotbar
 change. The server records the thrower and applies a 40-tick pickup delay.
+The first frozen update sends the item’s position between the initial
+stack and the repeated stack metadata.
 
 When a server restarts, dropped items and unmounted ordinary mobs in a
 native save wait for their chunk to load. Their timers stay at the saved

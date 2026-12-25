@@ -2102,7 +2102,10 @@ func (sess *Session) recordStackDrop(it ItemStack) {
 func (s *Server) throwPlayerStack(sess *Session, it ItemStack) {
 	e := s.entities.Spawn(s.newPlayerThrownItem(sess, it))
 	s.broadcastEntitySpawn(nil, *e)
-	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(it))
+	// Pairing already sent the initial stack. The tracker publishes
+	// the dirty stack after its first position update, even while frozen.
+	e.dataSync = encodeItemMetadata(it)
+	e.dataSyncTick = s.gameTime()
 	sess.recordStackDrop(it)
 }
 

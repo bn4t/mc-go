@@ -84,6 +84,11 @@ more steps reduced health from 10 to 5 on both servers.
 On `cd39bd36`, stock Survival merchant purchases survived cold transfers
 both ways. The farmer's UUID, inventory, offer uses and XP matched at
 reopening. Repeated purchases sold out the first offer on both servers.
+With `e18f9214`, stock Survival Q and Ctrl+Q registered two drops, one
+gold ingot and seven stone. A pending gold throw resumed on both
+servers in either direction. Each client received the pickup, removal,
+“Oh Shiny” criterion and following offhand update. These runs exposed
+separate differences in immunity reload and the first tracker update.
 
 ## Runtime verification
 
@@ -35538,3 +35543,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestZombificationFieldsParity` checks 64 snapshots on piglins, brutes, hoglins and the two converted-type controls. `TestZombificationNativeHandoff` follows an immune piglin at 296 through vanilla → Go → vanilla, including six disabled AI steps at each reopening. `TestZombificationFieldWidths` and `TestZombificationPassengerReload` cover narrowing, negative fractions and a mounted brute.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The handoff checks field persistence. Active riding conversions and subsequent equipment tracking need separate checks.
+
+## Slice — Publish thrown stack changes after the first tracker position (2026-12-25)
+
+- **Measured** The official 26.2 client sent Q and Ctrl+Q to vanilla and Go in a frozen Survival world. Both actions produced one item and two stack receipts. Vanilla put a zero relative position between those receipts. Go `e18f9214` repeated the stack immediately. `TestPlayerActionDropParity` reproduced the early resend on the first angle.
+- **Implemented** Leave the initial stack in the pairing bundle. Queue the dirty stack for the normal tracker flush after movement. No extra world step is required, including while frozen.
+- **Pinned** `TestPlayerActionDropParity` checks the entity ID, three zero deltas, unset ground bit and exact stack on either side at five aim angles, plus the previous ownership, inventory, trajectory and delay assertions. The stock-client control recorded 19 screenshots across two fresh runs and three restarts. Across all five, the 572-byte advancement packets agreed after accounting for the observed display Y, progress map order and award timestamp. Each timestamp matched the saved criterion to the second.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Graphical control on Go `e18f9214` and the official server used stock client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`, isolated offline loopback and the same player identity. Vanilla and Go supplied 36-file and 22-file pending copies. The vanilla control and the two cross-server joins stepped from age 39 and delay 1 through the third admitted frame. Two action counts and both item counts matched saved statistics. This timing check covers the tested player throws, with other item sources still separate.
