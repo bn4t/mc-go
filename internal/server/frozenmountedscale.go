@@ -51,6 +51,7 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 				return
 			}
 			if !stepping {
+				s.mountJumpFrame(e, name)
 				s.frozenMountedEffects(e)
 				if e.Dying {
 					return

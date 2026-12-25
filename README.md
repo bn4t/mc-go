@@ -220,6 +220,14 @@ The server also reads older owner names and numeric UUID lists on
 summon and live edit. An uncached name in offline mode uses its
 lowercase spelling to derive the owner UUID.
 
+The driver of a saddled mount can trigger a jump. Horses, donkeys and
+mules rear for 20 ticks. Camels and camel husks dash after standing up.
+Their ready sound plays on tick 55. A nautilus or zombie nautilus ends
+its visible dash after seven ticks and sounds ready on tick 40. The jump
+and recovery sounds change underwater. These timers keep running while
+a player rides the animal in a frozen world. Custom replacements of the
+equippable item component still need support.
+
 Swapping a stack of bottles into a brewing stand places one bottle.
 If the displaced bottle fits back in the same stack, the repeated
 swap leaves both slots and the menu revision unchanged.

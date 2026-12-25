@@ -2823,6 +2823,11 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 			writeGoatMetadata(&b, e.Goat, last.goat)
 		case nautilusMount(name):
 			tamableMetaEmit(&b, e, &last)
+			if e.Dashing != last.dash {
+				b.Byte(20)
+				b.Byte(8)
+				b.Bool(e.Dashing)
+			}
 			if name == "zombie_nautilus" {
 				writeZombieNautilusVariant(&b, e, last.hVarID)
 			}
@@ -3377,6 +3382,11 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 			writeGoatMetadata(&b, e.Goat, goatTraits{})
 		case "nautilus", "zombie_nautilus":
 			tamableMetaPack(&b, e)
+			if e.Dashing {
+				b.Byte(20)
+				b.Byte(8)
+				b.Bool(true)
+			}
 			if name == "zombie_nautilus" {
 				writeZombieNautilusVariant(&b, e, 0)
 			}
@@ -4986,14 +4996,7 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 		if mobBeam[ambName] {
 			s.guardianFlopStep(e, s.dimWorld(e.Dim))
 		}
-		// Camel.tick's dash tail: DASH clears once the cooldown is
-		// below 50 AND the camel registers ground (onGround ||
-		// isInLiquid || isPassenger — isInLiquid unmodeled);
-		// the cooldown decays independently and fires the
-		// dash_ready positional sound at 0. A ridden camel's
-		// Grounded only reflects the driver's move_vehicle
-		// packets, so a mounted NoAI camel keeps the flag on.
-		// CamelHusk inherits the whole arm with its own sounds.
+		s.mountJumpFrame(e, ambName)
 		if ambName == "camel" || ambName == "camel_husk" {
 			// Camel.tick's water arm — tick()-level, so it stands a
 			// sitting camel even under NoAI: isCamelSitting &&
@@ -5004,31 +5007,6 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 					if blockAt(w, world.Pos{X: px, Y: py, Z: pz}) == "water" {
 						s.camelStand(e, true)
 					}
-				}
-			}
-			// Camel.tick's dash clear: once the cooldown dips past
-			// the minimum-5-tick window, any of grounded / in-liquid /
-			// isPassenger drops the flag (DASH=false emit).
-			inLiquid := false
-			if w := s.dimWorld(e.Dim); w != nil {
-				feet := world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)), Z: int(math.Floor(e.Z))}
-				_, _, inLiquid = fluidOf(w.GetBlock(feet))
-			}
-			if e.Dashing && e.DashCooldown < 50 && (e.Grounded || e.Riding != 0 || inLiquid) {
-				e.Dashing = false
-				e.MetaDirty = true
-				if e.DashCooldown == 0 {
-					e.DashCooldown = 55
-				}
-			}
-			if e.DashCooldown > 0 {
-				e.DashCooldown--
-				if e.DashCooldown == 0 {
-					readySnd := sndCamelDashReady
-					if ambName == "camel_husk" {
-						readySnd = sndCamelHuskDashReady
-					}
-					s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, readySnd, srcNeutral, 1.0, 1.0, nil)
 				}
 			}
 		}
@@ -5108,14 +5086,6 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 				if e.mouthCounter > 30 {
 					e.mouthCounter = 0
 					e.HorseMouth = false
-					e.MetaDirty = true
-				}
-			}
-			if e.standCounter > 0 {
-				e.standCounter--
-				if e.standCounter <= 0 {
-					e.standCounter = 0
-					e.HorseStanding = false
 					e.MetaDirty = true
 				}
 			}

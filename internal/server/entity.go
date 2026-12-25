@@ -530,15 +530,9 @@ type Entity struct {
 	// MoreCarrotTicks is Rabbit's MoreCarrotTicks NBT int (the
 	// raid countdown — 0 on a summoned rabbit).
 	MoreCarrotTicks int32
-	// Dashing is Camel's synced DATA_DASH flag (idx19). The arm
-	// comes from the START_RIDING_JUMP player_command on a saddled
-	// camel.
-	Dashing bool
-	// DashCooldown is Camel's server-side cooldown: any DASH data
-	// write while it's 0 rearms it to 55 (onSyncedDataUpdated);
-	// tick() decrements it and Camel.tick clears DASH only once the
-	// cooldown is below 50 AND the camel is grounded. At 0 it plays
-	// the dash_ready sound.
+	// Temporary mount state. The dash flag is tracked at index 19
+	// on camels and 20 on nautiluses. Cooldowns run independently.
+	Dashing      bool
 	DashCooldown int32
 	// LlamaSpitTicks includes the wait for a target scan when a
 	// player provokes the llama, followed by the ranged attack delay.
