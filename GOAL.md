@@ -527,6 +527,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       in a frozen world and conversion on a completed world step.
       Natural spawning (caps, packs, placements, despawn) and
       chunk-generation creatures: `TestNaturalSpawn*Parity`.
+      `TestPatrolSpawnParity` checks the first natural patrol against
+      the world census, including equipment and a single leader.
+      `TestPatrolMoveParity` checks the first shared waypoint and the
+      pair after 200 ticks. Subsequent routes still differ.
       `TestStationaryFrozenTrackerCadenceParity` checks a stationary
       camel and item over 8,170 consecutive player frames at fixed world
       time. Both pair at age zero and send zero deltas every 60 frames.
@@ -35389,3 +35393,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCubeDataParity` checks fourteen tagged summons, six frozen edits and two growth transitions, comparing 36 ordered metadata bodies together with saved fields and bases. `TestSulfurCubeNativeHandoff` follows the same UUID through both native transfers, checking age, lock, forced age, size, fractional health, ground state and attributes. Server tests cover numeric boundaries, load order, age and disk restoration.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Natural selection of size, complete collision geometry, splitting, equipment and sulfur interactions need separate coverage.
+
+## Slice — patrol countdown rules and group tracking (2026-12-25)
+
+- **Measured** the 26.2 custom spawner gates in ServerLevel, ServerChunkCache and PatrolSpawner and the early-game timeline. The hostile spawn gate precedes the patrol countdown. A vanilla observation saw three equipped pillagers in view while the world already held nine. For a grounded pair heading east the first shared waypoint was [14, -60, 3] after two steps.
+- **Implemented** the missing monster rule gate. Keep collecting equipment through command replies and sprint completion. Compare the world census after each admitted sprint and approach the group if tracking is incomplete. Start both members on the ground before the first navigation step.
+- **Pinned** `TestPatrolCountdownRules` checks that each disabled rule independently freezes the timer and that the timer resumes and rearms in range. `TestPatrolSpawnParity` covers 26,510 disabled ticks, then checks the first group against the census, the crossbows, four banner components and the leader count. `TestPatrolMoveParity` checks both roles, starting and updated targets, exact first waypoint, forward movement and group proximity.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The later path, random countdown draws, full biome and lighting rules and exact inhabited-time difficulty remain open.

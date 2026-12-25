@@ -1152,6 +1152,11 @@ by N + 1 frames, including the request tick. For example, a sprint of 35
 increments `play_time` 36 times between the start and completion messages.
 Starting a sprint while frozen returns the world to that state afterward.
 
+The overworld patrol timer pauses while any of `spawn_mobs`,
+`spawn_monsters` or `spawn_patrols` is false. Turning all three on resumes
+the countdown. The flat-world test checks the first patrol's crossbows
+and leader banner. Later patrol routes can still differ from vanilla.
+
 On protocol 776, block use and mining measure from the player's eyes to
 the nearest point of the selected block. The distance must be less than
 the effective block interaction range plus one block. Extended reach works

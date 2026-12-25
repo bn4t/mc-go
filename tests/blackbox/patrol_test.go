@@ -1,56 +1,26 @@
 package blackbox
 
-// TestPatrolSpawnParity drives PatrolSpawner's natural spawn cycle on
-// both servers. The countdown is 12000+rand(1200) ticks with a 1-in-5
-// spawn roll each cycle — `tick rate 2000` paces the wait while a
-// re-pinned `time set 120000` keeps isBrightOutside true and the day
-// counter at 5 so effectiveDifficulty stays ~1.5. (advance_time must
-// stay ON: ServerChunkCache only calls tickCustomSpawners while tickTime
-// is set — and spawn_mobs gamerule stays on too; the_void's empty spawn
-// lists keep the natural cycle quiet.) Vanilla's custom spawners need
-// spawn-enemies on, so the vanilla leg overrides spawn-monsters=true.
-// The tp hop every poll glues the player to the leader so the group
-// never crosses the 128-block patrolling despawn radius.
-//
-// Compared per leg: the patrol size (ceil(effectiveDifficulty)+1 = 3
-// on a fresh NORMAL world), exactly one leader carrying the ominous
-// head patch [9 12 18 72], and every member wearing the finalizeSpawn
-// crossbow in mainhand.
-//
-// TestPatrolMoveParity pins LongDistancePatrolGoal on a summoned pair:
-// a Patrolling leader and one companion walking a patrol_target laid
-// due east. With the target 296 blocks out, the rotated ~117° skewed
-// waypoint (yRot(90) is radians in vanilla) sits ~(349, 106) off the
-// leader, so the leader's march is east-positive and z-positive —
-// a wander fallback can't imitate that heading. Members trail the
-// leader's pushed waypoint.
-
 import (
+	"context"
 	"fmt"
 	"math"
-	"regexp"
-	"sort"
-	"strconv"
-	"strings"
+	"slices"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 	"mc-go/internal/world"
 )
 
 type patrolObs struct {
-	heads         map[int32][]int32 // eid -> head component ids
-	mainhand      map[int32]string  // eid -> mainhand item name
-	pillagers     map[int32]bool    // pillager eids seen
 	chat          []string
 	sprintReports int
 }
 
 // patrolLeg joins Cap2 and wires the shared packet plumbing: keepalive
-// echoes, teleport confirms, chat capture, and the pillager
-// spawn/equipment fold.
+// echoes, teleport confirms, chat capture and sprint reports.
 func patrolLeg(t *testing.T, addr string) (*patrolObs, func(time.Duration), *protocol.Writer, func()) {
 	t.Helper()
 	return patrolLegView(t, addr, -1)
@@ -61,12 +31,7 @@ func patrolLeg(t *testing.T, addr string) (*patrolObs, func(time.Duration), *pro
 func patrolLegView(t *testing.T, addr string, view int8) (*patrolObs, func(time.Duration), *protocol.Writer, func()) {
 	t.Helper()
 	c, pr, pw := joinPlayBlackboxView(t, addr, "Cap2", view)
-	pilType, _ := server.EntityTypeID("pillager")
-	obs := &patrolObs{
-		heads:     map[int32][]int32{},
-		mainhand:  map[int32]string{},
-		pillagers: map[int32]bool{},
-	}
+	obs := &patrolObs{}
 	fold := func(p protocol.Packet) {
 		switch p.ID {
 		case server.IDPlayKeepAliveCB:
@@ -91,39 +56,6 @@ func patrolLegView(t *testing.T, addr string, view int8) (*patrolObs, func(time.
 			if copperSprintReport(fmt.Sprintf("%#x:%s", p.ID, p.Data)) {
 				obs.sprintReports++
 			}
-		case server.IDPlaySpawnEntity:
-			r := protocol.NewPacketReader(p.Data)
-			eid, _ := r.VarInt()
-			r.UUID()
-			ty, _ := r.VarInt()
-			if ty == pilType {
-				obs.pillagers[eid] = true
-			}
-		case server.IDPlaySetEquipment:
-			r := protocol.NewPacketReader(p.Data)
-			ee, _ := r.VarInt()
-			for {
-				slot, err := r.Byte()
-				if err != nil {
-					break
-				}
-				last := slot&0x80 == 0
-				slot &= 0x7F
-				st, _, _, comps, err := readSlotBBComps(r)
-				if err != nil {
-					break
-				}
-				switch {
-				case slot == 5 && !st.Empty():
-					obs.heads[ee] = comps
-				case slot == 0 && !st.Empty():
-					nm, _ := world.ItemName(st.ID)
-					obs.mainhand[ee] = nm
-				}
-				if last {
-					break
-				}
-			}
 		}
 	}
 	pump := func(d time.Duration) {
@@ -140,7 +72,7 @@ func patrolLegView(t *testing.T, addr string, view int8) (*patrolObs, func(time.
 	return obs, pump, pw, func() { c.Close() }
 }
 
-// patrolSetup is the shared preamble both patrol tests run per leg.
+// Shared preamble for the arena and elder guardian tests.
 func patrolSetup(t *testing.T, pw *protocol.Writer, pump func(time.Duration)) {
 	t.Helper()
 	pump(1200 * time.Millisecond)
@@ -157,293 +89,329 @@ func patrolSetup(t *testing.T, pw *protocol.Writer, pump func(time.Duration)) {
 	pump(600 * time.Millisecond)
 }
 
+// TestPatrolSpawnParity observes a natural patrol in a flat, empty biome
+// at noon on day five. Hold daylight fixed and keep each sprint short
+// enough to witness the original group before it walks out of view.
 func TestPatrolSpawnParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, map[string]string{
-		// spawnEnemies is a constructor arg into tickCustomSpawners —
-		// the harness default false would suppress PatrolSpawner
-		// entirely.
-		"spawn-monsters": "true",
-	}, map[string]string{
-		"ops.json": opsJSONFor("Cap2"),
-	}, func(s *server.Server) {
+	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "creative", "spawn-monsters": "true", "view-distance": "5", "simulation-distance": "4", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor("Cap2")}, func(s *server.Server) {
+		s.ViewDistance = 5
+		s.SimulationDistance = 4
 		s.GameMode = server.GameModeCreative
 	})
-	defer targets.cleanup()
-
-	run := func(addr string) *patrolObs {
-		obs, pump, pw, done := patrolLeg(t, addr)
-		defer done()
-		patrolSetup(t, pw, pump)
-
-		// ~2000 tps burns a 13200-tick patrol cycle every ~7s while
-		// packets still flush in real time — tick sprint batches replies
-		// so hard that a mid-burst spawn marches past the 128-block
-		// instant-despawn radius before it can be observed. `time set
-		// 120000` every poll keeps the day at 5 (bright ~93% of the
-		// drift, early_game gate satisfied).
-		sendCommand(t, pw, "time set 120000")
-		sendCommand(t, pw, "tick rate 2000")
-		leaderTP := "tp Cap2 @e[type=minecraft:pillager,nbt={PatrolLeader:1b},limit=1]"
-		deadline := time.Now().Add(720 * time.Second)
-		spawned := false
-		for time.Now().Before(deadline) && !spawned {
-			sendCommand(t, pw, "time set 120000")
-			base := len(obs.chat)
-			sendCommand(t, pw, leaderTP)
-			pump(150 * time.Millisecond)
-			for _, line := range obs.chat[base:] {
-				if strings.Contains(line, "teleport.success") {
-					spawned = true
+	defer tg.cleanup()
+	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, host.addr, "Cap2")
+			sendChatWirePacket(t, peer, server.IDPlayClientInfoSB, clientInformationBody(5))
+			c := &combatClock{t: t, peer: peer}
+			c.freeze()
+			c.command("tp @s 0.5 -60 0.5", "commands.teleport.success.location.single")
+			for _, rule := range []string{"advance_weather false", "advance_time false", "spawn_phantoms false", "spawn_wandering_traders false", "random_tick_speed 0", "spawn_mobs true", "spawn_monsters false", "spawn_patrols true"} {
+				c.command("gamerule minecraft:"+rule, "commands.gamerule.set")
+			}
+			c.command("weather clear", "")
+			c.command("difficulty normal", "")
+			c.command("time set 126000", "commands.time.set.absolute")
+			dayFive := func() {
+				t.Helper()
+				args := c.command("time query day repetition", "commands.time.query.timeline.repetitions")
+				if len(args) != 2 {
+					t.Fatalf("bad day arguments %v", args)
+				}
+				timeline, _ := args[0].(map[string]any)
+				n, _ := args[1].(map[string]any)
+				if timeline[""] != "minecraft:day" || n[""] != int64(5) {
+					t.Fatalf("timeline %v, day %v (%T)", timeline, n, n[""])
 				}
 			}
-			if len(obs.pillagers) > 0 {
-				spawned = true
+			dayFive()
+			typ, _ := server.EntityTypeID("pillager")
+			type member struct {
+				mainhand string
+				banner   bool
 			}
-		}
-		if !spawned {
-			t.Fatalf("no patrol spawned (chat %v)", obs.chat)
-		}
-		// Real-time again; the tp keeps the player beside the patrol.
-		sendCommand(t, pw, "tick rate 20")
-		sendCommand(t, pw, leaderTP)
-		// The whole group lands in one tick; a few seconds catches
-		// every member's spawn + set_equipment.
-		pump(4 * time.Second)
-		return obs
-	}
-
-	legs := []*patrolObs{run(targets.vanilla), run(targets.mcgo)}
-	wantComps := []int32{9, 12, 18, 72}
-	for i, leg := range legs {
-		n := len(leg.pillagers)
-		// ceil(effectiveDifficulty)+1 = 3 is the cap — a member whose
-		// jittered cell fails isValidEmptySpawnBlock/isUnobstructed is
-		// skipped without breaking the loop, so vanilla can land 2.
-		if n < 2 || n > 3 {
-			t.Fatalf("leg %d: patrol size = %d, want 2..3 (cap ceil(1.5)+1)", i, n)
-		}
-		leaders := 0
-		for eid := range leg.pillagers {
-			if h, ok := leg.heads[eid]; ok {
-				sort.Slice(h, func(a, b int) bool { return h[a] < h[b] })
-				leaders++
-				if len(h) != len(wantComps) {
-					t.Fatalf("leg %d: leader head comps %v", i, h)
-				}
-				for j, c := range wantComps {
-					if h[j] != c {
-						t.Fatalf("leg %d: leader head comps %v", i, h)
+			group := map[int32]*member{}
+			c.observe = func(pkt conformance.Packet) {
+				switch pkt.ID {
+				case server.IDPlaySpawnEntity:
+					add, ok := fwDecodeSpawn(fwPkt{id: pkt.ID, data: pkt.Data})
+					if !ok {
+						t.Fatal("malformed spawn")
 					}
-				}
-			}
-			if leg.mainhand[eid] != "crossbow" {
-				t.Fatalf("leg %d: member %d mainhand = %q, want crossbow", i, eid, leg.mainhand[eid])
-			}
-		}
-		if leaders != 1 {
-			t.Fatalf("leg %d: %d ominous heads, want exactly 1 leader", i, leaders)
-		}
-	}
-}
-
-func TestPatrolMoveParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("Cap2"),
-	}, func(s *server.Server) {
-		s.GameMode = server.GameModeCreative
-	})
-	defer targets.cleanup()
-
-	type move struct {
-		lead0, lead1 [3]float64
-		mem0, mem1   [][3]float64
-		patrolling   bool // leader's `data get ... Patrolling` reply
-	}
-	run := func(addr string) *move {
-		obs, pump, pw, done := patrolLeg(t, addr)
-		defer done()
-		patrolSetup(t, pw, pump)
-		// Creative: mobs never target the player (LongDistancePatrol
-		// Goal's canUse needs getTarget()==null) while the player still
-		// anchors removeWhenFarAway as a non-spectator. The early_game
-		// gate keeps PatrolSpawner quiet at day <120000.
-		sendCommand(t, pw, "gamemode creative Cap2")
-		sendCommand(t, pw, "time set 6000")
-		sendCommand(t, pw, "tp Cap2 0.5 -60 0.5")
-		pump(400 * time.Millisecond)
-		// The patrol: a leader at +4 east and a companion at +4 north,
-		// both patrolling a target 296 blocks due east. Positions land
-		// at mob feet on the flat surface.
-		sendCommand(t, pw, "summon minecraft:pillager 4.5 -60 0.5 {Patrolling:1b,PatrolLeader:1b,patrol_target:[I;300,-60,0]}")
-		sendCommand(t, pw, "summon minecraft:pillager 0.5 -60 4.5 {Patrolling:1b,patrol_target:[I;300,-60,0]}")
-		pump(1500 * time.Millisecond)
-		m := &move{}
-		m.patrolling = patrolFlagQuery(t, obs, pw, pump)
-		leaderTP := "tp Cap2 @e[type=minecraft:pillager,nbt={PatrolLeader:1b},limit=1]"
-		m.lead0 = patrolQueryPos(t, obs, pw, pump, "data get entity @e[type=minecraft:pillager,nbt={PatrolLeader:1b},limit=1] Pos")
-		m.mem0 = patrolQueryPoss(t, obs, pw, pump, "execute as @e[type=minecraft:pillager,nbt={PatrolLeader:0b}] run data get entity @s Pos")
-		// The patrol marches ~4 blocks a second — the player re-anchors
-		// to the leader every slice so removeWhenFarAway's 128-block
-		// radius never closes on a straggler mid-measurement.
-		for i := 0; i < 10; i++ {
-			sendCommand(t, pw, leaderTP)
-			pump(time.Second)
-		}
-		m.lead1 = patrolQueryPos(t, obs, pw, pump, "data get entity @e[type=minecraft:pillager,nbt={PatrolLeader:1b},limit=1] Pos")
-		m.mem1 = patrolQueryPoss(t, obs, pw, pump, "execute as @e[type=minecraft:pillager,nbt={PatrolLeader:0b}] run data get entity @s Pos")
-		if len(m.mem1) == 0 {
-			// Debug dump: where are ALL the pillagers?
-			all := patrolQueryPoss(t, obs, pw, pump, "execute as @e[type=minecraft:pillager] run data get entity @s Pos")
-			t.Logf("leg pillager census: %v", all)
-		}
-		return m
-	}
-
-	legs := []*move{run(targets.vanilla), run(targets.mcgo)}
-	for i, leg := range legs {
-		dx := leg.lead1[0] - leg.lead0[0]
-		dz := leg.lead1[2] - leg.lead0[2]
-		t.Logf("leg %d leader %v -> %v (+%.1f, %+.1f)", i, leg.lead0, leg.lead1, dx, dz)
-		for j, mm := range leg.mem1 {
-			gap := math.Hypot(mm[0]-leg.lead1[0], mm[2]-leg.lead1[2])
-			t.Logf("leg %d member %d at %v, %.1f from leader", i, j, mm, gap)
-		}
-		if !leg.patrolling {
-			t.Fatalf("leg %d: leader's Patrolling NBT didn't round-trip", i)
-		}
-		if len(leg.mem1) != 1 {
-			t.Fatalf("leg %d: member Pos replies %d, want 1", i, len(leg.mem1))
-		}
-		// The skewed waypoint puts the march east-positive with a
-		// z-positive drift: ~0.21 blocks/tick × 200 ticks ≈ 42 blocks,
-		// direction ~(0.96, 0.29). A wander fallback could match the
-		// distance but not the heading.
-		if dx < 15 || dz < 0 {
-			t.Fatalf("leg %d: leader marched (+%.1f, %+.1f) in 10s, want east-skewed ≥15/≥0", i, dx, dz)
-		}
-		for j, mm := range leg.mem1 {
-			gap := math.Hypot(mm[0]-leg.lead1[0], mm[2]-leg.lead1[2])
-			if gap > 64 {
-				t.Fatalf("leg %d: member %d ended %.1f blocks from the leader (left behind)", i, j, gap)
-			}
-		}
-	}
-}
-
-// patrolFlagQuery reads the leader's Patrolling NBT byte out of a
-// `data get` reply — the save-data round trip that keeps a summoned
-// patrol marching.
-func patrolFlagQuery(t *testing.T, obs *patrolObs, pw *protocol.Writer, pump func(time.Duration)) bool {
-	t.Helper()
-	start := len(obs.chat)
-	sendCommand(t, pw, "data get entity @e[type=minecraft:pillager,nbt={PatrolLeader:1b},limit=1] Patrolling")
-	sendCommand(t, pw, "say ZEND")
-	deadline := time.Now().Add(8 * time.Second)
-	got := false
-	idx := start
-	for time.Now().Before(deadline) {
-		pump(300 * time.Millisecond)
-		end := false
-		for ; idx < len(obs.chat); idx++ {
-			line := obs.chat[idx]
-			if strings.Contains(line, "data.entity.query") && strings.Contains(line, "1b") {
-				got = true
-			}
-			if strings.Contains(line, "ZEND") {
-				end = true
-			}
-		}
-		if end {
-			break
-		}
-	}
-	return got
-}
-
-// patrolQueryPoss runs a Pos-producing command and parses every
-// data.entity.query reply line's double list — execute-as forks one
-// reply per member. A `say ZEND` sentinel marks the round.
-func patrolQueryPoss(t *testing.T, obs *patrolObs, pw *protocol.Writer, pump func(time.Duration), cmd string) [][3]float64 {
-	t.Helper()
-	start := len(obs.chat)
-	sendCommand(t, pw, cmd)
-	sendCommand(t, pw, "say ZEND")
-	var out [][3]float64
-	var saw []string
-	deadline := time.Now().Add(8 * time.Second)
-	idx := start
-	for time.Now().Before(deadline) {
-		pump(300 * time.Millisecond)
-		end := false
-		for ; idx < len(obs.chat); idx++ {
-			line := obs.chat[idx]
-			saw = append(saw, line)
-			if strings.Contains(line, "data.entity.query") {
-				if p, ok := patrolPosList(line); ok {
-					out = append(out, p)
-				}
-			}
-			if strings.Contains(line, "ZEND") {
-				end = true
-			}
-		}
-		if end {
-			break
-		}
-	}
-	if len(out) == 0 {
-		t.Logf("%q replies: %v", cmd, saw)
-	}
-	return out
-}
-
-// patrolQueryPos is patrolQueryPoss for a single-entity selector.
-func patrolQueryPos(t *testing.T, obs *patrolObs, pw *protocol.Writer, pump func(time.Duration), cmd string) [3]float64 {
-	t.Helper()
-	got := patrolQueryPoss(t, obs, pw, pump, cmd)
-	if len(got) != 1 {
-		t.Fatalf("%q: %d Pos replies, want 1", cmd, len(got))
-	}
-	return got[0]
-}
-
-// patrolPosList reads the rendered SNBT double list out of a
-// data.entity.query reply. mc-go's pretty-printer keeps the `[x, y, z]`
-// delimiters; flattening vanilla's list component drops them, leaving
-// the three `d`-suffixed doubles concatenated — parse either form.
-var patrolNumRe = regexp.MustCompile(`(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)[df]`)
-
-func patrolPosList(line string) ([3]float64, bool) {
-	var out [3]float64
-	if l := strings.Index(line, "["); l >= 0 {
-		if r := strings.Index(line[l:], "]"); r > 0 {
-			parts := strings.Split(line[l+1:l+r], ",")
-			if len(parts) == 3 {
-				ok := true
-				for i, p := range parts {
-					v, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimRight(p, "bdfslL")), 64)
+					if add.typ == typ {
+						if add.eid <= 0 || group[add.eid] != nil {
+							t.Fatalf("repeated patrol actor %d", add.eid)
+						}
+						group[add.eid] = &member{}
+					}
+				case server.IDPlaySetEquipment:
+					r := protocol.NewPacketReader(pkt.Data)
+					id, err := r.VarInt()
 					if err != nil {
-						ok = false
-						break
+						t.Fatal(err)
 					}
-					out[i] = v
-				}
-				if ok {
-					return out, true
+					m := group[id]
+					if m == nil {
+						return
+					}
+					for {
+						slot, err := r.Byte()
+						if err != nil {
+							t.Fatal(err)
+						}
+						st, _, _, comps, err := readSlotBBComps(r)
+						if err != nil {
+							t.Fatalf("equipment for %d: %v", id, err)
+						}
+						name, _ := world.ItemName(st.ID)
+						switch slot & 127 {
+						case 0:
+							if st.Empty() {
+								t.Fatalf("empty mainhand for %d", id)
+							}
+							m.mainhand = name
+						case 5:
+							slices.Sort(comps)
+							if st.Empty() || name != "white_banner" || !slices.Equal(comps, []int32{9, 12, 18, 72}) {
+								t.Fatalf("member %d head %s components %v", id, name, comps)
+							}
+							m.banner = true
+						}
+						if slot&128 == 0 {
+							break
+						}
+					}
+					if r.Remaining() != 0 {
+						t.Fatal("trailing equipment data")
+					}
 				}
 			}
+			// Client tracking is distance-limited. A patrol can be present in
+			// the world for an entire countdown without entering this view.
+			census := func() int {
+				t.Helper()
+				count := -1
+				for _, pkt := range capturePlayCommand(t, peer, "execute if entity @e[type=pillager]", server.IDPlaySpawnEntity, server.IDPlaySetEquipment) {
+					c.observe(pkt)
+					if pkt.ID != server.IDPlaySystemChatCB {
+						continue
+					}
+					key, args, ok := componentArgs(":" + string(pkt.Data))
+					if !ok {
+						continue
+					}
+					switch key {
+					case "commands.execute.conditional.fail":
+						count = 0
+					case "commands.execute.conditional.pass_count":
+						if len(args) != 1 {
+							t.Fatalf("patrol count arguments %v", args)
+						}
+						n, ok := args[0].(int32)
+						if !ok || n <= 0 {
+							t.Fatalf("patrol count %v", args)
+						}
+						count = int(n)
+					}
+				}
+				if count < 0 {
+					t.Fatalf("no patrol census at %d", c.age)
+				}
+				return count
+			}
+			// Cover two maximum-length countdowns with hostile spawning off,
+			// then enable it without moving the observer or changing daylight.
+			for range 110 {
+				patrolSprint(t, c)
+			}
+			if n := census(); n != 0 || len(group) != 0 {
+				t.Fatalf("monster spawning disabled: world=%d tracked=%d", n, len(group))
+			}
+			c.command("gamerule minecraft:spawn_monsters true", "commands.gamerule.set")
+			start := c.age
+			// A roll is available every 12000..13199 ticks, with a 1/5 chance
+			// per roll. Do not assume a particular RNG result or wall-clock rate.
+			total := 0
+			for c.age-start < 800000 && total == 0 {
+				patrolSprint(t, c)
+				total = census()
+			}
+			dayFive()
+			if total < 2 || total > 3 {
+				t.Fatalf("after %d ticks counted %d pillagers, want 2..3", c.age-start, total)
+			}
+			if len(group) < total {
+				c.command("tp @s @e[type=pillager,limit=1]", "commands.teleport.success.entity.single")
+			}
+			ready := func() bool {
+				if len(group) != total {
+					return false
+				}
+				leader := false
+				for _, m := range group {
+					if m.mainhand == "" {
+						return false
+					}
+					leader = leader || m.banner
+				}
+				return leader
+			}
+			for deadline := time.Now().Add(10 * time.Second); !ready(); {
+				if time.Now().After(deadline) {
+					t.Fatalf("missing patrol equipment: world=%d tracked=%d after %d ticks", total, len(group), c.age-start)
+				}
+				if now := c.now(); now != c.age {
+					t.Fatalf("clock advanced to %d", now)
+				}
+				if !ready() {
+					time.Sleep(20 * time.Millisecond)
+				}
+			}
+			if now := c.now(); now != c.age {
+				t.Fatalf("world advanced during pairing to %d", now)
+			}
+			heads := 0
+			for id, m := range group {
+				if m.mainhand != "crossbow" {
+					t.Fatalf("member %d mainhand %q", id, m.mainhand)
+				}
+				if m.banner {
+					heads++
+				}
+			}
+			if heads != 1 {
+				t.Fatalf("got %d ominous banners, want one", heads)
+			}
+			for _, check := range []struct {
+				selector string
+				want     int32
+			}{
+				{"@e[type=pillager]", int32(len(group))}, {"@e[type=pillager,nbt={PatrolLeader:1b}]", 1},
+			} {
+				args := c.command("execute if entity "+check.selector, "commands.execute.conditional.pass_count")
+				if len(args) != 1 || args[0] != check.want {
+					t.Fatalf("count %s = %v, want %d", check.selector, args, check.want)
+				}
+			}
+			t.Logf("after %d ticks: %d crossbows and one leader with an ominous banner", c.age-start, len(group))
+		})
+	}
+}
+
+// Keep receiving equipment, teleports and keepalives while the sprint
+// runs. A frozen 240-tick request includes the extra admitted world
+// frame measured by TestSprintPlayerFramesParity.
+func patrolSprint(t *testing.T, c *combatClock) {
+	t.Helper()
+	if err := c.peer.Command("tick sprint 240"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	seen := false
+	_, err := c.peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+		c.observe(p)
+		if p.ID == server.IDPlayDisconnect {
+			t.Fatalf("connection closed during patrol search at %d, reason %q", c.age, p.Data)
 		}
-	}
-	matches := patrolNumRe.FindAllStringSubmatch(line, -1)
-	if len(matches) < 3 {
-		return out, false
-	}
-	for i := 0; i < 3; i++ {
-		v, err := strconv.ParseFloat(matches[len(matches)-3+i][1], 64)
-		if err != nil {
-			return out, false
+		if p.ID != server.IDPlaySystemChatCB {
+			return false
 		}
-		out[i] = v
+		line := fmt.Sprintf("%#x:%s", p.ID, p.Data)
+		key, _, ok := componentArgs(line)
+		if ok && key == "commands.tick.status.sprinting" {
+			seen = true
+		}
+		return copperSprintReport(line)
+	})
+	if err != nil || !seen {
+		t.Fatalf("sprint at %d status=%v report error %v", c.age, seen, err)
 	}
-	return out, true
+	c.age += 241
+	if now := c.now(); now != c.age {
+		t.Fatalf("sprint ended at %d want %d", now, c.age)
+	}
+}
+
+// The pair must be present together on the first AI frame. A leader
+// admitted alone may leave its patrol before the second summon arrives.
+// Give both a grounded first frame. Starting in midair can send the
+// navigation goal into its 200-tick retry window.
+func TestPatrolMoveParity(t *testing.T) {
+	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "creative", "view-distance": "5", "simulation-distance": "5", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor("Cap2")}, func(s *server.Server) {
+		s.ViewDistance = 5
+		s.SimulationDistance = 5
+		s.GameMode = server.GameModeCreative
+	})
+	defer tg.cleanup()
+	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, host.addr, "Cap2")
+			c := &combatClock{t: t, peer: peer}
+			c.freeze()
+			c.command("time set 6000", "commands.time.set.absolute")
+			c.command("gamerule minecraft:spawn_patrols false", "commands.gamerule.set")
+			c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
+			c.command("tp @s 0.5 -60 0.5", "commands.teleport.success.location.single")
+			c.command(`summon pillager 4.5 -60 0.5 {Tags:["pa"],OnGround:1b,Patrolling:1b,PatrolLeader:1b,patrol_target:[I;300,-60,0]}`, "commands.summon.success")
+			c.command(`summon pillager 0.5 -60 4.5 {Tags:["pb"],OnGround:1b,Patrolling:1b,patrol_target:[I;300,-60,0]}`, "commands.summon.success")
+			get := func(label string, leader float64) ([3]float64, [3]float64) {
+				t.Helper()
+				args := c.command("data get entity @e[type=pillager,tag="+label+",limit=1]", "commands.data.entity.query")
+				if len(args) != 2 {
+					t.Fatalf("bad %s arguments %v", label, args)
+				}
+				r := snbtReader{s: mobKBComponentTextBB(args[1])}
+				m, _ := r.value().(map[string]any)
+				if r.truncated || m["Patrolling"] != float64(1) || m["PatrolLeader"] != leader {
+					t.Fatalf("at %d %s patrol=%v leader=%v", c.age, label, m["Patrolling"], m["PatrolLeader"])
+				}
+				pos, _ := m["Pos"].([]any)
+				target, _ := m["patrol_target"].([]any)
+				if len(pos) != 3 || len(target) != 4 || target[0] != "I;" {
+					t.Fatalf("%s position %v, target %v", label, pos, target)
+				}
+				var p, goal [3]float64
+				for i := range 3 {
+					var ok, valid bool
+					p[i], ok = pos[i].(float64)
+					goal[i], valid = target[i+1].(float64)
+					if !ok || !valid || math.IsNaN(p[i]) || math.IsInf(p[i], 0) {
+						t.Fatalf("%s position %v target %v", label, pos, target)
+					}
+				}
+				return p, goal
+			}
+			census := func() {
+				for _, v := range []string{"0b", "1b"} {
+					args := c.command("execute if entity @e[type=pillager,nbt={PatrolLeader:"+v+"}]", "commands.execute.conditional.pass_count")
+					if len(args) != 1 || args[0] != int32(1) {
+						t.Fatalf("PatrolLeader %s count %v", v, args)
+					}
+				}
+			}
+			census()
+			start, goal := get("pa", 1)
+			mate, initial := get("pb", 0)
+			if goal != [3]float64{300, -60, 0} || initial != goal || start != [3]float64{4.5, -60, .5} || mate != [3]float64{.5, -60, 4.5} {
+				t.Fatalf("bad initial pair %v %v, goals %v %v", start, mate, goal, initial)
+			}
+			c.advance(2)
+			_, waypoint := get("pb", 0)
+			if waypoint != [3]float64{14, -60, 3} {
+				t.Fatalf("first patrol waypoint %v", waypoint)
+			}
+			c.advance(198)
+			census()
+			end, last := get("pa", 1)
+			follower, pushed := get("pb", 0)
+			dx, dz := end[0]-start[0], end[2]-start[2]
+			gap := math.Hypot(follower[0]-end[0], follower[2]-end[2])
+			t.Logf("leader %v to %v, member %v to %v, pushed target %v, gap %.3f", start, end, mate, follower, pushed, gap)
+			// The skewed waypoint toward the eastern target drifts south.
+			if last != goal || dx < 15 || dz < 0 || gap > 64 || follower == mate || pushed == initial {
+				t.Fatalf("after 200 ticks displacement %.3f %.3f, leader target %v, member target %v, gap %.3f", dx, dz, last, pushed, gap)
+			}
+		})
+	}
 }

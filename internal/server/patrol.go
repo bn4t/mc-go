@@ -7,21 +7,10 @@ import (
 	"mc-go/internal/world"
 )
 
-// patrolTickStep is PatrolSpawner.tick, the overworld's natural patrol
-// cycle. The countdown is vanilla's: constructed at 0, decremented
-// every level tick, and when it lands at or below zero it rearms to
-// 12000+rand(1200) — so the first roll can't happen before ~10 minutes
-// and the pace never depends on where players stand. A rearmed cycle
-// then needs daylight (isBrightOutside), a 1-in-5 roll, at least one
-// non-spectator overworld player picked at random, and no village POI
-// within two sections of them. The spawn square is ±(24..47) away on
-// each axis; the member count is ceil(effectiveDifficulty)+1 pillagers,
-// the first spawned flagged as the leader.
+// A patrol roll rearms the countdown even if daylight, chance or
+// location later prevents a spawn. All three rules pause the timer.
 func (s *Server) patrolTickStep() {
-	// ServerChunkCache.tickChunks gates ALL custom spawners on the
-	// spawn_mobs gamerule — the countdown doesn't even decrement while
-	// it's off — then PatrolSpawner itself gates on spawn_patrols.
-	if !s.gameRuleBool("minecraft:spawn_mobs") || !s.gameRuleBool("minecraft:spawn_patrols") {
+	if !s.gameRuleBool("minecraft:spawn_mobs") || !s.gameRuleBool("minecraft:spawn_monsters") || !s.gameRuleBool("minecraft:spawn_patrols") {
 		return
 	}
 	s.patrolNext--
@@ -35,10 +24,7 @@ func (s *Server) patrolTickStep() {
 	if rand.Intn(5) != 0 {
 		return
 	}
-	// CustomSpawner.tick(level, spawnEnemies) is additionally gated on
-	// the spawn-monsters server property — mc-go has no such prop, the
-	// gamerules are its equivalent. players() is the level's own list:
-	// only overworld sessions can anchor a patrol.
+	// Only overworld sessions can anchor an overworld patrol.
 	var cands []*Session
 	s.sessions.Range(func(_, v any) bool {
 		t := v.(*Session)
