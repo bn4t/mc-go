@@ -158,6 +158,9 @@ func (t *slotProjector) stackTail(r *protocol.PacketReader, b *protocol.Buffer, 
 	if err != nil {
 		return err
 	}
+	if untrusted {
+		return t.creativeComponents(r, b, depth, add, remove)
+	}
 	b.VarInt(add)
 	b.VarInt(remove)
 	seen := map[int32]bool{}
@@ -180,26 +183,8 @@ func (t *slotProjector) stackTail(r *protocol.PacketReader, b *protocol.Buffer, 
 			return err
 		}
 		b.VarInt(targetType)
-		payload := r
-		if untrusted {
-			size, err := slotWireCount(r, 1<<20)
-			if err != nil {
-				return err
-			}
-			if int64(size) > int64(r.Remaining()) {
-				return fmt.Errorf("slot: component payload exceeds remaining packet")
-			}
-			raw, err := r.Read(int(size))
-			if err != nil {
-				return err
-			}
-			payload = protocol.NewPacketReader(raw)
-		}
-		if err = t.component(payload, b, canonicalType, depth); err != nil {
+		if err = t.component(r, b, canonicalType, depth); err != nil {
 			return err
-		}
-		if untrusted && payload.Remaining() != 0 {
-			return fmt.Errorf("slot: trailing untrusted component bytes")
 		}
 	}
 	for i := int32(0); i < remove; i++ {
@@ -220,6 +205,84 @@ func (t *slotProjector) stackTail(r *protocol.PacketReader, b *protocol.Buffer, 
 	}
 	return nil
 }
+
+// Creative additions are individually length-delimited. Decode each
+// field in isolation so padding cannot become the next component, and
+// a truncated field cannot borrow its neighbor's bytes. Even a field
+// that a later entry replaces must decode successfully.
+func (t *slotProjector) creativeComponents(r *protocol.PacketReader, b *protocol.Buffer, depth int, add, remove int32) error {
+	type field struct {
+		id      int32
+		value   []byte
+		removed bool
+	}
+	fields := make([]field, 0, add+remove)
+	index := make(map[int32]int, add+remove)
+	var removed int32
+	for i := int32(0); i < add+remove; i++ {
+		wire, err := r.VarInt()
+		if err != nil {
+			return err
+		}
+		id, err := t.source.projectBuiltin(t.target, slotComponentDomain, wire)
+		if err != nil {
+			return err
+		}
+		pos, seen := index[id]
+		if seen && t.source.protocol != ProtocolVersion {
+			return fmt.Errorf("slot: duplicate component %d", id)
+		}
+		f := field{id: id, removed: i >= add}
+		if !f.removed {
+			size, err := slotWireCount(r, 1<<20)
+			if err != nil {
+				return err
+			}
+			if int64(size) > int64(r.Remaining()) {
+				return fmt.Errorf("slot: component payload exceeds remaining packet")
+			}
+			raw, err := r.Read(int(size))
+			if err != nil {
+				return err
+			}
+			payload := protocol.NewPacketReader(raw)
+			var value protocol.Buffer
+			canonical := t.source.builtin[slotComponentDomain].to776[wire]
+			if err = t.component(payload, &value, canonical, depth); err != nil {
+				return err
+			}
+			if t.source.protocol != ProtocolVersion && payload.Remaining() != 0 {
+				return fmt.Errorf("slot: trailing untrusted component bytes")
+			}
+			f.value = value.Bytes()
+		} else if !seen || !fields[pos].removed {
+			removed++
+		}
+		if seen {
+			fields[pos] = f
+		} else {
+			index[id] = len(fields)
+			fields = append(fields, f)
+		}
+	}
+	// Repeated types keep the last value. Removals follow additions on
+	// the wire and therefore always win over an earlier value.
+	b.VarInt(int32(len(fields)) - removed)
+	b.VarInt(removed)
+	for _, f := range fields {
+		if !f.removed {
+			b.VarInt(f.id)
+			b.Raw(f.value)
+		}
+	}
+	for _, f := range fields {
+		if f.removed {
+			b.VarInt(f.id)
+		}
+	}
+	return nil
+}
+
 func (p *javaProfile) projectSlotFrom776(r *protocol.PacketReader, b *protocol.Buffer) error {
 	sourceProfile, _ := javaProfileFor(776)
 	source, err := slotDialectFor(sourceProfile)

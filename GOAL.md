@@ -1457,6 +1457,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestEquippableWireParity` and `TestCreativeEquippableParity`
       check equipment component overrides and removals, canonical
       values, slot bytes, query text and rejected mutations.
+      `TestCreativeComponentFramingParity` and `TestCreativeComponentValuesParity`
+      check field boundaries, duplicate precedence and slot coercion.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -36183,3 +36185,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSaddleComponentJumpParity` checks 18 installed stacks against sounds and flags. `TestMountEquipmentComponentParity` verifies opening bytes, number-key transfers, item queries and revisions in 30 adult cases and 20 negative Age inputs, with 37 accepted placements and 13 rejections. `TestMountedEquipmentTrackingParity` compares three viewers through spawn, riding, removal, replacement, dismount and a side edit, including silent frames. `TestCustomMountEquipmentSlots` covers age and component restrictions.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover menu placement and jump commands. Steering, direct use, dispensers and gear wear require separate tests.
+
+## Slice — Creative item component boundaries and repeated fields (2026-12-25)
+
+- **Measured** Vanilla accepted extra bytes inside a sized component, including before another field. A truncated value failed even with more data in the next field. An extra byte after the last field produced a distinct packet length error. The last duplicate value survived, removals won over additions and an unknown entity type tag failed decoding. Slot IDs 8, 9, 127, 130 and −1 selected the main hand. Nonzero presence and behavior bytes decoded as true.
+- **Implemented** Read each creative component from a bounded view and validate even overwritten fields. Collapse duplicate entries before passing the projected patch to the item model. Preserve strict framing for trusted items and protocol 775. Apply 26.2 slot fallback, flag reads and entity tag lookup to equipment components.
+- **Pinned** `TestCreativeComponentFramingParity` checks 34 packet outcomes, including precise disconnect reasons and connection closure. `TestCreativeComponentValuesParity` compares the complete selected item for 22 writes, resetting the slot between trials. `TestCreativeComponentIsolation` checks patch boundaries and canonical values directly.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The creative packet remains partial. An accepted envelope alone does not demonstrate persistence for every component type or removal.

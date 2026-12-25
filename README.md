@@ -706,6 +706,12 @@ tracked separately. To regenerate these defaults and the registry tables,
 run `go run ./tools/genregistries` with the official reports in
 `vanilla/reports` or the default `vanilla/generated/reports` directory.
 
+In 26.2 creative inventory packets, each added component has its own byte
+limit. The server skips padding within that limit and rejects truncated
+fields. When a type occurs more than once, the last value or removal wins.
+An unknown equipment slot number selects the main hand. An unknown entity
+type tag causes a disconnect.
+
 Default head, chest, leg, foot and body armor modifiers also use the canonical
 attribute map, including zero toughness entries and slot restrictions. Armor
 and toughness reduce damage without counting equipped items twice; retained

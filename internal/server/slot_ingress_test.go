@@ -61,6 +61,41 @@ func slotTestSession(p *javaProfile) *Session {
 	return s
 }
 
+// Project before interpreting the item. Even unmodeled removals have
+// to preserve their position at the end of the component patch.
+func TestCreativeComponentIsolation(t *testing.T) {
+	profile, _ := javaProfileFor(ProtocolVersion)
+	for _, tc := range []struct {
+		name               string
+		payload, canonical []byte
+	}{
+		{"padding", []byte{1, 0, 19, 3, 7, 0xff, 0x80}, []byte{1, 0, 19, 7}},
+		{"next field", []byte{2, 0, 19, 2, 5, 0xff, 3, 1, 9}, []byte{2, 0, 19, 5, 3, 9}},
+		{"last value", []byte{3, 0, 19, 1, 3, 3, 1, 6, 19, 1, 9}, []byte{2, 0, 19, 9, 3, 6}},
+		{"removed twice", []byte{2, 2, 19, 1, 9, 3, 1, 6, 19, 19}, []byte{1, 1, 3, 6, 19}},
+		{"short first value", []byte{2, 0, 19, 1, 0x80, 19, 1, 1}, nil},
+		{"missing field", []byte{2, 0, 19, 1, 0}, nil},
+		{"short envelope", []byte{1, 0, 19, 2, 7}, nil},
+		{"invalid before removal", []byte{1, 1, 19, 0, 19}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := append([]byte{1, 1}, tc.payload...)
+			r := protocol.NewPacketReader(input)
+			got, err := profile.projectCreativeStack(r)
+			if tc.canonical == nil {
+				if err == nil {
+					t.Fatalf("accepted %x as %x", input, got.Bytes())
+				}
+				return
+			}
+			want := append([]byte{1, 1}, tc.canonical...)
+			if err != nil || !bytes.Equal(got.Bytes(), want) || r.Remaining() != 0 {
+				t.Fatalf("project %x got %x (%v, %d remaining), want %x", input, got.Bytes(), err, r.Remaining(), want)
+			}
+		})
+	}
+}
+
 func TestSwingAnimationCreativeAndSaveRoundTrip(t *testing.T) {
 	host := New("unused")
 	defer host.Stop()

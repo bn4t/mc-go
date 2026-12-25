@@ -121,7 +121,14 @@ func TestEquipmentComponentBounds(t *testing.T) {
 			t.Fatalf("accepted %d/%d bytes", cut, len(body))
 		}
 	}
-	for _, bad := range [][]byte{{8}, {7, 255, 255, 255, 255, 15}, {7, 71, 2}, {7, 71, 0, 0, 1, 254, 255, 255, 255, 7}, {7, 71, 0, 0, 1, 2, 255, 255, 255, 255, 15}} {
+	for _, prefix := range [][]byte{{8}, {127}, {255, 255, 255, 255, 15}} {
+		raw := append(bytes.Clone(prefix), body[1:]...)
+		got, err := readEquipmentSpec(protocol.NewPacketReader(raw), 776)
+		if err != nil || got.Slot != "mainhand" {
+			t.Errorf("equipment slot %x became %s (%v)", prefix, got.Slot, err)
+		}
+	}
+	for _, bad := range [][]byte{{7, 255, 255, 255, 255, 15}, {7, 71, 2, 1, 'A'}, {7, 71, 0, 0, 1, 254, 255, 255, 255, 7}, {7, 71, 0, 0, 1, 2, 255, 255, 255, 255, 15}} {
 		if _, err := readEquipmentSpec(protocol.NewPacketReader(append(bytes.Clone(bad), body...)), 776); err == nil {
 			t.Errorf("accepted invalid prefix %x", bad)
 		}

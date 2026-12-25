@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 
+	"mc-go/internal/data"
 	"mc-go/internal/protocol"
 )
 
@@ -40,7 +42,7 @@ func readEquipmentSound(r *protocol.PacketReader, version int32, def string) (eq
 	if s.ID, err = readEquipmentID(r); err != nil {
 		return s, err
 	}
-	fixed, err := slotBool(r)
+	fixed, err := readPlayBool(r, version)
 	if err != nil {
 		return s, err
 	}
@@ -83,16 +85,23 @@ func (s equipmentSound) write(b *protocol.Buffer, version int32, def string) err
 // distinguishes a tag (zero), an empty list (one) and no filter.
 func readEquipmentSpec(r *protocol.PacketReader, version int32) (equipmentSpec, error) {
 	var e equipmentSpec
-	n, err := slotWireCount(r, int32(len(equipmentSlots)-1))
+	n, err := r.VarInt()
 	if err != nil {
 		return e, err
+	}
+	if n < 0 || int(n) >= len(equipmentSlots) {
+		if version != ProtocolVersion {
+			return e, fmt.Errorf("slot: invalid equipment slot %d", n)
+		}
+		// The 26.2 equipment slot ID falls back to the main hand.
+		n = 0
 	}
 	e.Slot = equipmentSlots[n]
 	if e.EquipSound, err = readEquipmentSound(r, version, genericEquipSound); err != nil {
 		return e, err
 	}
 	for _, dst := range []*string{&e.Asset, &e.Overlay} {
-		present, err := slotBool(r)
+		present, err := readPlayBool(r, version)
 		if err != nil {
 			return e, err
 		}
@@ -102,7 +111,7 @@ func readEquipmentSpec(r *protocol.PacketReader, version int32) (equipmentSpec, 
 			}
 		}
 	}
-	present, err := slotBool(r)
+	present, err := readPlayBool(r, version)
 	if err != nil {
 		return e, err
 	}
@@ -114,6 +123,9 @@ func readEquipmentSpec(r *protocol.PacketReader, version int32) (equipmentSpec, 
 		if size == 0 {
 			if e.Tag, err = readEquipmentID(r); err != nil {
 				return e, err
+			}
+			if _, ok := data.EntityTypeTags[strings.TrimPrefix(e.Tag, "minecraft:")]; version == ProtocolVersion && !ok {
+				return e, fmt.Errorf("slot: unknown entity type tag %s", e.Tag)
 			}
 		} else {
 			if int(size)-1 > r.Remaining() {
@@ -131,7 +143,7 @@ func readEquipmentSpec(r *protocol.PacketReader, version int32) (equipmentSpec, 
 		}
 	}
 	for _, dst := range []*bool{&e.Dispensable, &e.Swappable, &e.DamageOnHurt, &e.EquipOnInteract, &e.CanBeSheared} {
-		if *dst, err = slotBool(r); err != nil {
+		if *dst, err = readPlayBool(r, version); err != nil {
 			return e, err
 		}
 	}

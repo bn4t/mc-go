@@ -1,0 +1,58 @@
+//go:build blackbox
+
+package blackbox
+
+import (
+	"encoding/hex"
+	"testing"
+
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
+)
+
+func TestCreativeComponentValuesParity(t *testing.T) {
+	withBlockMenuBB(t, nil, func(p *menuBlockProbeBB) {
+		t := p.t
+		// Clear to a distinct sentinel after every write so that ignoring a
+		// repeated or noncanonical representation cannot satisfy the next check.
+		for _, tc := range []struct{ name, body, want string }{
+			{"slot_eight", "01010100200c08470000000101010000a40b", `{components: {"minecraft:equippable": {slot: "mainhand"}}, count: 1, id: "minecraft:stone"}`},
+			{"slot_minus_one", "010101002010ffffffff0f470000000101010000a40b", `{components: {"minecraft:equippable": {slot: "mainhand"}}, count: 1, id: "minecraft:stone"}`},
+			{"extra", "01010100200d07470000000101010000a40b01", `{components: {"minecraft:equippable": {slot: "saddle"}}, count: 1, id: "minecraft:stone"}`},
+			{"flag_two", "01010100200c07470000000201010000a40b", `{components: {"minecraft:equippable": {slot: "saddle"}}, count: 1, id: "minecraft:stone"}`},
+			{"slot_nine", "01010100200c09470000000101010000a40b", `{components: {"minecraft:equippable": {slot: "mainhand"}}, count: 1, id: "minecraft:stone"}`},
+			{"slot_127", "01010100200c7f470000000101010000a40b", `{components: {"minecraft:equippable": {slot: "mainhand"}}, count: 1, id: "minecraft:stone"}`},
+			{"slot_130", "01010100200d8201470000000101010000a40b", `{components: {"minecraft:equippable": {slot: "mainhand"}}, count: 1, id: "minecraft:stone"}`},
+			{"flag_high", "01010100200c0747000000010101ff80a40b", `{components: {"minecraft:equippable": {equip_on_interact: 1b, slot: "saddle", can_be_sheared: 1b}}, count: 1, id: "minecraft:stone"}`},
+			{"present_two", "0101010020100747020362617900000101010000a40b", `{components: {"minecraft:equippable": {slot: "saddle", asset_id: "minecraft:bay"}}, count: 1, id: "minecraft:stone"}`},
+			{"id_colon", "010101002011074701043a62617900000101010000a40b", `{components: {"minecraft:equippable": {slot: "saddle", asset_id: "minecraft:bay"}}, count: 1, id: "minecraft:stone"}`},
+			{"direct_range", "01010100201b070009646f636b3a62656c6c02c00000000000000101010000a40b", `{components: {"minecraft:equippable": {equip_sound: {sound_id: "dock:bell", range: -2.0f}, slot: "saddle"}}, count: 1, id: "minecraft:stone"}`},
+			{"one", "0101010013010b", `{components: {"minecraft:repair_cost": 11}, count: 1, id: "minecraft:stone"}`},
+			{"padded_cost", "0101010013020bff", `{components: {"minecraft:repair_cost": 11}, count: 1, id: "minecraft:stone"}`},
+			{"padded_equip_and_cost", "01010200200e07470000000101010000a40b80ff130107", `{components: {"minecraft:equippable": {slot: "saddle"}, "minecraft:repair_cost": 7}, count: 1, id: "minecraft:stone"}`},
+			{"double_cost", "0101020013010b13010c", `{components: {"minecraft:repair_cost": 12}, count: 1, id: "minecraft:stone"}`},
+			{"double_equip", "01010200200c07470000000101010000a40b200c01470000000101010000a40b", `{components: {"minecraft:equippable": {slot: "feet"}}, count: 1, id: "minecraft:stone"}`},
+			{"triple_cost", "01010300130102130101130100", `{count: 1, id: "minecraft:stone"}`},
+			{"double_charge_obsolete", "010102001305ffffffff0f130102", `{components: {"minecraft:repair_cost": 2}, count: 1, id: "minecraft:stone"}`},
+			{"equipped_then_removed", "01010101200c07470000000101010000a40b20", `{count: 1, id: "minecraft:stone"}`},
+			{"single_expensive", "010101001305ffffffff07", `{components: {"minecraft:repair_cost": 2147483647}, count: 1, id: "minecraft:stone"}`},
+			{"twice_removed_equippable", "010100022020", `{count: 1, id: "minecraft:stone"}`},
+			{"equip_cost_equip", "01010300200c07470000000101010000a40b130102200c01470000000101010000a40b", `{components: {"minecraft:equippable": {slot: "feet"}, "minecraft:repair_cost": 2}, count: 1, id: "minecraft:stone"}`},
+		} {
+			data, err := hex.DecodeString(tc.body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var b protocol.Buffer
+			b.Short(36)
+			b.Raw(data)
+			sendChatWirePacket(t, p.peer, server.IDPlayCreativeSlotSB, b.Bytes())
+			p.waitPlayerFrames("MenuTicks", 2)
+			args := p.command("data get entity @s SelectedItem", "commands.data.entity.query")
+			if len(args) != 2 || mobKBComponentTextBB(args[1]) != tc.want {
+				t.Fatalf("%s: item %v, want %s", tc.name, args, tc.want)
+			}
+			p.command("item replace entity @s hotbar.0 with stick", "commands.item.entity.set.success.single")
+		}
+	})
+}
