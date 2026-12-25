@@ -55,6 +55,7 @@ func TestLivingEquipmentParity(t *testing.T) {
 			c.freezeAt(4, .5, -50, 15.5, map[[2]int32]bool{{-1, 0}: true, {0, 0}: true, {-1, 1}: true, {0, 1}: true})
 			c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
 			c.command("difficulty normal", "")
+			c.waitForEntityTicks([2]int32{-1, 0}, [2]int32{0, 0}, [2]int32{-1, 1}, [2]int32{0, 1})
 			position := func(i int) (float64, float64) { return float64(-12+i%4*8) + .5, float64(6+i/4*7) + .5 }
 			sel := func(i int) string { return fmt.Sprintf("@e[tag=gear%d,limit=1]", i) }
 			ids := map[int32]int{}

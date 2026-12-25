@@ -24,6 +24,7 @@ func TestOverworldZombifyParity(t *testing.T) {
 			c.freezeAt(4, .5, -57, 10.5, map[[2]int32]bool{{-1, 0}: true, {0, 0}: true})
 			c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
 			c.command("difficulty normal", "")
+			c.waitForEntityTicks([2]int32{-1, 0}, [2]int32{0, 0})
 			// Separate pens prevent combat or wandering during the long steps.
 			rows := []struct{ kind, replacement, extra string }{
 				{"piglin", "zombified_piglin", ""},

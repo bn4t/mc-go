@@ -311,6 +311,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Piglin identities across a native restart and second save.
       `TestLivingEquipmentParity` covers the eight equipment slots,
       including count defaults, removals and ordered client updates.
+      Both equipment and Overworld conversion probes verify simultaneous
+      entity ticking in every subject column before the first summon.
       Modeled native item
       loading and
       stored enchantments, repair costs, maps, colors, banner layers, stew effects
@@ -35575,3 +35577,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestOverworldZombifyParity` checks all five tags at 0, 200, 300, 301, 310 and 360. It checks the old types are gone, verifies health and counter presence and follows nausea down to 141 ticks. `TestOverworldConversionHealth` exercises replacements of wounded entities and checks new runtime IDs and UUIDs.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The preceding equipment fix also passed the original stock throw’s post-collection restart on `57e90739`. Vanilla and Go read identical 37-file copies, forced column (0,0), and retained the same UUID, one offhand ingot, chance 2 and immunity before and after two steps. Vanilla then reopened Go’s 37-file save with the ticket intact and repeated the checks. These last reloads used console queries. Converted riders, independent passengers and other AI behavior need separate comparisons.
+
+## Slice — Check simulation admission across the equipment and conversion arenas (2026-12-25)
+
+- **Measured** One run on vanilla delivered first-step equipment for subject 12 before 10 and 11. Their column had already appeared in a completed chunk batch. Previous patrol measurements showed that column visibility can precede simulation by several ticks. The same 16 bodies were present.
+- **Implemented** Add a test clock check using a no-gravity item in each selected column. Wait for observed pairing and one simultaneous age increment, discard the clocks and verify their absence before creating the subjects. Use this check for the eight-slot test and both live zombification probes.
+- **Pinned** `TestLivingEquipmentParity` keeps every ordered body assertion, including the first tick and removals. A fresh run on both servers confirmed the four clocks at ages 1, 1, 1, 1. `TestZombificationFieldsParity` and `TestOverworldZombifyParity` retain the original step counts after the subjects are spawned.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test setup only. This does not establish runtime admission timing for arbitrary chunk tickets, world generation or unloads.

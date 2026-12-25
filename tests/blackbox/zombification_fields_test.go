@@ -18,6 +18,7 @@ func TestZombificationFieldsParity(t *testing.T) {
 			c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
 			c.command("gamerule minecraft:mob_griefing true", "commands.gamerule.set")
 			c.command("difficulty normal", "")
+			c.waitForEntityTicks([2]int32{-1, 0}, [2]int32{0, 0}, [2]int32{-1, 1}, [2]int32{0, 1})
 
 			// Expected byte and signed counter at spawn, after one step,
 			// after an edit, and one step after that edit. Converted types

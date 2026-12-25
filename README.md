@@ -94,6 +94,9 @@ from `equipment` on summon, data edits and native reload. A cleared
 slot disappears from the entity data. Drop chances are independent. A
 piglin that picked up an ingot keeps it in the offhand across a restart.
 Item components outside the modeled set still need separate coverage.
+For repeatable first-step tests across a chunk boundary, wait for a
+temporary item’s age to advance in every involved column on the same
+step. The equipment test removes those items before it summons the mobs.
 
 Piglins, piglin brutes and hoglins preserve zombification immunity and
 the signed Overworld counter across commands and native saves. Disabling

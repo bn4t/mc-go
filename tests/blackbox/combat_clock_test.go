@@ -68,6 +68,65 @@ func (c *combatClock) freezeAt(view byte, x, y, z float64, needed map[[2]int32]b
 	c.observe = nil
 }
 
+// waitForEntityTicks checks simulation admission after freezeAt has
+// established client visibility. New entities in a column that starts
+// ticking late can enter the tick list after more recent summons.
+func (c *combatClock) waitForEntityTicks(columns ...[2]int32) {
+	c.t.Helper()
+	if len(columns) == 0 || c.observe != nil {
+		c.t.Fatal("check ticking columns before observing test subjects")
+	}
+	paired := make([]bool, len(columns))
+	ages := make([]float64, len(columns))
+	itemType, _ := server.EntityTypeID("item")
+	c.observe = func(p conformance.Packet) {
+		if p.ID != server.IDPlaySpawnEntity {
+			return
+		}
+		add, ok := fwDecodeSpawn(fwPkt{id: p.ID, data: p.Data})
+		if !ok {
+			c.t.Fatalf("bad clock spawn %x", p.Data)
+		}
+		if add.typ != itemType || add.y != -30 {
+			return
+		}
+		for i, pos := range columns {
+			if add.x == float64(pos[0]*16)+8.5 && add.z == float64(pos[1]*16)+8.5 {
+				paired[i] = true
+			}
+		}
+	}
+	for i, pos := range columns {
+		c.command(fmt.Sprintf(`summon item %.1f -30 %.1f {Tags:["bb_timer","bb_timer%d"],NoGravity:1b,PickupDelay:32767s,Item:{id:"minecraft:stone",count:1}}`, float64(pos[0]*16)+8.5, float64(pos[1]*16)+8.5, i), "commands.summon.success")
+	}
+	for range 60 {
+		c.advance(1)
+		all := true
+		for i := range columns {
+			a := c.command(fmt.Sprintf("data get entity @e[type=item,tag=bb_timer%d,limit=1]", i), "commands.data.entity.query")
+			if len(a) != 2 {
+				c.t.Fatalf("missing clock %d", i)
+			}
+			reader := snbtReader{s: mobKBComponentTextBB(a[1])}
+			m, _ := reader.value().(map[string]any)
+			age, ok := m["Age"].(float64)
+			if !ok || reader.truncated || age < ages[i] || age > ages[i]+1 {
+				c.t.Fatalf("invalid age in %v, got %v after %v", columns[i], age, ages[i])
+			}
+			all = all && paired[i] && age == ages[i]+1
+			ages[i] = age
+		}
+		if all {
+			c.observe = nil
+			c.command("kill @e[type=item,tag=bb_timer]", "")
+			c.command("execute if entity @e[type=item,tag=bb_timer]", "commands.execute.conditional.fail")
+			c.t.Logf("ticking columns %v, ages %v", columns, ages)
+			return
+		}
+	}
+	c.t.Fatalf("missing ticking columns %v, paired %v ages %v", columns, paired, ages)
+}
+
 func (c *combatClock) command(command, key string) []any {
 	c.t.Helper()
 	var result []any
