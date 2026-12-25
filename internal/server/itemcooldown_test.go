@@ -76,6 +76,52 @@ func TestCooldownPlayerFrames(t *testing.T) {
 	}
 }
 
+func TestCooldownExpiryAfterBlockAck(t *testing.T) {
+	s := simulationTestServer(t)
+	sess := entityViewer(t, s, 776, "ShortClock")
+	sess.active.Store(true)
+	s.clock.setFrozen(true)
+	for _, duration := range []int32{0, 1, 2} {
+		s.addCooldown(sess, "egg", duration)
+		checkCooldownReceipts(t, sess, cooldownReceipt{"minecraft:egg", duration})
+		s.sendBlockAck(sess, 10+duration)
+		s.sendBlockAck(sess, 7)
+		s.playerTick()
+		var frames []string
+		for _, q := range entityPackets(t, sess) {
+			r := protocol.NewPacketReader(q.data)
+			switch q.id {
+			case sess.ids().PlayBlockChangedAck:
+				seq, err := r.VarInt()
+				if err != nil || seq != 10+duration || r.Remaining() != 0 {
+					t.Fatalf("ack %x", q.data)
+				}
+				frames = append(frames, "ack")
+			case sess.ids().PlayCooldown:
+				group, e := r.String()
+				left, f := r.VarInt()
+				if e != nil || f != nil || group != "minecraft:egg" || left != 0 || r.Remaining() != 0 {
+					t.Fatalf("expiry %x", q.data)
+				}
+				frames = append(frames, "expiry")
+			}
+		}
+		want := []string{"ack"}
+		if duration < 2 {
+			want = append(want, "expiry")
+		}
+		if !slices.Equal(frames, want) || sess.cooldownReady("egg") != (duration < 2) {
+			t.Fatalf("duration %d frames %v, want %v", duration, frames, want)
+		}
+		s.playerTick()
+		if duration == 2 {
+			checkCooldownReceipts(t, sess, cooldownReceipt{"minecraft:egg", 0})
+		} else {
+			checkCooldownReceipts(t, sess)
+		}
+	}
+}
+
 func TestCooldownRearm(t *testing.T) {
 	s := simulationTestServer(t)
 	p := entityViewer(t, s, 776, "Rearm")

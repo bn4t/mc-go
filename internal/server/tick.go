@@ -781,14 +781,16 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		s.flushInventoryChanges(sess)
 		s.flushPendingBookSlots(sess)
 		s.tickConsume(sess)
-		if sess.spawned.Load() {
-			sess.tickCooldowns()
-		}
 		s.validateEntityMenu(sess)
 		s.validateBlockMenu(sess)
 		// The connection acknowledges the action after this frame's menu
 		// updates, including the close of an unreadable lectern.
 		flushBlockAck(sess)
+		// The use frame counts toward the cooldown, but the connection
+		// acknowledges the prediction before a short timer can expire.
+		if sess.spawned.Load() {
+			sess.tickCooldowns()
+		}
 		s.fireTickAdvancements(sess)
 		s.playerItemTouchTick(sess)
 		s.validateBlockMenu(sess)

@@ -221,6 +221,7 @@ func TestUseCooldownComponentParity(t *testing.T) {
 			{"egg", "use_cooldown={seconds:0.0499f}", "a40801001a3d4c63f100", "minecraft:egg", .0499, 0},
 			{"egg", "use_cooldown={seconds:0.05f}", "a40801001a3d4ccccd00", "minecraft:egg", .05, 1},
 			{"egg", "minecraft:use_cooldown={seconds:0.075f}", "a40801001a3d99999a00", "minecraft:egg", .075, 1},
+			{"egg", "use_cooldown={seconds:0.1f}", "a40801001a3dcccccd00", "minecraft:egg", .1, 2},
 			{"egg", "use_cooldown={seconds:0.251f,cooldown_group:'jam',extra:1b}", "a40801001a3e808312010d6d696e6563726166743a6a616d", "minecraft:jam", .251, 5},
 			{"ender_pearl", "use_cooldown={seconds:1f}", "f8080000", "minecraft:ender_pearl", 0, 20},
 			{"ender_pearl", "!minecraft:use_cooldown", "f80800011a", "", -1, -1},

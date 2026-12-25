@@ -757,7 +757,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       inventory replacement, Creative use, cooldown expiry in a frozen
       world, retry acknowledgments and re-use of pearls and wind charges.
       `TestUseCooldownComponentParity` checks component 26, removals and
-      shared hand timers. `TestUseCooldownErrorParity` checks failures
+      shared hand timers. It also orders the throw acknowledgment before
+      expiry for durations of zero, one and two ticks.
+      `TestUseCooldownErrorParity` checks failures
       and unchanged inventory. Click checks include the component hashes.
       `TestUseCooldownHornParity` follows completed and interrupted horn
       uses, including both hands and replacement of the active timer.
@@ -36201,3 +36203,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPlayerEquipmentOverrideParity` verifies the command receipt, exact equipment bytes seen by the other player and all inventory revisions or silence for the wearer, then clears each cell and checks both streams again. `TestPlayerCommandEquipmentOverrides` checks restricted slots against all other choices and removal on default gear. `TestPlayerBodySlotFilter` still scans every registered item.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the command path. Survival menu placement, item use and the effects of wearing custom gear have their own rules.
+
+## Slice — Short cooldown expiry and use acknowledgments (2026-12-25)
+
+- **Measured** The creative item regression run and an isolated repeat exposed the same order on the Go server. With an egg cooldown of 0.001 seconds both cooldown packets arrived before the acknowledgment. Vanilla sent the start before acknowledgment and the expiry after it in the same player frame. The connection tick acknowledges pending predictions before advancing the player's cooldowns.
+- **Implemented** Advance cooldowns after sending the frame's highest pending block sequence. Keep menu updates and invalid-window closes before that sequence. A short timer still counts the use frame and does not require the world clock to advance.
+- **Pinned** `TestUseCooldownComponentParity` now includes a two-tick egg beside the zero and one tick cases. It checks the entire use sequence and player score at expiry. `TestCooldownExpiryAfterBlockAck` exercises two queued sequences and verifies the highest acknowledgment, timer state, expiry and the following frame for all three durations.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The checks cover item use and prediction order. Other consumers of the shared cooldown groups retain separate coverage.

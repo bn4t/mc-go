@@ -1533,7 +1533,8 @@ The `minecraft:use_cooldown` component can override a throw’s duration,
 remove a default or share a timer between stacks. For example,
 `/give @s egg[use_cooldown={seconds:1.5f,cooldown_group:'demo:throw'}] 4`
 sets a 30-tick timer. A snowball in the other hand with the same group
-must wait for it. The server checks the active key even when the stack
+must wait for it. Even when a timer rounds down to zero ticks, the server
+acknowledges the throw before sending the cooldown expiry. The server checks the active key even when the stack
 has no cooldown of its own. Custom components on every type of item
 interaction have yet to be verified.
 
