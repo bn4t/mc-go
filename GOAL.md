@@ -309,7 +309,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       records across dimensions and both directions of the 26.2 handoff.
       `TestHeldMapTerrainParity` and `TestHeldMapScaleParity` compare hand
       selection, terrain edits, saved pixels and wire patches across all five
-      Overworld scales. Banner and frame behavior remains open.
+      Overworld scales. `TestHeldMapNetherParity` and `TestHeldMapEndParity`
+      check all scales in the Nether and on a built End platform.
+      `TestSharedMapTerrainParity` follows both carriers through changes
+      of hand, removal and return. Banner and frame behavior remains open.
       `TestExplorerMapComponentParity` checks decorated map item bytes,
       typed inventory components and predicted pickup and replacement.
 - [~] Chunk streaming, light packet. `TestFullChunkWindowParity`
@@ -35316,3 +35319,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** 137 deaths with exact item totals and the next number from each named stream in `TestEntityLootCommandParity`, `TestEntityLootWildlifeParity`, `TestEntityLootCreatureParity`, `TestEntityLootingParity`, `TestEntityLootBonusesParity`, `TestEntitySmeltedLootParity` and `TestEntityLootSourceParity`. The witness also checks all three tipped-arrow effects and the rejected ghast hit. `TestSummonedProjectileTagsParity` queries tags on eight projectile types. Unit checks evaluate all 93 roots, verify all sixteen wool colors and check the generated disc order.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Command kills used seed −17 with world and sequence ID mixing disabled. Additional player samples used seeds 8, 10, 18 and 130. These checks do not cover every equipment roll, arbitrary data packs, every attacker combination or complete experience awards.
+
+## Slice — Shared map carriers, Nether rotation and End terrain (2026-12-25)
+
+- **Measured** two clients joined in the opposite order to first carrying the map. The second holder received a complete plane including both player markers. Removing the first copy left one marker. A block edit stayed invisible until the remaining carrier held the map in the offhand. Rejoining put the original holder last. Five separate scales in the Nether and on a platform at End center X=512 each produced an initial plane and a second patch.
+- **Implemented** per-map player marker ordering across frames. Markers still on the map keep their relative positions. New and returning markers follow them. Arrivals on the same frame use entity order. Both connections independently retain their pending rectangles and marker clocks.
+- **Pinned** `TestSharedMapTerrainParity` checks both packet streams through eight transitions, including exact colors, marker order, the one-column edge and three two-pixel changes. `TestMapCarrierMarkerOrder` checks gaps, simultaneous arrivals and separate map IDs. `TestHeldMapNetherParity` and `TestHeldMapEndParity` compare ten pairs of packet hashes, fully reconstructed planes and flushed saved pixels. The Nether test checks rotation against the measured game time before normalizing that single byte for the hash.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The End sample uses placed blocks in the void. End generation, banner toggles, framed maps and broader decoration interactions need separate evidence.

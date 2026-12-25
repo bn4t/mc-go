@@ -22,10 +22,10 @@ import (
 
 // Install the same blank native records on each endpoint. Keep the player
 // clock live while the simulation is frozen so water and lava cannot spread.
-func startHeldMaps(t *testing.T, actor string, dimensions []string, scales []int8) (targets, string) {
+func startHeldMaps(t *testing.T, dimension string, centerX int32, scales []int8, actors ...string) (targets, string) {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), "world")
-	files := map[string]string{"ops.json": opsJSONFor(actor)}
+	files := map[string]string{"ops.json": opsJSONFor(actors...)}
 	write := func(key string, record map[string]any) {
 		t.Helper()
 		var b bytes.Buffer
@@ -47,12 +47,14 @@ func startHeldMaps(t *testing.T, actor string, dimensions []string, scales []int
 	}
 	write("last_id", map[string]any{"map": int32(11 + len(scales))})
 	for i, scale := range scales {
-		write(fmt.Sprint(12+i), map[string]any{"dimension": dimensions[i], "xCenter": int32(0), "zCenter": int32(0), "scale": scale, "unlimitedTracking": int8(1), "colors": make([]byte, 128*128)})
+		write(fmt.Sprint(12+i), map[string]any{"dimension": dimension, "xCenter": centerX, "zCenter": int32(0), "scale": scale, "unlimitedTracking": int8(1), "colors": make([]byte, 128*128)})
 	}
 	tg := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"}, files, func(s *server.Server) {
 		s.WorldDir = root
 		s.ViewDistance, s.SimulationDistance = 2, 2
-		s.SetOpLevel(actor, 4)
+		for _, actor := range actors {
+			s.SetOpLevel(actor, 4)
+		}
 	})
 	return tg, root
 }
@@ -82,6 +84,7 @@ type heldMapPlane struct {
 	pixels  [128 * 128]byte
 	packets []lockedMapWirePacket
 	hashes  []string
+	initial []byte
 }
 
 func (m *heldMapPlane) consume(t *testing.T, q conformance.Packet) {
@@ -91,6 +94,9 @@ func (m *heldMapPlane) consume(t *testing.T, q conformance.Packet) {
 	}
 	u := readLockedMapWirePacket(t, q.Data)
 	first := len(m.packets) == 0
+	if first {
+		m.initial = bytes.Clone(q.Data)
+	}
 	if u.id != m.id || u.scale != m.scale || u.locked || u.width == 0 || first != u.complete() || first != u.decorationsPresent ||
 		len(u.colors) != int(u.width)*int(u.height) || int(u.x)+int(u.width) > 128 || int(u.y)+int(u.height) > 128 {
 		t.Fatalf("map %d update %d malformed header %x", m.id, len(m.packets), q.Data[:min(len(q.Data), 19)])
@@ -139,7 +145,7 @@ func (m *heldMapPlane) check(t *testing.T, hash string) {
 
 func TestHeldMapTerrainParity(t *testing.T) {
 	const actor = "HeldPlane"
-	tg, root := startHeldMaps(t, actor, []string{"minecraft:overworld"}, []int8{0})
+	tg, root := startHeldMaps(t, "minecraft:overworld", 0, []int8{0}, actor)
 	defer tg.cleanup()
 	for _, host := range []struct{ name, addr, dir string }{{"vanilla", tg.vanilla, filepath.Join(vanillaDirForDebug, "world")}, {"mc-go", tg.mcgo, root}} {
 		t.Run(host.name, func(t *testing.T) {
@@ -207,7 +213,7 @@ func TestHeldMapTerrainParity(t *testing.T) {
 
 func TestHeldMapScaleParity(t *testing.T) {
 	const actor = "ZoomPlane"
-	tg, root := startHeldMaps(t, actor, []string{"minecraft:overworld", "minecraft:overworld", "minecraft:overworld", "minecraft:overworld", "minecraft:overworld"}, []int8{0, 1, 2, 3, 4})
+	tg, root := startHeldMaps(t, "minecraft:overworld", 0, []int8{0, 1, 2, 3, 4}, actor)
 	defer tg.cleanup()
 	for _, host := range []struct{ name, addr, dir string }{{"vanilla", tg.vanilla, filepath.Join(vanillaDirForDebug, "world")}, {"mc-go", tg.mcgo, root}} {
 		t.Run(host.name, func(t *testing.T) {

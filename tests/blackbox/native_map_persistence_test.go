@@ -134,7 +134,7 @@ func requireNativeMapBytes(t *testing.T, want, got [][32]byte) {
 	}
 }
 
-func useNativeIndexMap(t *testing.T, d *movingBorderDriver, dimension string, pos [3]float64, seq int32) int32 {
+func moveMapCarrier(t *testing.T, d *movingBorderDriver, dimension string, pos [3]float64) {
 	t.Helper()
 	client := d.client
 	command := fmt.Sprintf("execute in %s run tp @s %g %g %g 180 0", dimension, pos[0], pos[1], pos[2])
@@ -155,6 +155,12 @@ func useNativeIndexMap(t *testing.T, d *movingBorderDriver, dimension string, po
 		t.Fatal(err)
 	}
 	noteUseCondition(t, d, fmt.Sprintf("if dimension %s if entity @s[gamemode=survival,x=%g,y=%g,z=%g,distance=..0.01]", dimension, pos[0], pos[1], pos[2]))
+}
+
+func useNativeIndexMap(t *testing.T, d *movingBorderDriver, dimension string, pos [3]float64, seq int32) int32 {
+	t.Helper()
+	client := d.client
+	moveMapCarrier(t, d, dimension, pos)
 	movingBorderReply(t, d.command("item replace entity @s hotbar.0 with minecraft:map"), "commands.item.entity.set.success.single")
 	if item, _ := readMapIndexHeld(t, queryCakeParityTag(t, d.ctx, client, seq-1, client.EntityID)); item != "minecraft:map" {
 		t.Fatalf("entry hand = %q, want empty map", item)

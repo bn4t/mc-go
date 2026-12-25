@@ -5,6 +5,32 @@ import (
 	"testing"
 )
 
+func TestMapCarrierMarkerOrder(t *testing.T) {
+	makeCarrier := func(id, pos int32) *Session {
+		s := &Session{carriedMaps: map[int32]*carriedMapView{12: {markerOrder: int(pos)}, 13: {markerOrder: int(id)}}}
+		s.entityID.Store(id)
+		return s
+	}
+	first, third := makeCarrier(7, 1), makeCarrier(5, 3)
+	arrival, other := makeCarrier(2, 0), makeCarrier(1, 0)
+	sessions := []*Session{arrival, third, other, first}
+	sortMapCarriers(sessions, 12)
+	if !slices.Equal(sessions, []*Session{first, third, other, arrival}) {
+		t.Fatal("arrival displaced an existing marker or tied out of order")
+	}
+	sortMapCarriers(sessions, 13)
+	if !slices.Equal(sessions, []*Session{other, arrival, third, first}) {
+		t.Fatal("two maps shared a marker list")
+	}
+	first.carriedMaps[12] = &carriedMapView{}
+	arrival.carriedMaps[12].markerOrder = 4
+	other.carriedMaps[12].markerOrder = 2
+	sortMapCarriers(sessions, 12)
+	if !slices.Equal(sessions, []*Session{other, third, arrival, first}) {
+		t.Fatal("returning carrier retained its old marker position")
+	}
+}
+
 func TestCarriedMapDeliveryClock(t *testing.T) {
 	var a, b carriedMapView
 	original := []mapInventoryMarker{{kind: "minecraft:player", x: 4}}

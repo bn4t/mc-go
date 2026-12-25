@@ -1708,9 +1708,10 @@ still carry their data in the packet. Other valid replies receive full registry 
 When a player creates a map that lands in their unselected inventory, the
 server sends the initial blank color patch and player marker. The unselected
 map receives marker-only updates as the player moves out of range and back.
-Holding an unlocked Overworld map in either hand paints terrain at scales
-0 through 4. Moving it into storage pauses exploration. Players carrying
-the same map can receive rectangular updates as its colors change.
+Holding an unlocked map in either hand paints terrain at scales 0 through 4.
+Tests cover Overworld surfaces, the Nether ceiling pattern and an edited
+platform in the End. A copy in storage receives other players' edits but
+doesn't explore. Returning carriers rejoin at the end of the marker list.
 Banner interactions and map display in item frames remain incomplete.
 The 26.2 game-event debug subscription reports events that reach sculk
 sensor listeners to authorized players tracking the source chunk.

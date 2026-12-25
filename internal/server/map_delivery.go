@@ -2,6 +2,7 @@ package server
 
 import (
 	"cmp"
+	"math"
 	"slices"
 
 	"mc-go/internal/nbt"
@@ -11,12 +12,13 @@ import (
 // Each viewer has a separate delivery clock. Sessions with the same
 // visible decorations can share a read-only slice, including across ticks.
 type carriedMapView struct {
-	held, step uint8
-	pending    mapBounds
-	markers    []mapInventoryMarker
-	fullSent   bool
-	dirty      bool
-	dirtyTick  uint8
+	markerOrder int // previous one-based place in this map's player markers
+	held, step  uint8
+	pending     mapBounds
+	markers     []mapInventoryMarker
+	fullSent    bool
+	dirty       bool
+	dirtyTick   uint8
 }
 
 // The first update includes pixels. After that the decoration counter
@@ -56,6 +58,20 @@ func (s *Server) applyMapDecorations(inv *[slotCount]ItemStack) {
 	}
 }
 
+// Existing markers keep their insertion order. New and returning
+// carriers follow them, even when their player joined the server first.
+// Use the entity ID only to order arrivals in the same frame.
+func sortMapCarriers(sessions []*Session, id int32) {
+	slices.SortFunc(sessions, func(a, b *Session) int {
+		x := cmp.Or(a.carriedMaps[id].markerOrder, math.MaxInt)
+		y := cmp.Or(b.carriedMaps[id].markerOrder, math.MaxInt)
+		if x != y {
+			return cmp.Compare(x, y)
+		}
+		return cmp.Compare(a.entityID.Load(), b.entityID.Load())
+	})
+}
+
 // updateMapCarriers runs on the simulation owner after inventory
 // snapshots. A map is sent only to a player carrying its ID.
 func (s *Server) updateMapCarriers(carriers map[int32][]*Session) {
@@ -68,14 +84,12 @@ func (s *Server) updateMapCarriers(carriers map[int32][]*Session) {
 		if !ok {
 			continue
 		}
-		slices.SortFunc(sessions, func(a, b *Session) int {
-			return cmp.Compare(a.entityID.Load(), b.entityID.Load())
-		})
 		for _, sess := range sessions {
 			if sess.carriedMaps[id] == nil {
 				sess.carriedMaps[id] = &carriedMapView{}
 			}
 		}
+		sortMapCarriers(sessions, id)
 		var changed mapBounds
 		if !md.locked {
 			md, changed = s.renderCarriedMap(id, md, sessions)
@@ -84,9 +98,12 @@ func (s *Server) updateMapCarriers(carriers map[int32][]*Session) {
 		markers := small[:0]
 		if md.tracking {
 			for _, sess := range sessions {
+				view := sess.carriedMaps[id]
+				view.markerOrder = 0
 				if sess.dimName() == md.dimension {
 					if marker, ok := mapPlayerMarker(sess, md.dimension, float64(md.centerX), float64(md.centerZ), md.scale, md.unlimited, gameTime); ok {
 						markers = append(markers, marker)
+						view.markerOrder = len(markers)
 					}
 				}
 			}
