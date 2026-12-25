@@ -1239,9 +1239,11 @@ the command's ordinary state updates.
 Use `player-idle-timeout` to set the Java Play inactivity limit in minutes.
 The default `0` disables retirement. `/setidletimeout` changes the live
 setting and saves it when a properties file is configured. Ordinary player
-chat, successful unsigned commands, accepted coordinate changes, and changed
-hotbar selections refresh activity. Players sending only keepalives and Play
-pings can still idle out.
+chat, successful unsigned commands and accepted coordinate changes refresh
+activity. So do valid hotbar selections, including reselecting the current
+slot, input reports, arm swings, statistics requests, and menu actions.
+Block use must be within reach with a valid hit. A spectator camera request
+counts only in spectator mode. Keepalives and Play pings alone still time out.
 
 Native worlds preserve the default spawn dimension, block position and
 rotation in `level.dat`. Fresh Java players enter the configured spawn

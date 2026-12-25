@@ -118,6 +118,7 @@ func (s *Server) handleHeld(sess *Session, p protocol.Packet) {
 		return
 	}
 	if sess.held.Load() == int32(slot) {
+		sess.recordPlayerAction()
 		return
 	}
 	if sess.useFlags == useActive {
@@ -309,9 +310,6 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		return
 	}
 	d = sess.dimension()
-	if int(y) < d.minY || int(y) > d.minY+d.height-1 {
-		return
-	}
 	dx, dy, dz, ok := faceOffset(face)
 	if !ok {
 		return
@@ -319,6 +317,10 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 	clicked = world.Pos{X: int(x), Y: int(y), Z: int(z)}
 	if !sess.withinBlockActionRange(clicked) || (native && !validBlockHit(cursor)) {
 		// Retire the prediction without dispatching or sending block updates.
+		return
+	}
+	sess.recordPlayerAction()
+	if int(y) < d.minY || int(y) > d.minY+d.height-1 {
 		return
 	}
 	cur := d.w.GetBlock(clicked)

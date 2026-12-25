@@ -23,6 +23,7 @@ func (s *Server) handleSwing(sess *Session, p protocol.Packet) {
 	if !ok {
 		return
 	}
+	sess.recordPlayerAction()
 	if sess.ver.Protocol == ProtocolVersion && !sess.beginWireSwing(hand) {
 		return
 	}
@@ -250,6 +251,9 @@ func (s *Server) handleAttack(sess *Session, p protocol.Packet) {
 		// ignored. Malformed packets still fail decoding above.
 		if !sess.interactionsOpen(s.TickCount()) {
 			return
+		}
+		if sess.mode() != GameModeSpectator {
+			sess.recordPlayerAction()
 		}
 		// Default spears use a Player Action jab or a held charge.
 		name, _ := itemNameOf(sess.heldStack().ID)
@@ -850,6 +854,7 @@ func (s *Server) handlePlayerInput(sess *Session, p protocol.Packet) {
 	sess.jumping = jump
 	if sess.ver.Protocol == ProtocolVersion {
 		if sess.interactionsOpen(s.TickCount()) {
+			sess.recordPlayerAction()
 			sess.setShiftKey(sneak)
 		}
 		return

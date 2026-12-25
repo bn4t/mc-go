@@ -610,6 +610,7 @@ func (s *Server) handleContainerButtonClick(sess *Session, p protocol.Packet) {
 	if !s.checkDecodedPlayBody(sess, p, "ServerboundContainerButtonClickPacket", err, r.Remaining()) {
 		return
 	}
+	sess.recordPlayerAction()
 	if sess.ver.Protocol == ProtocolVersion && sess.mode() == GameModeSpectator {
 		return
 	}
@@ -1408,6 +1409,9 @@ func (s *Server) handleSpectatorAction(sess *Session, p protocol.Packet) {
 	if sess.ver.Protocol == ProtocolVersion && !sess.clientTerrainReady() {
 		return
 	}
+	if sess.mode() == GameModeSpectator && !sess.dead {
+		sess.recordPlayerAction()
+	}
 	s.applySpectatorSelectionOwned(sess, selection)
 }
 
@@ -1498,6 +1502,7 @@ func (s *Server) handlePlaceRecipe(sess *Session, p protocol.Packet) {
 	if !s.checkDecodedPlayBody(sess, p, "ServerboundPlaceRecipePacket", err, remaining) || err != nil || remaining != 0 {
 		return
 	}
+	sess.recordPlayerAction()
 	profile, err := sess.javaProfile()
 	if err != nil {
 		return

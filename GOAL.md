@@ -1495,6 +1495,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       transport traffic, activity refresh and persisted live disable.
       `TestJavaPlayerIdleActivityParity` checks refresh after ordinary chat
       and a changed hotbar slot, with a transport-only disconnect control.
+      `TestJavaPlayerIdleActionsParity` checks 16 single-action refreshes
+      and seven inactive controls under a one-minute policy.
       `TestJavaBanIPAffectedNamesParity` checks departure chat and roster
       removals when one command disconnects multiple sessions on the same
       address. The remaining operator receives both departures. Each banned
@@ -36038,3 +36040,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestHeldKeyPredicatesParity` uses 17 advancement rewards and player-frame receipts in a frozen world. It checks all 256 bytes, a separate Shift interaction, sprint commands, respawn and terrain acknowledgement. `TestAdvancementInputFlags` tests both states for every key on each byte. `TestLastInputRequiresCompletePacket` checks malformed packets and the terrain gate.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the input field of the player predicate. Other player conditions, including looking at a target, remain separate.
+
+## Slice — Java activity from input, interactions and menu packets (2026-12-25)
+
+- **Measured** With a one-minute idle timeout and one action at 28 seconds, 16 of 23 clients still answered a new ping at 74 seconds on 26.2. All 23 timed out on the original Go server. Zero input, the unused high bit, a repeat slot selection, empty-hand actions, missing targets, stale menus and sign submission each counted. A bad slot, an unreachable block, invalid hit coordinates, a spectator attack, a survival camera request, an empty-slot bundle choice and transport alone timed out.
+- **Implemented** Refresh the simulation-owned clock at each measured handler’s admission point. Respect terrain availability, spectator checks and block reach and hit validation. Keep framing errors and transport activity separate.
+- **Pinned** `TestJavaPlayerIdleActionsParity` uses 23 measured clients and an operator. It checks initial and checkpoint Pongs, keepalive receipts, typed disconnect reasons and stream closure. `TestPlayerActionIdleClock` exercises the routed packets before and after terrain acknowledgement and rejects trailing bytes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Player Input is now checked, bringing the packet inventory to 168 checked and 88 partial entries. The timeout evidence covers the specified packets and admission cases.

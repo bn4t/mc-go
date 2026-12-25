@@ -158,6 +158,7 @@ func (s *Server) handleUseItemPacket(sess *Session, p protocol.Packet) {
 	if !sess.interactionsOpen(s.TickCount()) || sess.dead || (sess.ver.Protocol == ProtocolVersion && seq < 0) {
 		return
 	}
+	sess.recordPlayerAction()
 	// ackBlockChangesUpTo runs unconditionally at the top of vanilla's
 	// handler, before the item dispatch.
 	s.sendBlockAck(sess, seq)

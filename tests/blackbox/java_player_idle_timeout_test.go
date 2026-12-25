@@ -37,9 +37,14 @@ func TestJavaPlayerIdleTimeoutParity(t *testing.T) {
 
 func runJavaIdleProbe(t *testing.T, probe func(*testing.T, string, string)) {
 	t.Helper()
+	runJavaIdleProbeLimit(t, 8, probe)
+}
+
+func runJavaIdleProbeLimit(t *testing.T, limit int, probe func(*testing.T, string, string)) {
+	t.Helper()
 	props := map[string]string{
 		"player-idle-timeout": "1", "view-distance": "2", "simulation-distance": "2",
-		"max-players": "8", "network-compression-threshold": "-1", "gamemode": "survival",
+		"max-players": strconv.Itoa(limit), "network-compression-threshold": "-1", "gamemode": "survival",
 	}
 	files := map[string]string{"ops.json": opsJSONFor(idleOperator)}
 	port := func(t *testing.T) int {

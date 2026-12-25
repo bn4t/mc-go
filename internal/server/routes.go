@@ -276,6 +276,9 @@ func (s *Server) routePlayerAction(sess *Session, p protocol.Packet) {
 		if !s.checkDecodedPlayBody(sess, p, packetType, err, r.Remaining()) {
 			return
 		}
+		if sess.interactionsOpen(s.TickCount()) {
+			sess.recordPlayerAction()
+		}
 		switch action {
 		case actionDropStack, actionDropItem, actionSwapHands:
 			if !sess.clientTerrainReady() || sess.mode() == GameModeSpectator {
@@ -297,6 +300,7 @@ func (s *Server) routeClickContainer(sess *Session, p protocol.Packet) {
 		if !ok {
 			return
 		}
+		sess.recordPlayerAction()
 		s.handleContainerClick776(sess, p)
 		return
 	}

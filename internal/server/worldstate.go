@@ -278,6 +278,7 @@ func (s *Server) handleInteract(sess *Session, p protocol.Packet) {
 		if !sess.interactionsOpen(s.TickCount()) {
 			return
 		}
+		sess.recordPlayerAction()
 		// Even a missing or out-of-reach target updates Shift.
 		sess.setShiftKey(sneaking)
 		if hand < 0 || hand > 1 {
@@ -429,6 +430,7 @@ func (s *Server) handlePlayerCommand(sess *Session, p protocol.Packet) {
 	}
 	// Vanilla 26.2's PlayerCommand actions; sneaking left the enum for
 	// the player_input packet.
+	sess.recordPlayerAction()
 	switch action {
 	case 0: // stop sleeping
 		s.stopSleeping(sess)

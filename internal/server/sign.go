@@ -466,6 +466,7 @@ func (s *Server) handleUpdateSign(sess *Session, p protocol.Packet) {
 	if !s.checkDecodedPlayBody(sess, p, "ServerboundSignUpdatePacket", err, r.Remaining()) {
 		return
 	}
+	sess.recordPlayerAction()
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
 	d := sess.dimension()
 	blk := d.w.GetBlock(pos)

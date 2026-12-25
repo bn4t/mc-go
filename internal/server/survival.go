@@ -1558,6 +1558,7 @@ func (s *Server) handleClientStatus(sess *Session, p protocol.Packet) {
 	if !ok {
 		return
 	}
+	sess.recordPlayerAction()
 	switch action {
 	case 0: // perform respawn
 		if sess.wonGame {

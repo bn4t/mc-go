@@ -631,6 +631,14 @@ func (sess *Session) beginTerrainLoad(now int64) {
 	sess.loaded.Store(false)
 }
 
+// recordPlayerAction advances the protocol 776 idle clock only after
+// the packet's own admission checks. Transport traffic does not call it.
+func (sess *Session) recordPlayerAction() {
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.lastPlayerAction = time.Now()
+	}
+}
+
 // interactionsOpen reports whether this session's world interactions -
 // a use, a dig - are acted on yet. Until the client reports its terrain
 // loaded, or the grace runs out, the real server drops them: no editor,
