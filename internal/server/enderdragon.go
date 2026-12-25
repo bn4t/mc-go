@@ -1663,26 +1663,6 @@ func (s *Server) dragonTickDeath(e *Entity) bool {
 	return false
 }
 
-// awardExperience is ExperienceOrb.award: the amount split into the
-// largest orb values first.
-func (s *Server) awardExperience(dim string, x, y, z float64, amount int32) {
-	for amount > 0 {
-		v := orbValueFor(amount)
-		amount -= v
-		s.spawnXPOrb(dim, x, y, z, v)
-	}
-}
-
-// orbValueFor is ExperienceOrb.getExperienceValue.
-func orbValueFor(v int32) int32 {
-	for _, t := range []int32{2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3} {
-		if v >= t {
-			return t
-		}
-	}
-	return 1
-}
-
 // dragonRemove takes the dragon out of the level.
 func (s *Server) dragonRemove(e *Entity) {
 	e.Dying = true

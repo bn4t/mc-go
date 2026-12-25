@@ -199,25 +199,9 @@ func grindstoneXPOfItem(it ItemStack) int {
 	return total
 }
 
-// xpOrbDenominations is ExperienceOrb.getExperienceValue's ladder:
-// an award splits into these sizes, largest-first.
-var xpOrbDenominations = []int32{2477, 1237, 617, 307, 149, 73, 37, 17, 7, 3, 1}
-
-// awardXPOrbs mirrors ExperienceOrb.award: the value splits into the
-// vanilla denominations, one entity per chunk, at the block's center.
-// tryMergeToExisting is a no-op where no orbs already sit nearby.
+// The award originates at the center of the grindstone.
 func (s *Server) awardXPOrbs(dim string, pos world.Pos, xp int32) {
-	for xp > 0 {
-		v := int32(1)
-		for _, d := range xpOrbDenominations {
-			if xp >= d {
-				v = d
-				break
-			}
-		}
-		s.spawnXPOrb(dim, float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5, v)
-		xp -= v
-	}
+	s.awardExperience(dim, float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5, xp)
 }
 
 // grindstoneTake mirrors GrindstoneMenu$4.onTake: both inputs are

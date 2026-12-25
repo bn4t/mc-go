@@ -34,6 +34,8 @@ type lootWitness struct {
 	pending map[int32]bool
 	items   map[string]int32
 	orbs    int
+	orbIDs  map[int32]int
+	values  []int32
 }
 
 func (w *lootWitness) observe(p conformance.Packet) {
@@ -51,6 +53,14 @@ func (w *lootWitness) observe(p conformance.Packet) {
 		case item:
 			w.pending[spawn.eid] = true
 		case orb:
+			if w.orbIDs == nil {
+				w.orbIDs = map[int32]int{}
+			}
+			if _, duplicate := w.orbIDs[spawn.eid]; duplicate || spawn.eid <= 0 {
+				w.t.Fatalf("invalid XP orb ID %d", spawn.eid)
+			}
+			w.orbIDs[spawn.eid] = len(w.values)
+			w.values = append(w.values, 0)
 			w.orbs++
 		}
 	case server.IDPlayEntityMetadata:
@@ -58,7 +68,8 @@ func (w *lootWitness) observe(p conformance.Packet) {
 		if err != nil {
 			w.t.Fatal(err)
 		}
-		if !w.pending[id] {
+		n, orb := w.orbIDs[id]
+		if !w.pending[id] && !orb {
 			return
 		}
 		for {
@@ -72,6 +83,14 @@ func (w *lootWitness) observe(p conformance.Packet) {
 			ty, err := r.VarInt()
 			if err != nil {
 				w.t.Fatal(err)
+			}
+			if idx == 8 && orb {
+				v, err := r.VarInt()
+				if ty != 1 || err != nil || v < 1 || w.values[n] != 0 && w.values[n] != v {
+					w.t.Fatalf("invalid XP value for orb %d: %x", id, p.Data)
+				}
+				w.values[n] = v
+				return
 			}
 			if idx == 8 && ty == 7 {
 				st, err := readSlotBB(r)
@@ -120,6 +139,12 @@ func (w *lootWitness) observe(p conformance.Packet) {
 // Follow one victim through death and removal, even if items arrive
 // before the command reply. The caller owns the random sequence check.
 func observeLootDeath(p *mobAirProbe, serial int, kind, extra string, hits int, damage string, rejected ...string) *lootWitness {
+	p.t.Helper()
+	return observeLootDeathBeforeSteps(p, serial, kind, extra, hits, damage, nil, rejected...)
+}
+
+// The callback sees drops before any physics, collection or aging.
+func observeLootDeathBeforeSteps(p *mobAirProbe, serial int, kind, extra string, hits int, damage string, before func(*lootWitness), rejected ...string) *lootWitness {
 	t, c := p.t, p.client
 	t.Helper()
 	tag := fmt.Sprintf("victim%d", serial)
@@ -170,6 +195,9 @@ func observeLootDeath(p *mobAirProbe, serial int, kind, extra string, hits int, 
 				}
 			}
 		}
+	}
+	if before != nil {
+		before(w)
 	}
 	p.stepWatching(22, w.observe)
 	if !w.removed || len(w.pending) != 0 {

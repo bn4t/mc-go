@@ -278,6 +278,11 @@ selection remains in progress. XP-orb escape uses precise shape overlap and
 full-cube escape candidates, with measured first-tick movement and damping;
 fluids and broader trajectories remain partial. Nearby XP pickup now follows
 player ticks during world freeze and emits the client collect animation.
+A recent player hit can earn XP when a mob dies. Rewards account for the
+victim's species, age, cube size and remaining equipment. A new award
+splits into orb values. If a nearby orb of the same value passes the ID
+check, it gains another payout and its age resets. Body armor can add XP
+when retained. Saddles don't add XP.
 On 26.2 a ground item pickup updates the active player or chest menu
 between the collect animation and item removal. If only part fits,
 the remaining items stay on the ground. The order of simultaneous

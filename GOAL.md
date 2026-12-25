@@ -561,7 +561,10 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Damage, health, death, drops, XP
       Entity drops have 137 named-sequence comparisons. `TestEntityLootSourceParity`
       separates attacker and projectile and checks both accepted and rejected
-      ghast hits. Equipment and XP distribution still need separate coverage.
+      ghast hits. Mob reward tests check 148 deaths, including juvenile
+      and equipment cases. `TestMobExperienceMergeParity` covers seven
+      award placements with all forty ID residues represented.
+      Custom gear effects and complete equipment drop coverage remain open.
       `TestSlimeSplitParity` checks the per-parent event, spawn and
       removal sequence on the twentieth death tick over three generations.
       `TestMobImpactEventParity` and `TestMobImpactThresholdParity` check
@@ -35347,3 +35350,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSlimeSplitParity` keeps the first grid check and additionally requires distinct cells, per-parent sibling counts, removal identities and exact packet order. The first offsets are ±0.52 on both horizontal axes and +0.5 vertically. A late child or a missing removal fails the test.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The probe checks actual game-time transitions. It does not require random sibling counts or the order of different parents to match across servers.
+
+## Slice — Mob experience by class, equipment and orb counts (2026-12-25)
+
+- **Measured** 85 distinct mob types before adding age, size and equipment cases. A plain zombie awarded 3+1+1. Some five-point rewards had only two entities because the last unit increased Count. Juvenile zombies awarded 12 and young hoglins 3. Young sulfur cubes awarded zero. A skeleton with a retained body item gained 1–3, but a dropped one and a saddle added nothing. Seven placements spanning all 40 ID residues distinguished a merge 0.749 blocks away from a new orb at 0.750. The vertical overlap interval was open at −1 and +0.5.
+- **Implemented** class-specific base rewards and equipment rolls after the item drops. Body and saddle drops clear successful slots. Sulfur cubes now use the age fields. Mob, player, dragon, furnace and grindstone awards share the denomination split and a separate merge draw per unit. A matching nearby orb gains one count and resets its age without changing its value.
+- **Pinned** the seven class and equipment tables in `mob_experience_test.go` plus six body and saddle cases cover 148 deaths. Tests read Value, Count and Age before the first physics step, follow the victim through removal and compare entity metadata to the observed stacks. `TestMobExperienceMergeParity` checks seven placements including a different-value control. Unit tests force reward endpoints, gear outcomes, all denominations, dimension and ID gates and exact contact boundaries.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Award ranges are checked independently of named loot rolls. The probes do not establish a shared random stream with Java, cross-section tie order with multiple eligible orbs, every enchantment, or complete orb persistence.

@@ -41,33 +41,41 @@ func (s *Server) spawnMobLoot(e *Entity, killer *Session) {
 	if killer != nil {
 		looting = killer.heldStack().enchLevel("looting")
 	}
-	for _, ds := range equipDropSlots {
-		st, ok := e.Equips[ds.slot]
-		if !ok || st.Empty() {
-			continue
+	// BODY and SADDLE live outside the six shared slots. All eight roll
+	// before XP. Clear each successful drop so it can't also add XP or be
+	// returned as part of the mount inventory below.
+	drop := func(slot string, st ItemStack) bool {
+		if st.Empty() {
+			return false
 		}
-		f := mobDropChance(e, ds.name)
-		if f == 0 {
-			continue
+		f := mobDropChance(e, slot)
+		if f == 0 || (!byPlayer && f <= 1) {
+			return false
 		}
-		preserved := f > 1.0
-		if !byPlayer && !preserved {
-			continue
-		}
-		eff := f
-		if byPlayer && looting > 0 {
-			eff += 0.01 * float64(looting)
-		}
-		if !preserved && rand.Float64() >= eff {
-			continue
-		}
-		if !preserved {
+		if f <= 1 {
+			if looting > 0 {
+				f += 0.01 * float64(looting)
+			}
+			if rand.Float64() >= f {
+				return false
+			}
 			if maxD := MaxDamageOfID(st.ID); maxD > 0 {
 				st.Damage = maxD - int32(rand.Intn(1+rand.Intn(int(max(1, maxD-3)))))
 			}
 		}
-		delete(e.Equips, ds.slot)
 		s.spawnMobStack(e, st)
+		return true
+	}
+	for _, ds := range equipDropSlots {
+		if drop(ds.name, e.Equips[ds.slot]) {
+			delete(e.Equips, ds.slot)
+		}
+	}
+	if drop("body", e.BodyItem) {
+		e.BodyItem = ItemStack{}
+	}
+	if drop("saddle", e.SaddleItem) {
+		e.SaddleItem = ItemStack{}
 	}
 	// AbstractHorse.dropEquipment drops every non-empty inventory
 	// cell — saddle, body slot, chest cells — and
@@ -192,19 +200,6 @@ func (s *Server) spawnMobStack(e *Entity, st ItemStack) {
 	// sendPairingData carries the one set_entity_data inside it.
 }
 
-// mobXP is the experience orb count range for each mob, and hostile
-// mobs additionally award a flat bonus.
-var mobXP = map[string][2]int32{
-	"pig":      {1, 3},
-	"cow":      {1, 3},
-	"chicken":  {1, 3},
-	"sheep":    {1, 3},
-	"zombie":   {5, 5},
-	"skeleton": {5, 5},
-	"creeper":  {5, 5},
-	"spider":   {5, 5},
-}
-
 // spawnXPOrb creates one experience orb entity with its value metadata
 // (index 8, VarInt), immediately collectable.
 func (s *Server) spawnXPOrb(dim string, x, y, z float64, value int32) *Entity {
@@ -235,19 +230,6 @@ func encodeOrbMetadata(value int32) []byte {
 	b.VarInt(value)
 	b.Byte(0xFF)
 	return b.Bytes()
-}
-
-// spawnMobXP rolls and spawns a mob's experience orbs.
-func (s *Server) spawnMobXP(dim, name string, x, y, z float64) {
-	rng, ok := mobXP[name]
-	if !ok {
-		return
-	}
-	value := rng[0]
-	if rng[1] > rng[0] {
-		value += int32(rand.Intn(int(rng[1]-rng[0]) + 1))
-	}
-	s.spawnXPOrb(dim, x, y, z, value)
 }
 
 // addXP grants experience points the way ExperienceOrb.playerTouch
@@ -4593,11 +4575,9 @@ func (s *Server) mobDie(e *Entity, killer *Session, silent bool) {
 	e.dataSyncTick = s.dataSyncReadyTick()
 	s.broadcastEntityEventTo(nil, e.Dim, e.ID, 3)
 	s.spawnMobLoot(e, killer)
-	// dropExperience: recent player hurt + not a baby + mob_drops.
-	if e.LastHurtByPlayerTicks > 0 && !e.Baby &&
-		s.gameRuleBool("minecraft:mob_drops") {
+	if e.LastHurtByPlayerTicks > 0 && s.gameRuleBool("minecraft:mob_drops") {
 		if name, ok := EntityTypeName(e.Type); ok {
-			s.spawnMobXP(e.Dim, name, e.X, e.Y, e.Z)
+			s.awardExperience(e.Dim, e.X, e.Y, e.Z, mobDeathExperience(e, name, rand.Int31n))
 		}
 	}
 	// getKillCredit()'s award pair: the killed:<type> stat lands on
@@ -9706,7 +9686,7 @@ func (s *Server) mobDeathSound(e *Entity) {
 // AgeableWaterCreature, nautiluses). Babies of these types count Age
 // up toward 0 and grow up on arrival. Adult-only Animals (frog,
 // camel_husk, parrot, zombie_nautilus) emit InLove but no age keys;
-// Slime+allies are not AgeableMob at all — they carry Size.
+// Slime and magma cube ignore Age. Sulfur cubes save both Age and Size.
 var ageableTypes = map[string]bool{
 	"armadillo": true, "axolotl": true, "bee": true, "camel": true,
 	"chicken": true, "cow": true, "mooshroom": true,
@@ -9717,13 +9697,13 @@ var ageableTypes = map[string]bool{
 	"panda": true, "pig": true,
 	"polar_bear": true, "rabbit": true, "sheep": true, "sniffer": true,
 	"glow_squid": true, "squid": true, "turtle": true, "wolf": true,
-	"strider": true, "hoglin": true, "villager": true,
+	"strider": true, "hoglin": true, "sulfur_cube": true, "villager": true,
 	"wandering_trader": true,
 }
 
 // animalTypes is ageableTypes minus the non-Animal AgeableMobs —
 // WaterAnimal squid family + dolphin and the AbstractVillager
-// villagers — since Animal alone declares InLove/LoveCause.
+// villagers and sulfur cubes. Animal alone declares InLove/LoveCause.
 var animalTypes = map[string]bool{
 	"armadillo": true, "axolotl": true, "bee": true, "camel": true,
 	"camel_husk": true, "chicken": true, "cow": true, "mooshroom": true,
