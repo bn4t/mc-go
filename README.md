@@ -2289,7 +2289,8 @@ By default it sends challenges 15 seconds apart and allows 15 seconds from
 delivery for the matching echo.
 The latency shown in the player list weights the previous value three to one
 against the latest keepalive round trip. The server broadcasts the player
-list's latency entries together every 601 server ticks.
+list's latency entries together every 601 server ticks, in the order the
+players entered Play.
 On disconnect, nearby viewers see the departing player's entity removed
 before the player-list entry disappears. Distant viewers receive only the
 list removal. This also applies to kicks and to a new login that replaces

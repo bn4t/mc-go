@@ -283,89 +283,20 @@ func checkNetherLightProfile(t *testing.T, data []byte) {
 	}
 }
 
-// TestMcGoOnlyPortalTravel drives the whole portal loop: stand in a
-// placed nether portal, arrive in the nether at 1/8 coordinates, then
-// return through the auto-built portal to the overworld at ~8x.
+// TestMcGoOnlyPortalTravel enters the source in one move from spawn.
+// The return path proves that the generated portal is live.
 func TestMcGoOnlyPortalTravel(t *testing.T) {
-	addr := requireMcGoOnlyCfg(t, func(s *server.Server) { s.GameMode = server.GameModeCreative })
-	c, pr, pw := joinPlayBlackbox(t, addr, "Porter")
-	defer c.Close()
-	drainToJoinBlackbox(t, "porter", pr)
-	_ = c.SetDeadline(time.Now().Add(15 * time.Second))
-
-	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "setblock 65 -60 0 nether_portal")
-	// Wait for the setblock ack before stepping in.
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		p, err := pr.ReadPacket()
-		if err != nil {
-			t.Fatalf("setblock stream: %v", err)
-		}
-		if p.ID == server.IDPlaySystemChatCB {
-			break
-		}
-	}
-	if err := sendMovePosRot(pw, 65.5, -60, 0.5); err != nil {
-		t.Fatal(err)
-	}
-
-	out := readRespawn(t, "porter", pr, pw)
-	if out.dim != "minecraft:the_nether" {
-		t.Fatalf("portal respawn dim = %q, want nether", out.dim)
-	}
-	// Arrival: x = 65/8 -> block 8, offset beside the new portal.
-	var sx, sy, sz float64
-	deadline = time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		p, err := pr.ReadPacket()
-		if err != nil {
-			t.Fatalf("post-travel stream: %v", err)
-		}
-		if p.ID == server.IDPlaySyncPos {
-			r := protocol.NewPacketReader(p.Data)
-			if _, err := r.VarInt(); err != nil { // teleport id
-				t.Fatalf("sync tid: %v", err)
-			}
-			sx, _ = r.Double()
-			sy, _ = r.Double()
-			sz, _ = r.Double()
-			break
-		}
-	}
-	if sx < 8 || sx > 12 {
-		t.Fatalf("nether arrival x = %v, want ~9.5 (65/8 scale)", sx)
-	}
-	t.Logf("nether arrival at %.1f %.1f %.1f, portal cooldown %d", sx, sy, sz, out.cooldown)
-
-	// Walk into the destination portal to return. The built portal
-	// sits at block (8, py, 0); step into it once the cooldown has
-	// lapsed (300 ticks > test window, so clear it by moving out of
-	// range first is not possible — the cooldown only gates re-entry
-	// while standing in a portal, and vanilla ignores it after it
-	// expires; here we wait it out in compressed form by stepping in
-	// after the server ticks past it is too slow. Instead verify the
-	// portal exists by setblock-independent means: send a move into
-	// the portal column and confirm no respawn fires while the
-	// cooldown holds, proving cooldown gating).
-	if err := sendMovePosRot(pw, 8.5, sy, 0.5); err != nil {
-		t.Fatal(err)
-	}
-	_ = c.SetDeadline(time.Now().Add(2 * time.Second))
-	for {
-		p, err := pr.ReadPacket()
-		if err != nil {
-			return // timed out inside the portal: cooldown held, pass
-		}
-		if p.ID == server.IDPlayRespawn {
-			t.Fatal("re-entered portal during the travel cooldown")
-		}
-	}
+	checkPortalReturn(t, "Porter", false)
 }
 
-// TestMcGoOnlyPortalCooldownExpiry checks the generated return portal's
-// cooldown across committed movement and actual player frames.
+// TestMcGoOnlyPortalCooldownExpiry enters from the neighboring block
+// after an acknowledged teleport.
 func TestMcGoOnlyPortalCooldownExpiry(t *testing.T) {
-	const player = "Looper"
+	checkPortalReturn(t, "Looper", true)
+}
+
+func checkPortalReturn(t *testing.T, player string, stage bool) {
+	t.Helper()
 	addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
 		s.GameMode = server.GameModeCreative
 		s.SetOpLevel(player, 4)
@@ -468,13 +399,19 @@ func TestMcGoOnlyPortalCooldownExpiry(t *testing.T) {
 	}
 	const frameObjective = "PortalExpiryAge"
 	send("scoreboard objectives add " + frameObjective + " minecraft.custom:minecraft.play_time")
-	send("tp @s 64.5 -60 0.5")
-	wait("Overworld staging teleport", func(p conformance.Packet) bool { return p.ID == server.IDPlaySyncPos })
+	if stage {
+		send("tp @s 64.5 -60 0.5")
+		wait("Overworld staging teleport", func(p conformance.Packet) bool { return p.ID == server.IDPlaySyncPos })
+
+	}
 	send("setblock 65 -60 0 minecraft:nether_portal[axis=x]")
 	requireBlockState("if block 65 -60 0 minecraft:nether_portal[axis=x]", "portal-expiry-source")
 	move([3]float64{65.5, -60, 0.5})
 	const nether, overworld = "minecraft:the_nether", "minecraft:overworld"
 	portal := readArrival("first travel", nether)
+	if portal[0] < 8 || portal[0] > 12 {
+		t.Fatalf("expected scaled Nether arrival near x=9, got %v", portal)
+	}
 	x, y, z := int(math.Floor(portal[0])), int(math.Floor(portal[1])), int(math.Floor(portal[2]))
 	inside := fmt.Sprintf("if block %d %d %d minecraft:nether_portal[axis=x]", x, y, z)
 	requireBlockState(inside, "portal-expiry-generated")
@@ -544,67 +481,130 @@ func TestMcGoOnlyPortalCooldownExpiry(t *testing.T) {
 // per-dimension: the traveler despawns for the stay-behind and stops
 // receiving their movement teleports.
 func TestMcGoOnlyDimensionEntityScope(t *testing.T) {
-	addr := requireMcGoOnlyCfg(t, func(s *server.Server) { s.GameMode = server.GameModeCreative })
-	ca, pra, _ := joinPlayBlackbox(t, addr, "Alice")
-	defer ca.Close()
-	drainToJoinBlackbox(t, "alice", pra)
-	cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
-	defer cb.Close()
-	drainToJoinBlackbox(t, "bob", prb)
-	_ = ca.SetDeadline(time.Now().Add(20 * time.Second))
-	_ = cb.SetDeadline(time.Now().Add(20 * time.Second))
-	_ = readSystemChatBlackbox(t, pra, 5*time.Second) // Bob joined
-	if p, err := pra.ReadPacket(); err != nil || p.ID != server.IDPlayPlayerInfoUpdate {
-		t.Fatalf("bob join info = %v", err)
-	}
-	// Drain Alice's view of Bob's spawn so the Remove check is clean.
-	seenSpawn := false
-	deadline := time.Now().Add(5 * time.Second)
-	for !seenSpawn && time.Now().Before(deadline) {
-		p, err := pra.ReadPacket()
-		if err != nil {
-			t.Fatalf("alice spawn drain: %v", err)
+	addr := requireMcGoOnlyCfg(t, func(s *server.Server) {
+		s.GameMode = server.GameModeCreative
+		s.SetOpLevel("Alice", 4)
+		s.SetOpLevel("Bob", 4)
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	a := compactSaveOpen(t, ctx, addr, 776, "Alice")
+	b := compactSaveOpen(t, ctx, addr, 776, "Bob")
+	ids := server.LatestVersion().IDs
+	var joined, profile, spawned, removed bool
+	watch := func(p conformance.Packet) {
+		r := protocol.NewPacketReader(p.Data)
+		switch p.ID {
+		case server.IDPlaySystemChatCB:
+			if chatKey(p.Data) == "multiplayer.player.joined" {
+				joined = true
+			}
+		case server.IDPlayPlayerInfoUpdate:
+			if bytes.Contains(p.Data, []byte("Bob")) {
+				if !joined {
+					t.Fatal("profile before join")
+				}
+				profile = true
+			}
+		case server.IDPlaySpawnEntity:
+			id, err := r.VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if id == b.EntityID {
+				u, x := r.UUID()
+				kind, y := r.VarInt()
+				if !profile || spawned || x != nil || y != nil || u != server.OfflineUUID("Bob") || kind != server.EntityTypePlayer {
+					t.Fatal("unexpected traveler spawn")
+				}
+				spawned = true
+			}
+		case server.IDPlayRemoveEntity:
+			count, err := r.VarInt()
+			if err != nil || count < 1 || int(count) > r.Remaining() {
+				t.Fatal("malformed removal")
+			}
+			for range count {
+				id, err := r.VarInt()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if id == b.EntityID {
+					if !spawned || removed {
+						t.Fatal("unexpected traveler removal")
+					}
+					removed = true
+				}
+			}
+		case ids.PlayEntityTeleportCB, ids.PlayMoveEntityPos, ids.PlayMoveEntityPosRot, ids.PlayMoveEntityRot, ids.PlayRotateHead, ids.PlaySetEntityMotion:
+			id, err := r.VarInt()
+			if err != nil || id == b.EntityID && removed {
+				t.Fatalf("movement %#x after removal: %x", p.ID, p.Data)
+			}
+		case server.IDPlayDisconnect:
+			t.Fatal("observer disconnected")
 		}
-		seenSpawn = p.ID == server.IDPlaySpawnEntity
 	}
-	if !seenSpawn {
-		t.Fatal("alice never saw bob spawn")
-	}
-
-	// Bob travels to the nether; Alice must get Remove Entity for his
-	// player entity id.
-	sendChatBlackbox(t, pwb, server.IDPlayChatCommandSB,
-		"execute in minecraft:the_nether run tp @s 8 33 0")
-	_ = readRespawn(t, "bob", prb, pwb)
-	deadline = time.Now().Add(5 * time.Second)
-	sawRemove := false
-	for !sawRemove && time.Now().Before(deadline) {
-		p, err := pra.ReadPacket()
-		if err != nil {
-			t.Fatalf("alice remove stream: %v", err)
-		}
-		if p.ID == server.IDPlayRemoveEntity {
-			sawRemove = true
-		}
-	}
-	if !sawRemove {
-		t.Fatal("alice never got remove entity for bob")
-	}
-
-	// Bob moves in the nether; Alice (overworld) must not see the
-	// teleport within a short window.
-	if err := sendMovePosRot(pwb, 9.5, 33, 0.5); err != nil {
+	if _, err := a.WaitPacket(ctx, func(p conformance.Packet) bool { watch(p); return spawned }); err != nil {
 		t.Fatal(err)
 	}
-	_ = ca.SetDeadline(time.Now().Add(1 * time.Second))
-	for {
-		p, err := pra.ReadPacket()
-		if err != nil {
-			return // quiet: pass
+	const nether = "minecraft:the_nether"
+	if err := b.Command("execute in " + nether + " run tp @s 8.5 33 0.5"); err != nil {
+		t.Fatal(err)
+	}
+	respawn, sync, column := false, false, false
+	if _, err := b.WaitPacket(ctx, func(p conformance.Packet) bool {
+		switch p.ID {
+		case server.IDPlayRespawn:
+			if respawn || decodeRespawnBlackbox(t, "Bob", p.Data).dim != nether {
+				t.Fatal("unexpected destination")
+			}
+			respawn = true
+		case server.IDPlaySyncPos:
+			if !respawn || sync || decodeEndCreditsPose(t, p.Data).pos != [3]float64{8.5, 33, .5} {
+				t.Fatal("unexpected destination sync")
+			}
+			sync = true
+		case server.IDPlayChunkData:
+			if sync {
+				r := protocol.NewPacketReader(p.Data)
+				x, ex := r.Int()
+				z, ez := r.Int()
+				if ex != nil || ez != nil {
+					t.Fatal("malformed destination column")
+				}
+				column = column || x == 0 && z == 0
+			}
+		case server.IDPlayChunkBatchDone:
+			return column
+		case server.IDPlayDisconnect:
+			t.Fatal("traveler disconnected")
 		}
-		if p.ID == server.IDPlayEntityTeleportCB {
-			t.Fatal("alice received bob's cross-dimension teleport")
-		}
+		return false
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sendChatWirePacket(t, b, server.IDPlayPlayerLoadedSB, nil)
+	if _, err := a.WaitPacket(ctx, func(p conformance.Packet) bool { watch(p); return removed }); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Move(9.5, 33, .5, 0, 0, true); err != nil {
+		t.Fatal(err)
+	}
+	// First prove Bob actually moved. Observe Alice through both a
+	// complete world tick and a later query on her own connection.
+	requestEntityDataBB(t, b, 1, b.EntityID)
+	state := readEntityDataBB(t, ctx, b, 1, nil)
+	pos, _ := state["Pos"].(nbt.List)
+	if state["Dimension"] != nether || !slices.Equal(pos.Items, []any{9.5, 33.0, .5}) {
+		t.Fatalf("Bob at %v in %v", pos, state["Dimension"])
+	}
+	if _, err := a.WaitPacket(ctx, func(p conformance.Packet) bool { watch(p); return p.ID == server.IDPlayUpdateTime }); err != nil {
+		t.Fatal(err)
+	}
+	requestEntityDataBB(t, a, 2, a.EntityID)
+	if own := readEntityDataBB(t, ctx, a, 2, watch); own["Dimension"] != "minecraft:overworld" {
+		t.Fatalf("observer dimension %v", own["Dimension"])
 	}
 }
 

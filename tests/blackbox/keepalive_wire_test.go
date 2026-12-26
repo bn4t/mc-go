@@ -297,8 +297,13 @@ func TestPlayLatencyBroadcastCadenceParity(t *testing.T) {
 		t.Run(target.name, func(t *testing.T) {
 			const subjectName = "ZLatency"
 			const observerName = "ALatency"
-			subject := joinPlayOp(t, target.address, subjectName)
-			defer subject.conn.Close()
+			conn, pr, pw := joinPlayBlackbox(t, target.address, subjectName)
+			defer conn.Close()
+			sendClientInformation(t, pw)
+			// Configuration can finish before the player is visible. Wait for
+			// the first player's admission before opening the second connection.
+			awaitPlayReadyBlackbox(t, subjectName, conn, pr, pw)
+			subject := playSession{conn: conn, pr: pr, pw: pw}
 			ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 			defer cancel()
 			observer, err := conformance.OpenPlay(ctx, conformance.Config{

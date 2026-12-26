@@ -107,6 +107,58 @@ func readTranslatedChatBlackbox(t *testing.T, pr *protocol.Reader, timeout time.
 	return args.Items
 }
 
+// The leaver's announcement, any tracked body and the profile all
+// retire on the observer's connection. A zero ID leaves
+// the body check to the player visibility test.
+func assertBobDeparture(t *testing.T, pr *protocol.Reader, bobID int32) {
+	t.Helper()
+	args := readTranslatedChatBlackbox(t, pr, 10*time.Second, "multiplayer.player.left", 1)
+	if componentPlain(args[0]) != "Bob" {
+		t.Fatalf("departure target %#v", args[0])
+	}
+	gone := false
+	pr.SetDeadline(time.Now().Add(10 * time.Second))
+	for {
+		p, err := pr.ReadPacket()
+		if err != nil {
+			t.Fatalf("waiting for Bob to leave: %v", err)
+		}
+		r := protocol.NewPacketReader(p.Data)
+		switch p.ID {
+		case server.IDPlaySystemChatCB:
+			t.Fatalf("chat before Bob's removal: %s", chatTextBlackbox(t, p.Data))
+		case server.IDPlayRemoveEntity:
+			n, err := r.VarInt()
+			if err != nil || n <= 0 || int(n) > r.Remaining() {
+				t.Fatal("malformed removal")
+			}
+			for range n {
+				id, err := r.VarInt()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if id == bobID {
+					if gone {
+						t.Fatal("Bob removed twice")
+					}
+					gone = true
+				}
+			}
+			if r.Remaining() != 0 {
+				t.Fatal("trailing removal data")
+			}
+		case server.IDPlayPlayerInfoRemove:
+			n, a := r.VarInt()
+			uuid, b := r.UUID()
+			if a != nil || b != nil || n != 1 || uuid != offlineUUIDBlackbox("Bob") || r.Remaining() != 0 || bobID != 0 && !gone {
+				t.Fatalf("profile removal %x, body removed %t", p.Data, gone)
+			}
+
+			return
+		}
+	}
+}
+
 func assertKickChatBlackbox(t *testing.T, pr *protocol.Reader) {
 	t.Helper()
 	args := readTranslatedChatBlackbox(t, pr, 10*time.Second, "commands.kick.success", 2)
@@ -259,23 +311,31 @@ func TestMcGoOnlyPresenceBroadcast(t *testing.T) {
 		t.Fatalf("join info lacks Bob: %x", ip.Data)
 	}
 
-	_ = cb.Close()
-	_ = ca.SetDeadline(time.Now().Add(5 * time.Second))
-	leaveText := readSystemChatBlackbox(t, pra, 5*time.Second)
-	if !strings.Contains(leaveText, "Bob") || !strings.Contains(leaveText, "left") {
-		t.Fatalf("leave text = %q", leaveText)
-	}
-	// ...followed by Bob's tab-list removal carrying his offline UUID.
-	rm, err := pra.ReadPacket()
-	if err != nil || rm.ID != server.IDPlayPlayerInfoRemove {
-		t.Fatalf("leave remove = %#x, err %v", rm.ID, err)
-	}
-	if !strings.Contains(string(rm.Data), "Bob") {
-		want := offlineUUIDBlackbox("Bob")
-		if !bytes.Contains(rm.Data, want[:]) {
-			t.Fatalf("remove lacks Bob: %x", rm.Data)
+	// Identify Bob from the actual spawn before closing his socket.
+	var bobID int32
+	for bobID == 0 {
+		p, err := pra.ReadPacket()
+		if err != nil {
+			t.Fatalf("awaiting Bob's spawn: %v", err)
+		}
+		if p.ID != server.IDPlaySpawnEntity {
+			continue
+		}
+		r := protocol.NewPacketReader(p.Data)
+		id, a := r.VarInt()
+		u, b := r.UUID()
+		kind, c := r.VarInt()
+		if a != nil || b != nil || c != nil || id <= 0 {
+			t.Fatal("malformed spawn")
+		}
+		if u == offlineUUIDBlackbox("Bob") && kind == server.EntityTypePlayer {
+			bobID = id
 		}
 	}
+	if err := cb.Close(); err != nil {
+		t.Fatal(err)
+	}
+	assertBobDeparture(t, pra, bobID)
 }
 
 // offlineUUIDBlackbox mirrors the server's offline-mode UUID derivation.
@@ -649,6 +709,7 @@ func TestMcGoOnlyOpsCommands(t *testing.T) {
 	sendChatBlackbox(t, pwa, server.IDPlayChatCommandSB, "save-all")
 	readTranslatedChatBlackbox(t, pra, 10*time.Second, "commands.save.failed", 0)
 	sendChatBlackbox(t, pwa, server.IDPlayChatCommandSB, "kick Bob")
+	assertBobDeparture(t, pra, 0)
 	assertKickChatBlackbox(t, pra)
 	// Bob receives the disconnect packet (after his pending burst).
 	sawDisc := false
@@ -662,14 +723,6 @@ func TestMcGoOnlyOpsCommands(t *testing.T) {
 	if !sawDisc {
 		t.Fatal("Bob never received the kick disconnect")
 	}
-	// Alice sees Bob leave, then his tab-list removal.
-	if text := readSystemChatBlackbox(t, pra, 10*time.Second); !strings.Contains(text, "Bob") || !strings.Contains(text, "left") {
-		t.Fatalf("leave text = %q", text)
-	}
-	if p, err := pra.ReadPacket(); err != nil || p.ID != server.IDPlayPlayerInfoRemove {
-		t.Fatalf("leave remove = %#x, err %v", p.ID, err)
-	}
-
 	sendChatBlackbox(t, pwa, server.IDPlayChatCommandSB, "stop")
 	readTranslatedChatBlackbox(t, pra, 10*time.Second, "commands.stop.stopping", 0)
 	// Alice is kicked with Server closed, then the socket goes away.
@@ -693,13 +746,48 @@ func TestMcGoOnlyOpsCommands(t *testing.T) {
 // stone against the grass at spawn, and requires the Block Update plus
 // the prediction ack on the placer and the same update on a watcher.
 func TestMcGoOnlyPlaceBlock(t *testing.T) {
+	// Wait through the completed batch that carries the placement site.
+	awaitSite := func(name string, c net.Conn, pr *protocol.Reader, pw *protocol.Writer) {
+		t.Helper()
+		site, ready := false, false
+		see := func(p protocol.Packet) {
+			switch p.ID {
+			case server.IDPlayChunkData:
+				r := protocol.NewPacketReader(p.Data)
+				x, a := r.Int()
+				z, b := r.Int()
+				if a != nil || b != nil {
+					t.Fatal("malformed placement column")
+				}
+				site = site || x == 0 && z == 0
+			case server.IDPlayChunkBatchDone:
+				ready = site
+			}
+		}
+		observePlayReadyBB(t, name, c, pr, pw, see)
+		pr.SetDeadline(time.Now().Add(20 * time.Second))
+		for !ready {
+			p, err := pr.ReadPacket()
+			if err != nil {
+				t.Fatalf("%s waiting for (0,0): %v", name, err)
+			}
+			see(p)
+			if p.ID == server.IDPlayChunkBatchDone {
+				if err := ackChunkBatch(pw); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
 	addr := requireMcGoOnly(t)
-	ca, pra, _ := joinPlayBlackbox(t, addr, "Watcher")
+	ca, pra, pwa := joinPlayBlackbox(t, addr, "Watcher")
 	defer ca.Close()
 	drainToJoinBlackbox(t, "watcher", pra)
+	awaitSite("watcher", ca, pra, pwa)
 	cb, prb, pwb := joinPlayBlackbox(t, addr, "Builder")
 	defer cb.Close()
 	drainToJoinBlackbox(t, "builder", prb)
+	awaitSite("builder", cb, prb, pwb)
 	_ = ca.SetDeadline(time.Now().Add(10 * time.Second))
 	_ = cb.SetDeadline(time.Now().Add(10 * time.Second))
 	_ = readSystemChatBlackbox(t, pra, 5*time.Second) // join broadcast
@@ -709,7 +797,7 @@ func TestMcGoOnlyPlaceBlock(t *testing.T) {
 		var b protocol.Buffer
 		b.Short(36) // hotbar slot 0 in the player inventory menu
 		b.VarInt(1)
-		b.VarInt(1) // stone item, see server.ItemStone
+		b.VarInt(server.ItemStone)
 		b.VarInt(0) // complete empty component patch
 		b.VarInt(0)
 		if err := pwb.WritePacket(server.IDPlayCreativeSlotSB, b.Bytes()); err != nil {
@@ -722,6 +810,10 @@ func TestMcGoOnlyPlaceBlock(t *testing.T) {
 		}
 	}
 	give()
+	sendChatBlackbox(t, pwb, server.IDPlayChatCommandSB, `execute if items entity @s weapon.mainhand minecraft:stone run tellraw @s "holding-stone"`)
+	if got := readSystemChatBlackbox(t, prb, 10*time.Second); got != "holding-stone" {
+		t.Fatalf("creative slot receipt %q", got)
+	}
 	// Stand within reach of the grass at (8,-61,8) in the flat world.
 	if err := sendMovePosRot(pwb, 7.5, -60, 7.5); err != nil {
 		t.Fatal(err)
@@ -740,60 +832,47 @@ func TestMcGoOnlyPlaceBlock(t *testing.T) {
 	if err := pwb.WritePacket(server.IDPlayUseItemOnSB, b.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	// Placer: Block Update (stone) then ack 5.
-	sawUpdate, sawAck := false, false
-	deadline := time.Now().Add(10 * time.Second)
-	for !(sawUpdate && sawAck) && time.Now().Before(deadline) {
-		p, err := prb.ReadPacket()
-		if err != nil {
-			t.Fatalf("builder place stream: %v", err)
-		}
-		switch p.ID {
-		case server.IDPlayBlockUpdateCB:
+	// An opening burst can still be delivering unrelated columns.
+	// Keep both streams until the target state and the builder's ack.
+	awaitStone := func(name string, pr *protocol.Reader, pw *protocol.Writer, placer bool) {
+		t.Helper()
+		pr.SetDeadline(time.Now().Add(15 * time.Second))
+		ack, stone := !placer, false
+		for !ack || !stone {
+			p, err := pr.ReadPacket()
+			if err != nil {
+				t.Fatalf("%s stone=%t ack=%t: %v", name, stone, ack, err)
+			}
 			r := protocol.NewPacketReader(p.Data)
-			x, y, z, err := r.Position()
-			if err != nil {
-				t.Fatalf("update pos: %v", err)
-			}
-			st, err := r.VarInt()
-			if err != nil {
-				t.Fatalf("update state: %v", err)
-			}
-			if x == 8 && y == -60 && z == 8 && st == server.StateStone {
-				sawUpdate = true
-			}
-		case server.IDPlayBlockChangedAck:
-			if seq, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil && seq == 5 {
-				sawAck = true
+			switch p.ID {
+			case server.IDPlayBlockUpdateCB:
+				x, y, z, a := r.Position()
+				state, b := r.VarInt()
+				if a != nil || b != nil || r.Remaining() != 0 {
+					t.Fatalf("%s malformed block update", name)
+				}
+				stone = stone || x == 8 && y == -60 && z == 8 && state == server.StateStone
+			case 0x54:
+				for _, change := range decodeSectionBlocksUpdate(t, p.Data) {
+					stone = stone || change.pos == [3]int32{8, -60, 8} && change.state == server.StateStone
+				}
+			case server.IDPlayBlockChangedAck:
+				seq, err := r.VarInt()
+				if !placer || err != nil || seq != 5 || r.Remaining() != 0 {
+					t.Fatalf("%s unexpected prediction ack %x", name, p.Data)
+				}
+				ack = true
+			case server.IDPlayChunkBatchDone:
+				if err := ackChunkBatch(pw); err != nil {
+					t.Fatal(err)
+				}
+			case server.IDPlayDisconnect:
+				t.Fatalf("%s disconnected during placement", name)
 			}
 		}
 	}
-	if !sawUpdate || !sawAck {
-		t.Fatalf("builder saw update=%v ack=%v", sawUpdate, sawAck)
-	}
-	// Watcher: the same stone update.
-	for i := 0; i < 40; i++ {
-		p, err := pra.ReadPacket()
-		if err != nil {
-			t.Fatalf("watcher place stream: %v", err)
-		}
-		if p.ID != server.IDPlayBlockUpdateCB {
-			continue
-		}
-		r := protocol.NewPacketReader(p.Data)
-		x, y, z, err := r.Position()
-		if err != nil {
-			t.Fatalf("watcher pos: %v", err)
-		}
-		st, err := r.VarInt()
-		if err != nil {
-			t.Fatalf("watcher state: %v", err)
-		}
-		if x == 8 && y == -60 && z == 8 && st == server.StateStone {
-			return
-		}
-	}
-	t.Fatal("watcher never received stone update (8,-60,8)")
+	awaitStone("builder", prb, pwb, true)
+	awaitStone("watcher", pra, pwa, false)
 }
 
 // TestMcGoOnlyPlayerVisibility proves remote players render over TCP:
@@ -804,6 +883,7 @@ func TestMcGoOnlyPlayerVisibility(t *testing.T) {
 	ca, pra, pwa := joinPlayBlackbox(t, addr, "Alice")
 	defer ca.Close()
 	drainToJoinBlackbox(t, "alice", pra)
+	awaitPlayReadyBlackbox(t, "alice", ca, pra, pwa)
 	cb, prb, pwb := joinPlayBlackbox(t, addr, "Bob")
 	defer cb.Close()
 	drainToJoinBlackbox(t, "bob", prb)
@@ -904,29 +984,8 @@ func TestMcGoOnlyPlayerVisibility(t *testing.T) {
 	if err := pwa.WritePacket(server.IDPlayChatCommandSB, b.Bytes()); err != nil {
 		t.Fatal(err)
 	}
+	assertBobDeparture(t, pra, bobID)
 	assertKickChatBlackbox(t, pra)
-	sawRemove := false
-	deadline := time.Now().Add(10 * time.Second)
-	for !sawRemove && time.Now().Before(deadline) {
-		p, err := pra.ReadPacket()
-		if err != nil {
-			t.Fatalf("alice remove stream: %v", err)
-		}
-		if p.ID != server.IDPlayRemoveEntity {
-			continue
-		}
-		r := protocol.NewPacketReader(p.Data)
-		n, _ := r.VarInt()
-		for j := int32(0); j < n; j++ {
-			if id, _ := r.VarInt(); id == bobID {
-				sawRemove = true
-			}
-		}
-	}
-	if !sawRemove {
-		t.Fatalf("Alice never dropped Bob's entity %d", bobID)
-	}
-	_ = pwb
 }
 
 // waitForPacketBlackbox reads until a packet with the given ID arrives
