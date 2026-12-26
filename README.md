@@ -618,6 +618,10 @@ recipe. The resulting preview depends on what actually fits. This includes
 dyeing, tipped arrows, and cloning a filled map into one to eight blanks.
 Shelves need an empty row between the two rows of stripped wood. Dyeing
 a bundle or shulker box its current color leaves the result slot empty.
+Shift-clicking a crafting table result merges existing stacks first,
+then fills the last free hotbar slot and works backwards. If only part
+of the result fits, the rest drops and the crafted statistic counts
+the items that fit. With no room the ingredients stay on the table.
 A completely full inventory can block a recipe change in survival. If
 only part of a stack merges, excess ingredients can drop at the player.
 Furnaces, blast furnaces and smokers accept single, repeated and maximum

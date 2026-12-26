@@ -688,6 +688,16 @@ func (sess *Session) takeCraftResult(trackPreviews bool) (playerCraftTake, bool)
 	return take, true
 }
 
+// Book and banner copying leave the original component-bearing input.
+// Other recipes use the ingredient's ordinary container remainder.
+func craftInputRemainder(ingredient ItemStack, rtype string) (ItemStack, bool) {
+	if (rtype == data.CraftingSpecialBookcloning && ingredient.BookWritten != "") ||
+		(rtype == data.CraftingSpecialBannerduplicate && ingredient.BannerPatterns != "") {
+		return ingredient.withCount(1), true
+	}
+	return craftRemainderOf(ingredient.ID)
+}
+
 // The caller has established that the cursor or storage accepted the
 // result. Only then can we consume ingredients and award the recipe.
 func (sess *Session) consumePlayerRecipeLocked(grid craftGrid, trackPreviews bool) playerCraftTake {
@@ -726,23 +736,7 @@ func (sess *Session) consumePlayerRecipeLocked(grid craftGrid, trackPreviews boo
 		if trackPreviews {
 			refresh()
 		}
-		rem, ok := craftRemainderOf(ingredient.ID)
-		if !ok && rtype == data.CraftingSpecialBookcloning &&
-			ingredient.BookWritten != "" {
-			// BookCloningRecipe.getRemainingItems: a stack with
-			// written_book_content leaves a count-1 copy of
-			// itself — the source book is not consumed.
-			rem = ingredient.withCount(1)
-			ok = true
-		}
-		if !ok && rtype == data.CraftingSpecialBannerduplicate &&
-			ingredient.BannerPatterns != "" {
-			// BannerDuplicateRecipe.getRemainingItems: a stack
-			// carrying banner_patterns likewise leaves a count-1
-			// copy — the patterned source is not consumed.
-			rem = ingredient.withCount(1)
-			ok = true
-		}
+		rem, ok := craftInputRemainder(ingredient, rtype)
 		if !ok {
 			continue
 		}

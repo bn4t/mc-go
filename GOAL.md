@@ -1397,6 +1397,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   channel mix) and crafting_imbue (potion ringed by material) all
   measured + pinned). `TestRecipeBookPlacementQuantityParity` checks
   repeat clicks and mixed materials in the crafting-table menu.
+  Table takes cover predicted and stale clicks, repeated Shift-clicks,
+  partial room, throws, swaps, right clicks, preview revisions, crafted
+  counts, inventory order and returned containers.
   Furnace, smoker and blast furnace placements cover previews, repeated
   and maximum counts, displaced stacks, competing materials, elapsed
   time, rapid requests and independent viewer updates.
@@ -37774,3 +37777,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestRecipeBookEntriesParity compares 3,170 individual commands on both servers and pins separate grant and removal digests. Together with the existing two-player, duplicate and wildcard tests, this covers the stock removal packet. The protocol inventory now has 186 checked rows and 70 partial rows.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The test enumerates stock names on 26.2. Custom packs and order within replacement sets need their own checks.
+
+## Slice — crafting table results and client predictions (2026-12-26)
+
+- **Measured** Stock 26.2 client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754` on mc-go `b59b71fd` showed six shelves twice until a refresh. The server had one stack in slot 0 and no crafted count. On the official server, with hotbar slots 6 to 8 occupied, the result went to slot 5. A matching prediction left six previews. Predicting slot 0 added two corrections. With space for two of six items the server credited two and dropped four. Secondary pickup and single throw took the full result and credited three and one respectively.
+- **Implemented** The 26.2 table now accepts the result against the actual cursor, alternate hand or available storage before consuming ingredients. Quick moves merge existing stacks, repeat while the same output remains and publish each preview in order. Return displaced bottles through the active inventory view. Preserve the pre-consumption recipe for the advancement and finish stale clicks with a full menu.
+- **Pinned** `TestTableResultMovesParity` and `TestTableResultSpaceParity` compare 89 ordered checkpoints across 42 setups. They check the wire, inventory, offhand, item spawns and crafted and dropped counts through table and player transfers, refusals, repeats, correct and incorrect predictions, honey bottles, stew and cake. Unit tests cover revision wrap, refusal and a single retained stack.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The original GUI trace is in ignored run `recipe-gui-b59b-go`. These server comparisons cover the measured default ingredients and gestures. Other table input gestures and a fresh rendered check are separate.

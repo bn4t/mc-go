@@ -338,12 +338,26 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 		return
 	}
 
+	payload := p.Data[len(p.Data)-r.Remaining():]
+	// The table emits result previews before reconciling even a stale
+	// click. Preserve the original revision so the table sends the final
+	// snapshot after those state changes.
+	if window != nil && window.craft != nil && !sess.quickCraft.active {
+		slot, _ := r.Short()
+		_, _ = r.Byte()
+		mode, _ := r.VarInt()
+		if tableMove(int(slot), mode) {
+			s.handleClickContainer(sess, p)
+			return
+		}
+	}
+
 	// Apply the click against the current menu, then send its authoritative
 	// snapshot in place of the deltas that a matching state normally gets.
 	var normalized protocol.Buffer
 	normalized.VarInt(windowID)
 	normalized.VarInt(current)
-	normalized.Raw(p.Data[len(p.Data)-r.Remaining():])
+	normalized.Raw(payload)
 	p.Data = normalized.Bytes()
 
 	// A bundle override on the player inventory publishes its crafting

@@ -133,9 +133,6 @@ func (s *Server) handleCraftTableClick(sess *Session, w *openWindow, table *craf
 	if slot < 0 || int(slot) >= craftTableSlots {
 		return
 	}
-	if int(slot) == craftTableGridOff+9-1 && false {
-		return
-	}
 	var touched []int
 	switch mode {
 	case 0:
@@ -302,67 +299,7 @@ func (s *Server) takeTableResult(sess *Session, w *openWindow, table *craftTable
 			}
 			sess.carriedMuSet(remainder)
 		}
-		// recipe_crafted sees the grid as it was when this craft
-		// resolved — vanilla passes craftSlots.getItems() in onTake,
-		// before the ingredients are consumed.
-		grid := craftGrid(table.slots[1:10])
-		_, rid, ridOK := craftResult(grid, &s.maps)
-		if ridOK {
-			s.fireRecipeCrafted(sess, rid, grid)
-		}
-		rtype := ""
-		if ridOK {
-			if r, ok := data.RecipeByID(rid); ok {
-				rtype = r.Type
-			}
-		}
-		for i := 1; i <= craftTableGrid; i++ {
-			if table.slots[i].Empty() {
-				continue
-			}
-			table.slots[i].Count--
-			if table.slots[i].Count <= 0 {
-				table.slots[i] = ItemStack{}
-			}
-			touched = append(touched, i)
-		}
-		// ResultSlot.onTake's remainder tail: each input's crafting
-		// remainder lands in its grid slot (post-shrink), merges when
-		// the same item is still there, else Inventory.add then drop.
-		for i := 1; i <= craftTableGrid; i++ {
-			rem, ok := craftRemainderOf(grid[i-1].ID)
-			if !ok && rtype == data.CraftingSpecialBookcloning &&
-				grid[i-1].BookWritten != "" {
-				// BookCloningRecipe.getRemainingItems: a stack with
-				// written_book_content leaves a count-1 copy of
-				// itself — the source book is not consumed.
-				rem = grid[i-1].withCount(1)
-				ok = true
-			}
-			if !ok && rtype == data.CraftingSpecialBannerduplicate &&
-				grid[i-1].BannerPatterns != "" {
-				// BannerDuplicateRecipe.getRemainingItems: a stack
-				// carrying banner_patterns likewise leaves a count-1
-				// copy — the patterned source is not consumed.
-				rem = grid[i-1].withCount(1)
-				ok = true
-			}
-			if !ok {
-				continue
-			}
-			switch {
-			case table.slots[i].Empty():
-				table.slots[i] = rem
-				touched = append(touched, i)
-			case table.slots[i].Stackable(rem):
-				table.slots[i].Count += rem.Count
-				touched = append(touched, i)
-			default:
-				s.placeCraftLeftovers(sess, []ItemStack{rem})
-			}
-		}
-		table.slots[craftTableResult] = ItemStack{}
-		s.refreshTableResult(sess, table)
+		s.consumeTableRecipe(sess, w, &touched)
 		touched = append(touched, craftTableResult)
 		if mode == 0 {
 			break
@@ -375,6 +312,61 @@ func (s *Server) takeTableResult(sess *Session, w *openWindow, table *craftTable
 	}
 	s.syncCraftTableSlots(sess, w, table, touched)
 	_ = s.sendCarriedItem(sess, sess.carriedBuffer())
+}
+
+// A take publishes one preview for each input removal and each
+// remainder inserted in the grid. Even identical previews advance the
+// active menu revision. The older profile batches the final update.
+func (s *Server) consumeTableRecipe(sess *Session, w *openWindow, touched *[]int) {
+	table := w.craft
+	grid := craftGrid(table.slots[1:10])
+	_, rid, ok := craftResult(grid, &s.maps)
+	rtype := ""
+	if ok {
+		s.fireRecipeCrafted(sess, rid, grid)
+		if r, found := data.RecipeByID(rid); found {
+			rtype = r.Type
+		}
+	}
+	refresh := func() {
+		if sess.ver.Protocol == ProtocolVersion {
+			s.publishTablePreview(sess, w)
+		}
+	}
+	for i, input := range grid {
+		if input.Empty() {
+			continue
+		}
+		slot := 1 + i
+		st := &table.slots[slot]
+		st.Count--
+		if st.Empty() {
+			*st = ItemStack{}
+		}
+		*touched = append(*touched, slot)
+		refresh()
+		rem, ok := craftInputRemainder(input, rtype)
+		if !ok {
+			continue
+		}
+		switch {
+		case st.Empty():
+			*st = rem
+		case st.Stackable(rem):
+			st.Count += rem.Count
+		default:
+			if sess.ver.Protocol == ProtocolVersion {
+				s.returnTableRemainder(sess, rem, touched)
+			} else {
+				s.placeCraftLeftovers(sess, []ItemStack{rem})
+			}
+			continue
+		}
+		refresh()
+	}
+	if sess.ver.Protocol != ProtocolVersion {
+		s.refreshTableResult(sess, table)
+	}
 }
 
 // carriedMuSet replaces the cursor stack (session lock-free accessor
@@ -448,8 +440,12 @@ func (s *Server) handleCraftTableClickPacket(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
-	prediction, ok := sess.readClickPrediction(r, reconcilePickup && mode == 0)
+	prediction, ok := sess.readClickPrediction(r, reconcilePickup)
 	if !ok {
+		return
+	}
+	if reconcilePickup && tableMove(int(slot), mode) {
+		s.clickCraftingMove(sess, w, st, int(slot), button, mode, &prediction)
 		return
 	}
 	if reconcilePickup && (s.handleStaleInputPickup(sess, w, st, slot, button, mode) || !s.checkClickState(sess, w, st)) {

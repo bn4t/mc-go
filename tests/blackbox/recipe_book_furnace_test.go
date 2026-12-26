@@ -50,10 +50,10 @@ func grantBookDisplay(m *entityReachProbe, recipe string) int32 {
 }
 
 type bookMenuCapture struct {
-	m                       *entityReachProbe
-	window, seq, firstState int32
-	opened, acked           bool
-	seen                    []string
+	m                              *entityReachProbe
+	window, seq, firstState, state int32
+	opened, acked                  bool
+	seen                           []string
 }
 
 func (c *bookMenuCapture) observe(p conformance.Packet) {
@@ -65,11 +65,14 @@ func (c *bookMenuCapture) observe(p conformance.Packet) {
 			c.m.t.Fatalf("open %x", p.Data)
 		}
 	case server.IDPlayContainerContent:
-		id, err := protocol.NewPacketReader(p.Data).VarInt()
-		if err != nil || id != c.window {
+		r := protocol.NewPacketReader(p.Data)
+		id, a := r.VarInt()
+		state, b := r.VarInt()
+		if a != nil || b != nil || id != c.window {
 			c.m.t.Fatalf("content %x for %d", p.Data, c.window)
 		}
 		c.opened = true
+		c.state = state
 	case server.IDPlayBlockChangedAck:
 		seq, err := protocol.NewPacketReader(p.Data).VarInt()
 		if err != nil || seq != c.seq {
@@ -78,14 +81,17 @@ func (c *bookMenuCapture) observe(p conformance.Packet) {
 		c.acked = true
 		return
 	case server.IDPlayContainerSlot:
+		r := protocol.NewPacketReader(p.Data)
+		id, a := r.VarInt()
+		state, b := r.VarInt()
+		if a != nil || b != nil {
+			c.m.t.Fatalf("slot header %x", p.Data)
+		}
 		if c.firstState < 0 {
-			r := protocol.NewPacketReader(p.Data)
-			_, a := r.VarInt()
-			state, b := r.VarInt()
-			if a != nil || b != nil {
-				c.m.t.Fatalf("slot header %x", p.Data)
-			}
 			c.firstState = state
+		}
+		if id == c.window {
+			c.state = state
 		}
 	case server.IDPlayContainerProperty, server.IDPlaySetPlayerInventory,
 		server.IDPlaySetCursorItem, server.IDPlayContainerClose, server.IDPlayPlaceGhostRecipe:
