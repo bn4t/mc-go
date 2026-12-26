@@ -331,6 +331,7 @@ func (s *Server) runLoot(player string, args []string) (out reply) {
 			state:  blk,
 			pos:    wpos,
 			dim:    srcDim,
+			hive:   captureHiveLoot(srcDim, wpos),
 			player: sender,
 		}
 		ctx.rng = rand.New(rand.NewSource(rand.Int63()))

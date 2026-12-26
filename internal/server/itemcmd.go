@@ -416,6 +416,7 @@ func rarityColor(r string) string {
 // contents to their value fields, damage/repair_cost to ints.
 func stackHoverComponents(st ItemStack) map[string]any {
 	m := map[string]any{}
+	st.addHiveAndBlockStateComponents(m)
 	if st.Name != "" {
 		m["minecraft:custom_name"] = componentNBTValue(st.Name, st.NameComp)
 	}

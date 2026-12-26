@@ -5,8 +5,29 @@ import (
 	"strings"
 
 	"mc-go/internal/data"
+	"mc-go/internal/nbt"
 	"mc-go/internal/world"
 )
+
+// The mined cell can already be air when the table runs. Capture its
+// records and the packet key order together before removing the hive.
+type hiveLoot struct {
+	occupants nbt.List
+	keys      beeKeyOrders
+}
+
+func captureHiveLoot(d *dimension, pos world.Pos) hiveLoot {
+	count := d.bees[pos]
+	if count <= 0 {
+		return hiveLoot{}
+	}
+	var fields map[string]any
+	var keys beeKeyOrders
+	if g := d.genericBE[pos]; g != nil && g.id == hiveBlockID {
+		fields, keys = g.fields, g.hiveKeys
+	}
+	return hiveLoot{occupants: hiveRecords(fields, count), keys: keys}
+}
 
 // lootCtx carries the LootParams a table sees. Block drops set
 // tool/block/pos/dim/player; chest loot leaves them zero, which makes
@@ -18,9 +39,7 @@ type lootCtx struct {
 	state world.Block // pre-break state; drops roll after removal
 	pos   world.Pos
 	dim   *dimension
-	// bees is the block entity's occupant count captured before the
-	// world write removed it — copy_components[bees] reads it.
-	bees int32
+	hive  hiveLoot
 	// beName is the block entity's typed CustomName for copy_components.
 	beName any
 	rng    *rand.Rand
@@ -61,14 +80,14 @@ func (s *Server) openContainerBlockResourceStream(block string, table map[string
 // mined block's identity and state feed block_state_property and
 // location_check conditions, and the held tool feeds match_tool,
 // table_bonus, and apply_bonus.
-func rollBlockLoot(table string, sess *Session, pos world.Pos, bname string, state world.Block, bees int32, beName any) []ItemStack {
+func rollBlockLoot(table string, sess *Session, pos world.Pos, bname string, state world.Block, hive hiveLoot, beName any) []ItemStack {
 	ctx := &lootCtx{
 		tool:   sess.heldStack(),
 		block:  bname,
 		state:  state,
 		pos:    pos,
 		dim:    sess.dimension(),
-		bees:   bees,
+		hive:   hive,
 		beName: beName,
 		rng:    rand.New(rand.NewSource(rand.Int63())),
 		player: sess,
@@ -519,7 +538,9 @@ func lootCopyComponents(fm map[string]any, st ItemStack, ctx *lootCtx) ItemStack
 	for _, iv := range inc {
 		switch name, _ := iv.(string); strings.TrimPrefix(name, "minecraft:") {
 		case "bees":
-			st.Bees = ctx.bees
+			if len(ctx.hive.occupants.Items) > 0 {
+				_ = st.setBeeRecords(ctx.hive.occupants, ctx.hive.keys)
+			}
 		case "custom_name":
 			setItemCustomName(&st, ctx.beName)
 		}
@@ -550,6 +571,10 @@ func lootCopyState(fm map[string]any, st ItemStack, ctx *lootCtx) ItemStack {
 	if len(props) > 0 {
 		st.setBlockState(props, nil)
 		st.normalizeBlockState()
+		if st.hasBeeRecords() && st.BlockState != "" {
+			// The hive tables copy occupants before applying the honey level.
+			st.rememberComponentKeys([]string{beesComponent, blockStateComponent})
+		}
 	}
 	return st
 }

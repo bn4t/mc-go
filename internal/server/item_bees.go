@@ -13,6 +13,20 @@ import (
 
 const beesComponent = "minecraft:bees"
 
+// Saved items and chat hover items expose the same additions and removals.
+func (it ItemStack) addHiveAndBlockStateComponents(comps map[string]any) {
+	if it.BeesRemoved {
+		comps["!"+beesComponent] = map[string]any{}
+	} else if it.hasBeeRecords() {
+		comps[beesComponent] = it.beeRecords()
+	}
+	if it.BlockStateRemoved {
+		comps["!"+blockStateComponent] = map[string]any{}
+	} else if it.BlockState != "" {
+		comps[blockStateComponent] = it.blockStateProperties()
+	}
+}
+
 func defaultBeeRecord() map[string]any {
 	return map[string]any{"entity_data": map[string]any{"id": "minecraft:bee"}, "ticks_in_hive": int32(0), "min_ticks_in_hive": int32(600)}
 }

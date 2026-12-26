@@ -496,17 +496,11 @@ func (s *Server) breakBlock(sess *Session, pos world.Pos, info blockHardness) {
 	if broken == world.Air {
 		return
 	}
-	// BeehiveBlock.playerDestroy: a non-silk break empties the hive
-	// EMERGENCY. The occupant count dies with the cell, so capture it
-	// before the write; the release itself lands after the drops.
-	nestBees := int32(0)
-	var nestRecords []any
+	// The Silk Touch table and emergency release both read the stored
+	// occupants after the cell has been cleared.
+	var hive hiveLoot
 	if isBeeNestBlock(broken) {
-		// The write below deletes the occupant record — the silk
-		// drop's copy_components and the non-silk release both read
-		// the count captured here.
-		nestBees = sess.dimension().bees[pos]
-		nestRecords = beeOccupantRecords(sess.dimension(), pos)
+		hive = captureHiveLoot(sess.dimension(), pos)
 	}
 	// The same pre-write capture for the block entity's CustomName:
 	// a break drops the block-item via the loot table's
@@ -526,8 +520,8 @@ func (s *Server) breakBlock(sess *Session, pos world.Pos, info blockHardness) {
 	s.emitGameEvent(sess.dimension(), "block_destroy",
 		float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5,
 		sess, strings.TrimPrefix(oldName, "minecraft:"))
-	if nestBees > 0 && sess.heldStack().enchLevel("silk_touch") <= 0 {
-		defer s.beeNestDestroyed(sess.dimension(), pos, broken, nestBees, nestRecords, sess)
+	if len(hive.occupants.Items) > 0 && sess.heldStack().enchLevel("silk_touch") <= 0 {
+		defer s.beeNestDestroyed(sess.dimension(), pos, broken, int32(len(hive.occupants.Items)), hive.occupants.Items, sess)
 	}
 	// Vanilla's destroyBlock wears the held tool and counts the use
 	// (ItemStack.mineBlock) before the break statistics land
@@ -553,7 +547,7 @@ func (s *Server) breakBlock(sess *Session, pos world.Pos, info blockHardness) {
 		return
 	}
 	if hasLoot {
-		for _, st := range rollBlockLoot(table, sess, pos, bname, broken, nestBees, beName) {
+		for _, st := range rollBlockLoot(table, sess, pos, bname, broken, hive, beName) {
 			s.spawnItemDrop(sess.dimName(), pos, st)
 		}
 		return

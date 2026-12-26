@@ -118,7 +118,7 @@ func TestNestSilkCopyParity(t *testing.T) {
 			eggDrainFor(t, c, pr, pw, 1500*time.Millisecond)
 
 			// === Leg 1: silk break — the drop carries bees + block_state.
-			sendCommand(t, pw, "setblock 12 -60 14 "+nest(""))
+			sendCommand(t, pw, `setblock 12 -60 14 bee_nest[facing=south,honey_level=4]{bees:[{entity_data:{id:"bee",NoAI:1b,Age:-88,Health:7.5f,HasNectar:1b,Tags:["Silk"]},ticks_in_hive:13,min_ticks_in_hive:707},{entity_data:{id:"pig",Tags:["Guest"]},ticks_in_hive:19,min_ticks_in_hive:88},`+occ+`]}`)
 			eggDrainFor(t, c, pr, pw, 600*time.Millisecond)
 			if p := probeHit(`block 12 -60 14 minecraft:bee_nest[honey_level=4]`, 0); p != "hit" {
 				t.Fatalf("%s: leg0 setblock probe = %s — want the nest placed", tc.tag, p)
@@ -134,6 +134,9 @@ func TestNestSilkCopyParity(t *testing.T) {
 			}
 			if p := probeHit(`entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bee_nest",components:{"minecraft:block_state":{honey_level:"4"}}}}]`, 2); p != "hit" {
 				t.Fatalf("%s: leg1 block_state probe = %s — want honey_level:4", tc.tag, p)
+			}
+			if p := probeHit(`entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bee_nest",components:{"minecraft:bees":[{entity_data:{id:"minecraft:bee",NoAI:1b,Age:-88,Health:7.5f,HasNectar:1b,Tags:["Silk"]},min_ticks_in_hive:707},{entity_data:{id:"minecraft:pig",Tags:["Guest"]},min_ticks_in_hive:88},{entity_data:{id:"minecraft:bee"},min_ticks_in_hive:600}]}}}]`, 10); p != "hit" {
+				t.Fatalf("%s: missing stored entity data or stay duration on silk drop", tc.tag)
 			}
 			// Silk never releases the occupants.
 			if p := probeAbsent(`entity @e[type=minecraft:bee]`, 3); p != "absent" {

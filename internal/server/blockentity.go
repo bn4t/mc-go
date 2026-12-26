@@ -754,16 +754,7 @@ func itemTemplateComponentsNBT(it ItemStack) map[string]any {
 			"pattern":  "minecraft:" + pat,
 		}
 	}
-	if it.BeesRemoved {
-		comps["!"+beesComponent] = map[string]any{}
-	} else if it.hasBeeRecords() {
-		comps[beesComponent] = it.beeRecords()
-	}
-	if it.BlockStateRemoved {
-		comps["!"+blockStateComponent] = map[string]any{}
-	} else if it.BlockState != "" {
-		comps[blockStateComponent] = it.blockStateProperties()
-	}
+	it.addHiveAndBlockStateComponents(comps)
 	// custom_name stores literal text or the structured component NBT.
 	if it.Name != "" {
 		comps["minecraft:custom_name"] = componentNBTValue(it.Name, it.NameComp)

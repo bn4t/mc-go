@@ -306,6 +306,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       templates and packet order within individual records.
       `TestNestSilkCopyParity` also checks the held tool, mining
       position, finish acknowledgments and removal of each nest.
+      The drop retains three occupants with distinct minimum stays.
+      `TestHiveLootParity` and `TestHiveItemHoverParity` cover 24 loot
+      queries and nine item edits including empty and removed values.
       `TestBlockStateDefaultsParity` and `TestCreativeBlockStatesParity`
       check item properties across all 12 defaults, empty maps, removals,
       literal delimiters and container templates.
@@ -37551,3 +37554,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestHiveTickParity` checks six steps across nine hives and the honey update. `TestHiveExitConditionsParity` covers 105 reads and 18 spawns. `TestHiveWeatherParity` checks ten storm durations and 13 time boundaries. `TestHiveDimensionParity` waits for ticking forced columns and checks 27 outcomes. `TestHiveReleaseFieldsParity` and `TestHiveFireReleaseParity` compare 12 positions and 24 entity replies. Unit cases cover reloads, admission, rollover, retained order and age locking.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Natural hive entry, pollination, the exact random stream and arbitrary saved entity fields remain open. The observed exits do not establish complete bee AI or world generation parity.
+
+## Slice — Silk Touch hive drops and command hover items (2026-12-26)
+
+- **Measured** On 26.2, a Silk Touch tool copies the current occupant records before the honey property. Empty hives at level zero add neither patch. A normal axe returns a plain hive or no nest. Command replies include stored occupants, property maps and explicit removals in the item hover event. The previous survival break lost the tagged bee's fields and replaced the pig with a default bee.
+- **Implemented** Capture records and compound key order before removal. Use the same source for `/loot … mine` in the source dimension. Apply the two loot functions in table order and share the save and hover encoders for these components.
+- **Pinned** `TestHiveLootParity` compares 12 blocks under both tools. `TestHiveItemHoverParity` adds nine item commands. Both check window slot bytes, feedback and inventory NBT. `TestNestSilkCopyParity` now also checks three records on the ground item, including health, nectar, tags and durations. Unit tests include a tick before removal and packet encoding for protocols 775 and 776.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover the built-in nest and hive tables. Arbitrary loot functions, component combinations and complete tooltip parity remain open.
