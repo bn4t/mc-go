@@ -378,6 +378,8 @@ func blockEntityFieldOrder(typ string) []string {
 	switch strings.TrimPrefix(typ, "minecraft:") {
 	case "jigsaw":
 		return jigsawFieldOrder
+	case "structure_block":
+		return []string{"metadata", "mirror", "components", "posX", "mode", "posZ", "integrity", "sizeZ", "showboundingbox"}
 	case "test_instance_block":
 		return []string{"test", "size", "color", "shadow_color", "text", "bold", "strikethrough", "italic", "obfuscated"}
 	}

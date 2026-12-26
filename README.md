@@ -481,6 +481,12 @@ component can end the connection. Some oversized player profile maps
 instead leave the controller without a saved data field until it is
 edited again.
 
+Structure blocks can save a template, prepare a load when the dimensions
+differ and place it once they match. A size scan uses the controller
+as the opposite corner for one marker. With multiple matching markers
+it uses their bounds. The packet checks cover all 16 action and mode
+pairs, including unsuccessful requests and their feedback.
+
 Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions
 with native templates, jigsaw editor/generation, test-block editors and

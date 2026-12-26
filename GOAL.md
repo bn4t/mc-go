@@ -253,6 +253,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestInstanceErrorRejectionParity` cover 310 component inputs.
       `TestInstanceMessageNativeHandoff` checks three controller records
       on both servers before and after edits.
+      `TestStructurePacketFieldsParity` checks structure editor bytes,
+      including NaN payloads. `TestStructurePacketActionsParity` covers
+      all action and mode pairs, placement and corner scans.
       Structure, jigsaw, test-block
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
@@ -37232,3 +37235,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestInstanceControllerPacketParity` checks 39 actions and status or failure replies. `TestInstanceControllerPermissionParity` checks 22 requests. `TestInstanceControllerFramingParity` checks 41 frames. The two error comparisons check 179 accepted messages and 131 typed rejections with closure. `TestInstanceProfileOmissionParity` checks four omitted records followed by repair. `TestInstanceMessageNativeHandoff` checks three native controllers across two transfers and four saves. `TestTestInstanceErrorMessages` checks typed round trips and retained inputs. `TestWaitDisconnectWithPendingControl` checks both terminal outcomes with pending keepalive, position and chunk controls.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test Instance Block Action is checked for protocol 776. The inventory records 181 checked and 75 partial rows. The comparison covers the listed messages and actions. Additional item components, arbitrary custom tests and client-side interaction with the editor still need coverage.
+
+## Slice — structure editor field order and action results (2026-12-26)
+
+- **Measured** All 34 input rows agreed on the decoded structure fields, but the order of keys differed in both the query and the type 21 block entity update. The 26.2 server puts `metadata` and `mirror` ahead of `components`, `posX` before `mode`, `posZ` before `integrity` and `sizeZ` before `showboundingbox`. It preserves a noncanonical NaN payload, normalizes negative zero and clamps the two infinities. Loading a template of a different size changes the dimensions without placing blocks. A subsequent load of the matching size emits one section update for the controller and its adjacent gold block. Repeating that load sends only the controller pair.
+- **Implemented** Use the structure block field order for operator queries and client updates. Share the comparison of the encoded block entity packet with the editor tests. Keep fixture writes in earlier ticks so they cannot coalesce with the edit under test.
+- **Pinned** `TestStructureBlockPacketFieldOrder` compares a captured DATA block in both forms. `TestStructurePacketFieldsParity` checks the 34 requests, including every flag combination, all rotation and mirror values, signed byte limits, all three name forms, string boundaries, invalid strings, repeated edits, extreme seeds and raw integrity bits. `TestStructurePacketActionsParity` checks 28 requests with feedback and block state witnesses, including all 16 action and mode pairs. `TestStructurePacketPermissionParity` checks 11 requests across permission levels, game modes and wrong targets. `TestStructurePacketFramingParity` checks 62 bodies through the socket, including redundant and overlong integers, truncations and trailing data.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Set Structure Block is checked for protocol 776. The inventory records 182 checked and 74 partial rows. The exact placement packet here uses a one-cell template. Full template placement, entity transforms and broader structure generation remain separate concerns.

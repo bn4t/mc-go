@@ -192,9 +192,18 @@ func (o *editorBlockOutput) checkPair(t *testing.T, kind string, stateID, entity
 	if len(pkts) != 2 || pkts[0].ID != server.IDPlayBlockUpdateCB || pkts[1].ID != server.IDPlayBlockEntityData {
 		t.Fatalf("%s edit produced %d packets without the expected state and data pair", kind, len(pkts))
 	}
-	var state, data protocol.Buffer
+	var state protocol.Buffer
 	state.Position(o.pos[0], o.pos[1], o.pos[2])
 	state.VarInt(stateID)
+	if !bytes.Equal(pkts[0].Data, state.Bytes()) {
+		t.Fatalf("%s state %x want %x", kind, pkts[0].Data, state.Bytes())
+	}
+	o.checkData(t, kind, pkts[1], entityID, fields, order)
+}
+
+func (o *editorBlockOutput) checkData(t *testing.T, kind string, packet conformance.Packet, entityID int32, fields map[string]any, order []string) {
+	t.Helper()
+	var data protocol.Buffer
 	data.Position(o.pos[0], o.pos[1], o.pos[2])
 	data.VarInt(entityID)
 	var value bytes.Buffer
@@ -202,8 +211,9 @@ func (o *editorBlockOutput) checkPair(t *testing.T, kind string, stateID, entity
 		t.Fatal(err)
 	}
 	data.Raw(value.Bytes())
-	if !bytes.Equal(pkts[0].Data, state.Bytes()) || !bytes.Equal(pkts[1].Data, data.Bytes()) {
-		t.Fatalf("%s state %x want %x, data %d bytes want %d", kind, pkts[0].Data, state.Bytes(), len(pkts[1].Data), len(data.Bytes()))
+
+	if !bytes.Equal(packet.Data, data.Bytes()) {
+		t.Fatalf("%s data %d bytes want %d", kind, len(packet.Data), len(data.Bytes()))
 	}
 }
 
