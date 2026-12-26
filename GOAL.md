@@ -1420,6 +1420,7 @@ four moving players, and cold four-client joins with exact terrain readback.
   drag interruption and distribution, collection and bundle edits.
   Both grids check output and ingredient transfers into bundles,
   including partial capacity, stale revisions and crafted counts.
+  Filled bundles keep their contents through dyeing and nested placement.
   Furnace, smoker and blast furnace placements cover previews, repeated
   and maximum counts, displaced stacks, competing materials, elapsed
   time, rapid requests and independent viewer updates.
@@ -37906,3 +37907,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGameTestHighlightObserverParity` checks 25 steps on both connections, including repeated selectors, a marker, a dimension change and a disabled feedback rule. Three non-operator commands check rejection. `TestGameTestHighlightWireParity` now requires ordered feedback for the redirected command too. `TestExecuteSourceNestedFork` covers inheritance and sibling isolation.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two clients establish order within their own packet streams. Selection among overlapping controllers is covered separately.
+
+## Slice — dyed bundle results in both crafting grids (2026-12-26)
+
+- **Measured** The official server kept eight logs inside a red bundle when the player inserted the output directly into an empty bundle. A bundle holding 62 quartz refused that result. A second red bundle kept ten quartz on the cursor. The two successful takes raised the red bundle crafted count to one and then two.
+- **Implemented** Shared the two crafting fixtures' player frame clock, inventory readback, menu updates and statistic capture. Added the shulker refusal, stale extraction, replacement and failed take before the two distinct successful takes. The existing server behavior matched.
+- **Pinned** `TestGridBundleDyeParity` and `TestTableBundleDyeParity` compare 22 steps each, including the cursor and nested item patches. `TestGridBundleResultParity` and `TestTableBundleResultParity` keep their original expectations for planks and partial ingredient transfers.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These runs cover one nesting step and two filled outputs. Further nesting depths and mixed component combinations remain open.

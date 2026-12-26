@@ -650,7 +650,9 @@ current contents and sends a full update.
 In either grid, a bundle on the cursor can take a crafting result only
 when the whole output fits. A bundle with space for three planks leaves
 a four-plank result and its log in place. Individual ingredients can
-still enter the bundle a few at a time.
+still enter the bundle a few at a time. Dyeing a filled bundle keeps its
+contents. The dyed bundle can go straight into another bundle with
+enough space, and a shulker box stays out.
 A completely full inventory can block a recipe change in survival. If
 only part of a stack merges, excess ingredients can drop at the player.
 Furnaces, blast furnaces and smokers accept single, repeated and maximum
