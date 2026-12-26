@@ -871,6 +871,9 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 func (s *Server) tickPlayerStatsAndHealth(sess *Session, advanceDeath bool) {
 	// Play Time and the death age share the admitted player frame.
 	if sess.spawned.Load() {
+		if sess.wpReceiveDirty || sess.wpTransmitDirty {
+			s.refreshWaypointRanges(sess)
+		}
 		sess.addCustomStat("play_time", 1)
 		sess.wardenWarning.tick()
 		if sess.dead {

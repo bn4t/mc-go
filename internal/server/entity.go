@@ -1848,6 +1848,14 @@ func (e *Entity) markAttrTouched(name string) {
 // touch itself is a no-op.
 func (e *Entity) markAttrDirty(name string) {
 	e.markAttrTouched(name)
+	if p := e.javaPlayer; p != nil && p.ver.Protocol == ProtocolVersion && p.active.Load() {
+		switch name {
+		case "waypoint_transmit_range":
+			p.wpTransmitDirty = true
+		case "waypoint_receive_range":
+			p.wpReceiveDirty = true
+		}
+	}
 	if attrSyncable[name] {
 		if e.AttrsDirty == nil {
 			e.AttrsDirty = map[string]bool{}

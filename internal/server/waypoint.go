@@ -106,7 +106,9 @@ func (s *Server) waypointTickStep() {
 // waypointUpdatePlayer is ServerWaypointManager.updatePlayer for one
 // receiver: connections first (updateConnection), then not-yet-connected
 // transmitters (createConnection).
-func (s *Server) waypointUpdatePlayer(r *Session) {
+func (s *Server) waypointUpdatePlayer(r *Session) { s.wpVisitPlayer(r, false) }
+
+func (s *Server) wpVisitPlayer(r *Session, replace bool) {
 	if r.entityID.Load() == 0 {
 		return
 	}
@@ -114,6 +116,12 @@ func (s *Server) waypointUpdatePlayer(r *Session) {
 	defer r.wpMu.Unlock()
 	// Existing connections.
 	for srcID, conn := range r.wpConns {
+		if replace {
+			if e, ok := s.entities.GetPtr(srcID); ok {
+				s.wpRemakeFor(r, e)
+				continue
+			}
+		}
 		src := s.wpResolve(srcID, r)
 		if !src.alive {
 			// untrackWaypoint: connection drop + UNTRACK.
@@ -227,6 +235,9 @@ func (s *Server) wpSourceOf(e *Entity, receiver *Session) wpSource {
 	kn, _ := EntityTypeName(e.Type)
 	src.transmit = s.mobAttr(e, kn, "waypoint_transmit_range", 0)
 	if ps := e.javaPlayer; ps != nil {
+		if ps.wpSourceWithdrawn {
+			src.transmit = 0
+		}
 		x, y, z, _, _, _ := ps.Pos()
 		src.pos = [3]float64{x, y, z}
 		src.spectator = ps.mode() == GameModeSpectator
@@ -394,15 +405,50 @@ func (s *Server) wpToggleBar(enabled bool) {
 		if enabled {
 			s.waypointUpdatePlayer(r)
 		} else {
-			r.wpMu.Lock()
-			for _, c := range r.wpConns {
-				s.wpSend(r, wpEncodeOp(1, c))
-			}
-			clear(r.wpConns)
-			r.wpMu.Unlock()
+			s.wpClearReceiver(r)
 		}
 		return true
 	})
+}
+
+func (s *Server) wpClearReceiver(r *Session) {
+	r.wpMu.Lock()
+	defer r.wpMu.Unlock()
+	for _, c := range r.wpConns {
+		s.wpSend(r, wpEncodeOp(1, c))
+	}
+	clear(r.wpConns)
+}
+
+// Attribute commands can change the same range several times in one
+// player frame. Only the final value controls the marker change. A zero
+// receive range also withdraws the player's own marker until a new
+// registration, even if its transmit range is still positive.
+func (s *Server) refreshWaypointRanges(p *Session) {
+	rx, tx := p.wpReceiveDirty, p.wpTransmitDirty
+	p.wpReceiveDirty, p.wpTransmitDirty = false, false
+	e, ok := s.entities.GetPtr(p.entityID.Load())
+	if !ok {
+		return
+	}
+	if rx {
+		if s.mobAttr(e, "player", "waypoint_receive_range", 0) > 0 {
+			s.wpVisitPlayer(p, true)
+			tx = true
+		} else {
+			s.wpClearReceiver(p)
+			p.wpSourceWithdrawn = true
+			s.wpRetireSource(e.ID)
+		}
+	}
+	if tx {
+		p.wpSourceWithdrawn = false
+		if s.mobAttr(e, "player", "waypoint_transmit_range", 0) > 0 {
+			s.wpRemakeConnections(e)
+		} else {
+			s.wpRetireSource(e.ID)
+		}
+	}
 }
 
 // wpIconFor is locatorBarIcon.cloneAndAssignStyle: the /waypoint-modify
@@ -477,7 +523,7 @@ func wpColorValue(c string) int32 {
 // wpMakeConnection is LivingEntity.makeWaypointConnectionWith: empty on
 // firstTick/self/ignore, else the kind-selected connection.
 func (s *Server) wpMakeConnection(r *Session, src wpSource, rx, ry, rz float64) *wpConn {
-	if src.firstTick || src.id == r.entityID.Load() || src.uuid == r.getUUID() {
+	if src.transmit <= 0 || src.firstTick || src.id == r.entityID.Load() || src.uuid == r.getUUID() {
 		return nil
 	}
 	if s.wpIgnore(src, r, rx, ry, rz) {

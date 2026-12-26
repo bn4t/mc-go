@@ -895,6 +895,9 @@ func (s *Server) editWaypoint(target *dataEntity, style bool, value string) {
 		return
 	}
 	s.wpRetireSource(e.ID)
+	if e.javaPlayer != nil {
+		e.javaPlayer.wpSourceWithdrawn = false
+	}
 	if style {
 		e.WaypointStyle = value
 	} else {

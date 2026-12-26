@@ -82,6 +82,9 @@ Walking and teleporting also update the marker while the world is frozen.
 A small move can keep the previous marker type for another block or
 chunk. For an airborne player, the bar can show the downward movement
 and return to the last position reported by the client in the same tick.
+Edits to `waypoint_transmit_range` and `waypoint_receive_range` take effect
+on the player's next tick. A player exactly at the range limit is outside
+it. A zero receive range also withdraws the player's own marker.
 The team display name, prefix and suffix accept styled chat components. Command
 storage also survives native world saves and restarts by namespace. Custom
 bossbars retain their settings and assigned players across native restarts.

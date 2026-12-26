@@ -112,6 +112,9 @@ type Session struct {
 	wpConns map[int32]*wpConn
 	// The player frame restores the accepted position after the stat updates.
 	wpRestoreSource bool // simulation owner
+	// Range edits are applied once on the affected player's frame.
+	wpReceiveDirty, wpTransmitDirty bool
+	wpSourceWithdrawn               bool
 	// tags holds the player's scoreboard labels for selectors and saves.
 	tagMu sync.Mutex
 	tags  []string

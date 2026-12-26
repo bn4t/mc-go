@@ -113,6 +113,68 @@ func TestWaypointMovementFrames(t *testing.T) {
 	})
 }
 
+func TestWaypointRangeRefresh(t *testing.T) {
+	s := simulationTestServer(t)
+	a := entityViewer(t, s, 776, "Watch")
+	b := entityViewer(t, s, 776, "Send")
+	s.simulationAction(func() {
+		for _, p := range []*Session{a, b} {
+			p.active.Store(true)
+			e, _ := s.entities.GetPtr(p.entityID.Load())
+			e.javaPlayer = p
+			e.AttrBase = make(map[string]float64)
+		}
+		b.setPos(6.5, -60, .5, 0, 0, true)
+		s.waypointUpdatePlayer(a)
+		s.waypointUpdatePlayer(b)
+		check := func(p *Session, want ...byte) {
+			t.Helper()
+			var ops []byte
+			for _, pkt := range entityPackets(t, p) {
+				if pkt.id == p.ids().PlayWaypoint {
+					ops = append(ops, pkt.data[0])
+				}
+			}
+			if !bytes.Equal(ops, want) {
+				t.Fatalf("%s marker operations %v, want %v", p.getName(), ops, want)
+			}
+		}
+		edit := func(p *Session, key string, values ...float64) {
+			t.Helper()
+			e, _ := s.entities.GetPtr(p.entityID.Load())
+			for _, v := range values {
+				e.AttrBase[key] = v
+				e.markAttrDirty(key)
+			}
+			check(a)
+			check(b)
+			s.tickPlayerStatsAndHealth(p, false)
+		}
+		check(a, 0)
+		check(b, 0)
+		edit(b, "waypoint_transmit_range", 0, 8)
+		check(a, 0)
+		check(b)
+		edit(a, "waypoint_receive_range", 0)
+		check(a, 1)
+		check(b, 1)
+		a.setPos(1.5, -60, .5, 0, 0, true)
+		s.waypointPlayerMoved(a)
+		s.waypointUpdatePlayer(b)
+		check(a)
+		check(b)
+		edit(a, "waypoint_receive_range", 5)
+		check(a)
+		check(b, 0)
+		edit(a, "waypoint_receive_range", 5.001)
+		check(a, 0)
+		check(b, 0)
+		s.tickPlayerStatsAndHealth(a, false)
+		check(a)
+		check(b)
+	})
+}
+
 func TestWaypointBearing(t *testing.T) {
 	for _, row := range []struct {
 		x, z float64

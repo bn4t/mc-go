@@ -22,12 +22,12 @@ const locatorBase = "LocatorBase"
 // Read through both even in windows that are expected to stay silent.
 type waypointPair struct {
 	*combatClock
-	buddy       *conformance.PlayClient
-	flush       func()
-	position    func(*conformance.PlayClient) [3]float64
-	events      [2][]string
-	countFrames bool
-	lastFrame   int32
+	buddy      *conformance.PlayClient
+	flush      func()
+	position   func(*conformance.PlayClient) [3]float64
+	events     [2][]string
+	frameOwner string
+	lastFrame  int32
 }
 
 func withWaypointPair(t *testing.T, run func(*testing.T, *waypointPair)) {
@@ -54,7 +54,7 @@ func withWaypointPair(t *testing.T, run func(*testing.T, *waypointPair)) {
 			w := &waypointPair{combatClock: d, buddy: p}
 			see := func(i int) func(conformance.Packet) {
 				return func(f conformance.Packet) {
-					if i == 0 && w.countFrames && f.ID == server.IDPlayUpdateScore {
+					if i == 0 && w.frameOwner != "" && f.ID == server.IDPlayUpdateScore {
 						r := protocol.NewPacketReader(f.Data)
 						name, e1 := r.String()
 						objective, e2 := r.String()
@@ -62,7 +62,7 @@ func withWaypointPair(t *testing.T, run func(*testing.T, *waypointPair)) {
 						if e1 != nil || e2 != nil || e3 != nil {
 							t.Fatal("short player score")
 						}
-						if name == "WayBuddy" && objective == "locTime" {
+						if name == w.frameOwner && objective == "locTime" {
 							if w.lastFrame != 0 && score != w.lastFrame+1 {
 								t.Fatalf("skipped player score %d to %d", w.lastFrame, score)
 							}
@@ -355,14 +355,14 @@ func TestWaypointMovementParity(t *testing.T) {
 			w.command("tp WayBuddy 10.500 -60 9.500", reply)
 			w.waitPlayerFrames("locTime", 3)
 			w.flush()
-			w.countFrames = true
+			w.frameOwner = "WayBuddy"
 			w.lastFrame = 0
 			w.extra = []int32{0x8a, server.IDPlayUpdateScore}
 			w.events = [2][]string{}
 			w.command("tp WayBuddy 10.500 "+tc.height+" 9.500", reply)
 			w.waitPlayerFrames("locTime", 79)
 			w.flush()
-			w.countFrames = false
+			w.frameOwner = ""
 			w.extra = []int32{0x8a}
 			up := block(buddy, update, 10, tc.top, 9)
 			first := up
