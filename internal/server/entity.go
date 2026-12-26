@@ -822,7 +822,8 @@ type Entity struct {
 	// firstTick is Entity.firstTick — set at Spawn, cleared at the end
 	// of the next level tick; waypoint transmitters emit nothing to
 	// receivers while it holds (makeWaypointConnectionWith's gate).
-	firstTick bool
+	firstTick    bool
+	wpRangeDirty bool // a living mob's range changed since its last world tick
 	// mobCollisionScale is the float scale consumed by the living dimension refresh.
 	// Zero is the initial unscaled box until the first attribute callback.
 	mobCollisionScale float32
@@ -1310,15 +1311,23 @@ func (m *Manager) Spawn(e *Entity) *Entity {
 	return e
 }
 
-// ClearWaypointFirstTicks ends Entity.firstTick for every entity the
-// level ticks — the flag suppresses waypoint connections only through
-// the spawn tick.
-func (m *Manager) ClearWaypointFirstTicks() {
+// New transmitters become visible on the first world step. Return
+// changed ranges to the simulation owner for delivery outside the lock.
+func (m *Manager) advanceWaypointSources() []*Entity {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var changed []*Entity
 	for _, e := range m.byID {
+		if e.Dormant {
+			continue
+		}
 		e.firstTick = false
+		if e.wpRangeDirty {
+			e.wpRangeDirty = false
+			changed = append(changed, e)
+		}
 	}
+	return changed
 }
 
 // SetDimension moves an entity between dimensions.
@@ -1849,6 +1858,9 @@ func (e *Entity) markAttrTouched(name string) {
 // touch itself is a no-op.
 func (e *Entity) markAttrDirty(name string) {
 	e.markAttrTouched(name)
+	if name == "waypoint_transmit_range" && e.Living && e.Type != EntityTypePlayer {
+		e.wpRangeDirty = true
+	}
 	if p := e.javaPlayer; p != nil && p.ver.Protocol == ProtocolVersion && p.active.Load() {
 		switch name {
 		case "waypoint_transmit_range":

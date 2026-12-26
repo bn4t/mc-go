@@ -93,6 +93,9 @@ type wpSource struct {
 // updatePlayer and a per-transmitter updateWaypoint; one receiver-side
 // pass produces the same packets.
 func (s *Server) waypointTickStep() {
+	for _, e := range s.entities.advanceWaypointSources() {
+		s.wpRemakeConnections(e)
+	}
 	s.sessions.Range(func(_, v any) bool {
 		r := v.(*Session)
 		if r.state.Load() == StatePlay {
@@ -100,7 +103,6 @@ func (s *Server) waypointTickStep() {
 		}
 		return true
 	})
-	s.entities.ClearWaypointFirstTicks()
 }
 
 // waypointUpdatePlayer is ServerWaypointManager.updatePlayer for one

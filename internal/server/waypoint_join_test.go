@@ -141,6 +141,54 @@ func TestWaypointMovementFrames(t *testing.T) {
 	})
 }
 
+func TestLivingWaypointRangeFrames(t *testing.T) {
+	s := simulationTestServer(t)
+	viewer := entityViewer(t, s, 776, "Ranger")
+	s.simulationAction(func() {
+		const key = "waypoint_transmit_range"
+		viewer.active.Store(true)
+		e, _ := s.entities.GetPtr(viewer.entityID.Load())
+		e.javaPlayer = viewer
+		cow := s.entities.Spawn(&Entity{Type: mustEntityType("cow"), Dim: dimOverworld, X: 4.5, Y: -60, Z: .5, Living: true, Health: 10, MaxHealth: 10, NoAI: true, AttrBase: map[string]float64{key: 5}})
+		check := func(want ...byte) {
+			t.Helper()
+			var got []byte
+			for _, p := range entityPackets(t, viewer) {
+				if p.id == viewer.ids().PlayWaypoint {
+					got = append(got, p.data[0])
+				}
+			}
+			if !bytes.Equal(got, want) {
+				t.Fatalf("marker actions %v, want %v", got, want)
+			}
+		}
+		s.waypointUpdatePlayer(viewer)
+		check()
+		s.waypointTickStep()
+		check(0)
+		s.waypointTickStep()
+		check()
+		for _, radius := range []float64{0, 4, 9} {
+			cow.AttrBase[key] = radius
+			cow.markAttrDirty(key)
+		}
+		check()
+		s.waypointTickStep()
+		check(0)
+		s.waypointTickStep()
+		check()
+		cow.AttrBase[key] = 4
+		cow.markAttrDirty(key)
+		s.waypointTickStep()
+		check(1)
+		cow.X = 3.5
+		s.wpMoveSource(cow, nil)
+		check(0)
+		s.waypointTickStep()
+		check()
+	})
+}
+
 func TestWaypointRangeRefresh(t *testing.T) {
 	s := simulationTestServer(t)
 	a := entityViewer(t, s, 776, "Watch")
