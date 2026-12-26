@@ -1546,7 +1546,7 @@ func (s *Server) handlePlaceRecipe(sess *Session, p protocol.Packet) {
 			return
 		}
 	}
-	s.placeRecipe(sess, windowID, int32(canonical), makeAll)
+	s.placeRecipe(sess, windowID, int32(canonical), recipeID, makeAll)
 }
 
 // entityTypeNameOr renders an entity type id as its registry name.

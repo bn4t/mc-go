@@ -602,6 +602,12 @@ the menu.
 The 26.2 recipe book shows a ghost recipe when ingredients run short
 at the crafting table or in the player's 2×2 grid. Both grids keep
 their contents when storage cannot take the displaced items.
+Furnaces, blast furnaces and smokers accept single, repeated and maximum
+recipe requests. Changing recipes returns the old input and output, leaves
+the fuel in place and refreshes cooking progress for everyone watching.
+Survival players need room to return the input. Excess output can drop.
+When ingredients are missing, the menu shows the requested preview.
+The choice among several suitable materials can differ across servers.
 Creative inventory drops spawn the supplied stack without changing either
 hand. The drop records the throwing player's UUID and increments the drop
 statistics. The allowance recovers on player ticks, including while the

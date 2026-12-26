@@ -24,13 +24,20 @@ func recipeByID(id int32) (data.Recipe, bool) {
 
 // placeRecipe fills the active crafting grid from a recipe-book click.
 // Shift-click places as many complete sets of ingredients as possible.
-func (s *Server) placeRecipe(sess *Session, windowID int32, recipeID int32, makeAll bool) {
+func (s *Server) placeRecipe(sess *Session, windowID, recipeID, displayID int32, makeAll bool) {
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
 	side := 2
 	if w != nil {
-		if w.id != windowID || w.craft == nil || sess.ver.Protocol == ProtocolVersion && !blockMenuStillValid(sess, w) {
+		if w.id != windowID || sess.ver.Protocol == ProtocolVersion && !blockMenuStillValid(sess, w) {
+			return
+		}
+		if w.furnace != nil && sess.ver.Protocol == ProtocolVersion {
+			s.placeFurnaceRecipe(sess, w, int(recipeID), displayID, makeAll)
+			return
+		}
+		if w.craft == nil {
 			return
 		}
 		side = 3

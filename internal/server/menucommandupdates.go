@@ -6,9 +6,25 @@ import "mc-go/internal/world"
 // including while world simulation is frozen. Keep the pre-write value so
 // repeated writes in one tick coalesce and a net no-op stays silent.
 type menuCommandUpdates struct {
-	slots               map[int]ItemStack
-	furnaceCookTotal    int32
-	hasFurnaceCookTotal bool
+	slots                         map[int]ItemStack
+	furnaceCook, furnaceCookTotal int32
+	hasFurnaceCook                bool
+	hasFurnaceCookTotal           bool
+}
+
+// Caller holds the window lock. Remember only the value visible
+// before the first write in this player frame.
+func (w *openWindow) pendingMenuEdits() *menuCommandUpdates {
+	if w.commandUpdates == nil {
+		w.commandUpdates = &menuCommandUpdates{slots: make(map[int]ItemStack)}
+	}
+	return w.commandUpdates
+}
+
+func (u *menuCommandUpdates) remember(slot int, old ItemStack) {
+	if _, ok := u.slots[slot]; !ok {
+		u.slots[slot] = old
+	}
 }
 
 func menuRemoteStackEqual(a, b ItemStack) bool {
@@ -36,13 +52,8 @@ func (s *Server) queueMenuBlockSlot(d *dimension, pos world.Pos, slot int, old I
 				return true
 			}
 			slot := mapped
-			if w.commandUpdates == nil {
-				w.commandUpdates = &menuCommandUpdates{slots: make(map[int]ItemStack)}
-			}
-			pending := w.commandUpdates
-			if _, ok := pending.slots[slot]; !ok {
-				pending.slots[slot] = old
-			}
+			pending := w.pendingMenuEdits()
+			pending.remember(slot, old)
 			if w.furnace != nil && !pending.hasFurnaceCookTotal {
 				pending.hasFurnaceCookTotal = true
 				pending.furnaceCookTotal = cookTotal
@@ -75,7 +86,7 @@ func (s *Server) flushMenuCommandUpdates(sess *Session) {
 	sess.windowMu.Unlock()
 	var changed []int
 	// Menu broadcasts visit slots in their stable menu order.
-	for slot := 0; slot < w.containerSize(); slot++ {
+	for slot := 0; slot < w.menuSize(); slot++ {
 		old, ok := pending.slots[slot]
 		if ok && !menuRemoteStackEqual(old, sess.menuStack(slot)) {
 			changed = append(changed, slot)
@@ -90,11 +101,14 @@ func (s *Server) flushMenuCommandUpdates(sess *Session) {
 			s.syncContainerMenuSlots(sess, w, changed)
 		}
 	}
-	if pending.hasFurnaceCookTotal {
+	if pending.hasFurnaceCook || pending.hasFurnaceCookTotal {
 		w.dim.furnaces.mu.Lock()
-		total := w.furnace.cookTotal
+		spent, total := w.furnace.cook, w.furnace.cookTotal
 		w.dim.furnaces.mu.Unlock()
-		if total != pending.furnaceCookTotal {
+		if pending.hasFurnaceCook && spent != pending.furnaceCook {
+			s.sendContainerProperty(sess, w.id, 2, spent)
+		}
+		if pending.hasFurnaceCookTotal && total != pending.furnaceCookTotal {
 			s.sendContainerProperty(sess, w.id, 3, total)
 		}
 	}

@@ -140,7 +140,15 @@ func (s *Server) placeStackedRecipe(sess *Session, w *openWindow, side int, reci
 
 // sendRecipeGhost publishes the 776 recipe preview for the still-active menu.
 func (s *Server) sendRecipeGhost(sess *Session, w *openWindow, recipe data.Recipe) bool {
-	if sess.ver.Protocol != ProtocolVersion {
+	var display protocol.Buffer
+	station, _ := world.ItemID(stationItem(recipe))
+	result, _ := world.ItemID(recipe.Result.Item)
+	writeGridRecipeDisplay(&display, recipe, station, result)
+	return s.sendRecipeGhostDisplay(sess, w, display.Bytes())
+}
+
+func (s *Server) sendRecipeGhostDisplay(sess *Session, w *openWindow, display []byte) bool {
+	if sess.ver.Protocol != ProtocolVersion || len(display) == 0 {
 		return false
 	}
 	var window int32
@@ -149,9 +157,7 @@ func (s *Server) sendRecipeGhost(sess *Session, w *openWindow, recipe data.Recip
 	}
 	var b protocol.Buffer
 	b.VarInt(window)
-	station, _ := world.ItemID(stationItem(recipe))
-	result, _ := world.ItemID(recipe.Result.Item)
-	writeGridRecipeDisplay(&b, recipe, station, result)
+	b.Raw(display)
 
 	sess.windowMu.Lock()
 	defer sess.windowMu.Unlock()

@@ -1391,6 +1391,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   channel mix) and crafting_imbue (potion ringed by material) all
   measured + pinned). `TestRecipeBookPlacementQuantityParity` checks
   repeat clicks and mixed materials in the crafting-table menu.
+  Furnace, smoker and blast furnace placements cover previews, repeated
+  and maximum counts, displaced stacks, competing materials, elapsed
+  time, rapid requests and independent viewer updates.
 - [~] Advancements (`TestPackAdvancementTabSelectionParity` checks private
   selection and clearing for startup pack roots, children, missing parents,
   overrides and unknown IDs across screen closes. Recipe advancements: recipe_unlocked,
@@ -37681,3 +37684,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestItemEnvironmentRegistryParity`, `TestItemAdditionalNumberParity` and `TestItemSkyRoundingParity` compare 156 command, slot and inventory results. Seven more tests in `item_environment_number_test.go` compare 761 pairs of shifted counts and wear values, including 186 readings around biome boundaries, 120 during weather changes and 102 across 34 sun, moon and star angle samples. `TestModifierEnvironmentBiome` checks a provided column and its edited cell. `TestModifierSkyAngles` also checks every tick across a full revolution.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons cover built-in attributes, clocks and biomes. Custom attribute layers, arbitrary data pack timelines and client rendering are outside this evidence.
+
+## Slice — Recipe placement in furnace menus (2026-12-26)
+
+- **Measured** A live grant and a valid cooking window used to leave every request unanswered here. In 26.2 a smelting display also places in the smoker and blast furnace. Supply includes the three machine slots even though fuel stays put. Missing stock can preview a recipe from a different station. With seven blank maps all eight map cloning displays produce their own preview and with eight all are silent. Returning the input gates survival placement, but a full inventory can spill the output. Unpaced requests can share a player frame. Six station snapshots initially sampled different intermediate revisions, and a second viewer could still be waiting for the elapsed time update when the first viewer finished.
+- **Implemented** Count eligible inventory and machine items before returning the old contents. Take compatible components in player slot order. Preserve fuel and recipe credits, reset elapsed cooking time, recompute the applicable total and send the selected display on a miss. Record each viewer's previous values so one frame publishes ordered slots and then changed properties. Only the actor gets displaced items. Fresh official processes differed on 21 of 23 alternative selection rows. Use stable registry order for ties.
+- **Pinned** The eight TestFurnaceBook comparisons cover 248 station, progress, component, capacity and preview snapshots, eight two-player snapshots, 178 choices in opposite inventory orders and a six-request burst. Check raw menus, revisions, properties, player and block tags and overflow drops. Wait for player ticks between individual actions, allow the burst to straddle ticks and verify each observed debit and its matching input. Two new focused server tests and a display selection test include the revision wrap.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers placement. It does not establish all fuel, experience, click, simultaneous edit or client rendering paths. Alternative checks require a valid selection and the exact packet and inventory consequences of that choice.

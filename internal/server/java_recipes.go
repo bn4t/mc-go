@@ -105,8 +105,22 @@ func (p *javaProfile) ghostRecipeDisplay(canonical int, id int32) []byte {
 		}
 		entry = a.entries[id]
 	} else {
+		first, ok := displayIDs[canonical]
+		if !ok || id < first {
+			return nil
+		}
+		recipe := data.Recipes[canonical]
+		if id-first >= recipeDisplayCount(recipe) {
+			return nil
+		}
 		var b protocol.Buffer
-		recipeEntry(&b, canonical, 0)
+		if recipe.Type == data.CraftingTransmute && recipe.MaterialMax > 1 {
+			// The requested display chooses the ingredient list and the
+			// number of maps shown in the result.
+			transmuteEntry(&b, recipe, id, id-first+1, 0)
+		} else {
+			recipeEntry(&b, canonical, 0)
+		}
 		entry = b.Bytes()
 	}
 	r := &recipeBodyReader{r: protocol.NewPacketReader(entry)}
