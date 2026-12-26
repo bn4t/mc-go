@@ -60,7 +60,10 @@ func executeSourceFrame(parent *commandSourceFrame, ctx *executeContext) *comman
 	child.dim, child.pos, child.executor = ctx.dim, ctx.pos, ctx.ent
 	child.rotation = ctx.rotation
 	child.anchorEyes = ctx.anchorEyes
-	child.forked = ctx.forked
+	// A nested execute can redirect a fork without opening a new
+	// fork. The leaf must still deliver its reply to this recipient
+	// before the next target is visited.
+	child.forked = parent.forked || ctx.forked
 	if ctx.ent != nil && ctx.ent != parent.executor {
 		child.display = ctx.ent.nameComp()
 	}

@@ -17,6 +17,23 @@ func TestRCONPluginCommandActor(t *testing.T) {
 	}
 }
 
+func TestExecuteSourceNestedFork(t *testing.T) {
+	for _, outer := range []bool{false, true} {
+		for _, inner := range []bool{false, true} {
+			parent := &commandSourceFrame{forked: outer}
+			branch := executeSourceFrame(parent, &executeContext{forked: inner})
+			leaf := executeSourceFrame(branch, &executeContext{})
+			if leaf.forked != (outer || inner) || parent.forked != outer || branch.forked != leaf.forked {
+				t.Fatalf("outer=%t inner=%t parent=%t branch=%t leaf=%t", outer, inner, parent.forked, branch.forked, leaf.forked)
+			}
+			sibling := executeSourceFrame(parent, &executeContext{})
+			if sibling.forked != outer || sibling.results != leaf.results {
+				t.Fatal("fork state leaked to a sibling or detached results")
+			}
+		}
+	}
+}
+
 func TestCommandSourceFrameIsolation(t *testing.T) {
 	s, overworld := randSim(t)
 	nether := s.dims[dimNether]

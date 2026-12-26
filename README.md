@@ -480,6 +480,11 @@ client. Generation uses the controller's facing and the selected pool
 and anchor. The single-block template comparison covers all six
 directions, retained jigsaws and their final blocks.
 
+For `/test pos`, the command source receives the relative coordinates
+and the executing player sees the highlight. The coordinates arrive
+first when both go to one player. Disabling command feedback still
+allows the highlight. Nested `/execute` commands preserve this order.
+
 Test instance controllers retain formatted error messages during edits,
 saves and transfers between servers. Both implementations read the same
 three records in a vanilla to Go to vanilla world transfer. A malformed

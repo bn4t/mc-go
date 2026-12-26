@@ -3,7 +3,6 @@ package blackbox
 import (
 	"bytes"
 	"fmt"
-	"strings"
 	"testing"
 
 	"mc-go/internal/protocol"
@@ -50,7 +49,7 @@ func TestGameTestHighlightWireParity(t *testing.T) {
 						continue
 					}
 					count++
-					if !sawRelative && !strings.HasPrefix(command, "execute ") {
+					if !sawRelative {
 						t.Errorf("%q sent highlight before relative feedback", command)
 					}
 					if !bytes.Equal(p.Data, want.Bytes()) {

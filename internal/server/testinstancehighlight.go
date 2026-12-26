@@ -39,7 +39,9 @@ func (s *Server) highlightTestPosition(actor, variable string) reply {
 	sendHighlight := func() {
 		_ = player.write(player.ids().PlayGameTestHighlightPos, body.Bytes())
 	}
-	if s.commandFrame(actor) == nil {
+	// Redirected player feedback is delivered when its command
+	// result is published. Keep the highlight behind that feedback.
+	if frame := s.commandFrame(actor); frame == nil || frame.playerFeedback != nil {
 		out.afterFeedback = sendHighlight
 	} else {
 		sendHighlight()

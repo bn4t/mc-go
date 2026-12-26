@@ -325,6 +325,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
       signal-driven block tests and difficulty/weather environments have scoped pins.
+      `TestGameTestHighlightObserverParity` checks both recipients,
+      nested selectors and silent command feedback for `/test pos`.
       `TestPlayPingParity` checks the exact signed eight-byte echo, and
       `TestPlayPingRequestBodyParity` checks the typed Play rejection and
       closure for short requests and trailing bytes.
@@ -37896,3 +37898,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDedicatedDifficultyStartupParity` checks the saved input, the two join packets, the RCON response and the stopped file for five existing worlds and one fresh hardcore world. `TestStartupDifficultySettings` includes an unconfigured loader and verifies that a second load leaves live changes alone.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests use the current flat world format and explicit settings. They do not cover older level formats or invalid property strings.
+
+## Slice — test position feedback and the executing player (2026-12-26)
+
+- **Measured** On the official server the source receives relative coordinates before the highlight when both target one player. With a different executor the source receives the message and the executor gets the highlight. Go sent a redirected highlight early. A nested positioned command also lost the order between two recipients.
+- **Implemented** Defer the highlight through player feedback and preserve an existing fork when redirecting a command. Each successful branch completes its feedback before the next recipient runs. Disabling feedback leaves the highlight active.
+- **Pinned** `TestGameTestHighlightObserverParity` checks 25 steps on both connections, including repeated selectors, a marker, a dimension change and a disabled feedback rule. Three non-operator commands check rejection. `TestGameTestHighlightWireParity` now requires ordered feedback for the redirected command too. `TestExecuteSourceNestedFork` covers inheritance and sibling isolation.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two clients establish order within their own packet streams. Selection among overlapping controllers is covered separately.
