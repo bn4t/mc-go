@@ -42,7 +42,11 @@ func (s *Server) blockEntityUpdateAt(d *dimension, pos world.Pos) (blockEntitySp
 			delete(fields, key)
 		}
 	}
-	payload := blockEntityUpdateTag(typ, fields)
+	payload, err := encodeBlockEntityUpdateTag(typ, fields)
+	if err != nil {
+		// The block supplies an update, but no valid body can be sent.
+		return spec, nil, true
+	}
 	if payload == nil {
 		// Chunk entries omit empty tags; update packets carry the compound.
 		payload = []byte{nbt.TagCompound, nbt.TagEnd}

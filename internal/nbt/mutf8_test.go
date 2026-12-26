@@ -91,3 +91,33 @@ func TestNBTUnicodeCompoundRoundTrip(t *testing.T) {
 		t.Fatalf("roundtrip name=%q data=%v err=%v", name, got, err)
 	}
 }
+
+func TestRegionStringFallback(t *testing.T) {
+	limit := strings.Repeat("漢", 21845)
+	tooLong := limit + "A"
+	emoji := strings.Repeat("💠", 10923)
+	record := map[string]any{"list": List{Elem: TagString, Items: []any{tooLong, limit, emoji}}, "mode": "accept", "powered": int8(1)}
+	var raw bytes.Buffer
+	if err := WriteRegion(&raw, record); err != nil {
+		t.Fatal(err)
+	}
+	name, value, err := ReadNamed(&raw)
+	if err != nil || name != "" || raw.Len() != 0 {
+		t.Fatalf("read %q %v remaining %d", name, err, raw.Len())
+	}
+	tag := value.(map[string]any)
+	list := tag["list"].(List)
+	if len(list.Items) != 3 || list.Items[0] != "" || list.Items[1] != limit || list.Items[2] != "" || tag["mode"] != "accept" || tag["powered"] != int8(1) {
+		t.Fatal("expected only the overlong strings to be replaced")
+	}
+	for _, write := range []func() error{
+		func() error { return WriteUnnamed(&raw, record) },
+		func() error { return WriteNamed(&raw, "", record) },
+		func() error { return WriteRegion(&raw, map[string]any{"bad": "\xff"}) },
+	} {
+		raw.Reset()
+		if err := write(); !errors.Is(err, ErrBadString) {
+			t.Fatalf("bad string accepted: %v", err)
+		}
+	}
+}

@@ -236,7 +236,8 @@ func readUint(r io.Reader, size int) (uint64, error) {
 }
 
 func writeString(w io.Writer, s string) error {
-	encoded, err := encodeModifiedUTF8(s)
+	_, fallback := w.(regionOutput)
+	encoded, err := encodeModifiedUTF8(s, fallback)
 	if err != nil {
 		return err
 	}

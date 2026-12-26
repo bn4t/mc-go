@@ -11,7 +11,7 @@ import (
 // Unpaired surrogate units are retained as their three-byte encodings in
 // Go strings, allowing Java strings without a Unicode scalar equivalent
 // to survive decoding and re-encoding without replacement.
-func encodeModifiedUTF8(s string) ([]byte, error) {
+func encodeModifiedUTF8(s string, fallback bool) ([]byte, error) {
 	b := make([]byte, 0, min(len(s), 65535))
 	unit := func(v uint16) {
 		switch {
@@ -37,6 +37,9 @@ func encodeModifiedUTF8(s string) ([]byte, error) {
 			unit(uint16(r))
 		}
 		if len(b) > 65535 {
+			if fallback {
+				return nil, nil
+			}
 			return nil, ErrBadString
 		}
 	}

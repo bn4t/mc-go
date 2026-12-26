@@ -47,7 +47,7 @@ func loadServerResourcePack(props *ServerProperties, url string) *serverResource
 	}
 	if len(utf16Of(url)) > protocol.MaxStringLen {
 		log.Print("Resource pack URL exceeds its packet field limit")
-		return &serverResourcePack{required: required, configurationFailure: configurationEncodeError("resource_pack_push")}
+		return &serverResourcePack{required: required, configurationFailure: packetEncodeError("resource_pack_push")}
 	}
 	prompt := resourcePackPrompt(props.Get("resource-pack-prompt"))
 	var b protocol.Buffer

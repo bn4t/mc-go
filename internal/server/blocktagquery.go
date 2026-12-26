@@ -9,10 +9,10 @@ import (
 // blockQueryTag renders saveWithoutMetadata rather than the smaller update
 // tag used to refresh a client. Storage coordinates and packing markers are
 // excluded only at the outer level; saved item/component data stays intact.
-func (s *Server) blockQueryTag(d *dimension, pos world.Pos) []byte {
+func (s *Server) blockQueryTag(d *dimension, pos world.Pos) ([]byte, error) {
 	saved, ok := s.blockEntitySaveMap(d, pos)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	fields := make(map[string]any, len(saved))
 	for key, value := range saved {
@@ -24,7 +24,7 @@ func (s *Server) blockQueryTag(d *dimension, pos world.Pos) []byte {
 	}
 	var encoded bytes.Buffer
 	if err := nbt.WriteUnnamed(&encoded, fields); err != nil {
-		return nil
+		return nil, err
 	}
-	return encoded.Bytes()
+	return encoded.Bytes(), nil
 }

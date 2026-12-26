@@ -1,9 +1,13 @@
 package server
 
 import (
+	"errors"
+	"strings"
+	"testing"
+
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
-	"testing"
 )
 
 func testBlockPacket(mode int32, message string) []byte {
@@ -100,5 +104,70 @@ func TestTestBlockNativePersistence(t *testing.T) {
 	fields, ok = again.blockEntitySaveMap(again.dims[dimOverworld], pos)
 	if !ok || fields["message"] != "saved again" {
 		t.Fatal("field-only persistence", fields, ok)
+	}
+}
+
+func TestTestBlockMessageBoundaries(t *testing.T) {
+	for _, x := range []struct {
+		text  string
+		valid bool
+	}{
+		{strings.Repeat("a", 32767), true},
+		{strings.Repeat("💠", 16383) + "a", true},
+		{strings.Repeat("漢", 32767), true},
+		{strings.Repeat("💠", 16384), false},
+		{strings.Repeat("a", 32768), false},
+		{strings.Repeat("漢", 32767) + "a", false},
+	} {
+		var b protocol.Buffer
+		b.Position(-33554432, -2048, 33554431)
+		b.VarInt(-2147483648)
+		writeJavaString(&b, x.text)
+		r := protocol.NewPacketReader(b.Bytes())
+		got, err := readTestBlockEdit(r, ProtocolVersion)
+		if (err == nil) != x.valid || x.valid && (r.Remaining() != 0 || got.mode != "start" || got.message != x.text || got.pos != (world.Pos{X: -33554432, Y: -2048, Z: 33554431})) {
+			t.Fatalf("message of %d bytes, valid=%t, err=%v", len(x.text), x.valid, err)
+		}
+	}
+}
+
+func TestTestBlockOversizeSave(t *testing.T) {
+	s := nativeSaveTestServer(t)
+	d := s.dims[dimOverworld]
+	pos := world.Pos{X: 4, Y: 0, Z: 4}
+	if tag, err := s.blockQueryTag(d, pos); err != nil || tag != nil {
+		t.Fatalf("missing block %x, %v", tag, err)
+	}
+	s.runSetblock("P", []string{"4", "0", "4", `test_block[mode=accept]{mode:"accept",message:"seed",powered:1b}`})
+	g := s.testBlockAt(d, pos)
+	limit := strings.Repeat("漢", 21845)
+	g.fields["message"] = limit
+	if _, payload, ok := s.blockEntityUpdateAt(d, pos); !ok || len(payload) <= 65535 {
+		t.Fatal("valid update lost")
+	}
+	if tag, err := s.blockQueryTag(d, pos); err != nil || len(tag) <= 65535 {
+		t.Fatal("valid query lost", err)
+	}
+	g.fields["message"] = limit + "A"
+	if _, payload, ok := s.blockEntityUpdateAt(d, pos); !ok || payload != nil {
+		t.Fatal("expected an unencodable update")
+	}
+	if tag, err := s.blockQueryTag(d, pos); !errors.Is(err, nbt.ErrBadString) || tag != nil {
+		t.Fatal("query should be skipped", err)
+	}
+	if err := s.SaveWorld(); err != nil {
+		t.Fatal(err)
+	}
+	if g.fields["message"] != limit+"A" {
+		t.Fatal("saving altered live message")
+	}
+	restored := nativeSaveTestServer(t)
+	restored.WorldDir = s.WorldDir
+	if err := restored.LoadWorld(); err != nil {
+		t.Fatal(err)
+	}
+	fields, ok := restored.blockEntitySaveMap(restored.dims[dimOverworld], pos)
+	if !ok || fields["mode"] != "accept" || fields["message"] != "" || fields["powered"] != int8(1) {
+		t.Fatal("bad saved fallback")
 	}
 }

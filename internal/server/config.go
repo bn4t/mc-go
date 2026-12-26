@@ -139,7 +139,7 @@ func (s *Server) handleConfig(sess *Session) {
 	}
 	if links := s.serverLinks; links != nil {
 		if links.body == nil {
-			sess.sendConfigurationDisconnect(configurationEncodeError("server_links"))
+			sess.sendConfigurationDisconnect(packetEncodeError("server_links"))
 			return
 		}
 		if err := sess.write(sess.ids().ConfigServerLinks, links.body); err != nil {
@@ -440,7 +440,7 @@ func (sess *Session) rejectConfigurationPacket(reason component) error {
 	return net.ErrClosed
 }
 
-func configurationEncodeError(packet string) component {
+func packetEncodeError(packet string) component {
 	reason := "Internal Exception: io.netty.handler.codec.EncoderException: Failed to encode packet 'clientbound/minecraft:" + packet + "'"
 	return translatable("disconnect.genericReason", reason)
 }

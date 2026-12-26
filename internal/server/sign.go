@@ -307,7 +307,8 @@ func boolByte(v bool) int8 {
 }
 
 // broadcastBlockEntityData sends one Block Entity Data packet to every
-// session tracking the chunk in dimension d.
+// session tracking the chunk in dimension d. A nil payload means
+// encoding failed. An empty NBT compound has its own two-byte encoding.
 func (s *Server) broadcastBlockEntityData(d *dimension, pos world.Pos, beType int32, payload []byte) {
 	var b protocol.Buffer
 	b.Position(int32(pos.X), int32(pos.Y), int32(pos.Z))
@@ -317,6 +318,10 @@ func (s *Server) broadcastBlockEntityData(d *dimension, pos world.Pos, beType in
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.state.Load() != StatePlay || sess.dimName() != d.name || !sess.hasChunk(pos.X>>4, pos.Z>>4) {
+			return true
+		}
+		if payload == nil {
+			sess.disconnectPlayAfterWrite(packetEncodeError("block_entity_data"))
 			return true
 		}
 		_ = sess.write(sess.ids().PlayBlockEntityData, body)

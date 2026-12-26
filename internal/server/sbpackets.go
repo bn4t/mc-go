@@ -309,7 +309,12 @@ func (s *Server) handleBlockEntityTagQuery(sess *Session, p protocol.Packet) {
 		return
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
-	tag := s.blockQueryTag(sess.dimension(), pos)
+	tag, err := s.blockQueryTag(sess.dimension(), pos)
+	if err != nil {
+		// A failed Tag Query encoding is skipped. Only a missing block
+		// entity returns a TAG_End to the requester.
+		return
+	}
 	_ = sess.write(sess.ids().PlayTagQueryCB, tagQueryBody(tx, tag))
 }
 

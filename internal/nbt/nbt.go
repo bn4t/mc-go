@@ -49,6 +49,15 @@ var (
 
 const maxString = 1 << 20 // 1 MiB cap for a single string/array
 
+type regionOutput struct{ io.Writer }
+
+// WriteRegion encodes the unnamed root compound of an Anvil record.
+// Region storage substitutes an empty string for values that exceed the
+// unsigned short length in modified UTF-8. Packet encoders stay strict.
+func WriteRegion(w io.Writer, v map[string]any) error {
+	return WriteNamed(regionOutput{w}, "", v)
+}
+
 // WriteNamed writes a named root tag: type + name + payload.
 func WriteNamed(w io.Writer, name string, v any) error {
 	tag, err := tagOf(v)

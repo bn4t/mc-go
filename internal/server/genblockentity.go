@@ -368,6 +368,11 @@ func genericSaveNBT(d *dimension, pos world.Pos, g *genericBlockEntity, spec blo
 // shared_data. An empty tag is sent as none at all. The trial spawner's
 // state-dependent tag is not modelled (it sends none here).
 func blockEntityUpdateTag(typ string, f map[string]any) []byte {
+	data, _ := encodeBlockEntityUpdateTag(typ, f)
+	return data
+}
+
+func encodeBlockEntityUpdateTag(typ string, f map[string]any) ([]byte, error) {
 	var tag map[string]any
 	pick := func(keys ...string) {
 		tag = map[string]any{}
@@ -412,13 +417,13 @@ func blockEntityUpdateTag(typ string, f map[string]any) []byte {
 		pick("shared_data")
 	}
 	if len(tag) == 0 {
-		return nil
+		return nil, nil
 	}
 	var buf bytes.Buffer
 	if err := nbt.WriteUnnamed(&buf, tag); err != nil {
-		return nil
+		return nil, err
 	}
-	return buf.Bytes()
+	return buf.Bytes(), nil
 }
 
 // genericBEOnWrite is LevelChunk.setBlockState's block entity rule for

@@ -15,7 +15,11 @@ func TestBlockTagQueryLeavesLootAndStorageMetadata(t *testing.T) {
 	s.setSilentBlock(d, pos, world.BlockStateMust("chest"))
 	chest := s.chestAt(d, pos)
 	chest.lootTable, chest.lootSeed = "minecraft:chests/simple_dungeon", 42
-	root, err := nbt.ReadUnnamed(bytes.NewReader(s.blockQueryTag(d, pos)))
+	tag, err := s.blockQueryTag(d, pos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := nbt.ReadUnnamed(bytes.NewReader(tag))
 	if err != nil {
 		t.Fatal(err)
 	}

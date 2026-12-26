@@ -656,7 +656,7 @@ func (s *DimensionSaveSnapshot) encodeChunkPayloads(chunks []chunkKey) (map[chun
 				compound["structures"] = chunk.structures
 			}
 		}
-		if err := nbt.WriteNamed(&raw, "", compound); err != nil {
+		if err := nbt.WriteRegion(&raw, compound); err != nil {
 			return nil, err
 		}
 		payload, err := s.compression.compressRecordPayload(raw.Bytes())

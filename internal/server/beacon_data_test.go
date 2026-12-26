@@ -68,7 +68,11 @@ func TestBeaconBlockEntityFields(t *testing.T) {
 			t.Fatalf("%d client entries", count)
 		}
 		expected["components"] = map[string]any{}
-		assertPayload("query", s.blockQueryTag(d, pos))
+		tag, err := s.blockQueryTag(d, pos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertPayload("query", tag)
 		for _, key := range []string{"id", "x", "y", "z"} {
 			expected[key] = fields[key]
 		}

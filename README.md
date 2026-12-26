@@ -1381,6 +1381,13 @@ Complete player-predicate and rich-text/icon schemas, datapack selection/ZIP/rel
 custom loot overlays and several vehicle/physical interactions remain in
 progress. See individual slice entries for exact tests and limitations.
 
+Creative operators with permission level two or higher can edit a
+loaded test block outside normal interaction range. The editor accepts
+up to 32,767 UTF-16 units. A message that exceeds 65,535 bytes in NBT
+disconnects players tracking the block when the server sends its update.
+Region saves store an empty message in that case. A remote operator can
+replace the live message with a shorter one.
+
 Test-instance controllers query registered templates and reset rotated volumes.
 Startup folder packs can add function/block-based tests and difficulty, weather
 and builtin-clock environments composed with `all_of`. Accepted RUN applies its environment

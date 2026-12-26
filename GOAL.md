@@ -236,7 +236,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       before checking shared avatar visibility and digging broadcasts.
 - [~] Full packet ID + shape coverage for all states. The Java connection
       reader handles the reconfiguration acknowledgement at the phase
-      boundary. Structure, jigsaw, test-block
+      boundary. `TestTestBlockPacketParity` checks all four modes and
+      exact state and data updates. `TestTestBlockEncodingParity` checks
+      both viewers, a remote operator and the region string limit.
+      Structure, jigsaw, test-block
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
       signal-driven block tests and difficulty/weather environments have scoped pins.
@@ -37157,3 +37160,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestModifyDamageParity` checks full typed replies including error hints, selected items and 33 slot updates for 46 edits. `TestCopyDamageParity` compares 12 sequences from player to barrel to stand and back, including a separate barrel edit. `TestDamageModifierLimits` covers 14 arithmetic and component cases.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Other number providers, conditions and the full loot-function registry need separate measurements.
+
+## Slice — Test block editor messages, viewers and region storage (2026-12-26)
+
+- **Measured** the four modes and five fallback ordinals at a tracked block beyond interaction range. Repeating a value still sends the state followed by block entity data. At 65,535 modified UTF-8 bytes the update and query include the full message. One byte more sends the new state, then disconnects both trackers with the named `block_entity_data` encoder failure. The server skips the remote operator’s unencodable tag reply. The same block on disk keeps its mode and power with an empty message.
+- **Implemented** separate results for absent block entities, ordinary empty update tags and failed NBT encoding. A failed update closes only the tracking connections after the state packet. A failed query leaves the connection open. The chunk region writer substitutes an empty string for an excessive modified UTF-8 length without changing the active tag or relaxing packet encoding.
+- **Pinned** 19 frames with `TestTestBlockFramingParity` and 17 edits with `TestTestBlockPacketParity`, including UTF-16 and byte limits, invalid UTF-8, NUL, identical writes and exact state and data bytes. `TestTestBlockPermissionParity` checks levels zero, one, two and four, four game modes and three other blocks. `TestTestBlockEncodingParity` checks both disconnects and socket closures, the remote query before and after `save-all flush`, persisted fields and a repair from over 500 blocks away. Unit tests check strict NBT encoding and cold restoration.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Set Test Block is checked for protocol 776. The wire inventory now records 176 checked and 80 partial entries. Full chunk transfers, controller execution and other block entity data remain separate.
