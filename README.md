@@ -1834,8 +1834,11 @@ Query listeners. Query advertises the configured spelling.
 `pause-when-empty-seconds` defaults to 60 for the dedicated CLI. Set it to
 zero to keep the world ticking while empty. The server saves and pauses at the
 timeout, continues serving connections and commands, and resumes on Play admission.
-`hardcore=true` creates a fresh world on Hard difficulty. Native worlds
-retain their saved difficulty, lock and hardcore settings on restart.
+`hardcore=true` creates a fresh world on Hard difficulty. On restart
+a saved world keeps its hardcore flag and difficulty lock. The server
+applies the difficulty from `server.properties` even to a locked world.
+Hardcore worlds stay on Hard. When no difficulty property has been
+applied, the loader keeps the saved difficulty.
 Difficulty commands leave the effective difficulty of a hardcore world at Hard.
 After death, the respawn request returns the player in Spectator mode.
 The difficulty lock blocks client difficulty requests. Operators can still

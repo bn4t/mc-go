@@ -8,6 +8,64 @@ import (
 	"mc-go/internal/world"
 )
 
+func TestStartupDifficultySettings(t *testing.T) {
+	for _, tc := range []struct {
+		name, properties string
+		savedHard, lock  bool
+		want             byte
+	}{
+		{"no properties", "", false, true, DifficultyPeaceful},
+		{"normal", "difficulty=normal", false, false, DifficultyNormal},
+		{"locked", "difficulty=hard", false, true, DifficultyHard},
+		{"former configuration", "hardcore=true\ndifficulty=easy", false, true, DifficultyEasy},
+		{"saved hardcore", "hardcore=false\ndifficulty=easy", true, true, DifficultyHard},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "world")
+			diff := "peaceful"
+			if tc.savedHard {
+				diff = "hard"
+			}
+			if err := world.WriteLevel(world.LevelData{Dir: path, LevelName: "world", Generator: "flat", Seed: 72, Spawn: [3]int{8, -60, 8}, Difficulty: diff, DifficultyLocked: tc.lock, Hardcore: tc.savedHard}); err != nil {
+				t.Fatal(err)
+			}
+			s := New("unused")
+			t.Cleanup(s.Stop)
+			if tc.properties != "" {
+				config := filepath.Join(dir, "server.properties")
+				if err := os.WriteFile(config, []byte(tc.properties+"\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				p, err := LoadServerProperties(config)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := s.ApplyProperties(p, dir, nil); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				s.WorldDir = path
+			}
+			if err := s.LoadDedicatedWorld(); err != nil {
+				t.Fatal(err)
+			}
+			if s.difficulty != tc.want || s.difficultyLocked != tc.lock || s.hardcore != tc.savedHard {
+				t.Fatalf("difficulty %d lock %v hardcore %v", s.difficulty, s.difficultyLocked, s.hardcore)
+			}
+			if !s.hardcore {
+				s.setDifficulty(DifficultyNormal)
+				if err := s.LoadWorld(); err != nil {
+					t.Fatal(err)
+				}
+				if s.difficulty != DifficultyNormal {
+					t.Fatal("reapplied property on second load")
+				}
+			}
+		})
+	}
+}
+
 // TestRegionCompressionProperty pins the server.properties key that
 // selects the region record codec. The measured native behavior is an
 // exact, case-sensitive name lookup over deflate/none/lz4, with any

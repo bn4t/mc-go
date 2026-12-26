@@ -1853,6 +1853,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       hardcore flag for fresh and reopened worlds with changed settings.
       `TestHardcoreDeathRespawnParity` checks the Spectator transition
       after the dead owner's replacement and the watcher's Player Info.
+      `TestDedicatedDifficultyStartupParity` compares Join Game, Change
+      Difficulty, RCON and the saved settings with conflicting properties.
       `TestLiveHardcoreDifficultyCommandParity` checks effective difficulty
       and typed command feedback on live hardcore and ordinary worlds.
       `TestLiveDifficultyLockParity` checks packet changes under both lock
@@ -37886,3 +37888,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMapResultSpaceParity` compares 28 checkpoints, including both buttons, direct pickup, the second ID and scale four. `TestMapResultBundleParity` checks 14 more through pickup, swap refusal and putting ID 4 into a bundle. Both digests include ordered slot and cursor bodies. `TestMapCraftingTableCapacity` verifies the input counts, revision wrap, map scales and dirty save records.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover scaling at a crafting table. They do not establish all cartography table transfers or a cold read of the extra map.
+
+## Slice — dedicated difficulty on saved worlds (2026-12-26)
+
+- **Measured** The stock client handoff exposed a mismatch between saved Peaceful and configured Normal. With the same files the official server started on Normal. On six controlled starts Go disagreed in four cases, including Hard locked with Easy configured. The lock survived the change. Existing worlds also kept their hardcore flag when the property changed.
+- **Implemented** Keep the configured difficulty before applying the fresh-world hardcore rule. When a saved world loads, combine the saved lock and hardcore flags with that configured value. Keep the saved difficulty when no property was applied. Later commands still change the live difficulty.
+- **Pinned** `TestDedicatedDifficultyStartupParity` checks the saved input, the two join packets, the RCON response and the stopped file for five existing worlds and one fresh hardcore world. `TestStartupDifficultySettings` includes an unconfigured loader and verifies that a second load leaves live changes alone.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests use the current flat world format and explicit settings. They do not cover older level formats or invalid property strings.

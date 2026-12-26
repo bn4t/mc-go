@@ -559,6 +559,7 @@ func (s *Server) ApplyProperties(p *ServerProperties, serverDir string, skip map
 			default:
 				return fmt.Errorf("unknown difficulty %q", v)
 			}
+			s.propertyDifficulty = new(s.difficulty)
 			return nil
 		}},
 		{"hardcore", func(v string) error {

@@ -254,11 +254,19 @@ func (s *Server) loadWorldDir(dedicated bool) error {
 		}
 		s.setGameTimeBase(lv.GameTime)
 		s.rulesMu.Lock()
-		if lv.Difficulty != "" {
-			s.difficulty = difficultyByte(lv.Difficulty)
-		}
 		s.difficultyLocked = lv.DifficultyLocked
 		s.hardcore = lv.Hardcore
+		// Dedicated difficulty applies even to a locked save. The save
+		// decides whether this world is hardcore. Preserve the saved
+		// difficulty for an embedded server with no configured value.
+		switch {
+		case s.propertyDifficulty != nil && s.hardcore:
+			s.difficulty = DifficultyHard
+		case s.propertyDifficulty != nil:
+			s.difficulty = *s.propertyDifficulty
+		case lv.Difficulty != "":
+			s.difficulty = difficultyByte(lv.Difficulty)
+		}
 		for k, v := range lv.GameRules {
 			if _, ok := s.gameRules[k]; ok {
 				s.gameRules[k] = v
