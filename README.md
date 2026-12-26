@@ -57,7 +57,10 @@ of drop actions. Large updates preserve the order used by the 26.2
 server, including on later requests with only a few changes. A counter
 stops at 2,147,483,647. An objective tracking that statistic still gets
 the full increase. A negative value from a save increases from its
-stored value.
+stored value. Statistics also survive a complete world transfer in
+either direction. For example, a player who drops three items on
+vanilla and four more on mc-go gains seven dropped items and two
+drop actions when the world returns to vanilla.
 
 Native world saves carry scoreboard objectives, display assignments and
 player scores, including the lock state of trigger scores. They also restore
@@ -2107,7 +2110,8 @@ are available. Environment knobs:
 - `MCGO_VANILLA_775_JAR` — optional 26.1 oracle for the measured
   775 profile (default `vanilla/server-26.1.jar`).
 - `MCGO_DEDICATED_CONSOLE_BINARY` — absolute path to a built `mc-go`
-  executable for the dedicated stdin and shutdown tests.
+  executable for the dedicated stdin, shutdown and native Statistics
+  handoff tests, including `TestNativeStatisticsHandoff`.
 - `MCGO_TARGET=host:port` — run the same suite against an already
   running external server instead of an in-process mc-go; this is how
   other implementations get parity-checked. Fixtures that seed player files

@@ -1287,6 +1287,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   exact preceding player save and vanilla's readback from that backup.
   `TestPlayerDatBackupLoginParity` covers primary precedence, recovery at
   login, isolation of unrelated damaged files and companion statistics.
+  `TestNativeStatisticsHandoff` checks all counters in six profiles through
+  two whole-world transfers, including 18 ordered Statistics responses.
   `TestNativePlayerStatsRecoveryParity` checks partial recovery inside a valid
   statistics file and whole-file rejection for damaged JSON at cold login.
   `TestNativeAdvancementRequirementsParity` checks completion, criterion
@@ -36511,3 +36513,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFrozenBlockClockParity` checks silence between commands and six complete packet bodies with the level clock fixed. `TestFrozenSectionWaitsForPlayerFrame` queues light and repeated state writes, checks light before the section and checks silence again on the next frame. `TestManualWakeWireParity` retains the two early wake packets and verifies the later bed state.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two-tick-per-second probe measures packet grouping. It does not constrain network latency or the timing of client-side light calculations.
+
+## Slice — Statistics round trip through three dedicated servers (2026-12-26)
+
+- **Measured** Six profiles started with 501 dropped stones and 801 drop actions. Three more stones on vanilla and four more on Go produced 508 and 803 on the receiving vanilla server. The saved leave count advanced once on each shutdown cycle. The order of fields in saved JSON varied between launches. Identical inputs produced the same ordered statistic rows at login.
+- **Implemented** Added a whole-world transfer test using `MCGO_DEDICATED_CONSOLE_BINARY`. Each server starts in its own directory. Copies made after RCON shutdown are checked by file count and content hash before starting the next server. The wire and transfer fixtures share the same nine-category seed generator.
+- **Pinned** `TestNativeStatisticsHandoff` checks 18 login packets and 18 stopped statistics files. It compares the type, ID, order and value of each row against measured digests after verifying the four time values advanced together. Each file has to contain exactly the expected named counters and current data version. The measured run on `06ac713a` transferred 52 files and then 58, with SHA-256 tree digests `6fd62e0cf4631404d07242ffe12865007ef5b745b75a7bb4ddff743c17f56bbb` and `00745e7b8a8133d47747cc9295c1dc3ca260864c515dc8ec35df426aa7b0f05c`.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The transfer uses current-version offline profiles. Wall time, generated files and map ordering can vary between runs. Each copy is checked against its source in that run.

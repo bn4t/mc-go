@@ -48,35 +48,7 @@ func TestStatisticsTableParity(t *testing.T) {
 		size := tc.size
 		actor := fmt.Sprintf("Awards%d", size)
 		actors = append(actors, actor)
-		table := map[string]map[string]int32{}
-		for j, n := range []string{"mined", "crafted", "used", "broken", "picked_up", "dropped", "killed", "killed_by", "custom"} {
-			cat := map[string]int32{}
-			table["minecraft:"+n] = cat
-			for i := 0; i < size; i++ {
-				name, ok := world.ItemName(int32((17*i)%227 + 1))
-				if !ok {
-					t.Fatal(i)
-				}
-				switch j {
-				case 0:
-					if i >= 3 {
-						continue
-					}
-					name = []string{"dirt", "stone", "deepslate"}[i]
-				case 6, 7:
-					if i >= 3 {
-						continue
-					}
-					name = []string{"zombie", "cow", "guardian"}[i]
-				case 8:
-					if i >= 3 {
-						continue
-					}
-					name = []string{"drop", "jump", "play_record"}[i]
-				}
-				cat["minecraft:"+name] = int32(j*100 + i + 1)
-			}
-		}
+		table := statisticsSeed(t, size)
 		table["minecraft:dropped"]["minecraft:stone"] = math.MaxInt32 - 1
 		table["minecraft:custom"]["minecraft:drop"] = math.MaxInt32
 		switch size {
