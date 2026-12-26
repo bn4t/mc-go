@@ -602,6 +602,8 @@ the menu.
 Use `/recipe give` and `/recipe take` with a player name or a selector
 such as `@a`. Players receive updates only for displays that change.
 The success message reports the requested recipe count and the targets.
+Of 1,585 built-in recipe names, 1,561 have book entries. Map cloning
+has eight displays, bringing the full book to 1,568 entries.
 `/execute store result` counts changed displays across players. For
 example, unlocking map cloning for two new recipients returns 16.
 When a player runs `/execute as @a run recipe give @s stick`, each

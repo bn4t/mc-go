@@ -1387,8 +1387,9 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Crafting, recipes, recipe book (full data.Recipes table wired,
   shaped/shapeless/mirror/repairitem/transmute parity vs 26.2 measured;
   /recipe give|take and per-recipient add and remove packets including
-  the 1,568-entry grant, multiple players with different books, command
-  result counts and invalid arguments. Coverage also includes the
+  the 1,568-entry grant, all 1,585 names requested individually in both
+  directions, multiple players with different books, command result
+  counts and invalid arguments. Coverage also includes the
   smithing table menu, mapextending,
   bannerduplicate, bookcloning, shielddecoration, firework_rocket/
   firework_star/firework_star_fade all measured + differential-pinned;
@@ -37765,3 +37766,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestMsgSelectorParity, TestSpawnCommandParity, TestCommandSourceReloadParity and TestExecuteAtSummonParity compare both endpoints. The reload test keeps all 36 source predicates. The summon test asserts exact X, Y and Z for both modifiers.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks isolate command behavior after admission. They leave the timing of natural chunk activation to the terrain probes.
+
+## Slice — Individual recipe book entries (2026-12-26)
+
+- **Measured** The two 26.2 command sequences each produced 1,561 successful replies covering display IDs 0 through 1,567. The other 24 names produced failures without a book change. Only map cloning advanced the display sequence by eight on one request.
+- **Implemented** Batch 16 named commands per receipt. Pair each reply with the preceding change, check the display count, decode every removal through the last byte, and compare each full packet body by hash. A final numbered player query checks for unexpected trailing changes.
+- **Pinned** TestRecipeBookEntriesParity compares 3,170 individual commands on both servers and pins separate grant and removal digests. Together with the existing two-player, duplicate and wildcard tests, this covers the stock removal packet. The protocol inventory now has 186 checked rows and 70 partial rows.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The test enumerates stock names on 26.2. Custom packs and order within replacement sets need their own checks.
