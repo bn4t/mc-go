@@ -973,6 +973,10 @@ Each angle wraps at 360 degrees. Setting a limb to its default omits
 it from saved data. To reset every limb, use
 `/data modify entity @e[type=armor_stand,limit=1] Pose set value {}`.
 Removing the whole `Pose` field leaves the live angles in place.
+Numeric stand flags use the low byte after rounding down. For example,
+`ShowArms:256` hides the arms and `ShowArms:257` shows them. The
+`DisabledSlots` mask retains all 32 bits. Poses, flags and masks were
+checked through a vanilla → Go → vanilla world transfer.
 
 Armor stands that catch fire lose four health at each 20-tick burn
 boundary. A stand with half a point of health or less after the burn

@@ -1146,6 +1146,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestArmorStandPoseWireParity` checks 13 initial poses, seven edits,
   46 saved values and 31 metadata packets. `TestArmorStandPassengerParity`
   compares three stands in ordinary and nested records.
+  `TestArmorStandFlagValuesParity` checks 20 numeric and invalid flag
+  inputs. `TestArmorStandNativeHandoff` tracks three stands, including
+  a live pose reset, across two saved world transfers.
   `TestHeldBundleSelectionWireParity` checks main-hand and offhand
   selection during continuous use and each inventory revision.
   `TestBundleSelectionIndexWireParity` covers invalid negative entry
@@ -36827,3 +36830,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestArmorStandPoseWireParity` compares 46 full value components and 31 complete metadata bodies over 13 summons and seven edits. Two edits have no metadata change. `TestArmorStandPassengerParity` compares nine full records. `TestArmorStandPoseValues` checks invalid numbers, saved element types, signed zero and the tracker snapshot after reset.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover frozen commands and the first world step. Cold file exchange and numeric edge cases for the stand flags are tracked separately.
+
+## Slice — Armor stand flag numbers and native poses (2026-12-26)
+
+- **Measured** The same number supplied to all five stand booleans and DisabledSlots produced different widths. A value of 256 disabled each flag but saved the mask 256. The value −0.5 became a true flag and mask −1. A quoted true did neither. An unrelated edit setting four mob fields left each complete record unchanged. A file exchange carried two original stands through Go, one edited and the other cleared, and returned a third stand to vanilla.
+- **Implemented** Use the existing numeric NBT conversion at byte width for flags and signed 32-bit width for the disabled slot mask. Treat nonnumeric inputs as zero. Keep omitted false markers and explicit zero bytes for the other flags through save and restore.
+- **Pinned** `TestArmorStandFlagValuesParity` checks 20 summons and 20 edits, with 40 full records per server. `TestArmorStandFlagNumbers` exercises the mask and flag encoding. `TestArmorStandNativeHandoff` checks six live limb paths on each read, the preserved IDs, storage column, exact saved float lists, marker omission and other typed values in vanilla, both active and stopped Go saves, and the returning vanilla world. The first measured transfer verified 37 files into Go and 38 back.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover stationary stands with gravity disabled. Arbitrary interactions, moving stands and translated clients still have separate coverage limits.

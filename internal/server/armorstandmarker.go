@@ -40,13 +40,19 @@ func armorStandLoadFields(e *Entity, m map[string]any) {
 // Read only the stand's own fields. A rider may carry an entire
 // passenger tree in the same tag.
 func readArmorStandFields(e *Entity, read func(string) any) {
-	e.setStandInvisible(nbtTruth(read("Invisible")))
-	e.NoBasePlate = nbtTruth(read("NoBasePlate"))
+	// Flag reads narrow the floored number to a byte. The disabled
+	// slot mask keeps all 32 bits of the same conversion.
+	flag := func(key string) bool {
+		v, _ := numericNBTElement[byte](read(key))
+		return v != 0
+	}
+	e.setStandInvisible(flag("Invisible"))
+	e.NoBasePlate = flag("NoBasePlate")
 	e.loadStandPose(read("Pose"))
-	e.Small = nbtTruth(read("Small"))
-	e.ShowArms = nbtTruth(read("ShowArms"))
-	e.ArmorStandMarker = nbtTruth(read("Marker"))
-	e.DisabledSlots, _ = nbtInt32(read("DisabledSlots"))
+	e.Small = flag("Small")
+	e.ShowArms = flag("ShowArms")
+	e.ArmorStandMarker = flag("Marker")
+	e.DisabledSlots, _ = numericNBTElement[int32](read("DisabledSlots"))
 }
 
 // Public Entity.getPistonPushReaction overrides, measured across the registry.
