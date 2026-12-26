@@ -600,8 +600,15 @@ A Java 26.2 left click carrying an older revision also applies to the live
 crafting grid or cartography table's additional-input slot, then refreshes
 the menu.
 The 26.2 recipe book shows a ghost recipe when ingredients run short
-at the crafting table or in the player's 2×2 grid. Both grids keep
-their contents when storage cannot take the displaced items.
+at the crafting table or in the player's 2×2 grid. The table centers a
+one-column or one-row pattern. Both menus check the full ingredient list
+before placing it, even when a client asks the small grid for a larger
+recipe. The resulting preview depends on what actually fits. This includes
+dyeing, tipped arrows, and cloning a filled map into one to eight blanks.
+Shelves need an empty row between the two rows of stripped wood. Dyeing
+a bundle or shulker box its current color leaves the result slot empty.
+A completely full inventory can block a recipe change in survival. If
+only part of a stack merges, excess ingredients can drop at the player.
 Furnaces, blast furnaces and smokers accept single, repeated and maximum
 recipe requests. Changing recipes returns the old input and output, leaves
 the fuel in place and refreshes cooking progress for everyone watching.

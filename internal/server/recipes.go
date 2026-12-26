@@ -101,34 +101,37 @@ func matchShapelessRecipe(r *data.Recipe, names []string, filled []bool) (ItemSt
 	return recipeStack(r.Result)
 }
 
-// trimPattern removes empty rows and columns from a pattern.
+// Only the outer margin is optional. In particular, a shelf needs
+// an empty row between the two rows of stripped logs.
 func trimPattern(rows []string) []string {
-	var kept []string
-	for _, row := range rows {
-		if strings.TrimSpace(row) != "" {
-			kept = append(kept, row)
-		}
+	for len(rows) > 0 && strings.TrimSpace(rows[0]) == "" {
+		rows = rows[1:]
 	}
-	if len(kept) == 0 {
+	for len(rows) > 0 && strings.TrimSpace(rows[len(rows)-1]) == "" {
+		rows = rows[:len(rows)-1]
+	}
+	if len(rows) == 0 {
 		return nil
 	}
-	width := len(kept[0])
+	width := len(rows[0])
 	left, right := width, 0
-	for _, row := range kept {
-		for i := 0; i < width && i < len(row); i++ {
+	for _, row := range rows {
+		if len(row) != width {
+			return nil
+		}
+		for i := range width {
 			if row[i] != ' ' {
-				if i < left {
-					left = i
-				}
-				if i > right {
-					right = i
-				}
+				left = min(left, i)
+				right = max(right, i+1)
 			}
 		}
 	}
-	out := make([]string, 0, len(kept))
-	for _, row := range kept {
-		out = append(out, row[left:right+1])
+	if left == 0 && right == width {
+		return rows
+	}
+	out := make([]string, len(rows))
+	for i, row := range rows {
+		out[i] = row[left:right]
 	}
 	return out
 }
@@ -284,41 +287,41 @@ func matchImbue(r *data.Recipe, g craftGrid, names []string, filled []bool) (Ite
 	return out, true
 }
 
-// matchTransmute handles crafting_transmute: exactly two grid items,
-// the input and the material in either order; the result is the input
-// stack retyped to the result item so carried components (a shulker
-// box's contents) ride along, as vanilla's TransmuteRecipe does.
-func matchTransmute(r *data.Recipe, g craftGrid, filled []bool) (ItemStack, bool) {
-	var stacks []ItemStack
-	var names []string
-	for i, f := range filled {
-		if f {
-			stacks = append(stacks, g[i])
-			name, ok := itemNameOf(g[i].ID)
-			if !ok {
-				return ItemStack{}, false
-			}
-			names = append(names, name)
+// Transmutation keeps the input's components. Map cloning counts the
+// filled map and each occupied blank cell once, regardless of stack sizes.
+func matchTransmute(r *data.Recipe, g craftGrid, names []string, filled []bool) (ItemStack, bool) {
+	var input ItemStack
+	materials := 0
+	for i, occupied := range filled {
+		if !occupied {
+			continue
+		}
+		switch {
+		case input.Empty() && r.Input.Accepts(names[i]):
+			input = g[i]
+		case r.Material.Accepts(names[i]):
+			materials++
+		default:
+			return ItemStack{}, false
 		}
 	}
-	if len(stacks) != 2 {
-		return ItemStack{}, false
-	}
-	var input ItemStack
-	switch {
-	case r.Input.Accepts(names[0]) && r.Material.Accepts(names[1]):
-		input = stacks[0]
-	case r.Input.Accepts(names[1]) && r.Material.Accepts(names[0]):
-		input = stacks[1]
-	default:
+	if input.Empty() || materials < max(1, r.MaterialMin) || materials > max(1, r.MaterialMax) {
 		return ItemStack{}, false
 	}
 	id, ok := world.ItemID(r.Result.Item)
 	if !ok {
 		return ItemStack{}, false
 	}
+	// A dye matching a bundle's or box's existing color cannot
+	// produce an identical item. Map cloning increases the item count.
+	if input.ID == id && r.MaterialMax <= 1 {
+		return ItemStack{}, false
+	}
 	input.ID = id
 	input.Count = r.Result.Count
+	if r.MaterialMax > 1 {
+		input.Count += int32(materials)
+	}
 	return input, true
 }
 
@@ -572,7 +575,7 @@ func craftResult(g craftGrid, ms *mapStore) (ItemStack, string, bool) {
 		case data.CraftingImbue:
 			out, hit = matchImbue(r, g, names, filled)
 		case data.CraftingTransmute:
-			out, hit = matchTransmute(r, g, filled)
+			out, hit = matchTransmute(r, g, names, filled)
 		case data.CraftingDecoratedPot:
 			out, hit = matchDecoratedPot(r, names, filled, boxH, boxW)
 		}

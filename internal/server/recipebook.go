@@ -44,6 +44,10 @@ func (s *Server) placeRecipe(sess *Session, windowID, recipeID, displayID int32,
 	} else if windowID != 0 && (makeAll || sess.ver.Protocol == ProtocolVersion) {
 		return
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		s.placeBookGrid(sess, w, int(recipeID), displayID, makeAll)
+		return
+	}
 	rec, ok := recipeByID(recipeID)
 	if !ok {
 		return

@@ -49,14 +49,14 @@ func grantBookDisplay(m *entityReachProbe, recipe string) int32 {
 	return id
 }
 
-type furnaceBookCapture struct {
+type bookMenuCapture struct {
 	m                       *entityReachProbe
 	window, seq, firstState int32
 	opened, acked           bool
 	seen                    []string
 }
 
-func (c *furnaceBookCapture) observe(p conformance.Packet) {
+func (c *bookMenuCapture) observe(p conformance.Packet) {
 	switch p.ID {
 	case server.IDPlayOpenScreen:
 		var err error
@@ -95,8 +95,8 @@ func (c *furnaceBookCapture) observe(p conformance.Packet) {
 	c.seen = append(c.seen, fmt.Sprintf("%x=%x", p.ID, p.Data))
 }
 
-func openFurnaceBook(m *entityReachProbe, seq int32) *furnaceBookCapture {
-	c := &furnaceBookCapture{m: m, seq: seq}
+func openBookMenu(m *entityReachProbe, seq int32) *bookMenuCapture {
+	c := &bookMenuCapture{m: m, seq: seq}
 	var use protocol.Buffer
 	use.VarInt(0)
 	use.Position(7, 162, 8)
@@ -108,7 +108,7 @@ func openFurnaceBook(m *entityReachProbe, seq int32) *furnaceBookCapture {
 	use.Bool(false)
 	use.VarInt(seq)
 	sendChatWirePacket(m.t, m.client, server.IDPlayUseItemOnSB, use.Bytes())
-	waitNoteUsePacket(m.t, m.ctx, m.client, "furnace open", func(p conformance.Packet) bool {
+	waitNoteUsePacket(m.t, m.ctx, m.client, "book menu open", func(p conformance.Packet) bool {
 		c.observe(p)
 		return c.window > 0 && c.opened && c.acked
 	})
@@ -116,7 +116,7 @@ func openFurnaceBook(m *entityReachProbe, seq int32) *furnaceBookCapture {
 	return c
 }
 
-func (c *furnaceBookCapture) place(id int32, all bool) {
+func (c *bookMenuCapture) place(id int32, all bool) {
 	var b protocol.Buffer
 	b.VarInt(c.window)
 	b.VarInt(id)
@@ -126,7 +126,7 @@ func (c *furnaceBookCapture) place(id int32, all bool) {
 	noteUseFence(m.t, m.ctx, m.client, fmt.Sprintf("recipe-%d-%t", id, all), c.observe)
 }
 
-func (c *furnaceBookCapture) close() {
+func (c *bookMenuCapture) close() {
 	var b protocol.Buffer
 	b.VarInt(c.window)
 	m := c.m
@@ -134,7 +134,7 @@ func (c *furnaceBookCapture) close() {
 	noteUseFence(m.t, m.ctx, m.client, "cook-closed", func(conformance.Packet) {})
 }
 
-func prepareFurnaceBook(m *entityReachProbe) {
+func prepareBookMenu(m *entityReachProbe) {
 	m.command("gamemode survival @s")
 	m.command("fill 5 161 5 10 161 12 dirt")
 	placeNoteUsePlayer(m.t, m.ctx, m.client, [3]float64{7.5, 162, 9.5})
@@ -172,7 +172,7 @@ type furnaceBookCase struct {
 	drops bool
 }
 
-var furnaceBookNames = map[string]string{
+var bookRecipeNames = map[string]string{
 	"arrows":  "tipped_arrow",
 	"blast":   "iron_ingot_from_blasting_raw_iron",
 	"block":   "iron_ingot_from_iron_block",
@@ -194,13 +194,29 @@ var furnaceBookNames = map[string]string{
 	"torch":   "torch",
 	"trim":    "dune_armor_trim_smithing_template_smithing_trim",
 	"upgrade": "netherite_sword_smithing",
+	"axe":     "wooden_axe",
+	"bed":     "white_bed",
+	"bowl":    "bowl",
+	"button":  "oak_button",
+	"door":    "oak_door",
+	"fence":   "oak_fence",
+	"hoe":     "wooden_hoe",
+	"ladder":  "ladder",
+	"paper":   "paper",
+	"pick":    "wooden_pickaxe",
+	"plate":   "oak_pressure_plate",
+	"shovel":  "wooden_shovel",
+	"sign":    "oak_sign",
+	"slab":    "oak_slab",
+	"stairs":  "oak_stairs",
+	"sword":   "wooden_sword",
 }
 
 func runFurnaceBookCases(t *testing.T, actor string, cases []furnaceBookCase, digest string) {
 	t.Helper()
 	var reference []string
 	runEntityReach(t, actor, func(m *entityReachProbe) {
-		prepareFurnaceBook(m)
+		prepareBookMenu(m)
 		enableInventoryClock(m)
 		displays := map[string]int32{}
 		var rows []string
@@ -216,7 +232,7 @@ func runFurnaceBookCases(t *testing.T, actor string, cases []furnaceBookCase, di
 			for _, v := range steps {
 				key := strings.TrimRight(strings.TrimPrefix(v, "+"), "01234567")
 				if _, ok := displays[key]; !ok {
-					recipe, exists := furnaceBookNames[key]
+					recipe, exists := bookRecipeNames[key]
 					if !exists {
 						m.t.Fatal(key)
 					}
@@ -226,7 +242,7 @@ func runFurnaceBookCases(t *testing.T, actor string, cases []furnaceBookCase, di
 			for _, cmd := range tc.setup {
 				m.command(cmd)
 			}
-			c := openFurnaceBook(m, 1721+int32(i))
+			c := openBookMenu(m, 1721+int32(i))
 			snapshot := func(label string) {
 				// The furnace publishes changed slots on player ticks. A block
 				// query can already reflect the edit before the slots arrive.
@@ -457,10 +473,10 @@ func TestFurnaceBookPreviewParity(t *testing.T) {
 // with exactly two ordered slot packets and no silent extra edits.
 func TestFurnaceBookAlternativesParity(t *testing.T) {
 	runEntityReach(t, "CookOrder", func(m *entityReachProbe) {
-		prepareFurnaceBook(m)
+		prepareBookMenu(m)
 		enableInventoryClock(m)
 		movingBorderReply(m.t, m.command("setblock 7 162 8 furnace"), "commands.setblock.success")
-		c := openFurnaceBook(m, 1721)
+		c := openBookMenu(m, 1721)
 		reads := 0
 		for _, name := range []string{"charcoal", "copper_nugget_from_smelting", "glass", "gold_nugget_from_smelting", "iron_nugget_from_smelting", "leaf_litter"} {
 			recipe, ok := data.RecipeByID(name)
@@ -577,7 +593,7 @@ func TestFurnaceBookViewersParity(t *testing.T) {
 			placeNoteUsePlayer(t, ctx, a.client, [3]float64{0.5, -60, 0.5})
 			movingBorderReply(t, a.command("tick freeze"), "commands.tick.status.frozen")
 			age := a.age()
-			prepareFurnaceBook(a)
+			prepareBookMenu(a)
 			b := enter(second)
 			b.command("gamemode survival @s")
 			placeNoteUsePlayer(t, ctx, b.client, [3]float64{9.5, 162, 8.5})
@@ -594,8 +610,8 @@ func TestFurnaceBookViewersParity(t *testing.T) {
 			a.command("item replace block 7 162 8 container.1 with coal 3")
 			a.command("item replace block 7 162 8 container.2 with iron_ingot 2")
 			a.command(`data merge block 7 162 8 {cooking_time_spent:67s,cooking_total_time:147s,RecipesUsed:{"minecraft:iron_ingot_from_blasting_raw_iron":2}}`)
-			left := openFurnaceBook(a, 1911)
-			right := openFurnaceBook(b, 1912)
+			left := openBookMenu(a, 1911)
+			right := openBookMenu(b, 1912)
 			var rows []string
 			snapshot := func(label string) {
 				waitInventoryFrames(a, left.observe)
@@ -636,13 +652,13 @@ func TestFurnaceBookViewersParity(t *testing.T) {
 }
 func TestFurnaceBookRapidParity(t *testing.T) {
 	runEntityReach(t, "BookBurst", func(m *entityReachProbe) {
-		prepareFurnaceBook(m)
+		prepareBookMenu(m)
 		enableInventoryClock(m)
 		movingBorderReply(m.t, m.command("setblock 7 162 8 furnace"), "commands.setblock.success")
 		id := grantBookDisplay(m, "iron_ingot_from_smelting_raw_iron")
 		m.command("clear @s")
 		movingBorderReply(m.t, m.command("item replace entity @s hotbar.1 with raw_iron 20"), "commands.item.entity.set.success.single")
-		c := openFurnaceBook(m, 1820)
+		c := openBookMenu(m, 1820)
 		waitInventoryFrames(m, c.observe)
 		c.seen = nil
 		var b protocol.Buffer

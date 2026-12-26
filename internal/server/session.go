@@ -187,6 +187,8 @@ type Session struct {
 	invState    atomic.Int32
 	// Slot and cursor changes waiting for the next menu broadcast.
 	pendingInventoryChanges atomic.Uint64
+	// Player recipe slots as last seen by the client, protected by invMu.
+	pendingRecipeSlots map[int16]ItemStack
 	// Book edits and delayed page resolution are published on the player pass.
 	pendingBookSlots map[int16]bookSlotChange
 	held             atomic.Int32

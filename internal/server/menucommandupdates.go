@@ -88,7 +88,7 @@ func (s *Server) flushMenuCommandUpdates(sess *Session) {
 	// Menu broadcasts visit slots in their stable menu order.
 	for slot := 0; slot < w.menuSize(); slot++ {
 		old, ok := pending.slots[slot]
-		if ok && !menuRemoteStackEqual(old, sess.menuStack(slot)) {
+		if ok && !menuRemoteStackEqual(old, gestureSlotStack(sess, w, slot)) {
 			changed = append(changed, slot)
 		}
 	}

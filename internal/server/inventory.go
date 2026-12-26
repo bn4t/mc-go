@@ -1634,16 +1634,17 @@ func (s *Server) sendInventorySnapshot(sess *Session) error {
 
 // sendContainerContent syncs the full player inventory window.
 func (s *Server) sendContainerContent(sess *Session) error {
-	sess.pendingInventoryChanges.Store(0)
 	var b protocol.Buffer
 	b.VarInt(0) // window 0: player inventory
 	b.VarInt(sess.invState.Load())
 	b.VarInt(slotCount)
-	sess.invMu.RLock()
+	sess.invMu.Lock()
+	sess.pendingInventoryChanges.Store(0)
+	sess.pendingRecipeSlots = nil
 	for i := 0; i < slotCount; i++ {
 		sess.writeSlot(&b, sess.inv[i])
 	}
-	sess.invMu.RUnlock()
+	sess.invMu.Unlock()
 	sess.writeSlot(&b, sess.carried)
 	return sess.write(sess.ids().PlayContainerContent, b.Bytes())
 }
