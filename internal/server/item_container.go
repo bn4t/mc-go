@@ -48,7 +48,7 @@ func parseContainerItem(s *Server, tag *snbtTag) (ItemStack, string) {
 			}
 			parts = append(parts, part)
 		}
-		patch, _, valid := parseItemPatchFor(s, strings.Join(parts, ","), 0)
+		patch, _, valid := parseItemPatchValues(s, strings.Join(parts, ","), 0, tag.vals["components"].vals)
 		if !valid {
 			return child, "Invalid item components"
 		}

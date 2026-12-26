@@ -1953,6 +1953,12 @@ default. An empty addition on another item remains an explicit patch.
 Old stacks with only a positive bee count use bees with timers 0 and 600.
 The Silk Touch comparison mines a nest from four blocks away so the
 survival player cannot collect the item during the drop check.
+The `block_state` item component replaces the full property map.
+Lights, test blocks, nests, hives and copper golem statues have
+one property by default. A matching map uses that default. An
+empty map and a removed default are distinct. Container templates
+keep explicit patches until the item is taken out. Commas and
+equals signs in a string never create extra placement properties.
 On item commands the `container` component accepts a nested item name
 or a stack with components. Counts must be in 1–99 and respect each
 item's own stack limit. Invalid counts leave the held stack unchanged.

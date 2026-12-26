@@ -184,6 +184,7 @@ func jukeboxNestedComponents(disc ItemStack, components map[string]any) ItemStac
 	disc.normalizeContainer()
 	disc.normalizePotSides()
 	disc.normalizeBees()
+	disc.normalizeBlockState()
 	return disc
 }
 

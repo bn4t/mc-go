@@ -10,7 +10,7 @@ import (
 // stores any remaining additions after extracting its own fields.
 func placedBlockComponents(held ItemStack) map[string]any {
 	held.BlockEntityData = itemBlockEntityData{}
-	held.BlockState = ""
+	held.BlockState, held.stateWire, held.BlockStateRemoved = "", "", false
 	components := itemComponentsNBT(held)
 	for k := range components {
 		if strings.HasPrefix(k, "!") {

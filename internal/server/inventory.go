@@ -30,6 +30,7 @@ func errUnknownComponent(typ, id int32) error {
 type ItemStack struct {
 	ID         int32
 	Count      int32
+	stateWire  string // a property map with noncanonical key order
 	beeWire    string // optional typed records with noncanonical NBT tie order
 	patchOrder string // canonical component IDs for ordered additions and removals
 	// Damage and RepairCost are plain values so stacks stay comparable.
@@ -98,11 +99,9 @@ type ItemStack struct {
 	TropicalPattern      string `json:"tropical_pattern,omitempty"`
 	TropicalBaseColor    string `json:"tropical_base_color,omitempty"`
 	TropicalPatternColor string `json:"tropical_pattern_color,omitempty"`
-	// BlockState is the minecraft:block_state component — the flat
-	// property map a silk-touched block item carries (a bee nest's
-	// honey_level) so placement restores it. Canonical "key=val"
-	// pairs sorted by key keeps ItemStack comparable with ==.
-	BlockState string `json:"block_state,omitempty"`
+	// BlockState is the comparable item property map. See blockStateString.
+	BlockState        string `json:"block_state,omitempty"`
+	BlockStateRemoved bool   `json:"block_state_removed,omitempty"`
 	// Potion is the minecraft:potion_contents component's potion id,
 	// minecraft: prefix stripped; empty means the holder is absent —
 	// a bare potion item ships the component EMPTY (the uncraftable
@@ -261,7 +260,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.BeeData == other.BeeData && it.BeesRemoved == other.BeesRemoved &&
 		it.BucketEntity == other.BucketEntity && it.SalmonSize == other.SalmonSize && it.AxolotlVariant == other.AxolotlVariant &&
 		it.TropicalPattern == other.TropicalPattern && it.TropicalBaseColor == other.TropicalBaseColor && it.TropicalPatternColor == other.TropicalPatternColor &&
-		it.BlockState == other.BlockState &&
+		it.BlockState == other.BlockState && it.BlockStateRemoved == other.BlockStateRemoved &&
 		it.Potion == other.Potion && it.PotionExtra == other.PotionExtra && it.PotionScaleSet == other.PotionScaleSet && it.PotionScale == other.PotionScale && it.StewEffects == other.StewEffects &&
 		it.Ominous == other.Ominous &&
 		it.BannerPatterns == other.BannerPatterns &&
@@ -622,6 +621,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.Limits.DamageRemoved {
 		removed++
 	}
+	if it.BlockStateRemoved {
+		removed++
+	}
 	if it.BeesRemoved {
 		removed++
 	}
@@ -865,13 +867,7 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	if it.BlockState != "" {
 		b.VarInt(compBlockState)
-		parts := strings.Split(it.BlockState, ",")
-		b.VarInt(int32(len(parts)))
-		for _, kv := range parts {
-			k, v, _ := strings.Cut(kv, "=")
-			b.String(k)
-			b.String(v)
-		}
+		it.writeBlockState(b)
 	}
 	if it.hasBeeRecords() {
 		b.VarInt(compBees)
@@ -996,6 +992,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	if it.SwingRemoved {
 		b.VarInt(compSwingAnimation)
+	}
+	if it.BlockStateRemoved {
+		b.VarInt(compBlockState)
 	}
 	if it.BeesRemoved {
 		b.VarInt(compBees)
@@ -1333,25 +1332,8 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 		if it.RepairCost, err = r.VarInt(); err != nil {
 			return err
 		}
-	case compBlockState: // minecraft:block_state, UTF8 pair map
-		n, err := r.VarInt()
-		if err != nil {
-			return err
-		}
-		parts := make([]string, 0, n)
-		for ; n > 0; n-- {
-			k, err := r.String()
-			if err != nil {
-				return err
-			}
-			v, err := r.String()
-			if err != nil {
-				return err
-			}
-			parts = append(parts, k+"="+v)
-		}
-		sort.Strings(parts)
-		it.BlockState = strings.Join(parts, ",")
+	case compBlockState:
+		return it.readBlockState(r)
 	case compTrim: // minecraft:trim — material holder, then pattern holder
 		mid, err := r.VarInt()
 		if err != nil {

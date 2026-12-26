@@ -301,6 +301,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       templates and packet order within individual records.
       `TestNestSilkCopyParity` also checks the held tool, mining
       position, finish acknowledgments and removal of each nest.
+      `TestBlockStateDefaultsParity` and `TestCreativeBlockStatesParity`
+      check item properties across all 12 defaults, empty maps, removals,
+      literal delimiters and container templates.
       `TestContainerMergeParity` checks 57 grants involving explicit
       removals, sparse and nested contents and stack size overrides.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
@@ -37519,3 +37522,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestNestSilkCopyParity` on both servers, preserving the original ground-item, honey, release and replacement checks. The repaired fixture passed with the unchanged server from `f7b92b91`.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This fixture checks the presence of occupants. Detailed records and timer advancement need separate comparisons.
+
+## Slice — keep the block state property map on items (2026-12-26)
+
+- **Measured** The 12 items with a built-in block state omit an exactly matching map from the slot patch. Empty maps survive on every item. Removing the component is visible only on an item with a default. A container template retains both explicit defaults and removals. The command reader reports only the non-string entries in a malformed map.
+- **Implemented** Item commands, creative edits, saved templates and loot use one property map representation. It preserves older simple saves and escapes ambiguous strings. Stack equality ignores packet order. Command parsing preserves the first position of overwritten keys and the original order of colliding keys in a nested map.
+- **Pinned** 94 accepted and 25 rejected commands in the block state defaults, values, keys and mixed component comparisons. The creative test checks 95 edits. Internal tests cover 775 and 776 slots, native and JSON round trips, merge identity, placement boundaries and every item prototype.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Bundle contents have their own template codec. They still lose some explicit defaults and removals. This slice does not establish behavior for every property value during placement or preserve arbitrary packet order across restarts. Three additional empty-key errors differ for binary and leading-zero literals.

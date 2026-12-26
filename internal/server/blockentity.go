@@ -613,6 +613,7 @@ func itemNBT(it ItemStack) map[string]any {
 	it.normalizeContainer()
 	it.normalizePotSides()
 	it.normalizeBees()
+	it.normalizeBlockState()
 	m := itemNBTInner(it)
 	m["count"] = it.Count
 	return m
@@ -625,6 +626,7 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	it.normalizeContainer()
 	it.normalizePotSides()
 	it.normalizeBees()
+	it.normalizeBlockState()
 	return itemTemplateComponentsNBT(it)
 }
 
@@ -757,19 +759,10 @@ func itemTemplateComponentsNBT(it ItemStack) map[string]any {
 	} else if it.hasBeeRecords() {
 		comps[beesComponent] = it.beeRecords()
 	}
-	if it.BlockState != "" {
-		// BlockItemStateProperties is the flat property map —
-		// string keys to string values ({honey_level:"4"}).
-		bs := map[string]any{}
-		for _, kv := range strings.Split(it.BlockState, ",") {
-			k, v, ok := strings.Cut(kv, "=")
-			if ok && k != "" {
-				bs[k] = v
-			}
-		}
-		if len(bs) > 0 {
-			comps["minecraft:block_state"] = bs
-		}
+	if it.BlockStateRemoved {
+		comps["!"+blockStateComponent] = map[string]any{}
+	} else if it.BlockState != "" {
+		comps[blockStateComponent] = it.blockStateProperties()
 	}
 	// custom_name stores literal text or the structured component NBT.
 	if it.Name != "" {
@@ -1060,6 +1053,7 @@ func itemFromNBT(m map[string]any) ItemStack {
 	it.normalizeContainer()
 	it.normalizePotSides()
 	it.normalizeBees()
+	it.normalizeBlockState()
 	return it
 }
 

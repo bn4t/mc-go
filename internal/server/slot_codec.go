@@ -628,6 +628,12 @@ func validateSlotContents(it ItemStack, depth int, nodes *int, path map[*[shulke
 			return err
 		}
 	}
+	if it.BlockState != "" {
+		props := it.blockStateProperties()
+		if it.BlockStateRemoved || props == nil || len(props) > 128 {
+			return fmt.Errorf("slot: invalid block state properties")
+		}
+	}
 	if !it.validBeeRecords() {
 		return fmt.Errorf("slot: invalid hive occupants")
 	}

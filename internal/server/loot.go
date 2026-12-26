@@ -2,7 +2,6 @@ package server
 
 import (
 	"math/rand"
-	"sort"
 	"strings"
 
 	"mc-go/internal/data"
@@ -538,21 +537,20 @@ func lootCopyState(fm map[string]any, st ItemStack, ctx *lootCtx) ItemStack {
 			return st
 		}
 	}
-	var extra []string
+	props := st.blockStateProperties()
+	if props == nil {
+		return st
+	}
 	for _, pv := range fm["properties"].([]any) {
 		prop, _ := pv.(string)
 		if val, ok := world.StateProperty(ctx.state, prop); ok {
-			extra = append(extra, prop+"="+val)
+			props[prop] = val
 		}
 	}
-	if len(extra) == 0 {
-		return st
+	if len(props) > 0 {
+		st.setBlockState(props, nil)
+		st.normalizeBlockState()
 	}
-	if st.BlockState != "" {
-		extra = append(extra, strings.Split(st.BlockState, ",")...)
-	}
-	sort.Strings(extra)
-	st.BlockState = strings.Join(extra, ",")
 	return st
 }
 

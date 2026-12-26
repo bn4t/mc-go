@@ -21,17 +21,8 @@ func pickedBlockStack(state world.Block, includeData bool) ItemStack {
 	}
 	stack := ItemStack{ID: id, Count: 1}
 	// Only these non-default properties survive the round trip to an item.
-	var key, omit string
-	switch {
-	case block == "light":
-		key, omit = "level", "15"
-	case block == "test_block":
-		key, omit = "mode", "start"
-	case strings.HasSuffix(block, "copper_golem_statue"):
-		key, omit = "copper_golem_pose", "standing"
-	case includeData && (block == "bee_nest" || block == "beehive"):
-		key, omit = "honey_level", "0"
-	default:
+	key, omit := blockStatePrototype(block)
+	if key == "" || !includeData && key == "honey_level" {
 		return stack
 	}
 	if value, ok := world.StateProperty(state, key); ok && value != omit {

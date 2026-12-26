@@ -1164,6 +1164,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	patch.normalizeContainer()
 	patch.normalizePotSides()
 	patch.normalizeBees()
+	patch.normalizeBlockState()
 	patch.normalizeLimits()
 	if patch.damageLimit() > 0 && patch.stackLimit() > 1 {
 		return ItemStack{}, componentReply(commandError("arguments.item.malformed", "Item cannot be both damageable and stackable")), false
@@ -1242,6 +1243,12 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 // Item commands resolve tag predicates against the active packs. Decoders
 // without a running server use the built-in registry and item tags.
 func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, bool) {
+	return parseItemPatchValues(s, patch, tokNum, nil)
+}
+
+// Nested templates already have parsed values. Use those tags directly
+// so ordering of maps inside the component survives the template.
+func parseItemPatchValues(s *Server, patch string, tokNum int, fields map[string]*snbtTag) (ItemStack, reply, bool) {
 	var it ItemStack
 	seenBlockEntity, seenRepairCost := false, false
 	seenSingleton := make(map[string]bool)
@@ -1267,7 +1274,7 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 			seenBlockEntity = true
 		}
 		switch component {
-		case "max_stack_size", "max_damage", "damage", "unbreakable", "container", "container_loot", "lock":
+		case "max_stack_size", "max_damage", "damage", "unbreakable", "container", "container_loot", "lock", "block_state":
 			if seenSingleton[component] {
 				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:"+component)), false
 			}
@@ -1330,7 +1337,7 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 			case "tropical_fish/pattern_color":
 				it.TropicalPatternColor = ""
 			case "block_state":
-				it.BlockState = ""
+				it.BlockStateRemoved = true
 			case "lock":
 				it.ContainerLock = ""
 			case "container_loot":
@@ -1407,9 +1414,13 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 		if !ok {
 			return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 		}
-		vtag, _, perr := parseSNBTTag(val, 0)
-		if perr != nil {
-			return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+		vtag := fields[key]
+		if vtag == nil {
+			var perr *snbtError
+			vtag, _, perr = parseSNBTTag(val, 0)
+			if perr != nil {
+				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			}
 		}
 		switch strings.TrimPrefix(key, "minecraft:") {
 		case "repair_cost":
@@ -1654,20 +1665,15 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, beesComponent, problem), false
 			}
 		case "block_state":
-			// The component is the flat property map — string keys
-			// to string values — canonicalized "k=v" sorted.
-			if vtag.kind != snbtCompound {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-			}
-			parts := make([]string, 0, len(vtag.vals))
-			for k, v := range vtag.vals {
-				if v.kind != snbtString {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			if tokNum > 0 {
+				if empty := vtag.vals[""]; empty != nil {
+					failure := emptyPropertyKey(val, empty)
+					return ItemStack{}, errTokenOff(failure.key, tokNum, start+len(key)+1+failure.pos, failure.with...), false
 				}
-				parts = append(parts, k+"="+v.str)
 			}
-			sort.Strings(parts)
-			it.BlockState = strings.Join(parts, ",")
+			if problem := it.parseBlockState(vtag); problem != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, blockStateComponent, problem), false
+			}
 		case "bundle_contents":
 			var err error
 			it.Bundle, err = bundleContentsFromNBT(snbtToValue(vtag))

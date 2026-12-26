@@ -49,6 +49,7 @@ type snbtTag struct {
 	vals    map[string]*snbtTag
 	items   []*snbtTag
 	end     int
+	keyPos  int // first insertion in a compound, including overwritten keys
 	quoted  bool
 	numWant string
 }
@@ -835,6 +836,10 @@ func parseSNBTCompound(s string, i int) (*snbtTag, int, *snbtError) {
 		val, next, lerr := parseSNBTTag(s, i)
 		if lerr != nil {
 			return nil, next, lerr
+		}
+		val.keyPos = i
+		if prev := tag.vals[key]; prev != nil {
+			val.keyPos = prev.keyPos
 		}
 		tag.vals[key] = val
 		i = snbtSkipWhitespace(s, next)

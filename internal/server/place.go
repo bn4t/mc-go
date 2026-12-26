@@ -898,12 +898,8 @@ func blockStateComponentApply(blk world.Block, held ItemStack) world.Block {
 	if held.BlockState == "" {
 		return blk
 	}
-	for _, kv := range strings.Split(held.BlockState, ",") {
-		k, v, ok := strings.Cut(kv, "=")
-		if !ok || k == "" {
-			continue
-		}
-		if nb, ok := world.WithProperty(blk, k, v); ok {
+	for k, v := range held.blockStateProperties() {
+		if nb, ok := world.WithProperty(blk, k, v.(string)); ok {
 			blk = nb
 		}
 	}

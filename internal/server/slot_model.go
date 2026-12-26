@@ -251,6 +251,8 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int, c
 			it.Limits.DamageRemoved = true
 		case compUnbreakable:
 			it.Limits.Unbreakable = false
+		case compBlockState:
+			it.BlockStateRemoved = true
 		case compBees:
 			it.BeesRemoved = true
 		case compPotDeco:
@@ -298,6 +300,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int, c
 		it.normalizeContainer()
 		it.normalizePotSides()
 		it.normalizeBees()
+		it.normalizeBlockState()
 	}
 	it.normalizeWritableBook()
 	it.normalizeSwingAnimation()
