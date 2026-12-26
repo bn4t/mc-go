@@ -133,6 +133,11 @@ func (c *combatClock) waitForEntityTicks(columns ...[2]int32) {
 func (c *combatClock) playerScore(objective string) int64 {
 	c.t.Helper()
 	args := c.command("scoreboard players get @s "+objective, "commands.scoreboard.players.get.success")
+	return c.playerScoreValue(objective, args)
+}
+
+func (c *combatClock) playerScoreValue(objective string, args []any) int64 {
+	c.t.Helper()
 	if len(args) >= 2 {
 		if m, ok := args[1].(map[string]any); ok {
 			if v, ok := m[""].(int32); ok {

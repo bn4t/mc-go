@@ -36553,3 +36553,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWaypointRangeParity` compares both players' full marker bodies, including colors and removal resets, and the issuer's feedback over 43 cases. `TestWaypointRangeBatchParity` uses six command pairs at two ticks per second, three clock reads per pair and consecutive visible scores. `TestWaypointRangeRefresh` checks the two directions and strict range boundary directly.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These measurements cover players in Survival. Spectator transitions, other transmitting entities, and simultaneous changes to both range attributes remain separate.
+
+## Slice — same-frame locator test receipts (2026-12-26)
+
+- **Measured** A loaded official run answered the three play-time queries with 128, 128 and 129. Five separate round trips had allowed the next tick to start. A burst after polling still crossed a frame at 132, 133 and 133 under load. A separate permissions check showed that the guest could change mode on the Go fixture even though only the observer was an operator on the reference server.
+- **Implemented** Read the next sidebar update directly to locate the player tick. Send the two edits and all three interleaved score queries before waiting for the command-list reply. Require the same three successful, equal scores, two edit replies and consecutive visible ticks. Grant operator permission only to the observer on both hosts.
+- **Pinned** `TestWaypointRangeBatchParity` retains all six edit pairs and both players’ marker sequences. The icon, movement and individual range tests exercise the same player pair and permissions.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The changes affect the test clients and setup only.

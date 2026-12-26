@@ -33,7 +33,12 @@ type waypointPair struct {
 func withWaypointPair(t *testing.T, run func(*testing.T, *waypointPair)) {
 	t.Helper()
 	const mate = locatorBase
-	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "survival", "command-spam-threshold-seconds": "0", "view-distance": "3", "simulation-distance": "3"}, map[string]string{"ops.json": opsJSONFor(mate)}, func(s *server.Server) { s.GameMode = server.GameModeSurvival; s.ViewDistance = 3 })
+	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "survival", "command-spam-threshold-seconds": "0", "view-distance": "3", "simulation-distance": "3"}, map[string]string{"ops.json": opsJSONFor(mate)}, func(s *server.Server) {
+		s.GameMode = server.GameModeSurvival
+		s.ViewDistance = 3
+		s.OpsRequired = true
+		s.SetOpLevel(mate, 4)
+	})
 	defer tg.cleanup()
 	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
 		t.Run(host.name, func(t *testing.T) {

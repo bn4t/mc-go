@@ -3,11 +3,15 @@
 package blackbox
 
 import (
+	"context"
 	"fmt"
-	"mc-go/internal/protocol"
-	"mc-go/internal/server"
 	"slices"
 	"testing"
+	"time"
+
+	"mc-go/conformance"
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
 // A disabled receiver can also disappear as a source. The two
@@ -122,6 +126,21 @@ func TestWaypointRangeBatchParity(t *testing.T) {
 		const reply = "commands.attribute.base_value.set.success"
 		w.command("tick rate 2", "commands.tick.rate.success")
 		w.extra = []int32{0x8a, server.IDPlayUpdateScore}
+		// Wait directly on the sidebar. Polling the command queue for
+		// play_time can consume the rest of the tick before a reply arrives.
+		nextFrame := func() {
+			t.Helper()
+			before := w.lastFrame
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			f, err := w.peer.WaitPacket(ctx, func(f conformance.Packet) bool {
+				w.observe(f)
+				return w.lastFrame != before || f.ID == server.IDPlayDisconnect
+			})
+			if err != nil || f.ID == server.IDPlayDisconnect {
+				t.Fatalf("waiting for %s after frame %d, packet %#x, error %v", w.frameOwner, before, f.ID, err)
+			}
+		}
 		for _, tc := range []struct {
 			prefix, first, last string
 			remove              bool
@@ -129,20 +148,41 @@ func TestWaypointRangeBatchParity(t *testing.T) {
 			{tx, "5", "9", false}, {tx, "5", "5", true}, {tx, "9", "10", false},
 			{rx, "8", "0", true}, {rx, "8", "10", false}, {rx, "0", "10", false},
 		} {
-			w.waitPlayerFrames("locTime", 1)
 			w.frameOwner = buddy
 			if tc.prefix == rx {
 				w.frameOwner = locatorBase
 			}
 			w.events = [2][]string{}
 			w.lastFrame = 0
-			before := w.playerScore("locTime")
-			w.command(tc.prefix+tc.first, reply)
-			middle := w.playerScore("locTime")
-			w.command(tc.prefix+tc.last, reply)
-			last := w.playerScore("locTime")
-			w.waitPlayerFrames("locTime", 2)
+			nextFrame()
+			// Keep all three clock reads on the wire. Waiting for a separate
+			// list receipt after every command can split a pair across ticks.
+			const score = "scoreboard players get @s locTime"
+			for _, cmd := range []string{score, tc.prefix + tc.first, score, tc.prefix + tc.last} {
+				if err := w.peer.Command(cmd); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var samples []int64
+			for _, f := range w.capture(score) {
+				if f.ID != server.IDPlaySystemChatCB {
+					continue
+				}
+				key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", f.ID, f.Data))
+				if ok && key == "commands.scoreboard.players.get.success" {
+					samples = append(samples, w.playerScoreValue("locTime", args))
+				}
+			}
+			if len(samples) != 3 {
+				t.Fatalf("range edit scores %v", samples)
+			}
+			before, middle, last := samples[0], samples[1], samples[2]
+			nextFrame()
+			nextFrame()
 			w.flush()
+			if now := w.now(); now != w.age {
+				t.Fatalf("world advanced to %d, want %d", now, w.age)
+			}
 			w.frameOwner = ""
 			if before != middle || before != last {
 				t.Fatalf("range edits crossed frames %d/%d/%d", before, middle, last)
