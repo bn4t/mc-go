@@ -780,6 +780,12 @@ owner and remaining fuse survive a restart. A boost ends when the server
 stops because the save has no link to the boosted player. Rocket passenger
 trees and stacks that cannot round-trip stay on disk as opaque records.
 
+In the [stock client flight check](GOAL.md#slice--survival-gliding-across-server-restarts-2026-12-26),
+the same Survival player flew with a custom chest item on both servers.
+After restarting mc-go and moving the save back to vanilla, the Statistics
+screen showed 473.33 m by Elytra and four rocket uses. The chest item
+retained its components and 15 points of wear.
+
 While gliding, impact checks use the latest
 reported position and current velocity. A player who sends no movement
 can hit a wall within one tick's reach. A distant wall stays out of reach.
