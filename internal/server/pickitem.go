@@ -1,33 +1,34 @@
 package server
 
-import "mc-go/internal/world"
+// Selecting an existing item compares components independently of the
+// top-level count. A filled box can be picked again even if it cannot
+// merge. Counts and positions of items inside it still matter.
+func samePickItem(want, candidate ItemStack) bool {
+	if want.Empty() || candidate.Empty() || want.ID != candidate.ID {
+		return false
+	}
+	candidate.Count = want.Count
+	return pickStackEqual(want, candidate)
+}
 
-func (s *Server) addPickedStorage(d *dimension, pos world.Pos, block world.Block, stack *ItemStack) {
-	var contents [shulkerSlots]ItemStack
-	name, _ := world.StateOwner(block)
-	switch {
-	case isChestBlock(block):
-		d.chests.mu.Lock()
-		if chest := d.chests.chests[pos]; chest != nil {
-			copy(contents[:], chest.slots[:])
-		}
-		d.chests.mu.Unlock()
-	case isShulkerBoxBlock(block) || name == "barrel":
-		d.containers.mu.Lock()
-		if container := d.containers.containers[pos]; container != nil {
-			copy(contents[:], container.slots)
-		}
-		d.containers.mu.Unlock()
-	default:
-		return
+func pickStackEqual(a, b ItemStack) bool {
+	left, right := a.Contents, b.Contents
+	if left == right {
+		return menuRemoteStackEqual(a, b)
 	}
-	setItemCustomName(stack, d.beNames[pos])
-	for _, item := range contents {
-		if !item.Empty() {
-			stack.Contents = &contents
-			break
+	if left == nil || right == nil {
+		return false
+	}
+	a.Contents, b.Contents = nil, nil
+	if !menuRemoteStackEqual(a, b) {
+		return false
+	}
+	for slot := range left {
+		if !pickStackEqual(left[slot], right[slot]) {
+			return false
 		}
 	}
+	return true
 }
 
 // pickItem selects a plain item of the given type.
@@ -53,7 +54,11 @@ func (sess *Session) pickStack(target ItemStack) {
 		if i < 9 {
 			slot = slotHotbarStart + i
 		}
-		if target.Stackable(sess.inv[slot]) {
+		match := samePickItem(target, sess.inv[slot])
+		if sess.ver.Protocol != ProtocolVersion {
+			match = target.Stackable(sess.inv[slot])
+		}
+		if match {
 			found = slot
 			break
 		}

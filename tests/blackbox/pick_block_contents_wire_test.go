@@ -1,0 +1,143 @@
+//go:build blackbox
+
+package blackbox
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"mc-go/conformance"
+	"mc-go/internal/nbt"
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
+)
+
+// Repeating the pick must select the existing item. Observe the entire
+// response through a second inventory query, including any duplicate slot.
+func (p *blockPickProbe) repeat(input string, flag byte, first map[string]any) {
+	t := p.t
+	t.Helper()
+	var b protocol.Buffer
+	b.Position(2, -60, 0)
+	b.Byte(flag)
+	sendChatWirePacket(t, p.client, server.IDPlayPickItemFromBlockSB, b.Bytes())
+	var packets []conformance.Packet
+	after := p.query(p.client.EntityID, func(q conformance.Packet) {
+		switch q.ID {
+		case server.IDPlaySetHeldItemCB, server.IDPlaySetPlayerInventory, server.IDPlayContainerSlot, server.IDPlayContainerContent, server.IDPlaySetCursorItem, server.IDPlayDisconnect:
+			packets = append(packets, q)
+		}
+	})
+	inv, ok := after["Inventory"].(nbt.List)
+	if !ok || len(inv.Items) != 1 || after["SelectedItemSlot"] != int32(0) || !reflect.DeepEqual(first, inv.Items[0]) || len(packets) != 1 || packets[0].ID != server.IDPlaySetHeldItemCB || !bytes.Equal(packets[0].Data, []byte{0}) {
+		t.Fatalf("repeated %s with flag %d got %v packets %v", input, flag, inv, packets)
+	}
+}
+
+func runTaggedBlockPicks(t *testing.T, player string, inputs []string, flag byte, digest string) {
+	var first []string
+	runEntityReach(t, player, func(m *entityReachProbe) {
+		t := m.t
+		p := blockPickProbe{entityReachProbe: m, state: 1}
+		h := sha256.New()
+		var rows []string
+		for i, input := range inputs {
+			// Replace any previous block entity, even for consecutive cases
+			// with the same block type and different data.
+			p.prepare("stone")
+			if err := p.client.Command("setblock 2 -60 0 " + input + " strict"); err != nil {
+				t.Fatal(err)
+			}
+			name, _, _ := strings.Cut(input, "{")
+			noteUseCondition(t, p.movingBorderDriver, "if block 2 -60 0 "+name)
+			source := editorBlockTag(m, [3]int32{2, -60, 0}, nil)
+			// Empty inventories may use an empty list or omit Items. All
+			// populated slots, names, counters and other fields must match.
+			if items, ok := source["Items"].(nbt.List); ok && len(items.Items) == 0 {
+				delete(source, "Items")
+			}
+			item, body, fields := p.pickPrepared(input, flag)
+			if item == "air" {
+				t.Fatalf("%s gave no item", input)
+			}
+			p.repeat(input, flag, fields)
+			row := fmt.Sprintf("%v\t%s\t%s\t%x\t%v\n", source, input, item, body, fields)
+			if first != nil && first[i] != row {
+				t.Errorf("%s got %s, first server sent %s", input, row, first[i])
+			}
+			rows = append(rows, row)
+			fmt.Fprint(h, row)
+		}
+		if first == nil {
+			first = rows
+		}
+		got := fmt.Sprintf("%x", h.Sum(nil))
+		t.Logf("%d first and repeated picks, SHA-256 %s", len(rows), got)
+		if got != digest {
+			t.Errorf("tagged pick digest %s, want %s", got, digest)
+		}
+	})
+}
+
+func TestPickStoredContentsParity(t *testing.T) {
+	inputs := []string{
+		`barrel{CustomName:"Holder0",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`chest{CustomName:"Holder1",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`trapped_chest{CustomName:"Holder2",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`copper_chest{CustomName:"Holder3",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`waxed_weathered_copper_chest{CustomName:"Holder4",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`shulker_box{CustomName:"Holder5",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`white_shulker_box{CustomName:"Holder6",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`furnace{CustomName:"Holder7",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`blast_furnace{CustomName:"Holder8",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`smoker{CustomName:"Holder9",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`dropper{CustomName:"Holder10",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`dispenser{CustomName:"Holder11",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`brewing_stand{CustomName:"Holder12",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`hopper{CustomName:"Holder13",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`crafter{CustomName:"Holder14",Items:[{Slot:0b,id:"minecraft:stone",count:3},{Slot:2b,id:"minecraft:diamond",count:1}]}`,
+		`barrel{CustomName:"Box"}`,
+		`barrel{Items:[{Slot:1b,id:"minecraft:stone",count:2}]}`,
+		`hopper{CustomName:"Box"}`,
+		`hopper{Items:[{Slot:1b,id:"minecraft:stone",count:2}]}`,
+		`shulker_box{CustomName:"Box"}`,
+		`shulker_box{Items:[{Slot:1b,id:"minecraft:stone",count:2}]}`,
+		`chest{CustomName:"Box"}`,
+		`chest{Items:[{Slot:1b,id:"minecraft:stone",count:2}]}`,
+		`dispenser{CustomName:"Box"}`,
+		`dispenser{Items:[{Slot:1b,id:"minecraft:stone",count:2}]}`,
+		`furnace{CustomName:"Box"}`,
+		`furnace{Items:[{Slot:1b,id:"minecraft:stone",count:2}]}`,
+		`crafter{CustomName:"Box"}`,
+		`crafter{Items:[{Slot:1b,id:"minecraft:stone",count:2}]}`,
+		`copper_chest{CustomName:"Box"}`,
+		`copper_chest{Items:[{Slot:1b,id:"minecraft:stone",count:2}]}`,
+		`red_shulker_box{CustomName:"Box"}`,
+		`red_shulker_box{Items:[{Slot:1b,id:"minecraft:stone",count:2}]}`,
+		`furnace{BurnTime:5s,cooking_time_spent:4s,cooking_total_time:40s,lit_time_remaining:5s,lit_total_time:11s}`,
+		`hopper{TransferCooldown:12}`,
+		`chest{CustomName:{text:"Name",color:"aqua"},Items:[{Slot:23b,id:"minecraft:iron_ingot",count:3}]}`,
+		`test_block[mode=log]{mode:"log",message:"noted",powered:1b}`,
+		`structure_block[mode=corner]{mode:"CORNER",name:"example:box",author:"Creator",sizeX:3}`,
+		`jigsaw{name:"demo:part",target:"demo:port",pool:"demo:pool",joint:"rollable",selection_priority:3,placement_priority:2}`,
+		`test_instance_block{data:{test:"demo:missing",size:[I;3,4,5],ignore_entities:1b,rotation:"180",status:"finished",error_message:"Failed"}}`,
+		`command_block{Command:"say test",CustomName:"Note",TrackOutput:0b}`,
+		`chain_command_block{Command:"say hey",auto:0b,conditionMet:1b,powered:1b}`,
+		`enchanting_table{CustomName:"Enchanted"}`,
+		`beacon{CustomName:"North",primary_effect:"minecraft:speed"}`,
+		`jukebox{RecordItem:{id:"minecraft:diamond",count:1}}`,
+		`lectern{Book:{id:"minecraft:writable_book",count:1},Page:2}`,
+		`oak_hanging_sign{is_waxed:1b,front_text:{messages:["A","B","C","D"],color:"red",has_glowing_text:1b}}`,
+		`dispenser{Items:[{Slot:8b,id:"minecraft:diamond_sword",count:1,components:{"minecraft:custom_name":"Blaze","minecraft:damage":42}}]}`,
+		`shulker_box{Items:[{Slot:26b,id:"minecraft:gold_ingot",count:14}]}`,
+		`chest{Items:[{Slot:26b,id:"minecraft:emerald",count:3}]}`,
+		`furnace{CustomName:"Cook",lit_total_time:50s,cooking_total_time:200s,cooking_time_spent:5s,lit_time_remaining:30s,RecipesUsed:{"minecraft:iron_ingot":3}}`,
+		`command_block{Command:"echo hi",CustomName:{text:"Custom",color:"green"},LastExecution:44L,SuccessCount:17,auto:1b,conditionMet:1b,powered:1b}`,
+		`barrel{CustomName:"Shape",Items:[{Slot:0b,id:"minecraft:shulker_box",count:1,components:{"minecraft:container":[{slot:1,item:{id:"minecraft:stone",count:3}}]}}]}`,
+	}
+	runTaggedBlockPicks(t, "PickStacks", inputs, 255, "5699e531e4cb84f58b3c07056ade6691b20c368d7acbc0494c59b6d752d6dc2f")
+}

@@ -3,6 +3,7 @@ package server
 import (
 	"strings"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/world"
 )
 
@@ -21,13 +22,7 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, state world.Blo
 		text, _ := s.signAt(d, pos)
 		stack.BlockEntityData, _ = newItemBlockEntityData(spec.name, signData(text))
 		return
-	case "chest", "trapped_chest", "barrel", "shulker_box":
-		s.addPickedStorage(d, pos, state, stack)
-		// Copper chests have no implicit empty container on the item.
-		if stack.Contents == nil && strings.HasSuffix(bstate(state), "copper_chest") {
-			stack.Contents = new([shulkerSlots]ItemStack)
-		}
-		return
+	case "chest", "trapped_chest", "barrel", "shulker_box", "dispenser", "dropper", "enchanting_table":
 	case "furnace", "smoker", "blast_furnace", "brewing_stand", "hopper", "beacon", "crafter",
 		"campfire", "chiseled_bookshelf", "shelf", "mob_spawner", "vault", "potent_sulfur",
 		"sculk_sensor", "calibrated_sculk_sensor", "sculk_catalyst", "sculk_shrieker",
@@ -38,6 +33,21 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, state world.Blo
 	fields, _ := s.blockEntitySaveMap(d, pos)
 	if fields == nil {
 		fields = defaultPickFields(kind, state)
+	}
+	if name, ok := fields["CustomName"]; ok {
+		setItemCustomName(stack, name)
+	}
+	switch kind {
+	case "chest", "trapped_chest", "barrel", "shulker_box", "dispenser", "dropper",
+		"furnace", "smoker", "blast_furnace", "brewing_stand", "hopper", "crafter",
+		"campfire", "chiseled_bookshelf", "shelf":
+		// Read a snapshot without opening the menu or rolling a loot table.
+		// Copper chests have no implicit empty container on the item.
+		items, _ := fields["Items"].(nbt.List)
+		if len(items.Items) > 0 || strings.HasSuffix(bstate(state), "copper_chest") {
+			stack.Contents = new([shulkerSlots]ItemStack)
+			itemsInto(items, stack.Contents[:])
+		}
 	}
 	for _, key := range []string{"x", "y", "z", "id", "keepPacked", "components", "Items", "CustomName", "lock", "LootTable", "LootTableSeed"} {
 		delete(fields, key)
@@ -54,8 +64,8 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, state world.Blo
 	}
 	if len(fields) > 0 {
 		stack.BlockEntityData, _ = orderedItemBlockEntityData(spec.name, fields, blockEntityFieldOrder(kind))
-		if stack.BlockState != "" {
-			stack.rememberComponentKeys([]string{"block_state", "block_entity_data"})
+		if stack.BlockState != "" || stack.Name != "" || stack.Contents != nil {
+			stack.rememberComponentKeys([]string{"block_state", "block_entity_data", "custom_name", "container"})
 		}
 	}
 }

@@ -49,6 +49,12 @@ func (p *blockPickProbe) pick(input string, flag byte) (string, []byte, map[stri
 	t := p.t
 	t.Helper()
 	p.prepare(input)
+	return p.pickPrepared(input, flag)
+}
+
+func (p *blockPickProbe) pickPrepared(input string, flag byte) (string, []byte, map[string]any) {
+	t := p.t
+	t.Helper()
 	var b protocol.Buffer
 	b.Position(2, -60, 0)
 	b.Byte(flag)

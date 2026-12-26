@@ -494,7 +494,10 @@ block modes and copper golem statue poses. A creative player can copy
 the honey level from a hive or nest by requesting stored block data.
 The stored data request also copies machine timers, sensor records,
 sign text and editor fields. An empty copper chest carries an explicit
-empty container. Coverage of custom contents varies by block entity.
+empty container. Filled storage and processing blocks keep their item
+slots and custom names. Picking the same filled container again selects
+the existing stack, including when a stored item has contents of its own.
+Locks, pending loot and other special data still have partial coverage.
 
 With a chest open, picking an item refreshes the player inventory
 first. The chest screen then receives any changes to its player rows

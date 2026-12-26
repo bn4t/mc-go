@@ -262,6 +262,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       cover 40 picks in all four modes and with an open chest.
       `TestPickBlockSavedFieldsParity` compares 74 include-data
       requests, covering idle machines, controllers, sensors and signs.
+      `TestPickStoredContentsParity` checks first and repeated picks
+      with 53 tagged source records and nested inventory data.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
       including NaN payloads. `TestStructurePacketActionsParity` covers
       all action and mode pairs, placement and corner scans.
@@ -37284,3 +37286,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickBlockSavedFieldsParity` checks the exact selected slot and revision, item bytes and queried inventory on both servers. The ordered rows hash to `9f452356e79ffc28e21e5e794561a7cb7c6b2a50c87d6f9a1efc25d8a44f7601` with SHA-256. `TestPickBlockStoredFields` checks that a pick leaves the source intact. `TestPickCopperChestEmptyContainer` checks the empty-container distinction.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The 74 inputs cover default records and selected state changes. Custom stored items, profiles, names, locks and loot tables require additional checks.
+
+## Slice — Picking named and filled storage blocks (2026-12-26)
+
+- **Measured** The first 15 tagged storage inputs yielded matching source fields on 26.2 and Go after strict setblock. Go omitted the contents of several processing blocks. In another 23 cases vanilla reused the stack on every repeated pick while Go duplicated four filled containers. Strict fill with a tagged block failed during setup on Go and remains a separate command issue.
+- **Implemented** Stored slots and names come from a snapshot of the block entity. Machine data goes before the name and contents in the item patch. Selection ignores the outer count and compares nested item values, counts and positions independently of their allocation and patch order.
+- **Pinned** `TestPickStoredContentsParity` checks 53 source records, first picks and repeat picks on both hosts. The SHA-256 digest is `5699e531e4cb84f58b3c07056ade6691b20c368d7acbc0494c59b6d752d6dc2f`. `TestPickMatchingContents` checks nested slot differences and survival relocation.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The source comparison treats empty and absent Items lists equally. Output item fields, slot bytes and held selection remain exact. Locks, pending loot, custom shelf data, head profiles and bee data need additional work.
