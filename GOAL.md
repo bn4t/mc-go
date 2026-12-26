@@ -299,6 +299,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Item occupants include 50 accepted commands, 31 rejections
       and 46 creative edits covering typed NBT, timer values, nested
       templates and packet order within individual records.
+      `TestNestSilkCopyParity` also checks the held tool, mining
+      position, finish acknowledgments and removal of each nest.
       `TestContainerMergeParity` checks 57 grants involving explicit
       removals, sparse and nested contents and stack size overrides.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
@@ -37509,3 +37511,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** Three pairs of accepted and rejected command tests check 81 cases, including quoted entity compounds and nested key collisions. `TestCreativeOccupantsParity` checks 46 edits. Unit tests cover 775 and 776 framed and unframed slots, template defaults, record identity, JSON and native item round trips, invalid inputs and preflight rejection.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks concern items. Hive block interactions and ticking require separate probes. Arbitrary NBT key tie order after native reload remains unverified.
+
+## Slice — keep the Silk Touch drop observable during mining (2026-12-26)
+
+- **Measured** The original nest test put the player two blocks from the drop and moved them after the break. On a failed run the nest had become air and the ground-item query was empty. A diagnostic captured the item spawn and the nest in the player's inventory with all three occupants and the honey level.
+- **Implemented** Both mining legs now start four blocks from the nest. The positive control checks the player's location and the Silk Touch enchantment before digging. Each break requires the finish acknowledgment and a subsequent air receipt.
+- **Pinned** `TestNestSilkCopyParity` on both servers, preserving the original ground-item, honey, release and replacement checks. The repaired fixture passed with the unchanged server from `f7b92b91`.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This fixture checks the presence of occupants. Detailed records and timer advancement need separate comparisons.

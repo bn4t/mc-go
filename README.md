@@ -1951,6 +1951,8 @@ additional entity data, `ticks_in_hive` and `min_ticks_in_hive`.
 Both timers are required. Hives and nests supply an empty list by
 default. An empty addition on another item remains an explicit patch.
 Old stacks with only a positive bee count use bees with timers 0 and 600.
+The Silk Touch comparison mines a nest from four blocks away so the
+survival player cannot collect the item during the drop check.
 On item commands the `container` component accepts a nested item name
 or a stack with components. Counts must be in 1–99 and respect each
 item's own stack limit. Invalid counts leave the held stack unchanged.

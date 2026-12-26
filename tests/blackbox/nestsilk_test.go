@@ -94,11 +94,25 @@ func TestNestSilkCopyParity(t *testing.T) {
 				dig(0, pos, seq)
 				eggDrainFor(t, c, pr, pw, 700*time.Millisecond)
 				dig(2, pos, seq+1)
-				eggDrainFor(t, c, pr, pw, 900*time.Millisecond)
+				acked := false
+				for _, e := range eggDrainFor(t, c, pr, pw, 900*time.Millisecond) {
+					if e.kind == "ack" && e.b0 == int32(seq+1) {
+						acked = true
+					}
+				}
+				if !acked {
+					t.Fatalf("%s: no finish acknowledgment for %d", tc.tag, seq+1)
+				}
+				if probeHit(fmt.Sprintf("block %d %d %d air", pos[0], pos[1], pos[2]), 20+seq) != "hit" {
+					t.Fatalf("%s: nest at %v did not break", tc.tag, pos)
+				}
 			}
 
 			sendCommand(t, pw, "gamemode survival @s")
-			sendCommand(t, pw, "tp @s 12.5 -60 12.5 0 0")
+			// Start both mining checks four blocks from the nest. The tool
+			// reaches it and a fresh drop stays out of the pickup box during
+			// the break acknowledgment and command probes.
+			sendCommand(t, pw, "tp @s 12.5 -60 10.5 0 0")
 			sendCommand(t, pw, "clear @s")
 			sendCommand(t, pw, `item replace entity @s hotbar.0 with diamond_pickaxe[minecraft:enchantments={silk_touch:1}] 1`)
 			eggDrainFor(t, c, pr, pw, 1500*time.Millisecond)
@@ -109,9 +123,10 @@ func TestNestSilkCopyParity(t *testing.T) {
 			if p := probeHit(`block 12 -60 14 minecraft:bee_nest[honey_level=4]`, 0); p != "hit" {
 				t.Fatalf("%s: leg0 setblock probe = %s — want the nest placed", tc.tag, p)
 			}
-			digBreak([3]int32{12, -60, 14}, 0)
-			// A survival player vacuums the drop before the probe;
-			// step out of pickup range first.
+			if probeHit(`entity @s[x=12.5,y=-60,z=10.5,distance=..0.2,nbt={SelectedItem:{id:"minecraft:diamond_pickaxe",components:{"minecraft:enchantments":{"minecraft:silk_touch":1}}}}]`, 9) != "hit" {
+				t.Fatal("missing survival miner or Silk Touch tool")
+			}
+			digBreak([3]int32{12, -60, 14}, 2)
 			sendCommand(t, pw, "tp @s 40 -60 40 0 0")
 			eggDrainFor(t, c, pr, pw, 800*time.Millisecond)
 			if p := probeHit(`entity @e[type=minecraft:item,nbt={Item:{id:"minecraft:bee_nest",components:{"minecraft:bees":[{entity_data:{id:"minecraft:bee"}}]}}}]`, 1); p != "hit" {
@@ -125,14 +140,16 @@ func TestNestSilkCopyParity(t *testing.T) {
 				t.Fatalf("%s: leg1 released-bees probe = %s — want none", tc.tag, p)
 			}
 			sendCommand(t, pw, "kill @e[type=minecraft:item]")
-			sendCommand(t, pw, "tp @s 12.5 -60 12.5 0 0")
+			sendCommand(t, pw, "tp @s 12.5 -60 10.5 0 0")
 			eggDrainFor(t, c, pr, pw, 800*time.Millisecond)
 
-			// === Leg 2: non-silk break — bare drop, occupants
-			// EMERGENCY-release.
+			// Breaking the nest without Silk Touch releases its occupants.
 			sendCommand(t, pw, "setblock 12 -60 14 "+nest(""))
 			sendCommand(t, pw, "clear @s")
 			eggDrainFor(t, c, pr, pw, 700*time.Millisecond)
+			if probeHit("entity @s[x=12.5,y=-60,z=10.5,distance=..0.2]", 10) != "hit" {
+				t.Fatal("miner did not return")
+			}
 			digBreak([3]int32{12, -60, 14}, 4)
 			sendCommand(t, pw, "tp @s 40 -60 40 0 0")
 			eggDrainFor(t, c, pr, pw, 900*time.Millisecond)
