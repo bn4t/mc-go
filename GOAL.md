@@ -1263,7 +1263,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   walk/sprint/crouch/swim/fall/fly/climb/on-water/under-water —
   increment at their events; emit order reproduces vanilla's
   dirty-HashSet-copy → Object2IntOpenHashMap-descending-slot chain
-  byte-for-byte, pinned by TestStatsParity and TestStatEmitOrder.
+  byte-for-byte in `TestStatsParity` and `TestStatEmitOrder`.
+  `TestDropStatisticsOrderParity` covers 43 successive batches, including
+  a 197-row packet followed by small sets with colliding keys.
   Stats persist in the data file; item-break (broken) is emitted when
   a tool's durability is exhausted — pinned by TestToolWearParity —
   and the exotic distance buckets (vehicle ride stats, water arms,
@@ -36461,3 +36463,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestManualWakeWireParity` checks ordered payloads and player-frame receipts at eight sites including two chunk boundaries, all four facings, combined input, repeated wake, frozen and running levels, sleep timers, vertical movement and entity data. `TestSleepBedParity` now reads complete packets through the first statistics response and numbered acknowledgement so a short timeout cannot split a chunk frame.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Player Command is checked across its seven actions and framing cases. The inventory has 173 checked and 83 partial rows. Exact observer movement packet cadence while sleeping remains open. These tests do not establish all obstruction, cross-dimension or forced-wake behavior.
+
+## Slice — statistics packet order across table growth (2026-12-26)
+
+- **Measured** Go disagreed with 15 of 25 initial 26.2 Statistics replies. The first difference occurred at 24 entries. Later collisions depended on the order before each resize. In another sequence a 197-row packet changed tie order in each of 18 small batches.
+- **Implemented** Insert into 32 slots and grow only after exceeding three quarters full. Reinsert occupied slots from high to low. Remember the previous dirty-set capacity between requests so collisions in a fresh copy of a smaller set keep their measured order. Keep the capacity local to the session.
+- **Pinned** `TestStatTableGrowth` fixes the 24- and 25-entry orders and a later ten-entry reply. `TestDropStatisticsOrderParity` checks all 43 replies against 26.2 order digests, exact cumulative item and drop-action totals, and four synchronized advancing timers. Each sample uses a positive player-frame receipt.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The digests cover each category and ID in sequence. The test checks values separately because player ticks advance during live reads. Mixed-category native loads, integer limits and counters for other gameplay events need separate evidence.

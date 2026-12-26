@@ -50,10 +50,11 @@ type statKey struct {
 //   - dirtyOrder is the order keys entered vanilla's dirty HashSet
 //     (award order, or markAllDirty's table iteration at join/respawn).
 type statStore struct {
-	counts      map[statKey]int32
-	insertOrder []statKey
-	dirty       map[statKey]bool
-	dirtyOrder  []statKey
+	counts        map[statKey]int32
+	insertOrder   []statKey
+	dirty         map[statKey]bool
+	dirtyOrder    []statKey
+	dirtyCapacity int // retained when a statistics request clears the set
 }
 
 // ensureStats lazily builds the store.
@@ -224,7 +225,7 @@ func (s *Server) sendStatistics(sess *Session) error {
 			projected[key] = wire
 		}
 	}
-	order := statEmitOrder(visible)
+	order := st.emitOrder(visible)
 	var b protocol.Buffer
 	b.VarInt(int32(len(order)))
 	for _, k := range order {
@@ -238,11 +239,24 @@ func (s *Server) sendStatistics(sess *Session) error {
 	return sess.write(sess.ids().PlayAwardStats, b.Bytes())
 }
 
+func (st *statStore) emitOrder(dirty []statKey) []statKey {
+	// The original set keeps its buckets across requests. Copying a
+	// smaller batch to a fresh set can put keys back in one bucket.
+	// Its ties follow the iteration order of the retained set.
+	n := hashMapCap(len(dirty))
+	if st.dirtyCapacity > n {
+		dirty = javaHashSetIterOrder(dirty, st.dirtyCapacity)
+	} else {
+		st.dirtyCapacity = n
+	}
+	return statEmitOrder(dirty)
+}
+
 // statEmitOrder computes the wire order for a set of dirty stats:
 // Java-HashSet bucket order of the copy, then descending fastutil
 // slots of the map that copy inserts into.
 func statEmitOrder(dirtyOrder []statKey) []statKey {
-	return fastutilIterDesc(javaHashSetIterOrder(dirtyOrder))
+	return fastutilIterDesc(javaHashSetIterOrder(dirtyOrder, hashMapCap(len(dirtyOrder))))
 }
 
 // statNameHash hashes a stat the way Stat.hashCode does: the Java
@@ -297,8 +311,7 @@ func hashSpread(h uint32) uint32 { return h ^ (h >> 16) }
 // table starts at capacity 16 and doubles whenever size exceeds 3/4 of
 // capacity; splits preserve relative order, so bucket-sorting the
 // insertion sequence at the final capacity reproduces iteration order.
-func javaHashSetIterOrder(keys []statKey) []statKey {
-	n := hashMapCap(len(keys))
+func javaHashSetIterOrder(keys []statKey, n int) []statKey {
 	mask := uint32(n - 1)
 	buckets := make([][]statKey, n)
 	for _, k := range keys {
@@ -312,30 +325,40 @@ func javaHashSetIterOrder(keys []statKey) []statKey {
 	return out
 }
 
-// fastutilIterDesc inserts keys into a simulated
-// Object2IntOpenHashMap (open addressing, forward probing, table
-// doubled once size reaches the .75 fill) and returns them in the
-// map's iteration order: slot index descending.
+// fastutilIterDesc models the open-addressed counter map. The first
+// 24 entries fit in 32 slots. When the next entry takes the map over
+// its limit, collisions in the larger table are settled in descending
+// order of the old slots, including the entry that triggered growth.
 func fastutilIterDesc(insertOrder []statKey) []statKey {
-	n := 32 // arraySize(16, 0.75) — the map's default-constructor size
-	for len(insertOrder) >= n*3/4 {
-		n *= 2
-	}
-	mask := uint32(n - 1)
-	table := make([]statKey, n)
-	used := make([]bool, n)
-	for _, k := range insertOrder {
-		p := uint32(fastutilMix(int32(statNameHash(k)))) & mask
-		for used[p] {
-			p = (p + 1) & mask
+	// Store one-based indices so key (0,0) is distinct from an empty slot.
+	var initial [32]int
+	slots := initial[:]
+	hashes := make([]uint32, len(insertOrder))
+	insert := func(index int) {
+		mask := uint32(len(slots) - 1)
+		pos := hashes[index-1] & mask
+		for slots[pos] != 0 {
+			pos = (pos + 1) & mask
 		}
-		used[p] = true
-		table[p] = k
+		slots[pos] = index
+	}
+	for i, k := range insertOrder {
+		hashes[i] = uint32(fastutilMix(int32(statNameHash(k))))
+		insert(i + 1)
+		if i+1 > len(slots)*3/4 {
+			old := slots
+			slots = make([]int, 2*len(old))
+			for _, index := range slices.Backward(old) {
+				if index != 0 {
+					insert(index)
+				}
+			}
+		}
 	}
 	out := make([]statKey, 0, len(insertOrder))
-	for i := n - 1; i >= 0; i-- {
-		if used[i] {
-			out = append(out, table[i])
+	for _, index := range slices.Backward(slots) {
+		if index != 0 {
+			out = append(out, insertOrder[index-1])
 		}
 	}
 	return out

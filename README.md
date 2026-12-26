@@ -51,6 +51,11 @@ bed and face it. Nearby players see the wake animation and head turn.
 The sleeper receives the position correction. Repeating the request
 while awake has no effect.
 
+The Statistics screen receives changed counters on each request. A
+stack drop adds its full size to the item count and one to the number
+of drop actions. Large updates preserve the order used by the 26.2
+server, including on later requests with only a few changes.
+
 Native world saves carry scoreboard objectives, display assignments and
 player scores, including the lock state of trigger scores. They also restore
 team settings and membership and send the team state to joining clients.

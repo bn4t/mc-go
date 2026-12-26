@@ -2,6 +2,7 @@ package server
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"mc-go/internal/world"
@@ -38,4 +39,45 @@ func TestStatEmitOrder(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("drop order %v, want %v", got, want)
 	}
+}
+
+// The first two replies straddle the initial 24-entry limit. Sending
+// 197 entries and asking for ten more also detects losing the retained
+// hash buckets when the dirty set is cleared.
+func TestStatTableGrowth(t *testing.T) {
+	item := func(id int32) statKey { return statKey{statDropped, id} }
+	play := statKey{statCustom, 1}
+	worldTime := statKey{statCustom, 2}
+	death := statKey{statCustom, 3}
+	rest := statKey{statCustom, 4}
+	drop := statKey{statCustom, 24}
+	var store statStore
+	batch := func(n, offset int) []statKey {
+		keys := []statKey{play, worldTime, death, rest, drop}
+		for i := range n {
+			keys = append(keys, item(int32(1+(i*17+offset)%227)))
+		}
+		return store.emitOrder(keys)
+	}
+	check := func(got, want []statKey) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Fatalf("stat order %v, want %v", got, want)
+		}
+	}
+	check(batch(19, 0), []statKey{
+		item(137), rest, item(171), item(52), item(69), item(205),
+		item(154), play, item(63), death, item(18), item(46),
+		worldTime, item(1), item(12), item(35), item(86), item(80),
+		drop, item(222), item(29), item(188), item(103), item(120),
+	})
+	check(batch(20, 0), []statKey{
+		rest, item(137), item(97), item(171), item(52), play,
+		item(63), item(46), item(1), item(86), item(29), item(222),
+		drop, item(120), item(69), item(205), item(154), death,
+		item(18), worldTime, item(12), item(35), item(188), item(80),
+		item(103),
+	})
+	batch(192, 0)
+	check(batch(5, 23), []statKey{rest, item(75), play, death, item(92), item(41), item(24), item(58), worldTime, drop})
 }
