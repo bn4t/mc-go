@@ -152,6 +152,18 @@ func (sess *Session) mergePickupStackLocked(it ItemStack) (ItemStack, []pickupSl
 	if it.Empty() {
 		return ItemStack{}, nil
 	}
+	// A worn item goes into the first available storage slot in one
+	// piece, even if a command created a drop larger than its limit.
+	if it.Damage > 0 {
+		if _, wears := it.wearLimit(); wears {
+			slot := sess.firstEmptySlotLocked()
+			if slot < 0 {
+				return it, nil
+			}
+			sess.inv[slot] = it
+			return ItemStack{}, []pickupSlotUpdate{{slot, it}}
+		}
+	}
 	selected := int16(slotHotbarStart) + int16(sess.held.Load())
 	order := []int16{selected, slotOffhand}
 	for i := int16(slotHotbarStart); i < slotOffhand; i++ {

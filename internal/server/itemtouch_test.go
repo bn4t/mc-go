@@ -36,6 +36,51 @@ func TestPickupInventoryOrderingAndMainSlots(t *testing.T) {
 	}
 }
 
+func TestDamagedPickupStack(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	for _, tc := range []struct {
+		token    string
+		inserted int32
+	}{
+		{"iron_sword[damage=1]", 3},
+		{"iron_sword[damage=0]", 1},
+		{"iron_sword[damage=1,unbreakable={}]", 1},
+		{"stick[max_stack_size=1,max_damage=10,damage=2]", 3},
+		{"stick[max_stack_size=1,damage=2]", 1},
+		{"stick[max_stack_size=1,max_damage=10]", 1},
+	} {
+		it, _, ok := s.parseItemStack([]string{tc.token}, 1)
+		if !ok {
+			t.Fatal(tc.token)
+		}
+		p := &Session{}
+		p.held.Store(4)
+		for slot := slotMainStart; slot < slotOffhand; slot++ {
+			p.inv[slot] = ItemStack{ID: world.ItemIDs["dirt"], Count: 64}
+		}
+		p.inv[40] = it
+		drop := it.withCount(3)
+		before := p.inv
+		if rem, updates := p.mergePickupStack(drop); rem != drop || len(updates) != 0 || p.inv != before {
+			t.Fatalf("%s full inventory changed", tc.token)
+		}
+		p.inv[9], p.inv[37] = ItemStack{}, ItemStack{}
+		before[9], before[37] = ItemStack{}, it.withCount(tc.inserted)
+		left, updates := p.mergePickupStack(drop)
+		if tc.inserted == 3 {
+			if !left.Empty() || len(updates) != 1 || updates[0] != (pickupSlotUpdate{37, drop}) || p.inv != before {
+				t.Errorf("%s split damaged stack", tc.token)
+			}
+		} else {
+			before[9] = it
+			if left != it || len(updates) != 2 || updates[0] != (pickupSlotUpdate{37, it}) || updates[1] != (pickupSlotUpdate{9, it}) || p.inv != before {
+				t.Errorf("%s failed to split stack", tc.token)
+			}
+		}
+	}
+}
+
 func TestPlayerItemTouchGatesAndPartialRemainder(t *testing.T) {
 	s := New("unused")
 	p := placeSession(t, s, "Touch", .5, 70, .5)

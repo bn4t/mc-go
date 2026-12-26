@@ -1504,6 +1504,10 @@ func (sess *Session) consumeSlot(slot int16, n int32) {
 func (sess *Session) firstEmptySlot() int16 {
 	sess.invMu.RLock()
 	defer sess.invMu.RUnlock()
+	return sess.firstEmptySlotLocked()
+}
+
+func (sess *Session) firstEmptySlotLocked() int16 {
 	for slot := int16(slotHotbarStart); slot < slotOffhand; slot++ {
 		if sess.inv[slot].Empty() {
 			return slot

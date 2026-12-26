@@ -727,6 +727,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPlayerActionDropParity` checks single and whole-stack hotbar
       drops at five aim angles, including slot prediction, item metadata,
       pickup delay and the remaining inventory.
+      `TestPickupStackLimitsParity` checks 18 drops with custom limits,
+      damaged tools, item metadata, collection and slot updates.
       `TestFrozenItemPickupParity` checks 13 snapshots against both
       game time and player play time, including a partial pickup and
       the first collection after a two-tick delay.
@@ -37097,3 +37099,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGiveComponentLimitsParity` compares the typed feedback and inventory reply, every slot packet, and the order and number of item spawns and pickup sounds in 46 cases. Controls include partially filled stacks, changed limits, removed maximum damage, explicit zero, air, invalid patches and the largest positive signed count. `TestGrantStackLimits` exercises selected-hand and offhand priority. `TestGrantStackOverflow` checks the remainder through both protocol paths.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Physical pickup competition, machine insertion, menu gestures and recipe placement have separate limits and timing to verify.
+
+## Slice — picking up stacked damaged items (2026-12-26)
+
+- **Measured** On 26.2 one summoned drop containing three fresh iron swords fills three slots. With damage one, the entire drop enters one slot. A stick with a stack limit of one, a durability limit of ten and damage two shows the same behavior. Adding unbreakable to that stick restores the three separate insertions.
+- **Implemented** Send a worn stack directly to the first empty storage slot, hotbar before main inventory. Leave the drop intact when there is no slot. Reuse the same empty-slot search under the inventory lock. Ordinary pickups retain their merge order and effective stack limit.
+- **Pinned** `TestPickupStackLimitsParity` follows 18 drops through spawn, both item metadata updates, the collector and count, consecutive slot updates, removal and the typed inventory reply. `TestDamagedPickupStack` checks six variants with full storage, an empty offhand, matching equipment and limited capacity.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Simultaneous collectors and transfers through other menus remain separate checks.

@@ -602,7 +602,10 @@ with its banner sets a guaranteed helmet drop. Setting the leader flag
 alone leaves the helmet chance unchanged.
 On 26.2 a ground item pickup updates the active player or chest menu
 between the collect animation and item removal. If only part fits,
-the remaining items stay on the ground. The order of simultaneous
+the remaining items stay on the ground. Pickups respect custom stack
+limits. A drop of three fresh iron swords fills three slots. If all
+three arrive in one drop with damage already on them, they go into
+one empty slot together. The order of simultaneous
 pickups across section boundaries remains unverified.
 Measured contact
 physics now preserves tiny free movement, clips near-plane contacts and retains
