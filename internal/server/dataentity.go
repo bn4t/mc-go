@@ -74,6 +74,11 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 					seq = equipmentFieldOrder
 				} else if n > 0 && steps[n-1].key == "Pose" && (n == 1 || passengerPath(steps[:n-1])) {
 					seq = standLimbs[:]
+				} else if n > 0 && steps[n-1].key == "DisplayState" && (n == 1 || passengerPath(steps[:n-1])) {
+					seq = entityStateSeq
+				} else if n > 1 && steps[n-2].key == "DisplayState" && steps[n-1].key == "Properties" && (n == 2 || passengerPath(steps[:n-2])) {
+					props, _ := target.(map[string]any)
+					seq = statePropertiesSeq(props)
 				} else if passengerPath(steps) {
 					seq = passengerSaveSeq
 				}
@@ -419,7 +424,11 @@ func (d *dataEntity) saveMap(now int64, ents *Manager) entitySave {
 // merge that leaves Health at zero kills the mob outright — vanilla's
 // load pushes it through die() on the next tick.
 func (s *Server) applyDataEntity(d *dataEntity, save entitySave) {
-	s.applyEntitySave(d.mob, save.m)
+	if name, _ := EntityTypeName(d.mob.Type); isMinecartName(name) || isBoatEntityName(name) {
+		s.applyVehicleCommand(d.mob, save.m)
+	} else {
+		s.applyEntitySave(d.mob, save.m)
+	}
 	// Loading an empty stack removes an existing drop, even while
 	// entity ticks are frozen. Do not advertise an empty stack first.
 	if e := d.mob; e.Type == mustEntityType("item") && e.Item.Empty() {
@@ -1403,7 +1412,7 @@ var entitySaveExtras = map[string]map[string]any{
 		"TrackOutput":         int8(1),
 	},
 	"spawner_minecart": {
-		"Delay":               int16(16),
+		"Delay":               int16(20),
 		"MinSpawnDelay":       int16(200),
 		"MaxSpawnDelay":       int16(800),
 		"SpawnCount":          int16(4),
@@ -1624,7 +1633,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 	// A boat ignores Mob.NoAI. Index 15 is not a boat metadata entry.
 	boat := isBoatEntityName(name)
-	e.NoAI = !boat && name != "armor_stand" && nbtTruth(save["NoAI"])
+	cart := isMinecartName(name)
+	e.NoAI = !boat && !cart && name != "armor_stand" && nbtTruth(save["NoAI"])
 	e.CanPickUpLoot = name != "armor_stand" && nbtTruth(save["CanPickUpLoot"])
 	e.loadLivingEquipment(save["equipment"])
 	loadMobDropChances(e, save["drop_chances"])
@@ -1709,7 +1719,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	e.Grounded = entityGroundFlag(save["OnGround"])
 	e.FallDist, _ = nbtDouble(save["fall_distance"])
 	silent := nbtTruth(save["Silent"])
-	if (boat || name == "firework_rocket") && silent != e.Silent {
+	if (boat || cart || name == "firework_rocket") && silent != e.Silent {
 		e.baseSilentDirty = true
 	} else if e.Living && silent != e.Silent {
 		e.MetaDirty = true
@@ -2105,6 +2115,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if name == "experience_orb" {
 		known["Value"], known["Count"] = true, true
 	}
+	if cart || boat {
+		known["DisplayState"], known["DisplayOffset"] = true, true
+	}
 	if name == "bat" {
 		known["BatFlags"] = true
 	}
@@ -2254,6 +2267,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.dataSync = append(body, 0xFF)
 	}
 	e.dataSyncTick = s.dataSyncReadyTick()
+	if cart && s.clock.isFrozen() {
+		e.dataSyncTick = s.gameTime()
+	}
 	e.dataSyncAttrs = true
 }
 

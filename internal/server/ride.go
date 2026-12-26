@@ -1149,7 +1149,10 @@ func (s *Server) vehicleTickStep() {
 		// without a mob tracker; earlier family flushes consume the flag.
 		// The rocket tracker combines the base flags and the item.
 		if !ep.presenceOnly && ep.hasBaseMetadataChange() && !(ep.Type == mustEntityType("firework_rocket") && len(ep.dataSync) != 0) {
-			s.broadcastEntityMetadata(ep.ID, withEntityBaseMetadata(nil, ep, true))
+			// Minecarts combine base flags with their display and command.
+			if kind, _ := EntityTypeName(ep.Type); !isMinecartName(kind) {
+				s.broadcastEntityMetadata(ep.ID, withEntityBaseMetadata(nil, ep, true))
+			}
 		}
 		// AbstractBoat's onGround: a spawned boat falls until its box
 		// bottom meets a solid top, where the vertical collision flag

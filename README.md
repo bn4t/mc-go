@@ -1239,7 +1239,13 @@ and active paddles together. The first empty tick can clear the paddles
 and reduce damage in one update. During `/tick freeze`, a player aboard
 keeps the countdown running. An empty boat waits for a world tick.
 Native boats and most minecart variants preserve measured cargo, subtype state
-and supported passenger trees through vanilla-compatible saves. Chest boats and
+and supported passenger trees through vanilla-compatible saves. Minecart
+displays accept `DisplayState` and `DisplayOffset`. Removing the offset
+restores 8 on chest carts, 1 on hopper carts and 6 on the others.
+A saved air display stays distinct from an absent display. A native
+handoff covers six cart types, including the command block cart.
+Spawner cart persistence and display edits during travel remain open.
+Chest boats and
 chest/hopper minecarts provide measured shared cargo menus, clicks and spectator
 restrictions. Killing cargo vehicles with `/kill` spills their inventory even
 when entity drops are disabled. Creative and survival attack destruction also

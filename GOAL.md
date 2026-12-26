@@ -1424,6 +1424,10 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestSummonedVehiclePassengerParity` checks 13 mixed groups and 117
   ordered spawn and seat packets. `TestVehicleRiderNativeHandoff` checks
   cargo and live links through two server changes.
+  `TestMinecartDisplayParity` checks 53 display cases and 171 metadata
+  packets. `TestMinecartStatePropertiesParity` checks 42 property sets.
+  `TestMinecartDisplayNativeHandoff` verifies twelve carts of six types
+  across both save directions.
   `TestSummonEquipmentParity` confirms 188 bare summons on each server
   and counts each group before reading its equipment and flags.
   `TestSummonHealthBoundsParity` checks the initial and edited health
@@ -36977,3 +36981,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCreeperApproachParity` still compares both angles, all velocity and position fields and the complete arming metadata. The five arming ticks and stopping coordinates are unchanged.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This test isolates a random decision. It does not certify which player a mob will look at or when.
+
+## Slice — Minecart display blocks, offsets and native readback (2026-12-26)
+
+- **Measured** The official server paired a custom block at metadata index 11 with serializer 15 and a signed offset at index 12 with serializer 1. A present air state sent zero and stayed in the save. Removing that state sent zero again and removed the tag. Chest, hopper and other carts omitted offsets of 8, 1 and 6 respectively. The spawner cart started at delay 20. Invalid property strings kept their own defaults and valid neighbors survived. Six pairs of property names sharing a hash bucket appeared in reverse alphabetical order. Vehicle summon feedback included a hover entity and UUID.
+- **Implemented** Decode display states by registry name and string properties. Preserve explicit air, write nondefault offsets and combine flag, display and command changes in order. Use the live vehicle identity for summon replies. Discard unrecognized fields introduced by vehicle commands while keeping extensions loaded from disk. Apply the measured property ordering to whole and nested reads.
+- **Pinned** `TestMinecartDisplayParity` compares 318 complete command replies and 171 metadata packets on seven cart types with boat and raft controls. `TestMinecartStatePropertiesParity` compares 126 more replies across 42 block types. `TestMinecartDisplayNativeHandoff` copies 37 files to Go, edits four carts, creates another six and returns 38 files to the official server. It checks all twelve UUIDs and saved compounds, including the commands. Unit tests cover changed fields, default resets and retained extensions.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Spawner cart persistence, moving display edits and a full block property census remain open.

@@ -734,7 +734,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		s.loadSummonedVehicle(d, e, name, tag)
 		s.broadcastEntitySpawn(nil, *e)
 		s.broadcastSummonRiders(e)
-		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
+		return opsEchoReply(translatable("commands.summon.success", entityDisplayName(e)))
 	}
 	// Non-living summons the command still accepts: projectiles take
 	// their Motion list and fly like a bow release.
@@ -1950,7 +1950,7 @@ func (s *Server) loadSummonedVehicle(d *dimension, e *Entity, name string, tag *
 				}
 			}
 		}
-		s.applyEntitySave(e, save)
+		s.applyVehicleCommand(e, save)
 	}
 	delete(e.ExtraNBT, "Passengers")
 }

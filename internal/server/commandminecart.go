@@ -131,7 +131,7 @@ func (s *Server) commandMinecartLoadTag(e *Entity, tag *snbtTag) {
 			}
 		}
 	}
-	s.applyEntitySave(e, save)
+	s.applyVehicleCommand(e, save)
 }
 
 func (s *Server) handleSetCommandMinecart(sess *Session, p protocol.Packet) {
@@ -176,8 +176,10 @@ func (s *Server) handleSetCommandMinecart(sess *Session, p protocol.Packet) {
 	}
 }
 
-func encodeCommandMinecartMetadata(e *Entity) []byte {
-	commandMinecartFields(e)
+func encodeMinecartMetadata(e *Entity, name string) []byte {
+	if name == "command_block_minecart" {
+		commandMinecartFields(e)
+	}
 	var b protocol.Buffer
 	if e.CustomName != "" {
 		b.Byte(2)
@@ -200,12 +202,15 @@ func encodeCommandMinecartMetadata(e *Entity) []byte {
 		b.Byte(8)
 		b.Bool(true)
 	}
-	if e.commandCart.command != "" {
+	if d := e.cartDisplay; d != nil {
+		d.write(&b, d.present, d.offset != cartDefaultOffset(name))
+	}
+	if e.commandCart != nil && e.commandCart.command != "" {
 		b.Byte(13)
 		b.Byte(4)
 		b.String(e.commandCart.command)
 	}
-	if !reflect.DeepEqual(e.commandCart.output, "") {
+	if e.commandCart != nil && !reflect.DeepEqual(e.commandCart.output, "") {
 		b.Byte(14)
 		b.Byte(5)
 		b.Raw(commandMinecartComponentContent(e.commandCart.output))
@@ -217,27 +222,37 @@ func encodeCommandMinecartMetadata(e *Entity) []byte {
 	return b.Bytes()
 }
 
-// Prepare the dirty pack at sendChanges, combining pending generic entity
-// fields with command-cart entries at the same tracker boundary.
-func prepareCommandMinecartMetadata(e *Entity) {
-	if e.commandCart == nil {
-		return
-	}
-	data := e.commandCart
-	if !data.commandDirty && !data.outputDirty {
+// Base flags, the block and the command occupy increasing indices.
+// Consume changes once, at the same tracker boundary for all three.
+func prepareMinecartMetadata(e *Entity) {
+	data, d := e.commandCart, e.cartDisplay
+	cartDirty := d != nil && (d.stateDirty || d.offsetDirty)
+	commandDirty := data != nil && (data.commandDirty || data.outputDirty)
+	if !cartDirty && !commandDirty {
 		return
 	}
 	var b protocol.Buffer
 	if len(e.dataSync) > 0 {
 		b.Raw(e.dataSync[:len(e.dataSync)-1])
 	}
-	if data.commandDirty {
+	if e.baseSilentDirty {
+		b.Byte(4)
+		b.Byte(8)
+		b.Bool(e.Silent)
+		e.baseSilentDirty = false
+	}
+	entityNoGravityDirty(&b, e)
+	if cartDirty {
+		d.write(&b, d.stateDirty, d.offsetDirty)
+		d.stateDirty, d.offsetDirty = false, false
+	}
+	if data != nil && data.commandDirty {
 		b.Byte(13)
 		b.Byte(4)
 		b.String(data.command)
 		data.commandDirty = false
 	}
-	if data.outputDirty {
+	if data != nil && data.outputDirty {
 		b.Byte(14)
 		b.Byte(5)
 		b.Raw(commandMinecartComponentContent(data.output))

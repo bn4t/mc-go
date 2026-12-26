@@ -801,6 +801,7 @@ type Entity struct {
 	// into the save map verbatim like vanilla's loaded NBT.
 	ExtraNBT    map[string]any
 	commandCart *commandMinecartData
+	cartDisplay *minecartDisplay
 	// vehicleCargo is shared by every viewer of a chest/hopper vehicle.
 	// Native save/data reads project its current slots through vehicleSavedFields.
 	vehicleCargo *containerData
@@ -2379,8 +2380,9 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 	default:
 		if name, ok := EntityTypeName(e.Type); ok && isBoatEntityName(name) {
 			meta = encodeBoatMeta(e)
-		} else if ok && name == "command_block_minecart" {
-			meta = encodeCommandMinecartMetadata(e)
+		} else if ok && isMinecartName(name) {
+			meta = encodeMinecartMetadata(e, name)
+			gravityPacked = true
 		} else if ok && name == "end_crystal" {
 			meta = encodeCrystalMeta(e)
 		} else if ok && name == "wither_skull" && e.Dangerous {

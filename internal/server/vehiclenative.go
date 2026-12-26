@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"strings"
 
 	"mc-go/internal/nbt"
@@ -43,6 +44,43 @@ func nativePassengerListed(parent *Entity, id int32) bool {
 	return false
 }
 
+// The vehicle codecs skip unknown keys supplied by commands. Keep
+// extensions already read from disk while accepting the additional
+// fields written by each subtype, including optional container data.
+func (s *Server) applyVehicleCommand(e *Entity, save map[string]any) {
+	prior := e.ExtraNBT
+	s.applyEntitySave(e, save)
+	name, _ := EntityTypeName(e.Type)
+	for key := range e.ExtraNBT {
+		if _, ok := prior[key]; ok {
+			continue
+		}
+		if _, ok := entitySaveExtras[name][key]; ok {
+			continue
+		}
+		switch key {
+		case "Tags", "Passengers", "leash", "data":
+			continue
+		case "FlippedRotation", "HasTicked":
+			if isMinecartName(name) {
+				continue
+			}
+		case "Items", "LootTable", "LootTableSeed":
+			if vehicleContainerSize(name) > 0 {
+				continue
+			}
+		case "SpawnData":
+			if name == "spawner_minecart" {
+				continue
+			}
+		}
+		if name == "command_block_minecart" && slices.Contains(commandMinecartKeys[:], key) {
+			continue
+		}
+		delete(e.ExtraNBT, key)
+	}
+}
+
 func vehicleContainerSize(name string) int {
 	if name == "hopper_minecart" {
 		return 5
@@ -56,6 +94,9 @@ func vehicleContainerSize(name string) int {
 // vehicleLoadFields reads ContainerEntity cargo and the furnace/hopper/TNT
 // subtype state, independently of the shared living-mob entity loader.
 func vehicleLoadFields(e *Entity, name string, save map[string]any) {
+	if isMinecartName(name) {
+		e.loadCartDisplay(name, save)
+	}
 	if !ordinaryVehicle(name) {
 		return
 	}
@@ -108,6 +149,9 @@ func vehicleLoadFields(e *Entity, name string, save map[string]any) {
 }
 
 func vehicleSavedFields(e *Entity, name string, save map[string]any) {
+	if isMinecartName(name) {
+		e.saveCartDisplay(name, save)
+	}
 	if !ordinaryVehicle(name) {
 		return
 	}
