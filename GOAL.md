@@ -1162,7 +1162,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   distinguish rotation, family swaps and replacement in the same tick.
   TestStorageCursorReturnParity checks the returned stack and hotbar
   revisions for eight menus.
-  recipe book ghost previews have table and 2×2 storage controls;
+  recipe book ghost previews have table and 2×2 storage controls.
+  All 1,568 stock displays have ordered empty-inventory checks in the
+  player grid, crafting table and furnace, including suppressed previews.
   anvil parity: menu 8 + title + cost property, combine arithmetic,
   material/unit repair (generated materials table), rename incl.
   pending-name scoping, filtered 50-UTF16-unit limit, Java NBT strings,
@@ -37706,3 +37708,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestRecipeBookGridStationsParity, TestRecipeBookGridShapesParity, TestRecipeBookGridComponentsParity and TestRecipeBookGridSpecialParity compare 308 snapshots. TestPlayerBookReturnsParity and TestTableBookReturnsParity check 60 more through the close, including item spawns and stack metadata among previews, drop totals and the absence of drop or crafted credits. TestRecipeBookPlacementControlsParity checks 63 states across eleven menus, bad window and display numbers, locked recipes, spectator, adventure and creative requests. Server tests cover six requests in one frame, revision wrap, ingredient assignment, cell offsets and all eight map output counts. TestRecipeBookLoadedPlayerParity and TestRecipeBookLoadedTableParity check all 1,103 crafting displays in each menu. TestRecipeBookLoadedFurnaceParity checks 116 cooking displays in an ordinary furnace. TestRecipeBookSamePlayerColorParity and TestRecipeBookSameTableColorParity repeat all 32 same-color cases per grid. Each request uses a verified starting inventory and compares the full menu and cursor after placement.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. An early batched setup could leave a previous recipe’s inputs in the next case. The stocked checks fence each setup separately, reject unexpected starting stacks and use the first listed input per ingredient. The initial aggregate player inventory and drop totals missed seven ordering errors until item packets were checked individually. These probes cover placement. Taking every result, distributing interchangeable materials, data pack overrides, and an official client across saves still have separate proof obligations.
+
+## Slice — Empty recipe requests across the stock display list (2026-12-26)
+
+- **Measured** An empty player grid sent four result updates and a ghost for each of 1,568 display IDs. The table sent a result and ghost for 1,103 crafting displays and stayed silent on the rest. The furnace showed all 1,568 ghosts without a result update. Its first request also reported a cooking total of 200 after the ghost.
+- **Implemented** Run the full grant through each menu in batches of 16, alternating ordinary and maximum requests. Compare the complete ordered packet bodies, including revisions, across two observed player frame boundaries. Keep the initial furnace request separate and verify no residual inventory or late updates.
+- **Pinned** TestRecipeBookEmptyPlayerParity, TestRecipeBookEmptyTableParity and TestRecipeBookEmptyFurnaceParity compare 4,704 requests in 294 batches against fixed 26.2 digests and the other server. Together with the populated menus, permission, timing and framing checks, this brings place_recipe and place_ghost_recipe to checked for the measured scope. The 256-packet inventory records 185 checked and 71 partial entries.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Earlier marker-only runs could leave replies for the next batch. The repeated run uses the player clock. The stock grant does not cover custom recipe data or every possible input combination.
