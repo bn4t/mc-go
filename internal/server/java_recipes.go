@@ -33,7 +33,7 @@ var java775Recipes struct {
 
 func load775RecipeAssets() (*javaRecipeAssets, error) {
 	java775Recipes.Do(func() {
-		entries, err := splitRecipeBook(java775RecipeBook)
+		entries, err := SplitStockRecipeBook(java775RecipeBook)
 		if err != nil {
 			java775Recipes.err = err
 			return
@@ -319,7 +319,11 @@ func (r *recipeBodyReader) display() {
 		r.fail("unknown recipe display type")
 	}
 }
-func splitRecipeBook(body []byte) (map[int32][]byte, error) {
+
+// SplitStockRecipeBook validates a protocol 775 or 776 stock book
+// packet and returns the individual entries indexed by display ID.
+// Entries include their ID and flags and share the original buffer.
+func SplitStockRecipeBook(body []byte) (map[int32][]byte, error) {
 	r := &recipeBodyReader{r: protocol.NewPacketReader(body), body: body}
 	entries := map[int32][]byte{}
 	for i, n := int32(0), r.count(); i < n && r.err == nil; i++ {

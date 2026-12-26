@@ -246,14 +246,12 @@ var recipeBookUnlock []byte
 
 // sendRecipeBookUnlock syncs the fresh-spawn recipe unlock: the single
 // crafting_table entry (display id 318), captured from a default live
-// 26.2 server and served verbatim. The bytes are boot-stable; later
-// unlocks arrive as their own adds once the unlock engine exists. A
-// returning player whose persisted book already contains the recipe
-// got it inside sendRecipeBookAdd instead.
+// 26.2 server and served verbatim. Revoking the recipe leaves its
+// advancement complete, so reconnecting does not earn it again.
 func (s *Server) sendRecipeBookUnlock(sess *Session) error {
 	// This captured unlock is the built-in advancement reward. A pack replacing
 	// that advancement supplies its own rewards and trigger timing instead.
-	if s.customAdvancement(advCraftingTable) {
+	if s.customAdvancement(advCraftingTable) || sess.pendingAdv[advCraftingTable].Done {
 		return nil
 	}
 	if idx, ok := recipeIndex["crafting_table"]; ok {

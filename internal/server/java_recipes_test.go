@@ -119,7 +119,7 @@ func TestPlaceRecipeIngredientAllocationIsAtomic(t *testing.T) {
 
 func TestRecipeCaptureParserRejectsTruncationAndTrailingBytes(t *testing.T) {
 	for _, body := range [][]byte{java775RecipeBook[:len(java775RecipeBook)-1], append(append([]byte(nil), java775RecipeBook...), 0), {1, 0, 127}} {
-		if _, err := splitRecipeBook(body); err == nil {
+		if _, err := SplitStockRecipeBook(body); err == nil {
 			t.Fatal("malformed recipebook accepted")
 		}
 	}

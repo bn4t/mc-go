@@ -179,6 +179,25 @@ func (s *Server) dataPath() string {
 	return s.WorldPath + ".data.json"
 }
 
+// Save the same recipe names, highlights and settings for native
+// player data, compact saves and entity NBT queries.
+func (p *playerPersist) captureRecipeBook(sess *Session) {
+	p.UnlockedRecipes, p.SeenRecipes = nil, nil
+	sess.recipesMu.Lock()
+	for idx := range sess.unlockedRecipes {
+		if idx >= 0 && idx < len(data.Recipes) {
+			p.UnlockedRecipes = append(p.UnlockedRecipes, data.Recipes[idx].ID)
+		}
+	}
+	for id := range sess.seenRecipes {
+		p.SeenRecipes = append(p.SeenRecipes, id)
+	}
+	sess.recipesMu.Unlock()
+	sess.bookMu.Lock()
+	p.BookOpen, p.BookFilter = sess.bookOpen, sess.bookFilter
+	sess.bookMu.Unlock()
+}
+
 // snapshotPlayer captures a session's persistent state.
 func snapshotPlayer(sess *Session) playerPersist {
 	sess.invMu.RLock()
@@ -257,17 +276,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 		}
 	}
 	sess.statMu.Unlock()
-	sess.recipesMu.Lock()
-	for idx := range sess.unlockedRecipes {
-		p.UnlockedRecipes = append(p.UnlockedRecipes, data.Recipes[idx].ID)
-	}
-	for id := range sess.seenRecipes {
-		p.SeenRecipes = append(p.SeenRecipes, id)
-	}
-	sess.recipesMu.Unlock()
-	sess.bookMu.Lock()
-	p.BookOpen, p.BookFilter = sess.bookOpen, sess.bookFilter
-	sess.bookMu.Unlock()
+	p.captureRecipeBook(sess)
 	sess.advMu.Lock()
 	if len(sess.advCrits) > 0 || len(sess.advDone) > 0 {
 		p.Advancements = map[string]savedAdv{}

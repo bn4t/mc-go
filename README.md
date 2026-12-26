@@ -610,6 +610,12 @@ When a player runs `/execute as @a run recipe give @s stick`, each
 recipient gets their own unlock. The original sender sees each success
 and other operators see the name of the player who executed that step.
 
+On 26.2, `/reload` refreshes the recipe list, the book settings and the
+known recipes, even for an empty book. The open and craftable-only
+settings for crafting, smelting, blasting and smoking survive a native
+player save. Unread recipes stay highlighted. Taking away the crafting
+table recipe after its advancement is complete keeps it locked on rejoin.
+
 The 26.2 recipe book shows a ghost recipe when ingredients run short
 at the crafting table or in the player's 2×2 grid. The table centers a
 one-column or one-row pattern. Both menus check the full ingredient list

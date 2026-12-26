@@ -180,6 +180,9 @@ func (s *Server) runReloadCmd(player string, args []string) reply {
 			_ = sess.write(sess.ids().PlayUpdateTags, reloadTagsBody)
 			_ = sess.write(sess.ids().PlayUpdateRecipes, reloadRecipesBody)
 			_ = s.sendRecipeBookSettings(sess)
+			if sess.ver.Protocol == ProtocolVersion {
+				_ = s.sendRecipeBookAdd(sess)
+			}
 		}
 		return true
 	})

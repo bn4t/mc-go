@@ -1389,7 +1389,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   /recipe give|take and per-recipient add and remove packets including
   the 1,568-entry grant, all 1,585 names requested individually in both
   directions, multiple players with different books, command result
-  counts and invalid arguments. Coverage also includes the
+  counts and invalid arguments. Live reload and reconnect cover empty,
+  mixed and full books, unread flags, settings, player NBT and revoked
+  starter recipes. Coverage also includes the
   smithing table menu, mapextending,
   bannerduplicate, bookcloning, shielddecoration, firework_rocket/
   firework_star/firework_star_fade all measured + differential-pinned;
@@ -37804,3 +37806,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMovementUpdatesPos`, `TestChunkStreamingOnMove` and `TestForgetChunkOnFarMove` passed 16 consecutive rounds. They retain the center, ordered forget and fresh batch assertions. `TestNegativeFractionalChunkWindowParity` and `TestChunkBatchRepeatedAcknowledgementsWireParity` cover TCP movement and credit.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the scripted readiness check. It does not alter the runtime chunk rate or claim identical terrain.
+
+## Slice — recipe book settings, reload and returning players (2026-12-26)
+
+- **Measured** Official wire, player NBT and JDK 25 inspections of RecipeBookSettings.TypeSettings, ServerRecipeBook.Packed, PlayerList.reloadResources and ServerRecipeBook.sendInitialRecipeBook (inner server SHA-1 `86765a5899bd9c96461036a628796b4245715058`). A reload sends the recipe update, eight setting bytes and replacement entries even for an empty book. A revoked starting recipe stayed locked on rejoin. Two official runs agreed on membership, bytes per display, flags and highlights after normalizing unordered sets. Native lists have element type zero when empty. Only enabled settings appear as byte fields.
+- **Implemented** Share the book snapshot across compact persistence, entity queries and native saves. Read and write all four open and filter pairs. Send the 26.2 replacement after settings on reload, and check saved advancement completion before issuing the initial reward.
+- **Pinned** `TestRecipeBookReloadParity` checks 23 checkpoints on each server including four live reloads, four saved reconnects with an observing player, five known names with twelve displays, and 1,561 names with 1,568 displays. Acknowledging every third display starting at one leaves 1,039 unread names. Native tests round-trip all 256 setting masks, map highlights and empty lists. The protocol inventory has 188 checked and 68 partial rows for the recorded scopes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Stock recipe updates and additions are covered. Custom recipe packs and whole-world handoff to the official server are separate checks.

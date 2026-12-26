@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"mc-go/internal/data"
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -2632,30 +2631,9 @@ func (o queryItemOrders) playerSave(sess *Session, now int64, ents *Manager) map
 	m["spawn_extra_particles_on_fall"] = nbtBool(sess.extraFallParticles)
 	m["abilities"] = playerAbilitiesNBT(mode, sess.flying, sess.playerFlyingSpeed(), sess.playerWalkingSpeed())
 	m["warden_spawn_tracker"] = sess.wardenWarning.saveNBT()
-	// The recipe book's two lists, same shape the persist writer
-	// emits: every unlocked name, then the not-yet-shown subset.
-	recipes := nbt.List{Elem: nbt.TagString}
-	toShow := nbt.List{Elem: nbt.TagString}
-	sess.recipesMu.Lock()
-	names := make([]string, 0, len(sess.unlockedRecipes))
-	for idx := range sess.unlockedRecipes {
-		if idx >= 0 && idx < len(data.Recipes) {
-			names = append(names, "minecraft:"+data.Recipes[idx].ID)
-		}
-	}
-	sort.Strings(names)
-	for _, full := range names {
-		recipes.Items = append(recipes.Items, full)
-		short := strings.TrimPrefix(full, "minecraft:")
-		if idx, ok := recipeIndex[short]; !ok || !sess.seenRecipes[int32(idx)] {
-			toShow.Items = append(toShow.Items, full)
-		}
-	}
-	sess.recipesMu.Unlock()
-	m["recipeBook"] = map[string]any{
-		"recipes":       recipes,
-		"toBeDisplayed": toShow,
-	}
+	var book playerPersist
+	book.captureRecipeBook(sess)
+	m["recipeBook"] = book.recipeBookTag()
 	// Player.save serializes every instantiated attribute — the full
 	// supplier set — with base overrides and transient modifiers
 	// folded in from the record (powder_snow frost, /attribute sets).

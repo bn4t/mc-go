@@ -234,28 +234,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 		ender.Elem = 0
 	}
 	m["EnderItems"] = ender
-	// The recipe book's two lists are recipe names: everything unlocked,
-	// then the subset the book still has to show the player.
-	recipes := nbt.List{Elem: nbt.TagString}
-	toShow := nbt.List{Elem: nbt.TagString}
-	seen := map[int32]bool{}
-	for _, id := range p.SeenRecipes {
-		seen[id] = true
-	}
-	for _, name := range sortedNames(p.UnlockedRecipes) {
-		full := name
-		if !strings.Contains(full, ":") {
-			full = "minecraft:" + full
-		}
-		recipes.Items = append(recipes.Items, full)
-		if idx, ok := recipeIndex[strings.TrimPrefix(name, "minecraft:")]; !ok || !seen[int32(idx)] {
-			toShow.Items = append(toShow.Items, full)
-		}
-	}
-	m["recipeBook"] = map[string]any{
-		"recipes":       recipes,
-		"toBeDisplayed": toShow,
-	}
+	m["recipeBook"] = p.recipeBookTag()
 	return m
 }
 
@@ -479,6 +458,11 @@ func playerFromDat(root map[string]any) playerPersist {
 		p.WalkSpeed = &value
 	}
 	if book, ok := root["recipeBook"].(map[string]any); ok {
+		for i, keys := range recipeSettingKeys {
+			open, _ := book[keys[0]].(int8)
+			filter, _ := book[keys[1]].(int8)
+			p.BookOpen[i], p.BookFilter[i] = open != 0, filter != 0
+		}
 		// recipes minus toBeDisplayed is the set the book already
 		// showed; everything else re-notifies on the next book open.
 		shown := map[string]bool{}
@@ -507,8 +491,45 @@ func playerFromDat(root map[string]any) playerPersist {
 	return p
 }
 
-// sortedNames returns a copy of the list in vanilla's file order: the
-// recipe book writes its two name lists sorted by recipe id.
+// False settings are omitted. The two lists are present even when empty.
+var recipeSettingKeys = [4][2]string{
+	{"isGuiOpen", "isFilteringCraftable"},
+	{"isFurnaceGuiOpen", "isFurnaceFilteringCraftable"},
+	{"isBlastingFurnaceGuiOpen", "isBlastingFurnaceFilteringCraftable"},
+	{"isSmokerGuiOpen", "isSmokerFilteringCraftable"},
+}
+
+func (p playerPersist) recipeBookTag() map[string]any {
+	recipes, toShow := nbt.List{}, nbt.List{}
+	seen := make(map[int32]bool, len(p.SeenRecipes))
+	for _, id := range p.SeenRecipes {
+		seen[id] = true
+	}
+	for _, name := range sortedNames(p.UnlockedRecipes) {
+		full := name
+		if !strings.Contains(full, ":") {
+			full = "minecraft:" + full
+		}
+		recipes.Elem = nbt.TagString
+		recipes.Items = append(recipes.Items, full)
+		if idx, ok := recipeIndex[strings.TrimPrefix(name, "minecraft:")]; !ok || !seen[int32(idx)] {
+			toShow.Elem = nbt.TagString
+			toShow.Items = append(toShow.Items, full)
+		}
+	}
+	book := map[string]any{"recipes": recipes, "toBeDisplayed": toShow}
+	for i, keys := range recipeSettingKeys {
+		if p.BookOpen[i] {
+			book[keys[0]] = int8(1)
+		}
+		if p.BookFilter[i] {
+			book[keys[1]] = int8(1)
+		}
+	}
+	return book
+}
+
+// Use a stable ordering for the two sets of recipe names.
 func sortedNames(names []string) []string {
 	out := append([]string(nil), names...)
 	sort.Strings(out)
