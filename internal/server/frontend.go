@@ -118,9 +118,12 @@ func (f *JavaFrontend) serve(ln net.Listener) error {
 			c.Close()
 			continue
 		}
+		// Sequence sockets here so scheduling the login goroutines cannot
+		// change the order of player frames.
+		id := f.s.nextID.Add(1)
 		go func() {
 			defer func() { <-f.s.sem }()
-			f.s.handleConn(c)
+			f.s.handleAcceptedConn(c, id)
 		}()
 	}
 }

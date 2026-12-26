@@ -228,9 +228,8 @@ func (s *Server) selectorSessions(sender *Session, spec messageSelector) []*Sess
 	return list
 }
 
-// playSessionsOrdered is the player roster in join order — sessions
-// keys off a sequence number, so a key sort is join order, matching
-// vanilla's player list order in selector results.
+// playSessionsOrdered snapshots play connections in socket acceptance
+// order. A later connection can finish login before an earlier one.
 func (s *Server) playSessionsOrdered() []*Session {
 	var out []*Session
 	s.sessions.Range(func(_, v any) bool {
@@ -240,7 +239,9 @@ func (s *Server) playSessionsOrdered() []*Session {
 		}
 		return true
 	})
-	sort.Slice(out, func(i, j int) bool { return out[i].id < out[j].id })
+	if len(out) > 1 {
+		sort.Slice(out, func(i, j int) bool { return out[i].id < out[j].id })
+	}
 	return out
 }
 

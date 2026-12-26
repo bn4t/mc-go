@@ -729,6 +729,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPlayerActionDropParity` checks single and whole-stack hotbar
       drops at five aim angles, including slot prediction, item metadata,
       pickup delay and the remaining inventory.
+      `TestContestedPickupParity` and `TestStaggeredPickupParity` check
+      two players competing for 68 drops across two login orders.
       `TestPickupStackLimitsParity` checks 18 drops with custom limits,
       damaged tools, item metadata, collection and slot updates.
       `TestFrozenItemPickupParity` checks 13 snapshots against both
@@ -37117,3 +37119,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPackCargoNative` caught the regression. `TestSingleComponentOrderOnLoad` checks commands and saved stacks for three items without durability and two tools. `TestSaddleWorkNativeHandoff` checks the same donkey UUID, live queries and entity regions across vanilla, Go and vanilla, including a change from four to seven on Go.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover one repair cost and the existing pack inventory cases. Other component combinations remain open.
+
+## Slice — order simultaneous pickups by connection (2026-12-26)
+
+- **Measured** The official server gave reachable drops to the first eligible connection, even when the second player stood closer. Reserving the guest socket before the pilot logged in reversed the winner while keeping login and entity order unchanged. When only one of five stones fit, the second player took four. The observer saw the collection of four, removal, then its own slot update to 64.
+- **Implemented** Reserve the connection number as the listener accepts a socket. Iterate a snapshot of play connections in that order and recheck eligibility for each frame. This also keeps disconnects during the pass from shifting the next player out of the iteration.
+- **Pinned** `TestContestedPickupParity` checks 36 drops including mirrored positions, repeated overlaps, reach edges, spectator and creative players, partial insertion and full storage. `TestStaggeredPickupParity` checks 32 drops with the first connection completing login second. Each records both selected stacks, the collecting entity, amount, slot bytes and removal. `TestPickupInConnectionOrder` fills three inventories across two drops with reversed admission order.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two players and drop occupy the same section. This does not settle ordering across sections or after dimension changes.

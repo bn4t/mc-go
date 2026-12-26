@@ -16,6 +16,11 @@ import (
 
 func withRelationPair(t *testing.T, run func(*testing.T, *combatClock, *conformance.PlayClient)) {
 	t.Helper()
+	withRelationConnections(t, nil, run)
+}
+
+func withRelationConnections(t *testing.T, reserve func(*testing.T, context.Context, string) string, run func(*testing.T, *combatClock, *conformance.PlayClient)) {
+	t.Helper()
 	const a, b = "RelPilot", "RelGuest"
 	hosts := requireBlackboxFiles(t, map[string]string{"gamemode": "creative", "view-distance": "2", "simulation-distance": "2", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor(a, b)}, func(s *server.Server) {
 		s.GameMode = server.GameModeCreative
@@ -29,11 +34,15 @@ func withRelationPair(t *testing.T, run func(*testing.T, *combatClock, *conforma
 		t.Run(host.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 			defer cancel()
+			guestAddr := host.addr
+			if reserve != nil {
+				guestAddr = reserve(t, ctx, host.addr)
+			}
 			c := compactSaveOpen(t, ctx, host.addr, 776, a)
 			defer c.Close()
 			d := &combatClock{t: t, peer: c}
 			d.freezeAt(2, 2.5, -60, 8.5, map[[2]int32]bool{{0, 0}: true})
-			q := compactSaveOpen(t, ctx, host.addr, 776, b)
+			q := compactSaveOpen(t, ctx, guestAddr, 776, b)
 			defer q.Close()
 			d.command("tp RelGuest 3.5 -60 8.5 0 0", "commands.teleport.success.location.single")
 			movingBorderReply(t, capturePlayCommand(t, q, "execute if entity @s[x=3.5,y=-60,z=8.5,distance=..0.00001]"), "commands.execute.conditional.pass_count")

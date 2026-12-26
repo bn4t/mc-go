@@ -793,8 +793,13 @@ func (sess *Session) setPos(x, y, z float64, yaw, pitch float32, onGround bool) 
 	sess.playerRecord.markStateDirty()
 }
 
-// handleConn runs handshake dispatch, then the phase state machine.
+// handleConn accepts an individual connection without a listener.
 func (s *Server) handleConn(c net.Conn) {
+	s.handleAcceptedConn(c, s.nextID.Add(1))
+}
+
+// handleAcceptedConn runs handshake dispatch, then the phase state machine.
+func (s *Server) handleAcceptedConn(c net.Conn, id int64) {
 	// Serialize admission with shutdown before adding to its connection wait.
 	s.runtimeMu.Lock()
 	if s.shuttingDown.Load() {
@@ -806,7 +811,7 @@ func (s *Server) handleConn(c net.Conn) {
 	s.runtimeMu.Unlock()
 	defer s.connections.Done()
 	sess := &Session{
-		id:     s.nextID.Add(1),
+		id:     id,
 		server: s,
 		conn:   c,
 		done:   make(chan struct{}),

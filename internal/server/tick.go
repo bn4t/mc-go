@@ -730,14 +730,15 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 	}
 	var mapCarriers map[int32][]*Session
 	var gliding []playerGlideFrame
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
+	// The first eligible connection to touch a drop gets first choice
+	// of the stack. Keep all effects of one player frame together.
+	for _, sess := range s.playSessionsOrdered() {
 		if !sess.gameplayTickReady() {
-			return true
+			continue
 		}
 		if idleTimeoutMinutes > 0 && now.Sub(sess.lastPlayerAction)/time.Minute >= idleTimeoutMinutes {
 			s.disconnectPlayOwned(sess, translatable("multiplayer.disconnect.idling"), "Idle timeout")
-			return true
+			continue
 		}
 		if sess.terrainGraceFrames < loadedGraceFrames {
 			sess.terrainGraceFrames++
@@ -856,8 +857,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			}
 			mapCarriers[id] = append(mapCarriers[id], sess)
 		}
-		return true
-	})
+	}
 	s.updateMapCarriers(mapCarriers)
 	s.playerCollisionScaleTick()
 	s.playerHealthAttributeTick()

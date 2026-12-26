@@ -606,8 +606,12 @@ between the collect animation and item removal. If only part fits,
 the remaining items stay on the ground. Pickups respect custom stack
 limits. A drop of three fresh iron swords fills three slots. If all
 three arrive in one drop with damage already on them, they go into
-one empty slot together. The order of simultaneous
-pickups across section boundaries remains unverified.
+one empty slot together.
+
+When two players can reach the same drop, the first eligible connection
+gets the first chance to take it. The second player can pick up what
+remains. This order holds even if the first connection finishes login
+last. Pickup order across section boundaries remains unverified.
 Measured contact
 physics now preserves tiny free movement, clips near-plane contacts and retains
 slime bounce support when collision leaves a small gap above the surface.
