@@ -501,7 +501,10 @@ Selected blocks also copy lock predicates and pending loot without
 opening the container. The creative slot packet accepts both components.
 Tagged brewing stands, crafters and comparators keep their settings
 when picked. A tagged replacement clears omitted settings, including
-slot locks and timers. Hand placement restores copied inventories,
+slot locks and timers. The crafter menu reports all nine slot settings
+and the trigger state on opening.
+
+Hand placement restores copied inventories,
 lock predicates, pending loot and supported machine settings. The
 inventory is limited to the destination size. Hoppers keep pending loot
 through picks and placement. An eligible transfer tick, direct slot access

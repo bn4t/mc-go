@@ -41,6 +41,7 @@ func TestCrafterWireParity(t *testing.T) {
 
 	run := func(addr string) *wire {
 		out := &wire{props: map[int16]int16{}, phases: map[string]*phase{}}
+		var openAcks int
 		cur := "join"
 		out.phases[cur] = &phase{}
 		fold := func(pkts []usePkt) {
@@ -48,6 +49,14 @@ func TestCrafterWireParity(t *testing.T) {
 			for _, p := range pkts {
 				r := protocol.NewPacketReader(p.data)
 				switch p.id {
+				case server.IDPlayBlockChangedAck:
+					if cur == "open" {
+						seq, err := r.VarInt()
+						if err != nil || r.Remaining() != 0 || seq != 1 {
+							t.Fatalf("%s: malformed opening acknowledgment %x", addr, p.data)
+						}
+						openAcks++
+					}
 				case server.IDPlayOpenScreen:
 					wv, e1 := r.VarInt()
 					menu, e2 := r.VarInt()
@@ -59,8 +68,17 @@ func TestCrafterWireParity(t *testing.T) {
 					wv, e0 := r.VarInt()
 					prop, e1 := r.Short()
 					val, e2 := r.Short()
-					if e0 != nil || e1 != nil || e2 != nil || wv != out.win {
+					if e0 != nil || e1 != nil || e2 != nil || r.Remaining() != 0 {
+						t.Fatalf("%s: malformed crafter property %x", addr, p.data)
+					}
+					if wv != out.win {
 						continue
+					}
+					if cur == "open" {
+						_, seen := out.props[prop]
+						if seen || prop < 0 || prop > 9 || val != 0 {
+							t.Fatalf("%s: initial property %d=%d (repeated %v)", addr, prop, val, seen)
+						}
 					}
 					out.props[prop] = val
 					if prop == 2 {
@@ -127,11 +145,20 @@ func TestCrafterWireParity(t *testing.T) {
 			sendCommand(t, pw, "say SETUP")
 		})
 
+		// Observe both placement and player arrival before use. A pause
+		// in chat traffic can fall inside the initial teleport.
+		awaitState("if block 8 -60 8 minecraft:crafter[orientation=north_up] if entity @s[x=8,y=-60,z=12,dx=1,dy=1,dz=1]", "CRAFTER_READY")
 		step("open", func() {
 			sendUseItemOn(t, pw, 8, -60, 8, 1, 1)
 		})
-		if out.win == 0 {
-			t.Fatalf("%s: crafter menu never opened", addr)
+		// Keep recording the same use until its numbered acknowledgment
+		// and menu arrive. Never click again to recover a missing receipt.
+		openDeadline := time.Now().Add(15 * time.Second)
+		for (out.win == 0 || openAcks == 0 || len(out.props) < 10) && time.Now().Before(openDeadline) {
+			settleUse(t, sink, fold, cur)
+		}
+		if out.win <= 0 || openAcks != 1 || len(out.props) != 10 {
+			t.Fatalf("%s: opening window %d with %d acknowledgments, properties %v", addr, out.win, openAcks, out.props)
 		}
 
 		slotState := func(slot int32, enabled bool) func() {
@@ -209,7 +236,9 @@ func TestCrafterWireParity(t *testing.T) {
 		return out
 	}
 
+	t.Log("observing vanilla crafter")
 	want := run(targets.vanilla)
+	t.Log("observing mc-go crafter")
 	got := run(targets.mcgo)
 
 	check := func(name string, a, b any) {

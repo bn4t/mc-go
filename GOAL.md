@@ -269,6 +269,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       lock and loot compounds, including signed long seeds.
       `TestPickMachineFieldsParity` covers 30 tagged machine edits
       and repeated picks, including replacement at the same position.
+      `TestCrafterWireParity` verifies the opening acknowledgment and
+      all ten initial settings before toggling a slot.
       `TestPickPlaceStorageParity` follows 38 picks through hand placement.
       `TestStoragePlacementOverridesParity` checks 13 further item inputs.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
@@ -37357,3 +37359,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWideItemContainersParity` checks the slot bytes and owner inventory for 24 commands including repeated positions and nested containers. `TestCreativeWideContainerParity` checks seven creative edits, acknowledged placements and the resulting inventories. `TestItemContainerSlotRange` and `TestExtraItemSlotsInSaveGraph` cover both slot profiles, a 257-position rejection, save graphs and pick comparison.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The placement test targets hoppers. Empty defaults on other item families, explicit component removals and further predicates need their own measurements.
+
+## Slice — Crafter menu readiness and initial settings (2026-12-26)
+
+- **Measured** The earlier test could stop before receiving a menu while both server processes were busy. On a separate run of the same archive the test succeeded. A probe that observed both the player and the oriented crafter then received the numbered acknowledgment and the menu on both servers.
+- **Implemented** The test queries the setup state before sending one use. It records the screen, acknowledgment and all ten initial properties before the first toggle. It rejects duplicate initial properties and a malformed or unexpected sequence.
+- **Pinned** `TestCrafterWireParity` retains the checks of toggles, trigger edges, item spawn, insertion and events. `TestCrafterSlotStateWireParity` also exercises a second viewer.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the fixture only. A delayed or missing receipt still fails the test at its deadline.
