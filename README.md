@@ -740,6 +740,11 @@ hit succeeds and applies only the difference. A hit fully covered by
 absorption can still succeed. Use `execute store success` to test the
 outcome. A successful `/damage` returns one regardless of health lost.
 
+Nearby players hear a hurt sound at the victim's feet. The victim's
+client plays its own sound from the damage event. Drowning, fire,
+freezing and sweet berry bushes have distinct sounds. A lethal hit
+plays the death sound.
+
 The player damage rules apply to environmental hits and `/damage`.
 Set `/gamerule minecraft:fall_damage false` to prevent damage from
 falls, ender pearls and stalagmites. A landing still counts toward the

@@ -1,11 +1,13 @@
 package blackbox
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -275,76 +277,63 @@ func TestPlayerHurtSoundParity(t *testing.T) {
 		return out
 	}
 
-	type result struct {
-		heard  [][]voiceSound // per damage type, as Q heard it
-		victim [][]voiceSound // what P heard of its own hits
-		death  []voiceSound
-	}
-	run := func(addr string) result {
-		c1, pr1, pw1 := joinPlayBlackbox(t, addr, "P")
-		defer c1.Close()
-		c2, pr2, pw2 := joinPlayBlackbox(t, addr, "Q")
-		defer c2.Close()
-		_ = c1.SetDeadline(time.Time{})
-		_ = c2.SetDeadline(time.Time{})
-		_ = pw1.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sinkP := newChatSink(pr1, pw1)
-		sinkP.setCaptureLimit(1 << 22)
-		sinkQ := newChatSink(pr2, pw2)
-		sinkQ.setCaptureLimit(1 << 22)
-		time.Sleep(600 * time.Millisecond)
-		for _, cmd := range []string{
-			"gamemode survival P", "gamemode spectator Q",
-			"tp P 0.5 -60 0.5", "tp Q 2 -60 2",
-			"attribute P minecraft:max_health base set 100",
-			"data merge entity P {Health:100f}",
-		} {
-			func() { defer func() { recover() }(); sendCommand(t, pw2, cmd) }()
-			time.Sleep(300 * time.Millisecond)
-		}
-		sinkP.take()
-		sinkQ.take()
-		var r result
-		for _, tp := range types {
-			func() { defer func() { recover() }(); sendCommand(t, pw1, "damage @s 1 minecraft:"+tp) }()
-			time.Sleep(1100 * time.Millisecond)
-			r.heard = append(r.heard, pfilter(voiceSounds(sinkQ.take())))
-			r.victim = append(r.victim, pfilter(voiceSounds(sinkP.take())))
-			// Heal back up for the next leg.
-			func() { defer func() { recover() }(); sendCommand(t, pw1, "data merge entity @s {Health:100f}") }()
-			time.Sleep(300 * time.Millisecond)
-			sinkP.take()
-			sinkQ.take()
-		}
-		func() { defer func() { recover() }(); sendCommand(t, pw1, "damage @s 1000 minecraft:generic_kill") }()
-		time.Sleep(1200 * time.Millisecond)
-		r.death = pfilter(voiceSounds(sinkQ.take()))
-		return r
-	}
-
-	want := run(targets.vanilla)
-	got := run(targets.mcgo)
-	for i, tp := range types {
-		w, g := want.heard[i], got.heard[i]
-		if len(w) != len(g) {
-			t.Errorf("%s: listener saw %v vs %v", tp, w, g)
-			continue
-		}
-		for j := range w {
-			if w[j] != g[j] {
-				t.Errorf("%s: event %d vanilla %+v != mc-go %+v", tp, j, w[j], g[j])
+	for _, host := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 140*time.Second)
+			defer cancel()
+			owner := compactSaveOpen(t, ctx, host.addr, 776, "P")
+			p := &combatClock{t: t, peer: owner}
+			p.freeze()
+			listener := compactSaveOpen(t, ctx, host.addr, 776, "Q")
+			q := &combatClock{t: t, peer: listener, age: p.age}
+			q.command("gamemode survival P", "commands.gamemode.success.other")
+			q.command("gamemode spectator Q", "commands.gamemode.success.self")
+			q.command("tp P 0.5 -60 0.5", "commands.teleport.success.location.single")
+			q.command("tp Q 2 -60 2", "commands.teleport.success.location.single")
+			q.command("attribute P minecraft:max_health base set 100", "commands.attribute.base_value.set.success")
+			q.command("scoreboard objectives add voiceTick minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
+			p.waitForPlayerClock("voiceTick")
+			// Cross the post-login grace period before measuring actual hits.
+			p.waitPlayerFrames("voiceTick", 22)
+			var heard [2][]voiceSound
+			for i, c := range []*combatClock{p, q} {
+				c.extra = []int32{0x74}
+				c.observe = func(f conformance.Packet) {
+					if f.ID == 0x74 || f.ID == 0x75 {
+						line := fmt.Sprintf("%#x:%s", f.ID, f.Data)
+						heard[i] = append(heard[i], pfilter(voiceSounds([]string{line}))...)
+					}
+				}
 			}
-		}
-		if len(w) == 0 {
-			t.Errorf("%s: vanilla emitted no player voice — anchor drifted", tp)
-		}
-		if len(want.victim[i]) != len(got.victim[i]) {
-			t.Errorf("%s: victim self-voice vanilla %v vs mc-go %v", tp, want.victim[i], got.victim[i])
-		}
-	}
-	if len(want.death) != len(got.death) {
-		t.Errorf("death: listener saw %v vs %v", want.death, got.death)
+			for _, tp := range append(types, "generic_kill") {
+				p.waitPlayerFrames("voiceTick", 12)
+				amount := 1
+				if tp == "generic_kill" {
+					amount = 1000
+				}
+				p.command(fmt.Sprintf("damage @s %d minecraft:%s", amount, tp), "commands.damage.success")
+				q.now()
+				p.now()
+				id := int32(1312)
+				switch tp {
+				case "drown":
+					id = 1313
+				case "in_fire", "on_fire":
+					id = 1315
+				case "freeze":
+					id = 1314
+				case "sweet_berry_bush":
+					id = 1316
+				case "generic_kill":
+					id = 1311
+				}
+				want := voiceSound{"0x75", id, 7, 4, -480, 4, 1}
+				if len(heard[0]) != 0 || len(heard[1]) != 1 || heard[1][0] != want {
+					t.Fatalf("%s victim %v, observer %v, want silent victim and observer %+v", tp, heard[0], heard[1], want)
+				}
+				heard = [2][]voiceSound{}
+			}
+		})
 	}
 }
 

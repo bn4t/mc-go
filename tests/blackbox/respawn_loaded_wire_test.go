@@ -157,23 +157,23 @@ func TestPlayerCommandSprintAfterRespawnWireParity(t *testing.T) {
 			sendChatWirePacket(t, peer, server.IDPlayClientStatusSB, []byte{0})
 			wait(server.IDPlayRespawn)
 			wait(server.IDPlaySyncPos)
+			clock := &combatClock{t: t, peer: peer}
 			sprint := func(action int32) []byte {
 				var b protocol.Buffer
 				b.VarInt(peer.EntityID + 10)
 				b.VarInt(action)
 				b.VarInt(-1)
 				sendChatWirePacket(t, peer, server.IDPlayPlayerCommandSB, b.Bytes())
-				time.Sleep(250 * time.Millisecond)
 				var flags []byte
-				for _, p := range capturePlayCommand(t, peer, "version", server.IDPlayEntityMetadata) {
+				clock.observe = func(p conformance.Packet) {
 					if p.ID != server.IDPlayEntityMetadata {
-						continue
+						return
 					}
 					r := protocol.NewPacketReader(p.Data)
 					id, err := r.VarInt()
 					index, indexErr := r.Byte()
 					if err != nil || indexErr != nil || id != peer.EntityID || index != 0 {
-						continue
+						return
 					}
 					serializer, serErr := r.VarInt()
 					flag, flagErr := r.Byte()
@@ -182,6 +182,17 @@ func TestPlayerCommandSprintAfterRespawnWireParity(t *testing.T) {
 					}
 					flags = append(flags, flag)
 				}
+				// Keep the world running across the unloaded and loaded commands.
+				// Both the no-op and the exact metadata cases need a witnessed
+				// tracker pass before the next action can start.
+				target := clock.now() + 6
+				deadline := time.Now().Add(10 * time.Second)
+				for clock.now() < target {
+					if time.Now().After(deadline) {
+						t.Fatalf("sprint %d did not reach world tick %d", action, target)
+					}
+				}
+				clock.observe = nil
 				return flags
 			}
 			for _, b := range sprint(1) {
