@@ -511,6 +511,44 @@ func TestPlayerThrowCraftStateWrap(t *testing.T) {
 	}
 }
 
+func TestPlayerStackLimitClicks(t *testing.T) {
+	for _, version := range []int32{775, 776} {
+		for _, limit := range []int32{2, 5, 65, 99} {
+			s := New("unused")
+			t.Cleanup(s.Stop)
+			p := placeSession(t, s, "PatchClick", .5, 70, .5)
+			v, _ := javaProfileFor(version)
+			p.ver = v.version
+			p.setMode(GameModeCreative)
+			stack := ItemStack{ID: world.ItemIDs["stick"], Count: 1, Limits: ItemLimits{MaxStackSize: limit}}
+			p.inv[36] = stack
+			p.inv[9] = stack.withCount(limit - 1)
+			p.inv[10] = ItemStack{ID: stack.ID, Count: 1}
+			p.invState.Store(32766)
+			click := func(slot int16, button byte, mode int32) {
+				s.handleClickContainer(p, clickPacket(t, p, slot, button, mode))
+			}
+			click(36, 2, 3)
+			if p.carried != stack.withCount(limit) || p.inv[36] != stack {
+				t.Fatalf("profile %d clone cap %d got %d", version, limit, p.carried.Count)
+			}
+			click(9, 0, 0)
+			click(9, 1, 0)
+			if p.inv[9] != stack.withCount(limit) || p.carried != stack.withCount(limit-1) {
+				t.Fatalf("profile %d cap %d target %d left %d", version, limit, p.inv[9].Count, p.carried.Count)
+			}
+			click(36, 0, 0)
+			if p.inv[36] != stack.withCount(limit) || !p.carried.Empty() {
+				t.Fatalf("profile %d merge cap %d", version, limit)
+			}
+			click(36, 0, 1)
+			if !p.inv[36].Empty() || p.inv[10].Count != 1 || p.inv[11] != stack.withCount(limit) {
+				t.Fatalf("profile %d quick move cap %d got %d, %d", version, limit, p.inv[10].Count, p.inv[11].Count)
+			}
+		}
+	}
+}
+
 func TestPlayerCollectAndCloneStateWrap(t *testing.T) {
 	s := New("unused")
 	p := placeSession(t, s, "CloneWrap", .5, 70, .5)

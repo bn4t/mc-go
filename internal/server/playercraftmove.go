@@ -11,7 +11,7 @@ func (sess *Session) movePlayerStackLocked(stack ItemStack, first, last int, tou
 	if first > last {
 		step = -1
 	}
-	limit := maxStackOfID(stack.ID)
+	limit := stack.stackLimit()
 	for _, merge := range []bool{true, false} {
 		for slot := first; slot != last+step; slot += step {
 			dst := &sess.inv[slot]

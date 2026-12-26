@@ -1966,6 +1966,9 @@ collects matching stacks, visiting partial stacks first. Ingredients can
 join the stack. The recipe output stays in the grid. In Creative mode,
 middle-clicking an item with an empty cursor copies a full stack. Copying
 a 2×2 result leaves the ingredients and crafting statistic unchanged.
+Player inventory clicks use the item's custom stack limit, including
+Shift-click, drag, double-click and Creative copies. For example, moving
+four sticks onto three with a limit of five leaves two on the cursor.
 
 On 26.2, the server checks the client's inventory predictions for damage,
 repair cost, literal names, enchantments, map IDs, map colors, target markers,

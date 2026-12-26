@@ -94,7 +94,7 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet, stalePl
 	if cur.Empty() || !get(int(slot)).Empty() && gestureSlotMayPickup(sess, w, int(slot)) {
 		return true
 	}
-	limit := maxStackOfID(cur.ID)
+	limit := cur.stackLimit()
 	for pass := 0; pass < 2 && cur.Count < limit; pass++ {
 		for n := 0; n < size && cur.Count < limit; n++ {
 			sl := n
@@ -105,7 +105,7 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet, stalePl
 				continue
 			}
 			it := get(sl)
-			if it.Empty() || !it.Stackable(cur) || pass == 0 && it.Count == maxStackOfID(it.ID) {
+			if it.Empty() || !it.Stackable(cur) || pass == 0 && it.Count == it.stackLimit() {
 				continue
 			}
 			taken := s.gestureTakeSlot(sess, w, sl, it.Count, limit-cur.Count, &changes)

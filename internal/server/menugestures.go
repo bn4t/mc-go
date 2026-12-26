@@ -86,7 +86,7 @@ func gestureSlotMax(w *openWindow, slot int, it ItemStack) int32 {
 	if w != nil && w.container != nil {
 		return w.container.spec.slotMax(slot, it)
 	}
-	return maxStackOfID(it.ID)
+	return it.stackLimit()
 }
 
 func gestureSlotMayPickup(sess *Session, w *openWindow, slot int) bool {

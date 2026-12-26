@@ -138,7 +138,7 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 			return false
 		}
 		it := get(sl)
-		return it.Empty() || it.Stackable(cur) && it.Count <= maxStackOfID(cur.ID)
+		return it.Empty() || it.Stackable(cur) && it.Count <= cur.stackLimit()
 	}
 	if phase == 1 {
 		sl := int(slot)
@@ -167,7 +167,7 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 		share = 1
 	}
 	if kind == 2 {
-		share = maxStackOfID(cur.ID)
+		share = cur.stackLimit()
 	}
 	// Vanilla delegates a single selected cell to ordinary pickup. Its
 	// creative middle-button pickup is inert, even in creative mode.

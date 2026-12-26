@@ -1002,6 +1002,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   per stack and defers partial Survival inserts to the player pass;
   `/clear` and `/item replace` track independent player and merchant
   revisions, including hidden equipment, 2×2 preview and cursor updates.
+  `TestPlayerStackLimitsParity` checks 77 clicks across 22 inventory
+  setups with effective stack limits, including splits, drag, quick move,
+  pickup-all and Creative cloning.
   `TestGrindstoneParity` checks all 43 clicks, cursor corrections and
   six takes with event position and actual XP paid.
   ground pickups update visible slots between animation and removal;
@@ -37127,3 +37130,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestContestedPickupParity` checks 36 drops including mirrored positions, repeated overlaps, reach edges, spectator and creative players, partial insertion and full storage. `TestStaggeredPickupParity` checks 32 drops with the first connection completing login second. Each records both selected stacks, the collecting entity, amount, slot bytes and removal. `TestPickupInConnectionOrder` fills three inventories across two drops with reversed admission order.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two players and drop occupy the same section. This does not settle ordering across sections or after dimension changes.
+
+## Slice — custom stack sizes in player inventory clicks (2026-12-26)
+
+- **Measured** A stack capped at five accepts only two more when it already holds three. Double-click visits partly filled stacks first, using each stack's own maximum. Creative cloning a stick capped at 99 produces 99. A stick with the maximum removed clones as one. The original server diverged in each of 22 sequences.
+- **Implemented** Use the effective stack size for merging, quick moves, both directions of collection, drag eligibility and distribution, and Creative copies. Keep equipment slot restrictions. Guard against a negative transfer into a destination already above capacity.
+- **Pinned** `TestPlayerStackLimitsParity` sends 77 clicks with empty predictions. It checks all slot and cursor bodies, including 199 revisions, and compares the typed player inventory after each of 22 setups and every click. `TestPlayerStackLimitClicks` checks both protocol profiles with four limits, a nonmatching stack and revision wrap.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the player menu. Individual storage and workstation transfers, recipes and machine insertion have separate paths.

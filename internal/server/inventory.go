@@ -1637,7 +1637,7 @@ func creativeClone(sess *Session, carried, it ItemStack, button byte) (ItemStack
 		return ItemStack{}, false
 	}
 	out := it
-	out.Count = maxStackOfID(it.ID)
+	out.Count = it.stackLimit()
 	return out, true
 }
 
@@ -1768,7 +1768,7 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 				sess.inv[slot] = cur
 				sess.carried = ItemStack{}
 			} else if target.Stackable(cur) {
-				room := maxStackOfID(target.ID) - target.Count
+				room := max(0, target.stackLimit()-target.Count)
 				move := cur.Count
 				if move > room {
 					move = room
@@ -1798,7 +1798,7 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 				if sess.carried.Count <= 0 {
 					sess.carried = ItemStack{}
 				}
-			} else if target.Stackable(cur) && target.Count < maxStackOfID(target.ID) {
+			} else if target.Stackable(cur) && target.Count < target.stackLimit() {
 				sess.inv[slot].Count++
 				sess.carried.Count--
 				if sess.carried.Count <= 0 {
@@ -2007,7 +2007,10 @@ func (s *Server) quickMoveLocked(sess *Session, slot int16, from, to int16, touc
 		if !sess.inv[i].Stackable(moving) {
 			continue
 		}
-		room := maxStackOfID(sess.inv[i].ID) - sess.inv[i].Count
+		room := sess.inv[i].stackLimit() - sess.inv[i].Count
+		if room <= 0 {
+			continue
+		}
 		move := moving.Count
 		if move > room {
 			move = room
@@ -2022,7 +2025,7 @@ func (s *Server) quickMoveLocked(sess *Session, slot int16, from, to int16, touc
 			continue
 		}
 		put := moving.Count
-		if limit := maxStackOfID(moving.ID); put > limit {
+		if limit := moving.stackLimit(); put > limit {
 			put = limit
 		}
 		sess.inv[i] = moving.withCount(put)
