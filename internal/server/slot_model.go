@@ -41,7 +41,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		if err != nil {
 			return ItemStack{}, err
 		}
-		if (added > 1 || typ == compGlider) && typ >= 0 && typ <= 255 {
+		if (added > 1 || typ == compGlider || typ == compWeapon) && typ >= 0 && typ <= 255 {
 			order = append(order, byte(typ))
 		}
 		switch typ {
@@ -295,6 +295,8 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 			it.Glider = gliderRemoved
 		case compEquippable:
 			it.Equippable = equipmentRemoved
+		case compWeapon:
+			it.Weapon = WeaponPatch{Removed: true}
 		case compUseCooldown:
 			it.UseCooldown = UseCooldownPatch{Removed: true}
 		case compSwingAnimation:
@@ -320,6 +322,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 	}
 	it.normalizeWritableBook()
 	it.normalizeSwingAnimation()
+	it.normalizeWeapon()
 	it.normalizeUseCooldown()
 	it.normalizeEquippable()
 	it.normalizeGlider()

@@ -18,6 +18,24 @@ type savedHotbarItemBB struct {
 
 type savedHotbarBB []savedHotbarItemBB
 
+// The live SNBT reader exposes numeric values as doubles. Keep
+// the exact numeric tag types for the separate on-disk comparison.
+func hotbarQueryValue(v any) any {
+	switch n := v.(type) {
+	case int32:
+		return float64(n)
+	case float32:
+		return float64(n)
+	case map[string]any:
+		fields := make(map[string]any, len(n))
+		for k, child := range n {
+			fields[k] = hotbarQueryValue(child)
+		}
+		return fields
+	}
+	return v
+}
+
 // Verify both live /data output and the typed Inventory list after each
 // process has exited. A successful command alone cannot witness a save.
 func exchangeHotbarBB(t *testing.T, name string, first, next savedHotbarBB) {
@@ -32,14 +50,10 @@ func exchangeHotbarBB(t *testing.T, name string, first, next savedHotbarBB) {
 				st["Slot"] = int8(i)
 			}
 			if len(r.components) > 0 {
-				fields := make(map[string]any, len(r.components))
-				for k, v := range r.components {
-					if n, ok := v.(int32); ok && !disk {
-						v = float64(n)
-					}
-					fields[k] = v
+				st["components"] = r.components
+				if !disk {
+					st["components"] = hotbarQueryValue(r.components)
 				}
-				st["components"] = fields
 			}
 			out = append(out, st)
 		}

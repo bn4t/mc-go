@@ -675,15 +675,8 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	} else if e, ok := it.Equippable.override(); ok {
 		comps["minecraft:equippable"] = e.nbtValue()
 	}
-	if cd := it.UseCooldown; cd.Removed {
-		comps["!minecraft:use_cooldown"] = map[string]any{}
-	} else if cd.Seconds > 0 {
-		value := map[string]any{"seconds": cd.Seconds}
-		if cd.Group != "" {
-			value["cooldown_group"] = cd.Group
-		}
-		comps["minecraft:use_cooldown"] = value
-	}
+	it.Weapon.addToComponents(comps)
+	it.UseCooldown.addToComponents(comps)
 	if it.SwingSet {
 		animation := make(map[string]any)
 		if it.SwingType != swingWhack && it.SwingType >= 0 && it.SwingType < int32(len(swingAnimationNames)) {

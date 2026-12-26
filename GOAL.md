@@ -1593,6 +1593,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestEquippableWireParity` and `TestCreativeEquippableParity`
       check equipment component overrides and removals, canonical
       values, slot bytes, query text and rejected mutations.
+      `TestWeaponComponentParity` checks patches, item hovers and errors.
+      `TestWeaponCostParity` checks use, wear and break events.
+      `TestWeaponNativeHandoff` exchanges four typed stacks in both directions.
       `TestCreativeComponentFramingParity` and `TestCreativeComponentValuesParity`
       check field boundaries, duplicate precedence and slot coercion.
       `TestRepairCostComponentParity` checks numeric conversion and
@@ -37062,3 +37065,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMobDamageGraceParity` checks commands, typed health and motion, event payloads, hurt sounds and the ordered movement and metadata sequence across seven sources. `TestCritSweepParity` now requires silence for the overlapping weak hit. `TestMobRepeatHitPackets` exercises snapshot input and the 11 versus 10 remaining hurt ticks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These stationary cows have no armor or resistance. The comparison does not cover every species, projectile bonus or status interaction.
+
+## Slice — weapon components and melee wear (2026-12-26)
+
+- **Measured** The 26.2 item reports define 44 weapons. Sixteen cost one point per hit, 21 cost two and seven axes cost two with a five-second blocking delay. An empty component costs one. An explicit zero still awards a use on a hit. Removal suppresses it. Creative input validates the last surviving value and rejects negative zero in the raw duration field.
+- **Implemented** Regenerate the defaults from the item reports. Preserve the patch through item commands, typed hover data, creative slots, inventory prediction, saves and reloads. Apply wear on a successful attack using the effective cost and the bounded starting damage. Signed overflow can reset the damage to zero.
+- **Pinned** `TestWeaponComponentParity` compares 35 ordered slot updates and clears, selected items and typed hovers, then 16 errors with a stone control. `TestWeaponCostParity` compares 12 Survival hits, including sticks, overflow and break events. The creative tests add 14 framing cases and nine value checks. `TestWeaponNativeHandoff` moves four hotbar stacks from vanilla to Go and four changed stacks back. The Go tests cover both slot profiles and nine reference component checksums.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Activation against a blocking player, spear attacks and ranged use need separate checks.

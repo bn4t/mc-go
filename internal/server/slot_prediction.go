@@ -131,6 +131,8 @@ func (p hashedSlotPrediction) matches(actual ItemStack) bool {
 			actual.Glider = 0
 		case kind == compEquippable && actual.Equippable == equipmentRemoved:
 			actual.Equippable = ""
+		case kind == compWeapon && actual.Weapon.Removed:
+			actual.Weapon = WeaponPatch{}
 		case kind == compUseCooldown && actual.UseCooldown.Removed:
 			actual.UseCooldown = UseCooldownPatch{}
 		case kind == compSwingAnimation && actual.SwingRemoved:
@@ -185,6 +187,20 @@ func (it *ItemStack) takePredictionChecksum(kind int32) (uint32, bool) {
 		n, set := it.BottleAmp, it.BottleAmpSet
 		it.BottleAmp, it.BottleAmpSet = 0, false
 		return slotIntChecksum(n), set
+	case compWeapon:
+		w := it.Weapon
+		if !w.Set {
+			return 0, false
+		}
+		var pairs []uint64
+		if w.Damage != 1 {
+			pairs = append(pairs, uint64(slotStringChecksum("item_damage_per_attack"))<<32|uint64(slotIntChecksum(w.Damage)))
+		}
+		if math.Float32bits(w.DisableSeconds) != 0 {
+			pairs = append(pairs, uint64(slotStringChecksum("disable_blocking_for_seconds"))<<32|uint64(slotNumberChecksum(10, math.Float32bits(w.DisableSeconds))))
+		}
+		it.Weapon = WeaponPatch{}
+		return slotMapChecksum(pairs), true
 	case compUseCooldown:
 		p := it.UseCooldown
 		if p.Seconds <= 0 {

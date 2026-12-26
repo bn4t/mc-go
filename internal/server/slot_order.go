@@ -32,7 +32,7 @@ func (it *ItemStack) rememberComponentKeys(keys []string) {
 // Keep the original additions for equipment that can acquire
 // damage after the first flight or successful enchanted strike.
 func (it ItemStack) keepOrderForWear() bool {
-	return it.Damage == 0 && (it.Glider == gliderAdded || it.Ench != "")
+	return it.Damage == 0 && (it.Glider == gliderAdded || it.Ench != "" || it.Weapon.Set)
 }
 
 func (it *ItemStack) rememberPatchOrder(order string) {

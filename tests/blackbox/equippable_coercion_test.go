@@ -16,6 +16,15 @@ func TestCreativeComponentValuesParity(t *testing.T) {
 		// Clear to a distinct sentinel after every write so that ignoring a
 		// repeated or noncanonical representation cannot satisfy the next check.
 		for _, tc := range []struct{ name, body, want string }{
+			{"weapon_no_cost", "010101001d050000000000", `{components: {"minecraft:weapon": {item_damage_per_attack: 0}}, count: 1, id: "minecraft:stone"}`},
+			{"weapon_base", "010101001d05013f800000", `{components: {"minecraft:weapon": {disable_blocking_for_seconds: 1.0f}}, count: 1, id: "minecraft:stone"}`},
+			{"weapon_pad", "010101001d06023f80000000", `{components: {"minecraft:weapon": {item_damage_per_attack: 2, disable_blocking_for_seconds: 1.0f}}, count: 1, id: "minecraft:stone"}`},
+			{"weapon_overridden", "010102001d09ffffffff0f000000001d05013f800000", `{components: {"minecraft:weapon": {disable_blocking_for_seconds: 1.0f}}, count: 1, id: "minecraft:stone"}`},
+			{"weapon_removed", "010101011d0501bf8000001d", `{count: 1, id: "minecraft:stone"}`},
+			{"weapon_axe", "01c20701001d050240a00000", `{count: 1, id: "minecraft:iron_axe"}`},
+			{"weapon_sword", "01bf0700011d", `{components: {"!minecraft:weapon": {}}, count: 1, id: "minecraft:iron_sword"}`},
+			{"weapon_sword_both", "01bf0701011d05027f8000001d", `{components: {"!minecraft:weapon": {}}, count: 1, id: "minecraft:iron_sword"}`},
+			{"weapon_stone_mixed", "010102001d05073e800000130102", `{components: {"minecraft:weapon": {item_damage_per_attack: 7, disable_blocking_for_seconds: 0.25f}, "minecraft:repair_cost": 2}, count: 1, id: "minecraft:stone"}`},
 			{"glider", "01e30701002200", `{components: {"minecraft:glider": {}}, count: 1, id: "minecraft:iron_chestplate"}`},
 			{"glider_padding", "010101002202dead", `{components: {"minecraft:glider": {}}, count: 1, id: "minecraft:stone"}`},
 			{"glider_noop", "01fa0601002200", `{count: 1, id: "minecraft:elytra"}`},

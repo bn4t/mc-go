@@ -70,7 +70,10 @@ func (s *Server) wearStackWithUpdate(sess *Session, damage int32, lookup func() 
 		sess.invMu.Unlock()
 		return
 	}
-	it.Damage += unbreakingReduce(it, name, damage)
+	// The integer sum can wrap for a command-supplied wear cost.
+	// Read the current damage within the item's limits, then clamp
+	// the signed result when writing it back.
+	it.Damage = max(0, min(maxDmg, it.Damage)+unbreakingReduce(it, name, damage))
 	empt := it.Damage >= maxDmg
 	if empt {
 		*target = ItemStack{}
@@ -196,13 +199,13 @@ func (s *Server) attackWearForMenu(sess *Session, menuUpdate bool) {
 	if !ok {
 		return
 	}
-	dpa, ok := itemWeaponDamagePerAttack[name]
+	weapon, ok := it.weapon(name)
 	if !ok {
 		return
 	}
 	sess.addItemStat(statUsed, it.ID, 1)
 	slot := invSlotForHotbar(sess.held.Load())
-	s.wearStackWithUpdate(sess, dpa, func() (*ItemStack, int16) { return &sess.inv[slot], slot }, menuUpdate)
+	s.wearStackWithUpdate(sess, weapon.Damage, func() (*ItemStack, int16) { return &sess.inv[slot], slot }, menuUpdate)
 }
 
 // bypassesArmor lists the damage types vanilla tags

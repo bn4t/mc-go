@@ -943,6 +943,13 @@ fields. When a type occurs more than once, the last value or removal wins.
 An unknown equipment slot number selects the main hand. An unknown entity
 type tag causes a disconnect.
 
+The `weapon` component controls wear on a landed melee hit. For example,
+`/give @s iron_sword[weapon={item_damage_per_attack:4}]` spends four
+durability points per hit. A cost of zero still counts a weapon use.
+`[!weapon]` removes both the cost and that use. The server preserves
+`disable_blocking_for_seconds` in slots and saves. The effect of this
+value on a blocking player remains unverified.
+
 Repair cost zero uses the item's default. Explicit removal with
 `[!repair_cost]` survives inventory transfers and native player saves.
 An anvil or grindstone writes a fresh repair cost when it produces an

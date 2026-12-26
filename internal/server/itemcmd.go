@@ -457,6 +457,8 @@ func stackHoverComponents(st ItemStack) map[string]any {
 		m["minecraft:damage"] = st.Damage
 	}
 	st.Glider.addToComponents(m)
+	st.Weapon.addToComponents(m)
+	st.UseCooldown.addToComponents(m)
 	if st.RepairCostRemoved {
 		m["!minecraft:repair_cost"] = map[string]any{}
 	} else if st.RepairCost != 0 {
@@ -1173,6 +1175,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	patch.Count = count
 	patch.normalizeWritableBook()
 	patch.normalizeSwingAnimation()
+	patch.normalizeWeapon()
 	patch.normalizeUseCooldown()
 	patch.normalizeEquippable()
 	patch.normalizeGlider()
@@ -1238,6 +1241,9 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:repair_cost")), false
 			}
 			seenRepairCost = true
+		}
+		if component == "weapon" && (it.Weapon.Set || it.Weapon.Removed) {
+			return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:weapon")), false
 		}
 		if component == "glider" && it.Glider != 0 {
 			return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:glider")), false
@@ -1331,6 +1337,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				it.Glider = gliderRemoved
 			case "equippable":
 				it.Equippable = equipmentRemoved
+			case "weapon":
+				it.Weapon = WeaponPatch{Removed: true}
 			case "use_cooldown":
 				it.UseCooldown = UseCooldownPatch{Removed: true}
 			case "swing_animation":
@@ -1727,6 +1735,10 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 		case "equippable":
 			if message := it.setEquippable(snbtToValue(vtag)); message != "" {
 				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:equippable", message), false
+			}
+		case "weapon":
+			if message := it.setWeapon(vtag); message != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:weapon", message), false
 			}
 		case "use_cooldown":
 			if message := it.setUseCooldown(vtag); message != "" {

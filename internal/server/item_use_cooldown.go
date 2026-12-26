@@ -61,6 +61,18 @@ func (s *Server) applyUseCooldown(sess *Session, st ItemStack, name string) {
 	}
 }
 
+func (cd UseCooldownPatch) addToComponents(comps map[string]any) {
+	if cd.Removed {
+		comps["!minecraft:use_cooldown"] = map[string]any{}
+	} else if cd.Seconds > 0 {
+		value := map[string]any{"seconds": cd.Seconds}
+		if cd.Group != "" {
+			value["cooldown_group"] = cd.Group
+		}
+		comps["minecraft:use_cooldown"] = value
+	}
+}
+
 func (p UseCooldownPatch) write(b *protocol.Buffer) {
 	b.Float(p.Seconds)
 	b.Bool(p.Group != "")

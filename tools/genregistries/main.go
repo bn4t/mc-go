@@ -683,7 +683,11 @@ func writeWear(reports string) {
 		fatalf("read components dir: %v", err)
 	}
 	tool := map[string]int{}
-	weapon := map[string]int{}
+	type weaponProfile struct {
+		damage  int
+		disable float64
+	}
+	weapon := map[string]weaponProfile{}
 	hurtExempt := map[string]int{}
 	equippable := map[string]int{}
 	prototypes := make(map[string]map[string]any)
@@ -713,7 +717,8 @@ func writeWear(reports string) {
 			if v, ok := w["item_damage_per_attack"].(float64); ok {
 				dpa = int(v)
 			}
-			weapon[name] = dpa
+			seconds, _ := w["disable_blocking_for_seconds"].(float64)
+			weapon[name] = weaponProfile{damage: dpa, disable: seconds}
 		}
 		if eq, ok := c["minecraft:equippable"].(map[string]any); ok {
 			equippable[name] = 1
@@ -750,11 +755,17 @@ func writeWear(reports string) {
 	b.WriteString("var itemToolDamagePerBlock = map[string]int32{\n")
 	writeSorted(&b, tool, func(v int) string { return fmt.Sprintf("%d", v) })
 	b.WriteString("}\n\n")
-	b.WriteString("// itemWeaponDamagePerAttack is each weapon item's\n")
-	b.WriteString("// item_damage_per_attack: the durability points a landed hit\n")
-	b.WriteString("// costs (minecraft:weapon's item_damage_per_attack, default 1).\n")
-	b.WriteString("var itemWeaponDamagePerAttack = map[string]int32{\n")
-	writeSorted(&b, weapon, func(v int) string { return fmt.Sprintf("%d", v) })
+	b.WriteString("// itemWeapons holds the two default minecraft:weapon fields.\n")
+	b.WriteString("var itemWeapons = map[string]weaponSpec{\n")
+	weaponNames := make([]string, 0, len(weapon))
+	for name := range weapon {
+		weaponNames = append(weaponNames, name)
+	}
+	sort.Strings(weaponNames)
+	for _, name := range weaponNames {
+		w := weapon[name]
+		fmt.Fprintf(&b, "\t%q: {Damage: %d, DisableSeconds: %g},\n", name, w.damage, w.disable)
+	}
 	b.WriteString("}\n\n")
 	b.WriteString("// itemHurtWearExempt lists equippable items whose\n")
 	b.WriteString("// damage_on_hurt is false: they never lose durability when the\n")

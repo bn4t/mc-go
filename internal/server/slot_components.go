@@ -108,6 +108,20 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 			return err
 		}
 		return e.write(b, t.target.protocol)
+	case compWeapon:
+		// Creative patches can overwrite or remove an earlier entry.
+		// Check the component bounds when reading the final value.
+		n, err := r.VarInt()
+		if err != nil {
+			return err
+		}
+		seconds, err := r.Int()
+		if err != nil {
+			return err
+		}
+		b.VarInt(n)
+		b.Int(seconds)
+		return nil
 	case compUseCooldown:
 		p, err := readUseCooldown(r)
 		if err != nil {

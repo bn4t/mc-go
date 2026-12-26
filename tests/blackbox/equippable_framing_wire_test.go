@@ -22,6 +22,20 @@ func TestCreativeComponentFramingParity(t *testing.T) {
 			// Each fixture starts with a count and item ID, then the complete
 			// length-prefixed patch. Extra bytes after the patch are an error.
 			for _, tc := range []struct{ name, raw, want string }{
+				{"weapon_no_cost", "010101001d050000000000", ""},
+				{"weapon_base", "010101001d05013f800000", ""},
+				{"weapon_pad", "010101001d06023f80000000", ""},
+				{"weapon_negative", "010101001d09ffffffff0f00000000", invalid},
+				{"weapon_short", "010101001d0401000000", invalid},
+				{"weapon_duration_neg", "010101001d0501bf800000", invalid},
+				{"weapon_duration_neg_zero", "010101001d050180000000", invalid},
+				{"weapon_duration_nan", "010101001d05017fc00000", invalid},
+				{"weapon_duration_infinity", "010101001d05017f800000", invalid},
+				{"weapon_duration_neginf", "010101001d0501ff800000", invalid},
+				{"weapon_duration_subnormal", "010101001d050100000001", ""},
+				{"weapon_overridden", "010102001d09ffffffff0f000000001d05013f800000", ""},
+				{"weapon_removed", "010101011d0501bf8000001d", ""},
+				{"weapon_sticky", "01ce0701001d05023f800000", ""},
 				{"default", "01010100200c07470000000101010000a40b", ""},
 				{"slot_eight", "01010100200c08470000000101010000a40b", ""},
 				{"slot_minus_one", "010101002010ffffffff0f470000000101010000a40b", ""},

@@ -43,6 +43,7 @@ type ItemStack struct {
 	RepairCostRemoved bool             `json:"repair_cost_removed,omitempty"`
 	Glider            gliderPatch      `json:"glider,omitempty"`
 	Equippable        equipmentPatch   `json:"equippable,omitempty"`
+	Weapon            WeaponPatch      `json:"weapon,omitzero"`
 	UseCooldown       UseCooldownPatch `json:"use_cooldown,omitzero"`
 	// SwingSet and SwingRemoved distinguish a patch from the item prototype.
 	SwingType     int32 `json:"swing_type,omitempty"`
@@ -249,6 +250,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
 		it.SwingSet == other.SwingSet && it.SwingRemoved == other.SwingRemoved &&
 		it.Glider == other.Glider && it.Equippable == other.Equippable &&
+		it.Weapon == other.Weapon &&
 		it.UseCooldown == other.UseCooldown &&
 		it.Name == other.Name && it.NameComp == other.NameComp && it.BlockEntityData == other.BlockEntityData && it.CustomData == other.CustomData && it.Ench == other.Ench &&
 		it.StoredEnch == other.StoredEnch && it.Bees == other.Bees &&
@@ -562,6 +564,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if blockEntityData != nil {
 		add++
 	}
+	if it.Weapon.Set {
+		add++
+	}
 	if it.UseCooldown.Seconds > 0 {
 		add++
 	}
@@ -588,6 +593,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		removed++
 	}
 	if it.InstrumentRemoved {
+		removed++
+	}
+	if it.Weapon.Removed {
 		removed++
 	}
 	if it.UseCooldown.Removed {
@@ -880,6 +888,10 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(compDyedColor)
 		b.Int(it.DyedColor)
 	}
+	if it.Weapon.Set {
+		b.VarInt(compWeapon)
+		it.Weapon.write(b)
+	}
 	if it.UseCooldown.Seconds > 0 {
 		b.VarInt(compUseCooldown)
 		it.UseCooldown.write(b)
@@ -898,6 +910,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	if it.RepairCostRemoved {
 		b.VarInt(compRepairCost)
+	}
+	if it.Weapon.Removed {
+		b.VarInt(compWeapon)
 	}
 	if it.UseCooldown.Removed {
 		b.VarInt(compUseCooldown)
@@ -1032,6 +1047,9 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 		}
 		it.Equippable = e.patch()
 		return nil
+	case compWeapon:
+		it.Weapon, err = readWeapon(r)
+		return err
 	case compUseCooldown:
 		it.UseCooldown, err = readUseCooldown(r)
 		return err
