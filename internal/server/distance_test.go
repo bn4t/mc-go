@@ -32,6 +32,30 @@ func TestAdvertisedAndEffectiveDistances(t *testing.T) {
 	}
 }
 
+func TestEntityViewCap(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	s.ViewDistance = 10
+	sess := &Session{server: s}
+	if got := sess.viewBlocks(); got != 32 {
+		t.Fatalf("before Client Information: cap %g, want 32", got)
+	}
+	for _, tc := range []struct {
+		server int
+		client byte
+		blocks float64
+	}{
+		{32, 0, 32}, {3, 1, 32}, {3, 2, 32}, {3, 3, 48},
+		{3, 127, 48}, {6, 127, 96}, {0, 127, 32}, {100, 127, 512},
+	} {
+		s.SetViewDistance(tc.server)
+		sess.info.ViewDistance = tc.client
+		if got := sess.viewBlocks(); got != tc.blocks {
+			t.Errorf("server %d, client %d: cap %g, want %g", tc.server, tc.client, got, tc.blocks)
+		}
+	}
+}
+
 func TestDistancePropertyRange(t *testing.T) {
 	for _, tc := range []struct {
 		value string

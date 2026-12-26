@@ -20,6 +20,9 @@ func trackingFixture(entities, players int) (*Server, *Session) {
 	for i := 0; i < players; i++ {
 		e := s.entities.Spawn(&Entity{Type: EntityTypePlayer, X: float64(i%16) * 32, Y: 65, Z: float64(i/16) * 32})
 		sess := &Session{server: s, ver: LatestVersion(), done: make(chan struct{}), sendCh: make(chan sendPkt, 64)}
+		// Exercise the full ten-column fixture, including the pig at
+		// (33, 1). An omitted client preference caps the view at 32 blocks.
+		sess.info.ViewDistance = byte(s.ViewDistance)
 		sess.entityID.Store(e.ID)
 		sess.state.Store(StatePlay)
 		sess.setPos(e.X, e.Y, e.Z, 0, 0, true)

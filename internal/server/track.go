@@ -264,18 +264,10 @@ func (s *Server) entitySyncInterval(e *Entity) int64 {
 	return 3
 }
 
-// viewBlocks is the player's view span in blocks —
-// min(server view distance, client-requested view distance) * 16,
-// matching getPlayerViewDistance. A client that never sent Client
-// Information rides on the server's view distance.
+// Use the same view cap for entity pairing and chunk delivery. A 776
+// player who omitted Client Information starts at the two-column minimum.
 func (sess *Session) viewBlocks() float64 {
-	sess.infoMu.Lock()
-	v := int(sess.info.ViewDistance)
-	sess.infoMu.Unlock()
-	if serverView := sess.server.currentViewDistance(); v == 0 || v > serverView {
-		v = serverView
-	}
-	return float64(v * 16)
+	return float64(sess.viewRadius(sess.server.currentViewDistance()) * 16)
 }
 
 // A column is visible only in the current window and after its chunk
