@@ -727,6 +727,10 @@ run `go run ./tools/genregistries` with the official reports in
 positions after `at`. For example, `/execute anchored eyes run damage @s 1
 generic at ^ ^ ^1` places the source one block in front of the executor's
 eyes. Attach an entity source with `by` and a separate cause with `from`.
+During the damage cooldown, a weaker or equal repeat fails. A stronger
+hit succeeds and applies only the difference. A hit fully covered by
+absorption can still succeed. Use `execute store success` to test the
+outcome. A successful `/damage` returns one regardless of health lost.
 
 The player damage rules apply to environmental hits and `/damage`.
 Set `/gamerule minecraft:fall_damage false` to prevent damage from

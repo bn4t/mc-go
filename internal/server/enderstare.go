@@ -571,29 +571,31 @@ var enderProjectileSource = map[string]bool{
 // BEFORE the teleport loop. Every other source damages normally,
 // then rolls a 9/10 teleport when the source's getEntity() isn't a
 // LivingEntity (drown, suffocation, fall, explosions...).
-func (s *Server) enderHurtServer(e *Entity, amount float32, typeName string, killer *Session, info *damageInfo) (dealt float32, graced, died bool) {
+func (s *Server) enderHurtServer(e *Entity, amount float32, typeName string, killer *Session, info *damageInfo) mobHurtResult {
+	var hit mobHurtResult
 	if e.Invulnerable {
-		return 0, false, false
+		return hit
 	}
 	potion := info != nil && s.entityIsThrownPotion(info.direct)
 	if !enderProjectileSource[typeName] && !potion {
-		dealt, graced, died = s.mobHurtCore(e, amount, typeName, killer, info)
+		hit = s.mobHurtCore(e, amount, typeName, killer, info)
 		if !s.causeIsLiving(killer, info) && rand.Intn(10) != 0 {
 			s.enderTeleportRandom(e)
 		}
-		return dealt, graced, died
+		return hit
 	}
 	// hurtWithCleanWater runs BEFORE the teleport loop — only a
 	// splash/lingering water bottle reaches super.hurtServer here.
 	if potion && s.potionEntityIsWater(info.direct) {
-		dealt, graced, died = s.mobHurtCore(e, amount, typeName, killer, info)
+		hit = s.mobHurtCore(e, amount, typeName, killer, info)
 	}
 	for i := 0; i < 64; i++ {
 		if s.enderTeleportRandom(e) {
-			return dealt, graced, died
+			hit.accepted = true
+			return hit
 		}
 	}
-	return dealt, graced, died
+	return hit
 }
 
 // causeIsLiving reports whether a damage source's getEntity() — the

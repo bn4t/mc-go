@@ -652,9 +652,6 @@ func (s *Server) applyDamageCommand(sender *Session, target *dataEntity, amount 
 		sess := target.sess
 		src := damageSource{typeName: dmgType, cause: causeID, direct: srcID,
 			hasPos: hasAt, x: atPos[0], y: atPos[1], z: atPos[2]}
-		if sess.dead || sessInvulnerableTo(sess, src) {
-			return componentReply(commandError("commands.damage.invulnerable"))
-		}
 		var msg component
 		if attacker := cause; attacker != nil || direct != nil {
 			if attacker == nil {
@@ -664,7 +661,9 @@ func (s *Server) applyDamageCommand(sender *Session, target *dataEntity, amount 
 		} else {
 			msg = translatable("death.attack."+damageTypes[dmgType], target.nameComp())
 		}
-		s.damageWith(sess, amount, msg, src)
+		if _, accepted := s.applyPlayerHit(sess, amount, msg, src); !accepted {
+			return componentReply(commandError("commands.damage.invulnerable"))
+		}
 		return opsEchoReply(translatable("commands.damage.success",
 			nestedCompound{key: "", value: amount}, target.nameComp()))
 	}
@@ -676,9 +675,6 @@ func (s *Server) applyDamageCommand(sender *Session, target *dataEntity, amount 
 		return opsEchoReply(translatable("commands.damage.success", nestedCompound{key: "", value: amount}, target.nameComp()))
 	}
 	info := &damageInfo{typeName: dmgType, cause: causeID, direct: srcID, hasPos: hasAt, x: atPos[0], y: atPos[1], z: atPos[2]}
-	if s.mobInvulnerableTo(mob, dmgType, info) {
-		return componentReply(commandError("commands.damage.invulnerable"))
-	}
 	// Vanilla's DamageSource falls back to the direct entity when no
 	// `from` cause is given — `by @s` provokes just like a punch.
 	var killer *Session
@@ -687,9 +683,7 @@ func (s *Server) applyDamageCommand(sender *Session, target *dataEntity, amount 
 	} else if direct != nil {
 		killer = direct.sess
 	}
-	// dealDefaultKnockback runs inside damageMob for the landed hit.
-	s.damageMob(mob, amount, dmgType, killer, info)
-	if armorStandFireSource(mob, dmgType) {
+	if !s.applyMobHit(mob, amount, dmgType, killer, info).accepted {
 		return componentReply(commandError("commands.damage.invulnerable"))
 	}
 	return opsEchoReply(translatable("commands.damage.success",

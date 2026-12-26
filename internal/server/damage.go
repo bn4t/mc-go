@@ -176,8 +176,14 @@ func fireDamageType(name string) bool {
 // actually landed after armor absorbs it (0 when the hit was
 // rejected by the post-hit invulnerability window).
 func (s *Server) damageWith(sess *Session, amount float32, message component, src damageSource) float32 {
+	dealt, _ := s.applyPlayerHit(sess, amount, message, src)
+	return dealt
+}
+
+// applyPlayerHit reports the effective amount and whether the hit was accepted.
+func (s *Server) applyPlayerHit(sess *Session, amount float32, message component, src damageSource) (float32, bool) {
 	if sess.dead || sessInvulnerableTo(sess, src) || fireDamageType(src.typeName) && sessMobHasEff(sess, "fire_resistance") {
-		return 0
+		return 0, false
 	}
 	// Player.hurtServer's scalesWithDifficulty arm runs before hurt
 	// proper, so the scaled figure is what lastHurt, the i-frames
@@ -193,9 +199,11 @@ func (s *Server) damageWith(sess *Session, amount float32, message component, sr
 		case DifficultyHard:
 			amount *= 1.5
 		}
-		if amount == 0 {
-			return 0
-		}
+	}
+	// Players reject even unscaled zero damage. A positive hit can
+	// succeed without reducing health when absorption covers it.
+	if amount == 0 {
+		return 0, false
 	}
 	// Vanilla grants twenty ticks of invulnerability after a hit; while
 	// more than half remains, a hit no stronger than the last is ignored
@@ -207,7 +215,7 @@ func (s *Server) damageWith(sess *Session, amount float32, message component, sr
 	orig := amount
 	if graced {
 		if orig <= sess.lastHurt {
-			return 0
+			return 0, false
 		}
 		amount = orig - sess.lastHurt
 	}
@@ -231,7 +239,7 @@ func (s *Server) damageWith(sess *Session, amount float32, message component, sr
 	if sess.blocking.Load() && src.typeName == "arrow" {
 		s.broadcastAttackSound(sess, 1455) // minecraft:item.shield.block
 		s.fireEntityHurtPlayer(sess, true, true)
-		return 0
+		return 0, false
 	}
 	// DAMAGES_HELMET types (falling_anvil/block/stalactite): hurtHelmet
 	// wears the head piece on the post-grace amount, then a flat 25%
@@ -342,7 +350,7 @@ func (s *Server) damageWith(sess *Session, amount float32, message component, sr
 	if src.cause != 0 {
 		s.thornsVictimWear(sess, src.cause)
 	}
-	return amount
+	return amount, true
 }
 
 // Player sound registry ids for the hurt() voice path — the damage

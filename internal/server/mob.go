@@ -4227,12 +4227,25 @@ func (s *Server) markHurt(e *Entity, typeName string) {
 // EnderMan's override handles the projectile-teleport tries and the
 // 9/10 contact teleport after non-projectile damage.
 func (s *Server) damageMob(e *Entity, amount float32, typeName string, killer *Session, info *damageInfo) (dealt float32, graced, died bool) {
+	hit := s.applyMobHit(e, amount, typeName, killer, info)
+	return hit.dealt, hit.graced, hit.died
+}
+
+// A stronger repeat can land for its excess and wolf armor can absorb
+// a hit completely. Damage and cooldown alone cannot tell commands
+// whether a hit was accepted.
+type mobHurtResult struct {
+	dealt                  float32
+	graced, died, accepted bool
+}
+
+func (s *Server) applyMobHit(e *Entity, amount float32, typeName string, killer *Session, info *damageInfo) mobHurtResult {
 	if s.mobInvulnerableTo(e, typeName, info) {
-		return 0, true, false
+		return mobHurtResult{graced: true}
 	}
 	if armorStandFireSource(e, typeName) {
 		// This path never counts as a landed hit, even when it removes the stand.
-		return 0, true, s.burnArmorStand(e.ID, typeName)
+		return mobHurtResult{graced: true, died: s.burnArmorStand(e.ID, typeName)}
 	}
 	if kn, _ := EntityTypeName(e.Type); kn == "enderman" {
 		return s.enderHurtServer(e, amount, typeName, killer, info)
@@ -4245,7 +4258,7 @@ func (s *Server) damageMob(e *Entity, amount float32, typeName string, killer *S
 
 // mobHurtCore is LivingEntity.hurtServer — the damage apply plus the
 // wire tail shared by every type's own hurtServer.
-func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer *Session, info *damageInfo) (dealt float32, graced, died bool) {
+func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer *Session, info *damageInfo) mobHurtResult {
 	var breach float32
 	if info != nil {
 		breach = s.weaponBreach(info.direct)
@@ -4280,7 +4293,7 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 			s.mobHurtSound(e, res)
 		}
 		s.markHurt(e, typeName)
-		return 0, res.Graced, false
+		return mobHurtResult{graced: res.Graced, accepted: res.Exists && !res.Graced && res.Health > 0}
 	}
 	// Vanilla stores lastDamageSource on every landed hurt — the
 	// witch's fire-resistance roll reads it through IS_FIRE, and
@@ -4389,7 +4402,7 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 	}
 	if health <= 0 {
 		s.mobDie(e, killer, res.Graced)
-		return d, res.Graced, true
+		return mobHurtResult{dealt: d, graced: res.Graced, died: true, accepted: true}
 	}
 	// PanicGoal.shouldPanic: a panic-capable mob whose last damage
 	// source is in PANIC_CAUSES arms the goal for the whole 40-tick
@@ -4422,13 +4435,13 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 			// The tracker sends health after landing motion and packs
 			// it with a simultaneous burn flag change.
 			e.MetaDirty = true
-			return d, res.Graced, false
+			return mobHurtResult{dealt: d, graced: res.Graced, accepted: true}
 		}
 		s.broadcastEntityMetadata(e.ID, encodeLivingHealth(health))
 		e.ensureMetaInit()
 		e.metaSent.health = health
 	}
-	return d, res.Graced, false
+	return mobHurtResult{dealt: d, graced: res.Graced, accepted: true}
 }
 
 // mobDie runs the vanilla die() tail for a mob at zero health: pose

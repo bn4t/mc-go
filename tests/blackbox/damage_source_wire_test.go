@@ -223,16 +223,21 @@ func TestDamageEventAudienceParity(t *testing.T) {
 				remoteHit bool
 			}{
 				{"damage @e[tag=target,limit=1] 2 minecraft:arrow by @e[tag=bolt,limit=1] from @e[tag=caster,limit=1]", damageBodyBB(target, 0, src, direct, nil), false},
+				{"damage @e[tag=target,limit=1] 1 minecraft:arrow by @e[tag=bolt,limit=1] from @e[tag=caster,limit=1]", nil, false},
 				{"damage @s 1 minecraft:arrow by @e[tag=bolt,limit=1] from @e[tag=caster,limit=1]", damageBodyBB(p.client.EntityID, 0, src, direct, nil), false},
 				{"execute as @e[tag=bolt,limit=1] run damage @s 2 minecraft:generic at ~ ~ ~", damageBodyBB(direct, 18, -1, -1, &[3]float64{8.5, -60, .5}), true},
 				{"execute as @e[tag=caster,limit=1] run damage @s 1 minecraft:generic by @e[tag=bolt,limit=1] from @s", damageBodyBB(src, 18, src, direct, nil), true},
 				{"damage Gallery 1 minecraft:generic at 1 -50 -3", damageBodyBB(near.client.EntityID, 18, -1, -1, &[3]float64{1.5, -50, -2.5}), true},
 			} {
-				expectDamageCommandBB(t, p.client, tc.cmd, tc.body, "")
+				var feedback string
+				if tc.body == nil {
+					feedback = "commands.damage.invulnerable"
+				}
+				expectDamageCommandBB(t, p.client, tc.cmd, tc.body, feedback)
 				for i, v := range []*entityReachProbe{near, far} {
 					v.query(v.client.EntityID, observe(i))
 					var want [][]byte
-					if i == 0 || tc.remoteHit {
+					if tc.body != nil && (i == 0 || tc.remoteHit) {
 						want = [][]byte{tc.body}
 					}
 					if !slices.EqualFunc(hits[i], want, bytes.Equal) {

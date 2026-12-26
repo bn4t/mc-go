@@ -620,6 +620,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDamageSourceWireParity` checks 51 built-in types and 43
       source coordinates or errors. `TestDamageEventAudienceParity`
       checks the victim, two observers and multi-byte source IDs.
+      `TestDamageCommandResultParity` compares success and numeric
+      results for 21 hits, zero damage, absorption and silent repeats.
       `TestPlayerDamageRulesParity` checks 13 tagged sources and four
       unrelated hits. `TestPlayerDamageRuleLandingParity` checks enabled
       and disabled 12-block falls in Adventure. Four animals take damage
@@ -36431,3 +36433,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDamageSourceWireParity` compares feedback and whole event payloads for all types and 43 location cases. `TestLocalOffsetRounding` pins three exact vectors. `TestDamageEventAudienceParity` checks source IDs above 127, an observer who tracks both attackers but cannot see the victim, and a player exactly 32 blocks away.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measurement also found a different command reply on a weaker repeat hit even though both sides suppressed its damage packet. That case has separate coverage pending. Custom registries are outside this sample.
+
+## Slice — damage command results and repeated hits (2026-12-26)
+
+- **Measured** A 21-hit function produced matching health on both servers, but Go returned success for every call. Vanilla accepted three of seven hits on both a player and a cow. It also accepted zero damage on a fresh cow, rejected zero on a player and accepted a hit fully absorbed by the player. A stronger repeat changed health without a second Damage Event.
+- **Implemented** Return the combat decision from player and mob hit processing. Use that decision for command feedback and stored results, including fire resistance, difficulty scaling, wolf armor and special entity handling. Preserve existing health and cooldown results for combat callers.
+- **Pinned** `TestDamageCommandResultParity` checks both score stores per command, health of four targets, command keys and ordered damage payloads. `TestDamageEventAudienceParity` also requires silence for all three clients on a weaker repeat. The function runs in one command so live player frames cannot expire a cooldown between its hits.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Damage Event is checked for the measured protocol 776 packet behavior. The inventory now has 172 checked and 84 partial rows. The function announcement precedes the damage packets on vanilla and follows them on Go. The test checks each stream separately. Full combat, function scheduling and special entity behavior remain open.

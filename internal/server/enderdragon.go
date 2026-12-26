@@ -1540,15 +1540,14 @@ func playerEID(p *Session) int32 {
 
 // dragonHurtServer routes damageMob's hits on the dragon (its whole
 // box stands for the body part).
-func (s *Server) dragonHurtServer(e *Entity, amount float32, typeName string, killer *Session, info *damageInfo) (float32, bool, bool) {
+func (s *Server) dragonHurtServer(e *Entity, amount float32, typeName string, killer *Session, info *damageInfo) mobHurtResult {
 	// Callers may hold a Manager.Get copy; the dragon's state lives on
 	// the stored entity.
 	if ep, ok := s.entities.GetPtr(e.ID); ok {
 		e = ep
 	}
 	ok, dealt, died := s.dragonHurt(e, partBody, amount, typeName, killer, info)
-	_ = ok
-	return dealt, false, died
+	return mobHurtResult{dealt: dealt, died: died, accepted: ok}
 }
 
 // dragonHurt is EnderDragon.hurt(level, part, source, amount).
@@ -1580,7 +1579,8 @@ func (s *Server) dragonHurt(e *Entity, part int, amount float32, typeName string
 		return true, 0, false
 	}
 	h := e.Health
-	dealt, graced, died := s.mobHurtCore(e, amount, typeName, killer, info)
+	hit := s.mobHurtCore(e, amount, typeName, killer, info)
+	dealt, graced, died := hit.dealt, hit.graced, hit.died
 	if !died && !graced && dealt > 0 && !e.Silent {
 		// playHurtSound: entity.ender_dragon.hurt, HOSTILE, volume 5,
 		// the voice pitch - positional at the dragon.
