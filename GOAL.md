@@ -1413,6 +1413,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestSummonRotationWireParity` checks 33 entity types, 32 adds and
   67 initial and edited tracker packets. `TestEntitySavedRotationParity`
   checks 320 command replies across ten types.
+  `TestSummonedVehiclePassengerParity` checks 13 mixed groups and 117
+  ordered spawn and seat packets. `TestVehicleRiderNativeHandoff` checks
+  cargo and live links through two server changes.
   `TestSummonEquipmentParity` confirms 188 bare summons on each server
   and counts each group before reading its equipment and flags.
   `TestSummonHealthBoundsParity` checks the initial and edited health
@@ -36891,3 +36894,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSummonRotationWireParity` checks 132 replies, all three angle bytes on 32 adds and the exact first and edited movement and head packets. `TestEntitySavedRotationParity` checks ten kinds with 14 replacements and removal each. `TestSavedEntityRotation` and `TestSummonedEntityRotation` cover typed vectors and constructor state.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire tests cover stationary entities. Player movement, world generation and arbitrary native rotation inputs are separate cases.
+
+## Slice — Boats and minecarts as riders (2026-12-26)
+
+- **Measured** In 13 three-entity groups the official server kept the intermediate vehicle and its passenger. Go skipped vehicles nested below the root. The first fix exposed another gap. A nonliving rider pairs the complete list of its parent too. On the tracker pass six groups published the middle list before the root.
+- **Implemented** Share the vehicle loader between roots and ordinary vehicle riders. Assign identities before descending, pair each vehicle and its seats, and send simultaneous list changes in the same dimension tracker order used for command dismounts.
+- **Pinned** `TestSummonedVehiclePassengerParity` binds 39 adds and 78 list packets to IDs, types and UUIDs. It compares all 13 complete passenger replies and walks each pair of links in both directions. `TestVehicleAsSummonedPassenger` checks duplicate rejection and pending lists. `TestVehicleRiderNativeHandoff` verifies a cow carrying a chest minecart carrying a sheep in both native regions and live queries. Go changed seven emeralds to eleven, changed the sheep's color from six to twelve, added a second group and returned both to vanilla.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The first copy contained 37 files and the return contained 38. The fixtures set a deterministic egg timer on chickens. A separate probe found that Go retains an irrelevant egg timer on vehicles. Other special riders, invalid fields and motion after admission remain open.

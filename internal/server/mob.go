@@ -731,57 +731,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
 		})
-		if tag != nil {
-			if tag.vals["Rotation"] != nil {
-				e.readSummonRotation(tag)
-				// vanilla's setRot latches yRotO too: without it the
-				// off-rail tick's wrap-flip treats a fresh 180-degree
-				// yaw as a 170-plus turn and instantly flips the cart.
-				e.CartYawO = e.Yaw
-			}
-			if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
-				e.MotionX = snbtNum(mv.items[0])
-				e.MotionY = snbtNum(mv.items[1])
-				e.MotionZ = snbtNum(mv.items[2])
-				e.VX = int16(e.MotionX * 8000)
-				e.VY = int16(e.MotionY * 8000)
-				e.VZ = int16(e.MotionZ * 8000)
-			}
-			if pv, ok := tag.vals["PortalCooldown"]; ok {
-				e.PortalCooldown = int32(snbtNum(pv))
-			}
-			if pv := tag.vals["Passengers"]; pv != nil && pv.kind == snbtList {
-				s.summonPassengers(d, e, pv.items)
-			}
-			if tv, ok := tag.vals["Tags"]; ok && tv.kind == snbtList {
-				var items []any
-				for _, it := range tv.items {
-					if it != nil && it.kind == snbtString {
-						items = append(items, it.str)
-					}
-				}
-				if len(items) > 0 {
-					if e.ExtraNBT == nil {
-						e.ExtraNBT = map[string]any{}
-					}
-					e.ExtraNBT["Tags"] = nbt.List{Elem: nbt.TagString, Items: items}
-				}
-			}
-		}
-		if name == "command_block_minecart" {
-			s.commandMinecartLoadTag(e, tag)
-		} else {
-			save := entitySaveMap(e, s.gameTime(), s.entities).m
-			if tag != nil {
-				if values, ok := snbtToValue(tag).(map[string]any); ok {
-					for key, value := range values {
-						save[key] = cloneNBTValue(value)
-					}
-				}
-			}
-			s.applyEntitySave(e, save)
-		}
-		delete(e.ExtraNBT, "Passengers")
+		s.loadSummonedVehicle(d, e, name, tag)
 		s.broadcastEntitySpawn(nil, *e)
 		s.broadcastSummonRiders(e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
@@ -1911,7 +1861,7 @@ func (s *Server) loadTaggedMob(d *dimension, e *Entity, name string, tag *snbtTa
 	}
 }
 
-// summonPassengers links living summon records in passenger order.
+// summonPassengers links living riders and ordinary vehicles in seat order.
 // A passenger initially shares the summon coordinates. The first
 // simulated tick moves it to the mount's attachment.
 func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
@@ -1920,16 +1870,23 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 		if !ok {
 			continue
 		}
-		noAI := false
-		if v, ok := sub.vals["NoAI"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-			noAI = true
+		var g *Entity
+		if ordinaryVehicle(pname) {
+			g = s.entities.Spawn(&Entity{Type: mustEntityType(pname), Dim: d.name, X: veh.X, Y: veh.Y, Z: veh.Z})
+			s.assignPassengerUUID(veh, g, sub)
+			s.loadSummonedVehicle(d, g, pname, sub)
+		} else {
+			noAI := false
+			if v, ok := sub.vals["NoAI"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
+				noAI = true
+			}
+			g, ok = s.summonMobRaw(d, pname, veh.X, veh.Y, veh.Z, noAI, false)
+			if !ok {
+				continue
+			}
+			s.assignPassengerUUID(veh, g, sub)
+			s.loadTaggedMob(d, g, pname, sub)
 		}
-		g, ok := s.summonMobRaw(d, pname, veh.X, veh.Y, veh.Z, noAI, false)
-		if !ok {
-			continue
-		}
-		s.assignPassengerUUID(veh, g, sub)
-		s.loadTaggedMob(d, g, pname, sub)
 		// On admission a freshly loaded equine has no previous head yaw.
 		// Both riders inherit that initial view and the mount's pitch.
 		// Their own head directions still go out in the initial spawn.
@@ -1942,10 +1899,70 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 	}
 }
 
-// Each vehicle pairs before its riders. ServerEntity also reports the
-// changed list to tracking sessions on the next pass, even when frozen.
+// Root and nested vehicles load the same saved fields. Seat membership
+// belongs to the live tree, separate from any editable vehicle data.
+func (s *Server) loadSummonedVehicle(d *dimension, e *Entity, name string, tag *snbtTag) {
+	if tag != nil {
+		if tag.vals["Rotation"] != nil {
+			e.readSummonRotation(tag)
+			// vanilla's setRot latches yRotO too: without it the
+			// off-rail tick's wrap-flip treats a fresh 180-degree
+			// yaw as a 170-plus turn and instantly flips the cart.
+			e.CartYawO = e.Yaw
+		}
+		if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
+			e.MotionX = snbtNum(mv.items[0])
+			e.MotionY = snbtNum(mv.items[1])
+			e.MotionZ = snbtNum(mv.items[2])
+			e.VX = int16(e.MotionX * 8000)
+			e.VY = int16(e.MotionY * 8000)
+			e.VZ = int16(e.MotionZ * 8000)
+		}
+		if pv, ok := tag.vals["PortalCooldown"]; ok {
+			e.PortalCooldown = int32(snbtNum(pv))
+		}
+		if pv := tag.vals["Passengers"]; pv != nil && pv.kind == snbtList {
+			s.summonPassengers(d, e, pv.items)
+		}
+		if tv, ok := tag.vals["Tags"]; ok && tv.kind == snbtList {
+			var items []any
+			for _, it := range tv.items {
+				if it != nil && it.kind == snbtString {
+					items = append(items, it.str)
+				}
+			}
+			if len(items) > 0 {
+				if e.ExtraNBT == nil {
+					e.ExtraNBT = map[string]any{}
+				}
+				e.ExtraNBT["Tags"] = nbt.List{Elem: nbt.TagString, Items: items}
+			}
+		}
+	}
+	if name == "command_block_minecart" {
+		s.commandMinecartLoadTag(e, tag)
+	} else {
+		save := entitySaveMap(e, s.gameTime(), s.entities).m
+		if tag != nil {
+			if values, ok := snbtToValue(tag).(map[string]any); ok {
+				for key, value := range values {
+					save[key] = cloneNBTValue(value)
+				}
+			}
+		}
+		s.applyEntitySave(e, save)
+	}
+	delete(e.ExtraNBT, "Passengers")
+}
+
+// Each vehicle pairs before its riders. Tracking sessions see the changed
+// list again on the next pass, even when the world is frozen.
 func (s *Server) broadcastSummonTree(e *Entity) {
-	s.broadcastFreshMob(e)
+	if name, _ := EntityTypeName(e.Type); ordinaryVehicle(name) {
+		s.broadcastEntitySpawn(nil, *e)
+	} else {
+		s.broadcastFreshMob(e)
+	}
 	s.broadcastSummonRiders(e)
 }
 

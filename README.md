@@ -242,6 +242,9 @@ For `/summon` and `/data`, `Rotation` takes the first two numbers of
 a list or primitive array. Both angles wrap at 360 degrees before pitch
 is limited to −90 through 90. Removing the field or loading a short or
 nonnumeric pair resets the angles.
+Boats, rafts and ordinary minecarts can be riders inside a summoned
+`Passengers` tree. A nested storage cart keeps its cargo and its own
+rider on save. Command block minecarts still use a separate loader.
 A tagged living summon clamps numeric health to its loaded maximum,
 including when the tag omits the attribute list. Nonnumeric health
 uses the maximum. Zero health removes the entity from ordinary

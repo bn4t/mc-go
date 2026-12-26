@@ -2436,7 +2436,7 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 			first = err
 		}
 	}
-	if e.Living && e.Type != EntityTypePlayer && e.Riding != 0 {
+	if e.Type != EntityTypePlayer && e.Riding != 0 {
 		if veh, ok := s.entities.GetPtr(e.Riding); ok {
 			if err := sess.write(sess.ids().PlaySetPassengers, passengerListBody(veh)); err != nil && first == nil {
 				first = err
@@ -2583,20 +2583,24 @@ func (s *Server) queuePassengerList(veh *Entity) {
 	s.pendingSeatChanges[veh.ID] = nil
 }
 
-// On a command exit the two entity trackers can publish in the same
-// pass. The first of the two slots determines which packet is visible
-// first. Reconstruct the order from live IDs in the mount's dimension.
-func (m *Manager) riderTrackedFirst(rider int32, vehicle *Entity) bool {
+// Trackers publish independently in each dimension. Include unchanged
+// entities because their IDs affect the order of the changed ones.
+func (m *Manager) entityTrackerOrder(dim string) []int32 {
 	m.mu.RLock()
 	ids := make([]int32, 0, len(m.byID))
 	for id, e := range m.byID {
-		if e.Dim == vehicle.Dim && !e.Dormant && !e.presenceOnly {
+		if e.Dim == dim && !e.Dormant && !e.presenceOnly {
 			ids = append(ids, id)
 		}
 	}
 	m.mu.RUnlock()
 	slices.Sort(ids)
-	for _, id := range fastutilOpenOrder(ids, func(id int32) uint32 { return uint32(id) }) {
+	return fastutilOpenOrder(ids, func(id int32) uint32 { return uint32(id) })
+}
+
+// On a command exit the rider and its mount can both publish in the same pass.
+func (m *Manager) riderTrackedFirst(rider int32, vehicle *Entity) bool {
+	for _, id := range m.entityTrackerOrder(vehicle.Dim) {
 		if id == rider || id == vehicle.ID {
 			return id == rider
 		}
@@ -2628,8 +2632,27 @@ func (s *Server) finishSeatChange(sess *Session) {
 }
 
 func (s *Server) flushSeatChanges() {
+	if len(s.pendingSeatChanges) < 2 {
+		for id, notified := range s.pendingSeatChanges {
+			s.flushSeatChange(id, notified)
+		}
+		return
+	}
+	dims := make(map[string]bool)
 	for id, notified := range s.pendingSeatChanges {
-		s.flushSeatChange(id, notified)
+		e, ok := s.entities.GetPtr(id)
+		if !ok || e.Dormant || e.presenceOnly {
+			s.flushSeatChange(id, notified)
+			continue
+		}
+		dims[e.Dim] = true
+	}
+	for dim := range dims {
+		for _, id := range s.entities.entityTrackerOrder(dim) {
+			if notified, ok := s.pendingSeatChanges[id]; ok {
+				s.flushSeatChange(id, notified)
+			}
+		}
 	}
 }
 
