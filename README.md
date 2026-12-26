@@ -718,7 +718,9 @@ when the item has `glider` and the matching `equippable` slot. For example,
 allows gliding in an iron chestplate. Use `elytra[!glider]` to remove
 that ability. In Survival, one eligible item takes wear every 20 player
 ticks. An item with one durability point left can no longer sustain a glide.
-Creative flight blocks a glide start.
+Creative flight blocks a glide start. Gliding distance includes vertical
+movement. After you switch to creative flight, horizontal movement
+counts toward flight distance.
 
 In 26.2 creative inventory packets, each added component has its own byte
 limit. The server skips padding within that limit and rejects truncated

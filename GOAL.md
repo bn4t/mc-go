@@ -1466,6 +1466,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       transfer of items without a repair cost.
       `TestGliderComponentParity` and `TestGliderDurabilityParity` check
       glide starts and wear for all eight player equipment slots.
+      `TestElytraParity` checks start conditions, viewer flags and wall damage
+      with a clear flight path as a control. `TestGlideDistanceParity`
+      separates three-dimensional glide distance from creative flight.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -36232,3 +36235,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGliderComponentParity` and `TestGliderDurabilityParity` check the 26 setups and 16 wear and mode cases, including owner revisions, Creative flight and two exhaustion boundaries. `TestGliderNativeHandoff` verifies two sets of four hotbar stacks in live data and native files through vanilla → Go → vanilla. `TestCreativeComponentValuesParity` and `TestPlayerRemovedComponentWireParity` cover padded and empty values, removals and click prediction. Two Go checks exercise both slot profiles and selection among multiple usable stacks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These observations use stock damage limits. Arbitrary component combinations, the random distribution across several gliders and full movement and viewer timing remain open.
+
+## Slice — glide receipts, distance attribution and a wall control (2026-12-26)
+
+- **Measured** Repeated elapsed-time samples disagreed about deployment, water and wall damage even on the same server. With position and play-time receipts the jar reported 0, 50, 100 and 150 cm across level checkpoints, then 300 after a diagonal climb and 400 after moving straight up. A fresh creative run recorded 100/0, 100/100 and 200/100 cm for glide/flight as flight toggled. Damage event 16 appeared on the wall route and stayed absent in open air.
+- **Implemented** Replaced the delay-based elytra test with a loaded observer, independent sender queries and tracker flags. Require a fresh ground report for the grounded samples. Align both approaches with player ticks and check position, ongoing glide, damage type and health at the endpoint. Production code is unchanged.
+- **Pinned** `TestElytraParity` covers gear, ground, levitation, water, mounting, creative deployment, observed starts and stops, movement and the two routes. `TestGlideDistanceParity` checks the two counters alongside the player's position, ground, glide and flight state.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Exact impact amounts and recovery timing remain open. No packet status changes.
