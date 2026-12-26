@@ -74,6 +74,8 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 					seq = equipmentFieldOrder
 				} else if n > 0 && steps[n-1].key == "Pose" && (n == 1 || passengerPath(steps[:n-1])) {
 					seq = standLimbs[:]
+				} else if n > 0 && steps[n-1].key == "CustomName" && (n == 1 || passengerPath(steps[:n-1])) {
+					seq = nameComponentSeq
 				} else if n > 0 && steps[n-1].key == "DisplayState" && (n == 1 || passengerPath(steps[:n-1])) {
 					seq = entityStateSeq
 				} else if n > 1 && steps[n-2].key == "DisplayState" && steps[n-1].key == "Properties" && (n == 2 || passengerPath(steps[:n-2])) {
@@ -1466,6 +1468,7 @@ func nbtBool(v bool) int8 {
 func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	e.knownSpeedInit = false // Entity.load reapplies position before the next base-tick sample.
 	prevHealth, prevName, prevNoAI := e.Health, e.CustomName, e.NoAI
+	prevComponent, prevNameVisible := e.CustomNameComp, e.CustomNameVisible
 	prevOrbValue := e.OrbValue
 	prevSheared, prevColor := e.Sheared, e.Color
 	prevPumpkin := e.Pumpkin
@@ -2174,7 +2177,14 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		// Tracker order combines visibility, baseplate and limb edits.
 		e.MetaDirty = true
 	}
-	if prevName != e.CustomName {
+	if cart || boat {
+		if prevName != e.CustomName || prevComponent != e.CustomNameComp {
+			e.vehicleNameDirty = true
+		}
+		if prevNameVisible != e.CustomNameVisible {
+			e.vehicleVisibilityDirty = true
+		}
+	} else if prevName != e.CustomName {
 		if e.witherBar != nil {
 			s.sendWitherBar(e, 3, entityDisplayName(e).content())
 		}
@@ -2184,11 +2194,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			b.Byte(0)
 		} else {
 			b.Byte(1)
-			if name == "command_block_minecart" {
-				b.Raw(commandMinecartComponentContent(storedComponentArg(e.CustomName, e.CustomNameComp)))
-			} else {
-				writeComponentTag(&b, e.CustomName, e.CustomNameComp)
-			}
+			writeComponentTag(&b, e.CustomName, e.CustomNameComp)
 		}
 		e.metaSent.name = e.CustomName
 	}

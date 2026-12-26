@@ -1245,6 +1245,9 @@ restores 8 on chest carts, 1 on hopper carts and 6 on the others.
 A saved air display stays distinct from an absent display. A native
 handoff covers six cart types, including the command block cart.
 Spawner cart persistence and display edits during travel remain open.
+Boat and minecart name tags, visibility and base flags update together
+with changed display fields. A later viewer sees the current name in
+the spawn bundle, including supported text styles and nested text.
 Chest boats and
 chest/hopper minecarts provide measured shared cargo menus, clicks and spectator
 restrictions. Killing cargo vehicles with `/kill` spills their inventory even

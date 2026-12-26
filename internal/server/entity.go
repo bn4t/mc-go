@@ -179,12 +179,14 @@ type Entity struct {
 	// toward the zombie->drowned (600+300) and skeleton->stray
 	// (140+300) conversions; Converting/ConversionTime carry the
 	// countdown itself.
-	inWaterTime       int32
-	inPowderSnowTime  int32
-	ConversionStarter [16]byte
-	HasConvStarter    bool
-	Silent            bool
-	baseSilentDirty   bool
+	inWaterTime            int32
+	inPowderSnowTime       int32
+	ConversionStarter      [16]byte
+	HasConvStarter         bool
+	Silent                 bool
+	baseSilentDirty        bool
+	vehicleNameDirty       bool
+	vehicleVisibilityDirty bool
 	// NoGravity mirrors Entity's NoGravity — summon NBT; gravity
 	// never pulls the entity while set. Saved as a byte only when
 	// true, matching Entity.saveWithoutId.
@@ -2382,7 +2384,6 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 			meta = encodeBoatMeta(e)
 		} else if ok && isMinecartName(name) {
 			meta = encodeMinecartMetadata(e, name)
-			gravityPacked = true
 		} else if ok && name == "end_crystal" {
 			meta = encodeCrystalMeta(e)
 		} else if ok && name == "wither_skull" && e.Dangerous {

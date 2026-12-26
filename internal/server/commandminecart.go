@@ -55,9 +55,13 @@ func commandMinecartOutput(value any) any {
 	return ""
 }
 
+// Text precedes bold and strikethrough. A nested extra list
+// precedes underlined in the same bucket.
+var nameComponentSeq = []string{"text", "extra", "bold", "italic", "underlined", "strikethrough", "obfuscated"}
+
 func commandMinecartComponentContent(value any) []byte {
 	var b bytes.Buffer
-	if err := nbt.WriteUnnamed(&b, commandMinecartOutput(value)); err != nil {
+	if err := nbt.WriteUnnamedSeq(&b, commandMinecartOutput(value), nameComponentSeq); err != nil {
 		return literal("").content()
 	}
 	return b.Bytes()
@@ -181,27 +185,6 @@ func encodeMinecartMetadata(e *Entity, name string) []byte {
 		commandMinecartFields(e)
 	}
 	var b protocol.Buffer
-	if e.CustomName != "" {
-		b.Byte(2)
-		b.Byte(6)
-		b.Bool(true)
-		b.Raw(commandMinecartComponentContent(storedComponentArg(e.CustomName, e.CustomNameComp)))
-	}
-	if e.CustomNameVisible {
-		b.Byte(3)
-		b.Byte(8)
-		b.Bool(true)
-	}
-	if e.Silent {
-		b.Byte(4)
-		b.Byte(8)
-		b.Bool(true)
-	}
-	if e.NoGravity {
-		b.Byte(5)
-		b.Byte(8)
-		b.Bool(true)
-	}
 	if d := e.cartDisplay; d != nil {
 		d.write(&b, d.present, d.offset != cartDefaultOffset(name))
 	}
@@ -222,8 +205,8 @@ func encodeMinecartMetadata(e *Entity, name string) []byte {
 	return b.Bytes()
 }
 
-// Base flags, the block and the command occupy increasing indices.
-// Consume changes once, at the same tracker boundary for all three.
+// The shared tracker adds base fields before the block and command.
+// Consume the cart changes only once for all of the viewers.
 func prepareMinecartMetadata(e *Entity) {
 	data, d := e.commandCart, e.cartDisplay
 	cartDirty := d != nil && (d.stateDirty || d.offsetDirty)
@@ -235,13 +218,6 @@ func prepareMinecartMetadata(e *Entity) {
 	if len(e.dataSync) > 0 {
 		b.Raw(e.dataSync[:len(e.dataSync)-1])
 	}
-	if e.baseSilentDirty {
-		b.Byte(4)
-		b.Byte(8)
-		b.Bool(e.Silent)
-		e.baseSilentDirty = false
-	}
-	entityNoGravityDirty(&b, e)
 	if cartDirty {
 		d.write(&b, d.stateDirty, d.offsetDirty)
 		d.stateDirty, d.offsetDirty = false, false

@@ -35,19 +35,41 @@ func entityNoGravityDirty(b *protocol.Buffer, e *Entity) {
 }
 
 func (e *Entity) hasBaseMetadataChange() bool {
-	return e.baseSilentDirty || e.hasNoGravityMetadataChange()
+	return e.vehicleNameDirty || e.vehicleVisibilityDirty || e.baseSilentDirty || e.hasNoGravityMetadataChange()
 }
 
 // Family payloads already have their terminator; an otherwise empty
 // family still needs one when the base flag is its only metadata.
 func withEntityBaseMetadata(body []byte, e *Entity, dirty bool) []byte {
 	var b protocol.Buffer
-	// Boat and rocket pairing includes Silent before NoGravity.
-	// Only a tracker flush consumes a pending change, including a reset.
-	silent := e.baseSilentDirty
+	// Names precede the base flags, which in turn precede the
+	// vehicle fields. A pairing read leaves pending updates intact.
+	named, visibility, silent := e.vehicleNameDirty, e.vehicleVisibilityDirty, e.baseSilentDirty
 	if !dirty {
 		name, _ := EntityTypeName(e.Type)
-		silent = e.Silent && (isBoatEntityName(name) || name == "firework_rocket")
+		vehicle := isBoatEntityName(name) || isMinecartName(name)
+		named = vehicle && e.CustomName != ""
+		visibility = vehicle && e.CustomNameVisible
+		silent = e.Silent && (vehicle || name == "firework_rocket")
+	}
+	if named {
+		b.Byte(2)
+		b.Byte(6)
+		b.Bool(e.CustomName != "")
+		if e.CustomName != "" {
+			b.Raw(commandMinecartComponentContent(storedComponentArg(e.CustomName, e.CustomNameComp)))
+		}
+		if dirty {
+			e.vehicleNameDirty = false
+		}
+	}
+	if visibility {
+		b.Byte(3)
+		b.Byte(8)
+		b.Bool(e.CustomNameVisible)
+		if dirty {
+			e.vehicleVisibilityDirty = false
+		}
 	}
 	if silent {
 		b.Byte(4)

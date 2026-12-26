@@ -65,6 +65,35 @@ func TestNestedCompoundAndList(t *testing.T) {
 	}
 }
 
+func TestUnnamedCompoundSequence(t *testing.T) {
+	// text and bold share a bucket. A packet can supply their order
+	// without changing the ordinary fallback or the decoded values.
+	value := map[string]any{"extra": List{Elem: TagCompound, Items: []any{map[string]any{"text": "Part", "bold": int8(1)}}}}
+	var ordered, plain bytes.Buffer
+	if err := WriteUnnamedSeq(&ordered, value, []string{"text", "bold"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteUnnamed(&plain, value); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		buf           *bytes.Buffer
+		first, second string
+	}{
+		{&ordered, "text", "bold"}, {&plain, "bold", "text"},
+	} {
+		data := tc.buf.Bytes()
+		first, second := bytes.Index(data, []byte(tc.first)), bytes.Index(data, []byte(tc.second))
+		if first < 0 || second <= first {
+			t.Fatalf("expected %s before %s in %x", tc.first, tc.second, data)
+		}
+		got, err := ReadUnnamed(tc.buf)
+		if err != nil || !reflect.DeepEqual(got, value) || tc.buf.Len() != 0 {
+			t.Fatalf("round trip %#v, %v", got, err)
+		}
+	}
+}
+
 func TestKnownEncoding(t *testing.T) {
 	// TAG_Byte named "b" with value 5 must encode as 01 00 01 'b' 05.
 	var buf bytes.Buffer

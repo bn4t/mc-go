@@ -1428,6 +1428,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   packets. `TestMinecartStatePropertiesParity` checks 42 property sets.
   `TestMinecartDisplayNativeHandoff` verifies twelve carts of six types
   across both save directions.
+  `TestVehicleNamesParity`, `TestVehicleNameStylesParity` and
+  `TestVehicleNamePairParity` cover visibility changes on eight
+  vehicles, eight name styles and five late spawn bundles.
   `TestSummonEquipmentParity` confirms 188 bare summons on each server
   and counts each group before reading its equipment and flags.
   `TestSummonHealthBoundsParity` checks the initial and edited health
@@ -36989,3 +36992,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMinecartDisplayParity` compares 318 complete command replies and 171 metadata packets on seven cart types with boat and raft controls. `TestMinecartStatePropertiesParity` compares 126 more replies across 42 block types. `TestMinecartDisplayNativeHandoff` copies 37 files to Go, edits four carts, creates another six and returns 38 files to the official server. It checks all twelve UUIDs and saved compounds, including the commands. Unit tests cover changed fields, default resets and retained extensions.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Spawner cart persistence, moving display edits and a full block property census remain open.
+
+## Slice — Boat and minecart names at pairing and during edits (2026-12-26)
+
+- **Measured** The official server sent optional name index 2 and visible flag 3 before silent 4, gravity 5 and the display entries. Removing a name sent an absent optional value. A late viewer received only current nondefault fields. In the styled component and its nested text, the text field preceded bold and strikethrough. The extra list preceded underlined. The same order was visible in data queries.
+- **Implemented** Track changes to the name and visibility independently for vehicles. Combine them in index order with the other fields. Pairing reads leave the dirty values intact. Give the NBT writer an optional compound insertion order and pass the name order through nested compounds and lists.
+- **Pinned** `TestVehicleNamesParity` checks 72 metadata packets and 136 complete replies. `TestVehicleNameStylesParity` checks eight names, 16 metadata packets and 16 replies. `TestVehicleNamePairParity` captures the initial and later bundles for five vehicles, including name and visibility removal. It verifies the late viewer's position and completed column batch. `TestVehicleNameSnapshots` checks repeated pairing, delivery and resets. `TestUnnamedCompoundSequence` checks both ordered and default nested writes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The name comparison covers the measured literal, translated and styled inputs. Arbitrary component codecs and combined edits during motion remain open.

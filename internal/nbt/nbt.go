@@ -61,12 +61,17 @@ func WriteNamed(w io.Writer, name string, v any) error {
 	if err := writeString(w, name); err != nil {
 		return err
 	}
-	return writePayload(w, tag, v)
+	return writePayload(w, tag, v, nil)
 }
 
 // WriteUnnamed writes a packet-style NBT value: type byte + payload,
 // no name. This is the "NBT Tag" protocol type used by Registry Data.
-func WriteUnnamed(w io.Writer, v any) error {
+func WriteUnnamed(w io.Writer, v any) error { return WriteUnnamedSeq(w, v, nil) }
+
+// WriteUnnamedSeq uses the supplied insertion order for compound
+// keys that occupy the same bucket, including nested compounds and
+// list members. A nil order keeps the regular alphabetical tie break.
+func WriteUnnamedSeq(w io.Writer, v any, seq []string) error {
 	tag, err := tagOf(v)
 	if err != nil {
 		return err
@@ -74,7 +79,7 @@ func WriteUnnamed(w io.Writer, v any) error {
 	if err := writeByte(w, tag); err != nil {
 		return err
 	}
-	return writePayload(w, tag, v)
+	return writePayload(w, tag, v, seq)
 }
 
 // ReadUnnamed reads a packet-style NBT value.
@@ -224,7 +229,7 @@ func tagOf(v any) (byte, error) {
 	return 0, ErrUnknownTag
 }
 
-func writePayload(w io.Writer, tag byte, v any) error {
+func writePayload(w io.Writer, tag byte, v any, seq []string) error {
 	switch tag {
 	case TagByte:
 		return writeByte(w, byte(v.(int8)))
@@ -268,14 +273,20 @@ func writePayload(w io.Writer, tag byte, v any) error {
 			return err
 		}
 		for _, it := range l.Items {
-			if err := writePayload(w, l.Elem, it); err != nil {
+			if err := writePayload(w, l.Elem, it, seq); err != nil {
 				return err
 			}
 		}
 		return nil
 	case TagCompound:
 		m := v.(map[string]any)
-		for _, name := range compoundKeyOrder(m) {
+		var keys []string
+		if seq == nil {
+			keys = compoundKeyOrder(m)
+		} else {
+			keys = OrderedKeysSeq(m, seq)
+		}
+		for _, name := range keys {
 			item := m[name]
 			t, err := tagOf(item)
 			if err != nil {
@@ -287,7 +298,7 @@ func writePayload(w io.Writer, tag byte, v any) error {
 			if err := writeString(w, name); err != nil {
 				return err
 			}
-			if err := writePayload(w, t, item); err != nil {
+			if err := writePayload(w, t, item, seq); err != nil {
 				return err
 			}
 		}

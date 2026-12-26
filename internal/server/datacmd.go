@@ -1144,6 +1144,8 @@ func nbtPrettyMapSeq(t map[string]any, seq []string) []component {
 			out = append(out, nbtPrettyMapSeq(child, equipmentFieldOrder)...)
 		} else if child, ok := t[k].(map[string]any); ok && k == "Pose" && slices.Contains(seq, "Passengers") {
 			out = append(out, nbtPrettyMapSeq(child, standLimbs[:])...)
+		} else if k == "CustomName" && slices.Contains(seq, "Passengers") || (k == "extra" || k == "with") && slices.Equal(seq, nameComponentSeq) {
+			out = append(out, nbtPrettyElemsSeq(t[k], nameComponentSeq)...)
 		} else if child, ok := t[k].(map[string]any); ok && k == "DisplayState" && slices.Contains(seq, "Passengers") {
 			out = append(out, nbtPrettyMapSeq(child, entityStateSeq)...)
 		} else if child, ok := t[k].(map[string]any); ok && k == "Properties" && slices.Equal(seq, entityStateSeq) {
