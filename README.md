@@ -244,7 +244,10 @@ uses the maximum. Zero health removes the entity from ordinary
 selectors while its saved data is still available by runtime ID.
 Modern attributes and permanent modifiers
 also apply to the measured scale and health consumers. Class-specific
-loading remains partial. Bare pig and zombie summons report their permanent spawn-bonus
+loading remains partial. The bare summon equipment comparison checks
+188 animals and monsters in a loaded column during one frozen world tick.
+It counts each group before querying equipment and baby or handedness
+flags. Bare pig and zombie summons report their permanent spawn-bonus
 modifiers in attribute data; cold restart for these bonuses remains unverified.
 In the measured frozen-world case, pig and donkey movement-speed attributes
 appear on their first living frame rather than during tracker-only frames;

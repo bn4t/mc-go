@@ -1,14 +1,14 @@
 package blackbox
 
 import (
-	"net"
+	"context"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
 // equipSegRe marks slot-segment starts inside a flattened
@@ -21,26 +21,43 @@ var equipSegRe = regexp.MustCompile(`(mainhand|offhand|head|chest|legs|feet|body
 var equipCountRe = regexp.MustCompile(`count(\d+)`)
 var equipIDRe = regexp.MustCompile(`idminecraft:([a-z0-9_.]+)`)
 
-// equipScan summons `n` of a mob type spread along +x, queries every
-// entity's equipment, and tallies slot→item hits.
-func equipScan(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, obs *fleeObs, typ string, n int, tag string) map[string]map[string]int {
+// Empty equipment and absent flags produce no data reply inside
+// execute as. Check the full sample size before each fork and drain
+// the query through its command receipt instead of timing a scan.
+func summonFieldRows(t *testing.T, d *combatClock, typ, key string, n int) []string {
 	t.Helper()
-	for i := 0; i < n; i++ {
-		cmd := "summon minecraft:" + typ + " " + itoaF(104.5+float64(i%20)) + " -59 " + itoaF(0.5+float64(i/20))
-		if tag != "" {
-			cmd += " " + tag
-		}
-		sendCommand(t, pw, cmd)
+	args := d.command("execute if entity @e[type=minecraft:"+typ+"]", "commands.execute.conditional.pass_count")
+	if len(args) != 1 || args[0] != int32(n) {
+		t.Fatalf("%s %s got population %v, expected %d", typ, key, args, n)
 	}
-	fleePump(t, c, pr, pw, obs, 1500*time.Millisecond)
-	sendCommand(t, pw, "execute as @e[type=minecraft:"+typ+"] run data get entity @s equipment")
-	base := len(obs.chats)
-	fleePump(t, c, pr, pw, obs, 1200*time.Millisecond)
-	out := map[string]map[string]int{}
-	for _, ln := range obs.chats[base:] {
-		if !strings.Contains(ln, "entity.minecraft."+typ) {
+	var lines []string
+	for _, f := range d.capture("execute as @e[type=minecraft:" + typ + "] run data get entity @s " + key) {
+		if f.ID != server.IDPlaySystemChatCB {
 			continue
 		}
+		switch k := chatKey(f.Data); k {
+		case "commands.data.entity.query":
+			lines = append(lines, chatTextBlackbox(t, f.Data))
+		case "arguments.nbtpath.nothing_found":
+			lines = append(lines, "")
+		default:
+			t.Fatalf("%s %s returned %q", typ, key, k)
+		}
+	}
+	if len(lines) > n {
+		t.Fatalf("%s %s got %d results for only %d entities", typ, key, len(lines), n)
+	}
+	return lines
+}
+
+func equipScan(t *testing.T, d *combatClock, typ string, n int) map[string]map[string]int {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		cmd := "summon minecraft:" + typ + " " + itoaF(3.5+float64(i%10)) + " -59 " + itoaF(4.5+float64(i/10))
+		d.command(cmd, "commands.summon.success")
+	}
+	out := map[string]map[string]int{}
+	for _, ln := range summonFieldRows(t, d, typ, "equipment", n) {
 		idx := equipSegRe.FindAllStringSubmatchIndex(ln, -1)
 		for i, m := range idx {
 			end := len(ln)
@@ -71,14 +88,11 @@ func itoaF(f float64) string {
 }
 
 // flagScan counts entities of typ whose scalar NBT key reads 1b.
-func flagScan(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, obs *fleeObs, typ, key string) int {
+func flagScan(t *testing.T, d *combatClock, typ, key string, total int) int {
 	t.Helper()
-	sendCommand(t, pw, "execute as @e[type=minecraft:"+typ+"] run data get entity @s "+key)
-	base := len(obs.chats)
-	fleePump(t, c, pr, pw, obs, 1200*time.Millisecond)
 	n := 0
-	for _, ln := range obs.chats[base:] {
-		if strings.Contains(ln, "entity.minecraft."+typ) && strings.HasSuffix(ln, "1b") {
+	for _, ln := range summonFieldRows(t, d, typ, key, total) {
+		if strings.HasSuffix(ln, "1b") {
 			n++
 		}
 	}
@@ -93,8 +107,12 @@ func flagScan(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer
 // trident / ~4% rod / 3% offhand nautilus, pillager always crossbow,
 // skeleton always bow.
 func TestSummonEquipmentParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil,
-		map[string]string{"ops.json": opsJSONFor("P")}, nil)
+	targets := requireBlackboxFiles(t, map[string]string{"gamemode": "creative", "view-distance": "2", "simulation-distance": "2", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor("P")}, func(s *server.Server) {
+		s.GameMode = server.GameModeCreative
+		s.ViewDistance, s.SimulationDistance = 2, 2
+		s.OpsRequired = true
+		s.SetOpLevel("P", 4)
+	})
 	defer targets.cleanup()
 
 	type row map[string]map[string]int
@@ -104,27 +122,27 @@ func TestSummonEquipmentParity(t *testing.T) {
 	}
 	run := func(addr string) result {
 		var r result
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+		defer cancel()
+		c := compactSaveOpen(t, ctx, addr, 776, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Now().Add(200 * time.Second))
-		obs := &fleeObs{}
-		sendCommand(t, pw, "gamemode creative P")
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		sendCommand(t, pw, "time set 6000")
-		sendCommand(t, pw, "tp P 100.5 -60 0.5")
-		fleePump(t, c, pr, pw, obs, 800*time.Millisecond)
+		d := &combatClock{t: t, peer: c}
+		d.freezeAt(2, 2.5, -60, 8.5, map[[2]int32]bool{{0, 0}: true})
+		d.command("kill @e[type=!minecraft:player]", "")
+		d.command("time set 6000", "commands.time.set.absolute")
 
-		// Bare summons only — vanilla skips finalizeSpawn entirely
-		// when an NBT tag is present, so a tagged summon is always
-		// bare-handed. Piglins zombify at ~15s; the scan finishes
-		// well before conversion.
-		r.piglin = equipScan(t, c, pr, pw, obs, "piglin", 40, "")
-		r.babies = flagScan(t, c, pr, pw, obs, "piglin", "IsBaby")
-		r.drowned = equipScan(t, c, pr, pw, obs, "drowned", 48, "")
-		r.zombie = equipScan(t, c, pr, pw, obs, "zombie", 30, "")
-		r.pillager = equipScan(t, c, pr, pw, obs, "pillager", 60, "")
-		r.skeleton = equipScan(t, c, pr, pw, obs, "skeleton", 10, "")
-		r.lefties = flagScan(t, c, pr, pw, obs, "zombie", "LeftHanded")
+		// A tagged summon skips spawn equipment rolls. Keep all bare
+		// summons in the same frozen world tick to exclude conversion.
+		r.piglin = equipScan(t, d, "piglin", 40)
+		r.babies = flagScan(t, d, "piglin", "IsBaby", 40)
+		r.drowned = equipScan(t, d, "drowned", 48)
+		r.zombie = equipScan(t, d, "zombie", 30)
+		r.pillager = equipScan(t, d, "pillager", 60)
+		r.skeleton = equipScan(t, d, "skeleton", 10)
+		r.lefties = flagScan(t, d, "zombie", "LeftHanded", 30)
+		if d.now() != d.age {
+			t.Fatal("world advanced during summon queries")
+		}
 		return r
 	}
 
@@ -140,6 +158,9 @@ func TestSummonEquipmentParity(t *testing.T) {
 		sword := r.piglin["mainhand"]["golden_sword"]
 		spear := r.piglin["mainhand"]["golden_spear"]
 		weapons := cb + sword + spear
+		if weapons+r.babies != 40 {
+			t.Errorf("%s armed piglins=%d and babies=%d, expected 40", name, weapons, r.babies)
+		}
 		if weapons < 22 || weapons > 40 {
 			t.Errorf("%s piglin weapons=%d (%d/%d/%d) outside ~80%% band", name, weapons, cb, sword, spear)
 		}
@@ -173,10 +194,14 @@ func TestSummonEquipmentParity(t *testing.T) {
 				t.Errorf("%s drowned rolled armor %v — drowned skips the cascade", name, r.drowned[slot])
 			}
 		}
-		// Fresh world → specialMultiplier 0: no armor cascade, no
-		// enchantments, no zombie weapon.
-		if len(r.zombie) > 2 {
-			t.Errorf("%s zombie slots %v — cascade should not fire", name, r.zombie)
+		// A fresh world suppresses the armor cascade. Zombies can still
+		// roll a rare iron weapon independently of the local difficulty.
+		for slot, gear := range r.zombie {
+			for item := range gear {
+				if slot != "mainhand" || (item != "iron_sword" && item != "iron_spear" && item != "iron_shovel") {
+					t.Errorf("%s unexpected zombie gear %s %s", name, slot, item)
+				}
+			}
 		}
 		if n := r.pillager["mainhand"]["crossbow"]; n != 60 {
 			t.Errorf("%s pillager crossbows=%d/60", name, n)

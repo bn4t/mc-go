@@ -1408,6 +1408,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestSummonedRiderFieldsParity` checks 36 records for twelve setups and
   `TestNestedRiderOwnerParity` follows owners across three seat levels.
   `TestSummonedRiderAnglesParity` checks the body and head angles in 63 adds.
+  `TestSummonEquipmentParity` confirms 188 bare summons on each server
+  and counts each group before reading its equipment and flags.
   `TestSummonHealthBoundsParity` checks the initial and edited health
   of 30 entity types. `TestSummonHealthCodecParity` checks 22 typed
   inputs, runtime ID queries, live selectors and 44 metadata packets.
@@ -36850,3 +36852,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWolfTameHealthWireParity` waits for a smoke or hearts event for each roll. It checks both complete success packets, UUID and sitting state, three world ticks, an unrelated edit, owner removal and the following health clamp. `TestWolfTameHealthTransition` checks the instance, reload and clamp directly. `TestTamedWolfNativeHandoff` tames one wolf on vanilla and another on Go, then checks both on vanilla. It verifies live owner links, saved UUIDs, collars, ordered sitting, health bases, modifier and native region positions, including active and stopped Go saves. The measured transfer verified 38 files in each direction.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the successful interaction and its saved state. The number of random failures before success can differ. Wild behavior, movement and other species still require separate evidence.
+
+## Slice — Population checks for bare summon equipment (2026-12-26)
+
+- **Measured** The time-based check saw 14 and 13 armed piglins in two official runs after teleporting to distant columns. A separate trace saw 40 successful summons but only 32 equipment replies. Empty equipment can produce no result inside a fork. A frozen run in a known column counted all 40 piglins on both servers. Vanilla had 35 armed adults and five babies, while Go had 29 adults and eleven babies. Two official zombies carried iron shovels.
+- **Implemented** Replaced fixed read windows with completed command replies and a positive receipt for every summon. Check the population before every fork, verify the world clock stays fixed, and require armed adults and babies to account for the whole piglin sample. Keep the existing distribution bounds. Check each zombie slot and weapon against the three iron tools that can roll independently of armor.
+- **Pinned** `TestSummonEquipmentParity` checks 40 piglins, 48 drowned, 30 zombies, 60 pillagers and 10 skeletons on each server. It includes seven population checks, piglin baby and zombie left-handed flags, weapon counts, armor classes and patrol banners.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes a test fixture only. The earlier counts alone cannot establish the cause of either short sample. Random frequencies can differ between runs.
