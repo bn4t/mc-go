@@ -278,7 +278,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   rather than hand-editing. Do not commit raw jar or datagen dumps.
 - `go run ./tools/genregistries` reads `vanilla/reports` first and falls
   back to `vanilla/generated/reports` when the first directory is absent.
-  It emits the equipment defaults with the other registry tables.
+  It emits the equipment defaults and the item ID ranges for each
+  default component with the other registry tables. Component membership
+  requires one item report per registry entry.
 - Regenerate per-entity attribute membership and bases with the public
   getter workflow in `tools/genattrs/README.md`. Check every shared
   living attribute as well as type-specific additions and overrides.

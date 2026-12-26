@@ -1130,7 +1130,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   TestBeaconLockParity and TestBeaconLockItemsParity cover main-hand
   keys, names, denial recipients, window numbers and spectator use.
   TestBeaconNativeHandoff includes a custom key tag and a stock tag.
-  TestStorageLockParity checks 15 storage variants. TestDoubleChestLockParity
+  TestStorageLockParity checks 15 storage variants.
+  TestStoragePresenceLocksParity checks named keys and default components.
+  TestStorageKeyLimitsParity checks custom stack and durability limits. TestDoubleChestLockParity
   covers both keys, the shared title and sound. TestStorageLootLockParity
   checks unopened loot and spectator access. TestHopperLootLockParity
   checks the same access sequence with a hopper. TestHopperLootAccessParity
@@ -37376,3 +37378,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickMachineFieldsParity` retains the 30-record digest. The stored inventory, lock and hopper tests also exercise the independent fresh-block path.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The change is confined to the test client. It makes no assumptions about how many ticks a command takes.
+
+## Slice — Component presence and effective limits on container keys (2026-12-26)
+
+- **Measured** A vanilla barrel requiring a custom name kept the condition as an empty compound under that predicate. An unnamed key failed. Both plain and styled names opened it. The old server discarded this predicate and also denied paper with the requested stack limit of eight. Paper with damage three and no maximum matched remaining durability of minus three.
+- **Implemented** The registry generator derives default membership from the item reports. Lock tests combine these defaults with the held stack's additions and removals. Exact stack limits, damage and durability predicates use the current item values. Components with their own predicate codecs stay on their separate paths.
+- **Pinned** `TestStoragePresenceLocksParity` and `TestStorageKeyLimitsParity` exercise ten locks with an empty hand and 27 held items. They check the menu or denial, the second client's sound and each use acknowledgment. `TestItemDefaultMembership` pins 19,356 assignments across 1,537 items and 59 component types. `TestContainerLockComponentPresence` checks explicit removals.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The generated ranges describe presence. They do not supply default component payloads. Other specialized predicate types remain partial.

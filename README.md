@@ -499,6 +499,9 @@ slots and custom names. Picking the same filled container again selects
 the existing stack, including when a stored item has contents of its own.
 Selected blocks also copy lock predicates and pending loot without
 opening the container. The creative slot packet accepts both components.
+A key can require a component to be present, for example any custom
+name. An exact name checks the text and its styling. Stack and damage
+limits on the held item affect whether the key opens the container.
 Tagged brewing stands, crafters and comparators keep their settings
 when picked. A tagged replacement clears omitted settings, including
 slot locks and timers. The crafter menu reports all nine slot settings
@@ -932,6 +935,8 @@ values from saved and network items. Support for individual actions is
 tracked separately. To regenerate these defaults and the registry tables,
 run `go run ./tools/genregistries` with the official reports in
 `vanilla/reports` or the default `vanilla/generated/reports` directory.
+The generator also records which item IDs have each component by default.
+It requires all item reports for the selected registry.
 
 `/damage` accepts absolute, relative (`~`) and local (`^`) source
 positions after `at`. For example, `/execute anchored eyes run damage @s 1

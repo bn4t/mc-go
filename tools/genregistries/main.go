@@ -35,7 +35,7 @@ func main() {
 	writeWorldItems(registries)
 	writeEntityTypes(registries)
 	writeLootFunctions(registries)
-	writeWear(reports)
+	writeWear(reports, regEntries(registries, "minecraft:item"))
 	fmt.Println("generated:")
 	fmt.Println("  internal/world/blocks_gen.go")
 	fmt.Println("  internal/world/blockstates_gen.go")
@@ -44,6 +44,7 @@ func main() {
 	fmt.Println("  internal/server/lootfunctions_gen.go")
 	fmt.Println("  internal/server/wear_gen.go")
 	fmt.Println("  internal/server/equippable_gen.go")
+	fmt.Println("  internal/server/item_components_gen.go")
 }
 
 func readJSON(path string) map[string]any {
@@ -676,7 +677,9 @@ func writeLootFunctions(registries map[string]any) {
 // non-instant block wears, defaulting to 1) and the weapon
 // component's item_damage_per_attack (what a landed hit wears,
 // defaulting to 1). Items with neither component are absent.
-func writeWear(reports string) {
+func writeWear(reports string, itemIDs map[string]int) {
+	members := make(map[string][]int)
+	seen := make(map[int]bool)
 	dir := reports + "minecraft/components/item/"
 	dents, err := os.ReadDir(dir)
 	if err != nil {
@@ -700,8 +703,13 @@ func writeWear(reports string) {
 		name := strings.TrimSuffix(de.Name(), ".json")
 		comp := readJSON(dir + de.Name())
 		c, _ := comp["components"].(map[string]any)
-		if c == nil {
-			continue
+		id, known := itemIDs[name]
+		if !known || seen[id] || c == nil {
+			fatalf("invalid item component report for %q", name)
+		}
+		seen[id] = true
+		for key := range c {
+			members[key] = append(members[key], id)
 		}
 		if _, ok := c["minecraft:tool"].(map[string]any); ok {
 			dpb := 1
@@ -791,6 +799,10 @@ func writeWear(reports string) {
 	b.WriteString("}\n")
 	writeFile("internal/server/wear_gen.go", b.String())
 	writeEquippable(prototypes)
+	if len(seen) != len(itemIDs) {
+		fatalf("found %d of %d item reports", len(seen), len(itemIDs))
+	}
+	writeItemComponentRanges(members)
 }
 
 // regEntries returns name (prefix-stripped) -> protocol id for one

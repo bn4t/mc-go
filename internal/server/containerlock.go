@@ -77,6 +77,14 @@ func (s *Server) decodeContainerLock(fields map[string]any) containerLock {
 				continue
 			}
 			if _, known := domain.byName[name]; !known {
+				// A predicate without its own codec can name a registered component.
+				// Its empty compound tests for presence, regardless of the value.
+				if group == "predicates" {
+					_, component := builtinDomain(ProtocolVersion, "minecraft:data_component_type").byName[name]
+					if _, compound := v.(map[string]any); component && compound {
+						normalized[name] = map[string]any{}
+					}
+				}
 				continue
 			}
 			if value := lockComponent(group, name, v); value != nil {
@@ -148,8 +156,8 @@ func (s *Server) lockTagMembers(tag string) ([]string, bool) {
 }
 
 func lockNumberRange(raw any) any {
-	if n, ok := nbtNumber(raw); ok {
-		return int32(n)
+	if n, ok := nbtCodecInt(raw); ok {
+		return n
 	}
 	m, ok := raw.(map[string]any)
 	if !ok {
@@ -158,11 +166,11 @@ func lockNumberRange(raw any) any {
 	result := make(map[string]any)
 	for _, k := range []string{"min", "max"} {
 		if val, found := m[k]; found {
-			n, ok := nbtNumber(val)
+			n, ok := nbtCodecInt(val)
 			if !ok {
 				return nil
 			}
-			result[k] = int32(n)
+			result[k] = n
 		}
 	}
 	lo, a := result["min"].(int32)
@@ -227,6 +235,11 @@ func lockComponent(group, name string, value any) any {
 		}
 	} else {
 		switch name {
+		case "minecraft:unbreakable":
+			if _, ok := value.(map[string]any); ok {
+				return map[string]any{}
+			}
+			return nil
 		case "minecraft:custom_name":
 			var it ItemStack
 			if !setItemCustomName(&it, value) {
@@ -234,8 +247,8 @@ func lockComponent(group, name string, value any) any {
 			}
 			return componentNBTValue(it.Name, it.NameComp)
 		case "minecraft:damage", "minecraft:max_stack_size", "minecraft:max_damage":
-			if n, ok := nbtNumber(value); ok {
-				return int32(n)
+			if n, ok := nbtCodecInt(value); ok {
+				return n
 			}
 			return nil
 		case itemCustomDataComponent:
@@ -292,12 +305,16 @@ func (lock containerLock) matches(s *Server, held ItemStack) bool {
 	if held.Empty() {
 		return false
 	}
-	maxDamage, wears := damageableItems[strings.TrimPrefix(name, "minecraft:")]
+	maxDamage := held.damageLimit()
+	actual := itemComponentsNBT(held)
 	if len(exact) != 0 {
-		actual := itemComponentsNBT(held)
-		actual["minecraft:max_stack_size"] = maxStackOfID(held.ID)
-		if wears {
+		if held.Limits.MaxStackSize >= 0 {
+			actual["minecraft:max_stack_size"] = held.stackLimit()
+		}
+		if maxDamage > 0 {
 			actual["minecraft:max_damage"] = maxDamage
+		}
+		if held.hasDamage() {
 			actual["minecraft:damage"] = held.Damage
 		}
 		for key, want := range exact {
@@ -314,11 +331,18 @@ func (lock containerLock) matches(s *Server, held ItemStack) bool {
 			}
 		case "minecraft:damage":
 			bounds := want.(map[string]any)
-			if !wears || !lockRangeMatches(bounds["damage"], held.Damage) || !lockRangeMatches(bounds["durability"], maxDamage-held.Damage) {
+			if !held.hasDamage() || !lockRangeMatches(bounds["damage"], held.Damage) || !lockRangeMatches(bounds["durability"], maxDamage-held.Damage) {
 				return false
 			}
 		default:
-			return false
+			// Other typed predicates need their own value checks. Only a
+			// component with no predicate codec uses the presence rule.
+			if _, typed := builtinDomain(ProtocolVersion, "minecraft:data_component_predicate_type").byName[key]; typed {
+				return false
+			}
+			if !itemComponentPresent(held.ID, key, actual) {
+				return false
+			}
 		}
 	}
 	return true
