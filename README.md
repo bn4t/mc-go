@@ -1568,7 +1568,9 @@ Repeated writes in one tick report the final state of each changed block.
 A section with one changed position uses a single block update. Larger
 batches preserve the entry order observed in 26.2, up to all 4,096 positions.
 That order also applies when teleporting into a column already sent to the
-player. Per-viewer block mapping preserves each coordinate.
+player. Per-viewer block mapping preserves each coordinate. While the
+world is frozen, ordinary changes still accumulate until the next player
+tick. Two commands can therefore share one section update.
 
 Mining speed accounts for the block break speed attribute, Haste,
 Conduit Power and Mining Fatigue. A tool that speeds up mining also

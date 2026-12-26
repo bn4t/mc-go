@@ -467,6 +467,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestSectionChangeOrderParity` checks 19 complete section update
       bodies. `TestMixedSectionChangesParity` checks ordered sections,
       final-state batching, signed coordinates and three recipients.
+      `TestFrozenBlockClockParity` places two ordinary blocks in each
+      of six frozen player frames and checks one section update per pair.
       Two-entry captures also cover the local positions used by the teleport
       and per-viewer projection tests.
       `TestHopperTransferParity` covers transfer, hopper and furnace
@@ -36501,3 +36503,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestStatisticsTableParity` checks 13 controlled files with 13 to 371 initial rows across all nine statistic types. It compares ordered category, ID and value digests for the initial replies, every row on two later drops and both independent scores. The four advancing time counters must agree and increase before normalization. `TestStatIncrementCeiling` checks repeated updates, negative values down to −2,147,483,648 and one dirty key. Marked Client Command and Award Statistics checked for the recorded protocol cases.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The protocol inventory now has 175 checked rows and 81 partial rows. The statistic checks use registered IDs and current-version native files. Other gameplay events still need independent coverage.
+
+## Slice — Frozen block changes share the player frame (2026-12-26)
+
+- **Measured** A frozen wake on `f30a0a45` sometimes sent the occupancy change before the next player frame. With the tick rate set to two, two ordinary writes 35 ms apart produced two immediate Block Updates on Go. Vanilla sent one deferred Section Blocks Update in all six cases. Player score receipts before, between and after the commands showed the same frame. A separate light-source trial using glowstone and sea lanterns also showed the two early block packets.
+- **Implemented** The frozen loop now drains pending light and block changes on a due player frame. Short command polls preserve both queues. A paced world step still owns its flush. The explicit bed and teleport paths retain their ordering.
+- **Pinned** `TestFrozenBlockClockParity` checks silence between commands and six complete packet bodies with the level clock fixed. `TestFrozenSectionWaitsForPlayerFrame` queues light and repeated state writes, checks light before the section and checks silence again on the next frame. `TestManualWakeWireParity` retains the two early wake packets and verifies the later bed state.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two-tick-per-second probe measures packet grouping. It does not constrain network latency or the timing of client-side light calculations.

@@ -92,6 +92,49 @@ func TestSectionChangeCollisionRemoval(t *testing.T) {
 	}
 }
 
+func TestFrozenSectionWaitsForPlayerFrame(t *testing.T) {
+	s := simulationTestServer(t)
+	s.clock.setFrozen(true)
+	d := s.dims[dimOverworld]
+	r := entityViewer(t, s, 776, "FrozenSection")
+	r.queued = map[[2]int]bool{{0, 0}: true}
+	r.sent = map[[2]int]bool{{0, 0}: true}
+	s.ticking.Store(true)
+	defer s.ticking.Store(false)
+	s.simulationAction(func() {
+		ids := r.ids()
+		read := func() []int32 {
+			var out []int32
+			for _, p := range entityPackets(t, r) {
+				switch p.id {
+				case ids.PlayUpdateLight, ids.PlayBlockUpdateCB, ids.PlaySectionBlocksUpdate:
+					out = append(out, p.id)
+				}
+			}
+			return out
+		}
+		sec := (-60 - d.minY) >> 4
+		d.lightDirty = map[[2]int]map[int]bool{{0, 0}: {sec: true}}
+		for _, x := range []int{3, 2, 3} {
+			pos := world.Pos{X: x, Y: -60, Z: 4}
+			d.w.SetBlock(pos, world.Stone)
+			s.broadcastBlockState(d, pos, world.Stone)
+			s.tickFrozenLoopOwned(false)
+			if got := read(); len(got) != 0 {
+				t.Fatalf("early updates at %d = %x", x, got)
+			}
+		}
+		s.tickFrozenLoopOwned(true)
+		if got, want := read(), []int32{ids.PlayUpdateLight, ids.PlaySectionBlocksUpdate}; !slices.Equal(got, want) {
+			t.Fatalf("first frame %x, want %x", got, want)
+		}
+		s.tickFrozenLoopOwned(true)
+		if got := read(); len(got) != 0 {
+			t.Fatalf("second frame %x", got)
+		}
+	})
+}
+
 func TestSectionChangeSelectiveFlush(t *testing.T) {
 	s := simulationTestServer(t)
 	d := s.dims[dimOverworld]

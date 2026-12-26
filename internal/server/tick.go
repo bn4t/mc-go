@@ -906,7 +906,8 @@ func (s *Server) flushPlayerEquipmentAndAdvancements(sess *Session) {
 // runGameLoop uses one absolute schedule. Each running frame consumes
 // one slot, including catch-up frames. Frozen players also consume slots
 // as their frames run, so a resume cannot replay the frozen interval.
-// Short frozen polls continue to service block changes between frames.
+// Short frozen polls do not end a frame. In particular, two commands
+// between player ticks can still modify a single pending section.
 func (s *Server) runGameLoop(stop chan struct{}) {
 	s.ticking.Store(true)
 	defer s.ticking.Store(false)
@@ -1013,22 +1014,16 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 }
 
 func (s *Server) tickFrozenLoopOwned(playerTickDue bool) {
-	if s.shuttingDown.Load() || playerTickDue && s.runPacedStepOwned() {
+	if !playerTickDue || s.shuttingDown.Load() || s.runPacedStepOwned() {
 		return
 	}
-	// The frozen command poll still broadcasts chunk changes. Only a
-	// full player frame advances living state and chunk connections.
-	if playerTickDue {
-		s.tickDefaultTimeSyncOwned()
-		s.playerFluidTickStep()
-		s.advancePlayerSleepTimers()
-		s.playerLatencyTickOwned()
-	}
+	s.tickDefaultTimeSyncOwned()
+	s.playerFluidTickStep()
+	s.advancePlayerSleepTimers()
+	s.playerLatencyTickOwned()
 	s.lightChangesFlushStep()
 	s.blockChangesFlushStep()
-	if playerTickDue {
-		s.tickChunkConnections(true)
-	}
+	s.tickChunkConnections(true)
 }
 
 func (s *Server) runPacedStepOwned() bool {
