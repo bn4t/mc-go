@@ -1471,6 +1471,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       separates three-dimensional glide distance from creative flight.
       `TestGlideFlagWireParity` follows input, wear and flight changes
       through owner, nearby and distant player streams.
+      `TestGlideWaterContactParity` compares the edges of the player's
+      fluid volume, same-frame water edits and the ladder stop.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -36253,3 +36255,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGlideFlagWireParity` sends single and repeated actions, changes Shift and sprint, enables creative flight, and compares the three streams. Elytra, a gliding chestplate and swords equipped as a saddle and offhand cover exact owner slot revisions, tracked equipment bytes and exhaustion timing. `TestGlideTrackerTransitions` checks the pending flags and immediate local state.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers 776 with three simultaneous viewers. Non-player metadata and other protocol revisions retain their existing coverage.
+
+## Slice — water contact and ladder stops during glide deployment (2026-12-26)
+
+- **Measured** The jar admitted a glide above flowing water at Y −50.8898 and refused it at −50.8901. Moving the player sideways from X 8.7009 to 8.7011 against water at X 9 also reversed the result. When a block edit and deployment arrived together, the earlier fluid sample controlled admission. A dry move sampled entry immediately. Leaving the water on a movement packet retained contact until the next player step. A ladder produced a start and clear one player frame apart, with no intermediate pose.
+- **Implemented** Use the existing inset body and sampled liquid contact for 776 glide requests. Resolve the pose after glide travel so a ladder can stop the glide before a pose is queued.
+- **Pinned** `TestGlideWaterContactParity` checks 16 positions and materials, both directions of water replacement within a single player frame, nine movement and teleport cases and exact ladder flag bodies. `TestGlideSampledWater` isolates side overlap and retained contact through block edits.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers deployment and the observed ladder transition. It leaves other climbing and fluid movement cases open.

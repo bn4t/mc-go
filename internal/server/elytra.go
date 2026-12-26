@@ -39,9 +39,13 @@ func (s *Server) canGlide(sess *Session, effectFrame int64) bool {
 	return n > 0
 }
 
-// playerInWater is LivingEntity.isInWater for the start-glide check:
-// the feet cell holding water.
+// Glide ingress uses the last sampled water contact. The fluid pass
+// measures the inset body against the actual liquid surface. A block
+// change alone does not resample it in the middle of a player frame.
 func (s *Server) playerInWater(sess *Session) bool {
+	if sess.ver.Protocol == ProtocolVersion {
+		return sess.inWater
+	}
 	x, y, z, _, _, _ := sess.Pos()
 	feet, _ := world.StateOwner(sess.world().GetBlock(world.Pos{
 		X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z)),
@@ -174,6 +178,11 @@ func (s *Server) finishPlayerGlideFrames(frames []playerGlideFrame) {
 			}
 		default:
 			s.glideCollisionTick(sess, frame.effectFrame)
+		}
+		// A climb can end a newly requested glide in this very step.
+		// Only the pose that survives travel reaches the next update.
+		if sess.ver.Protocol == ProtocolVersion && sess.spawned.Load() && !sess.dead {
+			s.updatePlayerPose(sess)
 		}
 	}
 }

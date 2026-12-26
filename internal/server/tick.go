@@ -851,7 +851,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			s.poseFlush(sess)
 		}
 		s.flushPlayerAppearance(sess)
-		if sess.spawned.Load() && !sess.dead {
+		if sess.spawned.Load() && !sess.dead && (sess.ver.Protocol != ProtocolVersion || !sess.fallFlying) {
 			s.updatePlayerPose(sess)
 		}
 		s.flushAdvancements(sess)
