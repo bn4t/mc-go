@@ -1190,7 +1190,13 @@ measured nested, recursive, conditional and forked execution. The default
 queued calls retain their invocation source. Supported execute forms compile
 before evaluation and share outer command and fork budgets, batched predicates
 and ordered score-store callbacks. This covers basic function/tag, scoreboard
-player and clear leaves. Source rotation propagates through measured rotated/as/at
+player and clear leaves. `execute on vehicle`, `controller` and `passengers`
+can select a mount, its driver or each direct rider. The command keeps the
+source position and dimension until a separate modifier changes them.
+Nested seats require one step per link. The measured driver checks cover
+boats and a saddled pig with a carrot on a stick. Other vehicle families
+and the remaining entity relations still need coverage.
+Source rotation propagates through measured rotated/as/at
 chains and nested functions into local teleport coordinates. Measured eyes/feet
 anchors use cached player pose/scale and generated entity eye constants. Other grammar uses
 the existing dispatcher; macros,

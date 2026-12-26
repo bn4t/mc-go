@@ -49,7 +49,7 @@ func (s *Server) compileExecutePlan(player string, args []string, base int) (*ex
 			}
 			p.leaf, p.leafToken = sub, base+i+1
 			return p, nil, true
-		case "as", "at":
+		case "as", "at", "on":
 			need = 2
 		case "in":
 			need = 2
@@ -134,6 +134,11 @@ func executePlanSelector(token string, at int, single bool) *reply {
 func (s *Server) validateExecutePlanStep(step executePlanStep) (*reply, bool) {
 	at, a := step.token+1, step.args
 	switch step.kind {
+	case "on":
+		if !validExecuteRelation(a[0]) {
+			r := errToken("command.unknown.argument", at)
+			return &r, true
+		}
 	case "as", "at":
 		return executePlanSelector(a[0], at, false), true
 	case "in":

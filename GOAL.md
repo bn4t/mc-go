@@ -1421,7 +1421,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   required/optional references execute. Measured nested/recursive function
   execution honors command-sequence budgets with captured sources. Supported
   execute plans share outer action/fork limits, batched predicates and ordered
-  stores. Unsupported grammar, macros, returns and full syntax remain open.
+  stores. `TestExecuteVehicleRelationsParity` checks the vehicle, controller
+  and direct passenger forks for two players, a boat and a nested pig.
+  Unsupported grammar, macros, returns and full syntax remain open.
 - [~] World save format: native-compatible region writes and selective updates
   have readback controls; the reader accepts every record version the real one
   does (zlib/gzip/none/LZ4, external .mcc stubs) with differential pins, unread
@@ -36703,3 +36705,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMovingPlayerPairPositionParity` passed all eight exits and returns with those checks against the same Go build and vanilla. The last setup receipt is at (48.5, −60, 8.5) before leaving the 48-block range.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test setup only. The independent 60-frame zero move still has its own packet check.
+
+## Slice — Vehicle, controller and passenger command sources (2026-12-26)
+
+- **Measured** On a frozen server two riders selected by `on passengers` returned their UUIDs in seat order. A condition missing one rider stayed silent for that branch. Both players had position [5.5, -60.4125, 8.5]. A store after the fork wrote scores 3 and 4 to the riders. A store before the fork ended at 4, the last addition result. The guest became controller on the pilot's departure, followed by a living pig after the guest left and the pig boarded. The pig's rider needed a saddle on the pig and a carrot on a stick in hand to become its controller.
+- **Implemented** The command tree, plan compiler and recursive dispatcher share the relation names. Resolve the current executor's direct seat links in order and filter inactive entities. Apply each result as an executor change, preserving the command position and dimension. The plan uses its existing fork budget, predicate filtering and score callbacks. A missing link yields zero branches. Validate recognized command tails even if no link exists.
+- **Pinned** `TestExecuteVehicleRelationsParity` checks 65 command receipts in order, including empty branches, syntax feedback, UUID order, score queries, dimension and position checks and nested seats. `TestNetherPortalPassengerParity` can now verify the rider's vehicle after 14 player frames. `TestExecuteVehicleRelationSources` and `TestExecuteRelationFork` cover the live links, stale references, source restoration, multiplicity and the fork limit.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The earlier portal build kept the rider seated but failed its vehicle query. The paired rerun with these commands checks both. The other five relation names, more vehicle types and unsupported command grammar remain separate work.

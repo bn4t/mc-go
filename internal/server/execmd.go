@@ -169,18 +169,16 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 			ctx.anchorEyes = args[i+1] == "eyes"
 			i += 2
 		case "on":
-			// on <relation> forks onto the relation's entities — mc-go
-			// models no relations, so the fork list comes up empty.
-			if i+1 >= len(args) {
+			if i+1 == len(args) {
+				return errTokenEnd("command.unknown.command", argTokBase+i)
+			}
+			if !validExecuteRelation(args[i+1]) {
 				return errToken("command.unknown.argument", argTokBase+i+1)
 			}
-			switch args[i+1] {
-			case "attacker", "controller", "leasher", "origin", "owner",
-				"passengers", "target", "vehicle":
-			default:
-				return errToken("command.unknown.argument", argTokBase+i+1)
+			if i+2 == len(args) {
+				return errTokenEnd("command.unknown.command", argTokBase+i+1)
 			}
-			return reply{}
+			return s.executeFork(ctx, player, "on", args[i+1:], argTokBase+i+1)
 		case "summon":
 			return s.executeSummon(ctx, player, args[i+1:], argTokBase+i+1)
 		case "run":
@@ -1946,16 +1944,18 @@ func (d *dataEntity) dimOf(s *Server) *dimension {
 	return s.dimensionByName(d.mob.Dim)
 }
 
-// executeFork runs the entity-forking modifiers — `as` rebinds the
-// executor, `at` additionally rebinds origin and dimension — running
-// the tail once per matched entity like vanilla's chain forks.
+// executeFork runs the tail once per match. The as and on modifiers
+// change the executor. The at modifier changes the source location,
+// rotation and dimension while keeping the original executor.
 func (s *Server) executeFork(ctx *executeContext, player, kind string, args []string, tokBase int) reply {
 	if len(args) < 1 {
 		return errToken("command.unknown.argument", tokBase)
 	}
 	sess := s.findSessionByName(player)
 	var cands []*dataEntity
-	if len(args[0]) > 0 && args[0][0] != '@' {
+	if kind == "on" {
+		cands = s.executeRelated(ctx.ent, args[0])
+	} else if len(args[0]) > 0 && args[0][0] != '@' {
 		// A bare player name resolves like `if entity` does.
 		if ts := s.findSessionByName(args[0]); ts != nil {
 			cands = []*dataEntity{{sess: ts}}
@@ -1987,7 +1987,7 @@ func (s *Server) executeFork(ctx *executeContext, player, kind string, args []st
 			sub.dim = c.dimOf(s)
 			sub.rotation = entityCommandRotation(c)
 		} else {
-			// as swaps ONLY the executor: position and dimension
+			// as and on swap only the executor: position and dimension
 			// stay at the command source — `as @e run tp ~ ~ ~`
 			// moves each mob TO the sender, not to itself.
 			sub.ent = c

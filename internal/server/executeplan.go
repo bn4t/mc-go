@@ -55,7 +55,7 @@ func (s *Server) runExecutePlan(player string, plan *executePlan) reply {
 				q.remaining--
 			}
 			next := make([]executePlanContext, 0, len(contexts))
-			forked := step.kind == "as" || step.kind == "at" || step.kind == "condition"
+			forked := step.kind == "as" || step.kind == "at" || step.kind == "on" || step.kind == "condition"
 			limit := s.gameRuleInt("minecraft:max_command_forks")
 			for _, input := range contexts {
 				var produced []executePlanContext
@@ -121,9 +121,11 @@ func (s *Server) applyExecutePlanStep(player string, input executePlanContext, s
 	a := step.args
 	ctx := &input.context
 	switch step.kind {
-	case "as", "at":
+	case "as", "at", "on":
 		var selected []*dataEntity
-		if len(a[0]) > 0 && a[0][0] == '@' {
+		if step.kind == "on" {
+			selected = s.executeRelated(ctx.ent, a[0])
+		} else if len(a[0]) > 0 && a[0][0] == '@' {
 			var err *reply
 			selected, err = s.selectDataEntities(s.findSessionByName(player), a[0], step.token+1, false, ctx.dim)
 			if err != nil {
@@ -139,7 +141,7 @@ func (s *Server) applyExecutePlanStep(player string, input executePlanContext, s
 		for _, entity := range selected {
 			next := input
 			next.context.forked = true
-			if step.kind == "as" {
+			if step.kind != "at" {
 				next.context.ent = entity
 			} else {
 				next.context.pos = entity.position()

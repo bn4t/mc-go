@@ -11,7 +11,7 @@ func executeCommandBranches() []commandBranch {
 	summon := executeContinueArgument("entity", "minecraft:resource", cmdNodeSuggestions, entityRegistry.Bytes())
 	summon.suggestion = "minecraft:summonable_entities"
 	var relations []commandBranch
-	for _, name := range []string{"owner", "leasher", "target", "attacker", "vehicle", "controller", "origin", "passengers"} {
+	for _, name := range executeRelations {
 		relations = append(relations, commandBranch{flags: cmdNodeLiteral | cmdNodeRedirect, name: name, redirect: "execute"})
 	}
 	return []commandBranch{
