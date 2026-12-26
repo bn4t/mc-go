@@ -545,6 +545,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       of the wild health reset, and three full nested rider records.
       `TestWolfTameHealthWireParity` checks five successful bone tames,
       with health and attributes before and after stepping and editing.
+      `TestTameAnimalParity` follows wolf status packets through the
+      survival advancement flush and announcement.
       `TestTamedWolfNativeHandoff` checks two tamed wolves across
       official and Go world saves, including a permanent health penalty.
       `TestCollarValueParity` checks 30 summons and 26 edits, with both
@@ -36870,3 +36872,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestInitialHealthPacketParity` records the add, spawn bundle delimiters and metadata by runtime ID. It checks every metadata body across 14 one-health summons, a two-health creeper and a one-health creeper with gravity disabled. `TestCreeperMetadataDefaultsAndIgnition` retains the ignition, fuse and projection checks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. An initial test expected an attribute packet for every creeper. Both servers omitted untouched attributes, so the test now uses the actual bundle boundary. The health cases use frozen summons. A separate bat test is needed for the resting flag.
+
+## Slice — A witnessed survival wolf tame (2026-12-26)
+
+- **Measured** The old advancement test missed a Go wolf add after a timed drain. It sent setup and interactions without waiting for the destination chunk or the installed stack. The replacement's first official run also showed the centered 30.5, 28.5 position for the integer teleport.
+- **Implemented** Use the observed advancement stream from login. Wait for both the player position and completed destination batch, then identify the wolf from its add position and type. Confirm the 64 bones before feeding, require one result per attempt and stop on hearts. No server behavior changes.
+- **Pinned** `TestTameAnimalParity` rejects early advancement credit, requires the criterion on success and keeps the full definition, progress, removal and chat comparison after 70 further player frames. `TestShootArrowParity` exercises the same stream capture.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The number of failed rolls is random. The assertion allows up to one full stack on each server.

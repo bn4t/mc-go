@@ -340,6 +340,8 @@ that base after the wolf reads its health from the supplied attributes.
 Taming a wolf with a bone sets the saved base to 40. The wolf gains
 up to 40 health, capped by its modified maximum. A wolf with a
 permanent −4 modifier starts at 36 and keeps the modifier on reload.
+`TestTameAnimalParity` follows each bone in survival and checks that
+only a successful tame awards the `tamed_animal` criterion.
 
 A stick interaction makes an untamed horse rear for 20 world ticks.
 Feeding it wheat opens its mouth for 30 ticks and adds three temper points
