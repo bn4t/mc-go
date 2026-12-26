@@ -127,12 +127,11 @@ func finishJoin(t *testing.T, s *Server, pr *protocol.Reader, pw *protocol.Write
 	drainToQuiet(t, pr)
 }
 
-// drainJoinBurst consumes the post-Join-Game burst through the
-// joiner's own tab-list row (the second Player Info Update). Vanilla
-// and mc-go both put the owner row before world state and chunks, so
-// this marker is stable while the rest of the burst evolves.
-func drainJoinBurst(t *testing.T, pr *protocol.Reader) {
+// drainJoinBurst consumes the existing-player snapshot (possibly empty)
+// and the separate self row. Either packet can contain a single player.
+func drainJoinBurst(t *testing.T, pr *protocol.Reader, existing ...string) {
 	t.Helper()
+	roster := false
 	for i := 0; i < 128; i++ {
 		p, err := pr.ReadPacket()
 		if err != nil {
@@ -142,11 +141,28 @@ func drainJoinBurst(t *testing.T, pr *protocol.Reader) {
 			continue
 		}
 		r := protocol.NewPacketReader(p.Data)
-		if _, err := r.Byte(); err != nil { // actions
-			continue
+		actions, a := r.Byte()
+		n, b := r.VarInt()
+		if a != nil || b != nil || actions != infoActions || n < 0 {
+			t.Fatalf("join info frame %x", p.Data)
 		}
-		if n, err := r.VarInt(); err == nil && n > 0 {
+		if roster {
+			if n != 1 {
+				t.Fatalf("self profile count %d", n)
+			}
 			return
+		}
+		roster = true
+		if len(existing) != 0 {
+			_, rows := decodeInfoAdd(t, p.Data)
+			if len(rows) != len(existing) {
+				t.Fatalf("existing profiles %v, want %v", rows, existing)
+			}
+			for j, row := range rows {
+				if row.name != existing[j] || row.uuid != offlineUUID(existing[j]) {
+					t.Fatalf("existing profile %d = %v want %s", j, row, existing[j])
+				}
+			}
 		}
 	}
 	t.Fatal("join burst: self player-info row never arrived")
@@ -270,9 +286,7 @@ func TestSetblockRelativeAndOtherSessionGetsUpdate(t *testing.T) {
 	drainJoinBurst(t, pra)
 	cb, prb, pwb := joinPlay(t, s, "Builder")
 	defer cb.Close()
-	drainJoinBurst(t, prb)
-	// Builder's burst carries Watcher's tab-list row next.
-	waitPlayerInfo(t, prb, "Watcher")
+	drainJoinBurst(t, prb, "Watcher")
 	drainToQuiet(t, prb)
 	// Watcher sees Builder's join: chat, tab-list row, spawn.
 	waitSystemChat(t, pra, "Builder")
@@ -330,9 +344,7 @@ func TestJoinLeaveBroadcast(t *testing.T) {
 	drainJoinBurst(t, pra)
 
 	cb, prb, _ := joinPlay(t, s, "Bob")
-	drainJoinBurst(t, prb)
-	// Bob's burst carries rows for players already online: Alice.
-	waitPlayerInfo(t, prb, "Alice")
+	drainJoinBurst(t, prb, "Alice")
 	drainToQuiet(t, prb)
 	// Alice must see Bob's join: chat, then tab-list row.
 	if text := waitSystemChat(t, pra, "Bob"); !strings.Contains(text, "joined") {

@@ -110,8 +110,7 @@ func TestSwingBroadcastReachesOthers(t *testing.T) {
 	drainJoinBurst(t, pra)
 	cb, prb, pwb := joinPlay(t, s, "Bob")
 	defer cb.Close()
-	drainJoinBurst(t, prb)
-	waitPlayerInfo(t, prb, "Alice")
+	drainJoinBurst(t, prb, "Alice")
 	drainToQuiet(t, prb)
 	waitSystemChat(t, pra, "Bob")
 

@@ -203,7 +203,11 @@ func selfEntry(sess *Session) playerEntry {
 // except one (nil except collects all).
 func (s *Server) othersEntries(except *Session) []playerEntry {
 	var out []playerEntry
-	for _, p := range s.presencePlayersOwned() {
+	players := s.presencePlayersOwned()
+	if except != nil && except.ver.Protocol == ProtocolVersion {
+		sort.SliceStable(players, func(i, j int) bool { return players[i].admissionRevision < players[j].admissionRevision })
+	}
+	for _, p := range players {
 		if except != nil && p.profile() == except.playerRecord.profile() {
 			continue // an exact-profile replacement must not list its old self
 		}
@@ -254,7 +258,7 @@ func (s *Server) removePlayerPresenceOwned(p *playerRecord) {
 // sendPlayerInfoTo sends rows for all existing players to one session.
 func (s *Server) sendPlayerInfoTo(sess *Session) error {
 	others := s.othersEntries(sess)
-	if len(others) == 0 {
+	if len(others) == 0 && sess.ver.Protocol != ProtocolVersion {
 		return nil
 	}
 	if body := encodePlayerInfoAdd(others); len(body) <= maxPlayerInfoBody {

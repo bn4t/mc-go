@@ -193,27 +193,39 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if err := s.sendRecipeBookAdd(sess); err != nil {
 		return false
 	}
+	// The visible scoreboard precedes the position correction on 776.
+	native := sess.ver.Protocol == ProtocolVersion
+	if native {
+		if err := s.sendScoreboardSnapshot(sess); err != nil {
+			return false
+		}
+	}
 	if err := s.sendSyncPos(sess, x, y, z); err != nil {
 		return false
 	}
 	if err := s.sendServerData(sess); err != nil {
 		return false
 	}
-	// Tab list: vanilla first sends an all-actions packet with no
-	// entries, then the joiner's own row, then rows for players
-	// already online.
-	if err := sess.write(sess.ids().PlayPlayerInfoUpd, encodePlayerInfoAdd(nil)); err != nil {
+	// The first all-actions packet contains previously admitted profiles.
+	// An empty packet is correct only when there are no other players.
+	if native {
+		if err := s.sendPlayerInfoTo(sess); err != nil {
+			return false
+		}
+	} else if err := sess.write(sess.ids().PlayPlayerInfoUpd, encodePlayerInfoAdd(nil)); err != nil {
 		return false
 	}
 	mine := selfEntry(sess)
 	if err := sess.write(sess.ids().PlayPlayerInfoUpd, encodePlayerInfoAdd([]playerEntry{mine})); err != nil {
 		return false
 	}
-	if err := s.sendPlayerInfoTo(sess); err != nil {
-		return false
-	}
-	if err := s.sendScoreboardSnapshot(sess); err != nil {
-		return false
+	if !native {
+		if err := s.sendPlayerInfoTo(sess); err != nil {
+			return false
+		}
+		if err := s.sendScoreboardSnapshot(sess); err != nil {
+			return false
+		}
 	}
 	if reentry == nil {
 		if err := s.sendBossbarSnapshot(sess); err != nil {

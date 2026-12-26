@@ -100,9 +100,7 @@ func TestPlayerInfoRemoveOnLeave(t *testing.T) {
 	drainJoinBurst(t, pra)
 
 	cb, prb, _ := joinPlay(t, s, "Bob")
-	drainJoinBurst(t, prb)
-	// Bob's burst tail: Alice's row.
-	waitPlayerInfo(t, prb, "Alice")
+	drainJoinBurst(t, prb, "Alice")
 	drainToQuiet(t, prb)
 	// Alice: join chat + Bob's row.
 	waitSystemChat(t, pra, "Bob")
@@ -161,8 +159,7 @@ func TestLatencyBroadcast(t *testing.T) {
 	drainToQuiet(t, prz)
 	ca, pra, _ := joinPlay(t, s, "Alice")
 	defer ca.Close()
-	drainJoinBurst(t, pra)
-	waitPlayerInfo(t, pra, "Zoe")
+	drainJoinBurst(t, pra, "Zoe")
 	drainToQuiet(t, pra)
 	drainToQuiet(t, prz)
 
