@@ -745,6 +745,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 
 		// Use metadata precedes the action receipt. A finish during this
 		// player frame clears the hand flag on the next tracker pass.
+		afterTravel := sess.deferGlideVitals()
 		s.heldUseTick(sess)
 		if sess.spawned.Load() {
 			s.tickHorn(sess)
@@ -809,27 +810,8 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			s.fireLevitation(sess)
 		}
 		s.trackPlayerFallStart(sess)
-		// Play Time and the death age share the admitted player frame.
-		if sess.spawned.Load() {
-			sess.addCustomStat("play_time", 1)
-			sess.wardenWarning.tick()
-			if sess.dead {
-				s.tickDeadPlayer(sess)
-			} else {
-				sess.addCustomStat("total_world_time", 1)
-				sess.addCustomStat("time_since_death", 1)
-				if !sess.sleeping.Load() {
-					sess.addCustomStat("time_since_rest", 1)
-				}
-				if sess.sneaking {
-					sess.addCustomStat("sneak_time", 1)
-				}
-			}
-		}
-		// One Set Health per tick, after every mutator ran, carrying the
-		// end-of-tick health/food/saturation.
-		if sess.healthDirty.Swap(false) {
-			_ = s.sendHealth(sess)
+		if !afterTravel {
+			s.tickPlayerStatsAndHealth(sess, true)
 		}
 		// The inventory listener normally fires from addStack the moment
 		// a slot mutates; slot writers that skip addStack still trip the
@@ -846,22 +828,18 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		s.syncInventoryMaps(sess, &inv)
 		s.fireEnterBlock(sess)
 		s.rideTickStep(sess)
-		if s.fallFlyingTick(sess, effectFrame) {
-			gliding = append(gliding, playerGlideFrame{sess, effectFrame})
+		if afterTravel || s.fallFlyingTick(sess, effectFrame) {
+			gliding = append(gliding, playerGlideFrame{player: sess, effectFrame: effectFrame, deferredVitals: afterTravel})
 		}
 		if sess.ver.Protocol != ProtocolVersion {
 			s.poseFlush(sess)
 		}
 		s.flushPlayerAppearance(sess)
-		if sess.spawned.Load() && !sess.dead && (sess.ver.Protocol != ProtocolVersion || !sess.fallFlying) {
+		if !afterTravel && sess.spawned.Load() && !sess.dead {
 			s.updatePlayerPose(sess)
 		}
-		s.flushAdvancements(sess)
-		// LivingEntity.detectEquipmentUpdates runs every living tick —
-		// inventory mutations emit one delta carrying only the slots
-		// that failed ItemStack.matches.
-		if sess.spawned.Load() {
-			s.detectEquipmentUpdates(sess)
+		if !afterTravel {
+			s.flushPlayerEquipmentAndAdvancements(sess)
 		}
 		for id := range sess.carriedMaps {
 			if !sess.spawned.Load() || sess.dead {
@@ -884,6 +862,41 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		}
 	}
 	return gliding
+}
+
+func (s *Server) tickPlayerStatsAndHealth(sess *Session, advanceDeath bool) {
+	// Play Time and the death age share the admitted player frame.
+	if sess.spawned.Load() {
+		sess.addCustomStat("play_time", 1)
+		sess.wardenWarning.tick()
+		if sess.dead {
+			if advanceDeath {
+				s.tickDeadPlayer(sess)
+			}
+		} else {
+			sess.addCustomStat("total_world_time", 1)
+			sess.addCustomStat("time_since_death", 1)
+			if !sess.sleeping.Load() {
+				sess.addCustomStat("time_since_rest", 1)
+			}
+			if sess.sneaking {
+				sess.addCustomStat("sneak_time", 1)
+			}
+		}
+	}
+	// One Set Health per tick, after every mutator ran, carrying the
+	// end-of-tick health/food/saturation.
+	s.flushHealth(sess)
+}
+
+func (s *Server) flushPlayerEquipmentAndAdvancements(sess *Session) {
+	s.flushAdvancements(sess)
+	// LivingEntity.detectEquipmentUpdates runs every living tick —
+	// inventory mutations emit one delta carrying only the slots
+	// that failed ItemStack.matches.
+	if sess.spawned.Load() {
+		s.detectEquipmentUpdates(sess)
+	}
 }
 
 // runGameLoop uses one absolute schedule. Each running frame consumes

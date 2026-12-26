@@ -418,16 +418,12 @@ type Session struct {
 	// glideDelta is the resolved velocity used by glide travel, wall
 	// damage, rocket boosts and native Motion while the flag is set.
 	glideDelta [3]float64
-	// glideSim is the entity position the glide sim integrates: vanilla's
-	// move() advances the entity by the clamped delta each tick while
-	// accepted move packets snap it back — the box drifts into a wall
-	// between claims until its face sits on the block and speed dies.
-	glideSim [3]float64
 	// healthDirty marks health/food/saturation changes to sync. Vanilla
 	// sends at most one Set Health per player per tick, carrying the
 	// end-of-tick values, so tick-side writers set this instead of
 	// sending immediately; the player tick drains it.
 	healthDirty atomic.Bool
+	lastHealth  healthDisplay // last successful Set Health, simulation-owned
 	// absorb is the absorption heart pool (half-hearts). Vanilla
 	// sets it to 4*(amplifier+1) when the Absorption effect lands and
 	// clears it on removal; damage soaks it before touching health.
@@ -778,10 +774,6 @@ func (sess *Session) setPos(x, y, z float64, yaw, pitch float32, onGround bool) 
 	sess.px, sess.py, sess.pz = x, y, z
 	sess.yaw, sess.pitch = yaw, pitch
 	sess.onGround = onGround
-	// Vanilla's Entity.move() applies the collision-clamped delta to the
-	// entity position each tick while accepted packets snap it back —
-	// the glide sim drifts from the latest claim the same way.
-	sess.glideSim = [3]float64{x, y, z}
 	sess.posMu.Unlock()
 	sess.playerRecord.markStateDirty()
 }

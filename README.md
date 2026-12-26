@@ -740,7 +740,9 @@ alone leaves it in your hand. A boost starts the rocket's configured
 cooldown, including in Creative. A launch from a block waits for any
 active cooldown to expire and leaves the item ready for the next launch.
 Creative players keep their rockets. A rocket starting inside a creature
-can fly out without hitting it.
+can fly out without hitting it. While gliding, impact checks use the latest
+reported position and current velocity. A player who sends no movement
+can hit a wall within one tick's reach. A distant wall stays out of reach.
 
 In 26.2 creative inventory packets, each added component has its own byte
 limit. The server skips padding within that limit and rejects truncated
@@ -930,7 +932,9 @@ modifiers/effects and their dependent absorption state; respawn resets walking
 ability and initializes health from the copied maximum-health base. Retained
 equipment reapplies. Player instant healing, regeneration and food healing use
 effective maximum health. Exhaustion can spend saturation in Peaceful difficulty
-while preserving food level. Lowering maximum health clamps excess health on the
+while preserving food level. The health display refreshes when health or food
+changes or when saturation reaches or leaves zero. It includes the current
+saturation on each refresh. Lowering maximum health clamps excess health on the
 living frame, while raising it grants no free healing. Complete ability and
 effect mechanics remain partial. Finite regeneration, poison and wither on
 players and mobs use native zero-interval and amplifier-wrap scheduling,

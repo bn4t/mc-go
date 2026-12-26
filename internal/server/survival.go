@@ -1124,9 +1124,32 @@ func (sess *Session) initSurvival() {
 	sess.fireTicks = inactivePlayerFireTicks
 }
 
-// sendHealth syncs the current health, food, and saturation.
+// Health and food are compared exactly. The saturation field is sent
+// in full but only crossing zero triggers a change by itself.
+type healthDisplay struct {
+	health          float32
+	food            int32
+	emptySaturation bool
+	sent            bool
+}
+
+func (sess *Session) currentHealthDisplay() healthDisplay {
+	return healthDisplay{sess.health, sess.food, sess.saturation == 0, true}
+}
+
+func (s *Server) flushHealth(sess *Session) {
+	if sess.healthDirty.Swap(false) && (sess.ver.Protocol != ProtocolVersion || sess.lastHealth != sess.currentHealthDisplay()) {
+		_ = s.sendHealth(sess)
+	}
+}
+
+// Admission and dimension changes can force a full update.
 func (s *Server) sendHealth(sess *Session) error {
-	return s.sendSetHealth(sess, sess.health, sess.food, sess.saturation)
+	if err := s.sendSetHealth(sess, sess.health, sess.food, sess.saturation); err != nil {
+		return err
+	}
+	sess.lastHealth = sess.currentHealthDisplay()
+	return nil
 }
 
 // damage applies damage and syncs health; a lethal hit runs
@@ -1516,6 +1539,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 		_ = s.sendLevelInfo(sess)
 		if sess.ver.Protocol == ProtocolVersion {
 			// The owner's health bar follows the first play-time increment.
+			sess.lastHealth = healthDisplay{}
 			sess.healthDirty.Store(true)
 		} else {
 			_ = s.sendHealth(sess)
@@ -1735,59 +1759,65 @@ func (s *Server) hungerTickStep() {
 		if sess.takeXpDelay > 0 {
 			sess.takeXpDelay--
 		}
-		if m := sess.mode(); m != GameModeSurvival && m != GameModeAdventure {
-			return true
-		}
-		changed := false
-		// Native FoodData.tick spends at most one exhaustion budget per
-		// player frame, strictly above four. A positive saturation pool
-		// pays the budget and clamps at zero without spilling into food. The exhaustion a regen heal adds drains on
-		// the NEXT tick, so its health packet still carries the old
-		// saturation.
-		if sess.exhaustion > 4 {
-			sess.exhaustion -= 4
-			if sess.saturation > 0 {
-				sess.saturation = max(0, sess.saturation-1)
-			} else if sess.food > 0 && s.difficulty != DifficultyPeaceful {
-				sess.food--
-			}
-			changed = true
-		}
-		hurt := sess.health < s.playerMaxHealth(&sess.playerRecord)
-		if regen && hurt && sess.food >= 20 && sess.saturation > 0 {
-			sess.foodTickTimer++
-			if sess.foodTickTimer >= 10 {
-				sess.foodTickTimer = 0
-				amount := min(sess.saturation, 6)
-				sess.healPlayer(amount / 6)
-				sess.addExhaustion(amount)
-				changed = true
-			}
-		} else if regen && hurt && sess.food >= 18 {
-			sess.foodTickTimer++
-			if sess.foodTickTimer >= 80 {
-				sess.foodTickTimer = 0
-				sess.healPlayer(1)
-				sess.addExhaustion(6)
-				changed = true
-			}
-		} else {
-			sess.foodTickTimer = 0
-		}
-		if sess.food == 0 && sess.health > 1 {
-			sess.starveTimer++
-			if sess.starveTimer >= 80 {
-				sess.starveTimer = 0
-				s.damageWith(sess, 1, translatable("death.attack.starve", literal(sess.getName())), srcStarve)
-			}
-		} else {
-			sess.starveTimer = 0
-		}
-		if changed {
-			sess.healthDirty.Store(true)
+		if !sess.deferGlideVitals() {
+			s.tickHunger(sess, regen)
 		}
 		return true
 	})
+}
+
+func (s *Server) tickHunger(sess *Session, regen bool) {
+	if m := sess.mode(); m != GameModeSurvival && m != GameModeAdventure {
+		return
+	}
+	changed := false
+	// Native FoodData.tick spends at most one exhaustion budget per
+	// player frame, strictly above four. A positive saturation pool
+	// pays the budget and clamps at zero without spilling into food.
+	// Regeneration adds exhaustion for the next tick, so its health
+	// update still carries the old saturation.
+	if sess.exhaustion > 4 {
+		sess.exhaustion -= 4
+		if sess.saturation > 0 {
+			sess.saturation = max(0, sess.saturation-1)
+		} else if sess.food > 0 && s.difficulty != DifficultyPeaceful {
+			sess.food--
+		}
+		changed = true
+	}
+	hurt := sess.health < s.playerMaxHealth(&sess.playerRecord)
+	if regen && hurt && sess.food >= 20 && sess.saturation > 0 {
+		sess.foodTickTimer++
+		if sess.foodTickTimer >= 10 {
+			sess.foodTickTimer = 0
+			amount := min(sess.saturation, 6)
+			sess.healPlayer(amount / 6)
+			sess.addExhaustion(amount)
+			changed = true
+		}
+	} else if regen && hurt && sess.food >= 18 {
+		sess.foodTickTimer++
+		if sess.foodTickTimer >= 80 {
+			sess.foodTickTimer = 0
+			sess.healPlayer(1)
+			sess.addExhaustion(6)
+			changed = true
+		}
+	} else {
+		sess.foodTickTimer = 0
+	}
+	if sess.food == 0 && sess.health > 1 {
+		sess.starveTimer++
+		if sess.starveTimer >= 80 {
+			sess.starveTimer = 0
+			s.damageWith(sess, 1, translatable("death.attack.starve", literal(sess.getName())), srcStarve)
+		}
+	} else {
+		sess.starveTimer = 0
+	}
+	if changed {
+		sess.healthDirty.Store(true)
+	}
 }
 
 // playerFluidTickStep runs the player's fluid half of the living tick

@@ -1484,6 +1484,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       including cooldowns, item use, tracker data and explosion damage.
       `TestRocketFaceContactParity` checks 18 flight paths and
       `TestSummonedRocketTrackingParity` follows five live launches.
+      `TestGlideImpactParity` follows nine cold gliders for 44 player
+      frames, including repeated and lethal impacts.
+      `TestSaturationHealthWireParity` checks health updates and silent
+      saturation changes against the actual food and exhaustion pools.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -36330,3 +36334,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRosterDepartureParity` follows two closes, two kicks and a replacement at both distances. It checks the departing UUID, exact entity IDs, matching feedback order for both recipients and publication of the successor. `TestRosterDeparture775Parity` retains the older protocol check.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The Go command sends feedback after retirement. The probe accepts both complete sequences measured on the official server. It rejects a split sequence or duplicate notifications.
+
+## Slice — gliding collision origin and health updates (2026-12-26)
+
+- **Measured** With the world frozen and no further movement reports, a vanilla glider gained velocity while staying at the saved position. Go accumulated a second position and hit distant walls. At a half-block gap and gravity 0.2 the first damage event followed play time 21, the health update followed 22 and the first heal followed 31. During a separate hunger run, forty effect ticks drained nine saturation points and three food points. Vanilla sent four health packets. Go sent twelve.
+- **Implemented** Start each glide sweep at the accepted position. Resolve the rocket impulse and travel before that glider's hunger, player clock, health, wear and equipment updates on 776. Preserve a lethal impact's first death frame for the next player tick. Track the last successful health, food and empty-saturation state. The full saturation value still goes out on any refresh.
+- **Pinned** `TestGlideImpactParity` checks nine saved starts through 44 player frames each, including oblique, repeated and lethal collisions, damage sources, regeneration and the chest slot after wear and death. `TestSaturationHealthWireParity` checks nine effect and damage commands against the owner's packets and NBT. `TestHealthDisplayTransitions` covers fractional saturation, both zero crossings, silent repeats and a forced refresh.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These collision cases use full stone blocks and unchanged player positions. The first health packet can precede the first visible score on Go, so the impact pin checks its value separately. Admission order of that packet remains open.

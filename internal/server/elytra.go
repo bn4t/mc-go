@@ -145,8 +145,9 @@ func (s *Server) fallFlyingTick(sess *Session, effectFrame int64) bool {
 }
 
 type playerGlideFrame struct {
-	player      *Session
-	effectFrame int64
+	player         *Session
+	effectFrame    int64
+	deferredVitals bool
 }
 
 // finishPlayerGlideFrames resolves player travel after any rocket entity
@@ -154,68 +155,70 @@ type playerGlideFrame struct {
 func (s *Server) finishPlayerGlideFrames(frames []playerGlideFrame) {
 	for _, frame := range frames {
 		sess := frame.player
-		if !sess.fallFlying || sess.dead {
+		s.travelGlideFrame(sess, frame.effectFrame)
+		if !frame.deferredVitals {
 			continue
 		}
-		d := sess.dimension()
-		if d == nil || d.w == nil {
-			continue
+		// Collision damage precedes food regeneration and the play-time
+		// score. A lethal collision starts death tracking on the next tick.
+		if !sess.dead {
+			s.tickHunger(sess, s.gameRuleBool("minecraft:natural_health_regeneration"))
 		}
-		x, y, z, _, _, onGround := sess.Pos()
-		switch {
-		case sess.inWater || sess.inLava:
-			bodyBox := s.playerBodyBox(sess, x, y, z)
-			s.playerFluidTravelStep(sess, d, bodyBox, insetPlayerFluidBox(bodyBox), x, y, z, onGround, frame.effectFrame)
-			// Liquid travel uses the reported pose. Start the next dry
-			// collision sweep from this same position.
-			sess.posMu.Lock()
-			sess.glideSim = [3]float64{x, y, z}
-			sess.posMu.Unlock()
-		case playerClimbableAt(sess, d.w, x, y, z) != "":
-			s.stopFallFlying(sess)
-			if body, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
-				s.advanceJavaTravelMotionOwned(sess, body, frame.effectFrame)
+		s.tickPlayerStatsAndHealth(sess, false)
+		if !sess.dead {
+			s.fallFlyingTick(sess, frame.effectFrame)
+			if sess.spawned.Load() {
+				s.updatePlayerPose(sess)
 			}
-		default:
-			s.glideCollisionTick(sess, frame.effectFrame)
 		}
-		// A climb can end a newly requested glide in this very step.
-		// Only the pose that survives travel reaches the next update.
-		if sess.ver.Protocol == ProtocolVersion && sess.spawned.Load() && !sess.dead {
-			s.updatePlayerPose(sess)
-		}
+		s.flushPlayerEquipmentAndAdvancements(sess)
 	}
 }
 
-// glideCollisionTick is the server half of LivingEntity.travelFallFlying
-// (26.2 jar): vanilla keeps a real deltaMovement for a gliding player,
-// recomputed each tick by updateFallFlyingMovement from the look
-// angle — unclamped, so it keeps building against a wall. Entity.move
-// sweeps it against the world, advances the entity by the collided
-// delta (accepted packets snap that back, so the box drifts between
-// claims), and restituteMovementAfterCollisions zeroes the delta's
-// components on axes that hit (-bounciness, 0 for a player). Then
-// handleFallFlyingCollisions pays (oldH-newH)·10-3 fly_into_wall
-// damage when horizontalCollision and the restituted speed fell
-// enough. The reported position stays packet-driven while the server
-// retains the resolved velocity for the next glide frame and native NBT.
+// Gliding uses velocity from any rocket that ticks this frame. Carry
+// its food, score, health and equipment updates through the same pass.
+func (sess *Session) deferGlideVitals() bool {
+	return sess.ver.Protocol == ProtocolVersion && sess.fallFlying && !sess.dead
+}
+
+func (s *Server) travelGlideFrame(sess *Session, effectFrame int64) {
+	if !sess.fallFlying || sess.dead {
+		return
+	}
+	d := sess.dimension()
+	if d == nil || d.w == nil {
+		return
+	}
+	x, y, z, _, _, onGround := sess.Pos()
+	switch {
+	case sess.inWater || sess.inLava:
+		bodyBox := s.playerBodyBox(sess, x, y, z)
+		s.playerFluidTravelStep(sess, d, bodyBox, insetPlayerFluidBox(bodyBox), x, y, z, onGround, effectFrame)
+	case playerClimbableAt(sess, d.w, x, y, z) != "":
+		s.stopFallFlying(sess)
+		if body, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+			s.advanceJavaTravelMotionOwned(sess, body, effectFrame)
+		}
+	default:
+		s.glideCollisionTick(sess, effectFrame)
+	}
+}
+
+// The client owns the player's position between movement reports.
+// Each frame sweeps once from that position. Only the resolved velocity
+// carries forward. A sufficiently sharp drop in horizontal speed on
+// contact causes fly_into_wall damage.
 func (s *Server) glideCollisionTick(sess *Session, effectFrame int64) {
 	body, ok := s.entities.GetPtr(sess.entityID.Load())
 	if !ok {
 		return
 	}
-	_, _, _, yaw, pitch, _ := sess.Pos()
-	sess.posMu.Lock()
-	sx, sy, sz := sess.glideSim[0], sess.glideSim[1], sess.glideSim[2]
-	sess.posMu.Unlock()
+	sx, sy, sz, yaw, pitch, _ := sess.Pos()
 	d := clearSmallPlayerVelocity(sess.glideDelta)
 	oldH := math.Sqrt(d[0]*d[0] + d[2]*d[2])
 	forces := s.playerVerticalForces(sess, body, effectFrame)
 	nd := updateFallFlyingDelta(d, yaw, pitch, oldH, forces.effectiveGravity(d[1]))
 	cx, cy, cz, hColl := s.sweepGlideBox(sess, sx, sy, sz, nd[0], nd[1], nd[2])
-	sess.posMu.Lock()
-	sess.glideSim = [3]float64{sx + cx, sy + cy, sz + cz}
-	sess.posMu.Unlock()
 	xColl, zColl := cx != nd[0], cz != nd[2]
 	if xColl {
 		nd[0] = 0
