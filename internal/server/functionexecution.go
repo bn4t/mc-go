@@ -47,7 +47,7 @@ func (s *Server) functionSource(actor string) *commandSourceFrame {
 	}
 	source.actor = actor
 	source.level = functionPermLevel
-	source.output, source.admin = nil, false
+	source.output, source.admin, source.playerFeedback = nil, false, nil
 	source.results = &commandExecutionResults{}
 	return &source
 }

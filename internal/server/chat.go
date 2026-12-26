@@ -343,7 +343,7 @@ func (s *Server) handleChatText(sess *Session, text string, command bool, signed
 		return
 	}
 	displayName := s.teamFormattedName(sess)
-	r, ok := s.runCommand(name, fields[0], fields[1:])
+	r, ok := s.runChatCommand(sess, name, displayName, fields)
 	if !ok {
 		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}

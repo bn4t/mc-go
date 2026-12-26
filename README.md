@@ -604,6 +604,9 @@ such as `@a`. Players receive updates only for displays that change.
 The success message reports the requested recipe count and the targets.
 `/execute store result` counts changed displays across players. For
 example, unlocking map cloning for two new recipients returns 16.
+When a player runs `/execute as @a run recipe give @s stick`, each
+recipient gets their own unlock. The original sender sees each success
+and other operators see the name of the player who executed that step.
 
 The 26.2 recipe book shows a ghost recipe when ingredients run short
 at the crafting table or in the player's 2×2 grid. The table centers a

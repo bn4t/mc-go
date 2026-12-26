@@ -1952,20 +1952,9 @@ func (s *Server) executeFork(ctx *executeContext, player, kind string, args []st
 		return errToken("command.unknown.argument", tokBase)
 	}
 	sess := s.findSessionByName(player)
-	var cands []*dataEntity
-	if kind == "on" {
-		cands = s.executeRelated(ctx.ent, args[0])
-	} else if len(args[0]) > 0 && args[0][0] != '@' {
-		// A bare player name resolves like `if entity` does.
-		if ts := s.findSessionByName(args[0]); ts != nil {
-			cands = []*dataEntity{{sess: ts}}
-		}
-	} else {
-		var serr *reply
-		cands, serr = s.selectDataEntities(sess, args[0], tokBase, false, ctx.dim)
-		if serr != nil {
-			return *serr
-		}
+	cands, failure := s.executeForkTargets(ctx, sess, kind, args[0], tokBase)
+	if failure != nil {
+		return *failure
 	}
 	if !ctx.alive || len(cands) == 0 || sess == nil && s.commandFrame(player) == nil {
 		return reply{}
@@ -2009,6 +1998,25 @@ func (s *Server) executeFork(ctx *executeContext, player, kind string, args []st
 		mergeReplies(&merged, r)
 	}
 	return merged
+}
+
+// Both dispatch paths start with the player list in admission order.
+// Fork output, a selector limit and distance ties expose that order.
+func (s *Server) executeForkTargets(ctx *executeContext, sender *Session, kind, token string, at int) ([]*dataEntity, *reply) {
+	if kind == "on" {
+		return s.executeRelated(ctx.ent, token), nil
+	}
+	if len(token) > 0 && token[0] != '@' {
+		if target := s.findSessionByName(token); target != nil {
+			return []*dataEntity{{sess: target}}, nil
+		}
+		return nil, nil
+	}
+	spec, err := parseSelector(token, at)
+	if err != nil {
+		return nil, err
+	}
+	return s.matchDataEntities(sender, spec, false, ctx.dim, true)
 }
 
 // executeSummon implements `execute summon <entity>`: the mob spawns at

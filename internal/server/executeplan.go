@@ -122,17 +122,9 @@ func (s *Server) applyExecutePlanStep(player string, input executePlanContext, s
 	ctx := &input.context
 	switch step.kind {
 	case "as", "at", "on":
-		var selected []*dataEntity
-		if step.kind == "on" {
-			selected = s.executeRelated(ctx.ent, a[0])
-		} else if len(a[0]) > 0 && a[0][0] == '@' {
-			var err *reply
-			selected, err = s.selectDataEntities(s.findSessionByName(player), a[0], step.token+1, false, ctx.dim)
-			if err != nil {
-				return nil, err, false
-			}
-		} else if target := s.findSessionByName(a[0]); target != nil {
-			selected = []*dataEntity{{sess: target}}
+		selected, failure := s.executeForkTargets(ctx, s.findSessionByName(player), step.kind, a[0], step.token+1)
+		if failure != nil {
+			return nil, failure, false
 		}
 		if len(selected) >= available {
 			return nil, nil, true

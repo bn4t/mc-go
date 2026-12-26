@@ -15,12 +15,15 @@ type commandSourceFrame struct {
 	display    component
 	level      int
 	output     func(component)
-	admin      bool
-	console    *consoleCommandResult
-	rcon       bool
-	remoteRcon bool
-	results    *commandExecutionResults
-	forked     bool
+	// The connection that issued a player command stays fixed when
+	// execute as rebinds the executor and display name.
+	playerFeedback *Session
+	admin          bool
+	console        *consoleCommandResult
+	rcon           bool
+	remoteRcon     bool
+	results        *commandExecutionResults
+	forked         bool
 }
 
 type commandExecutionResults struct {
@@ -74,6 +77,25 @@ func (s *Server) commandDisplayName(actor string) component {
 	return literal(actor)
 }
 
+// Tie player feedback to the outer command only. Direct command calls,
+// console dispatch, command blocks and functions keep their own sinks.
+func (s *Server) runChatCommand(sess *Session, name string, display component, fields []string) (reply, bool) {
+	if fields[0] != "execute" {
+		return s.runCommand(name, fields[0], fields[1:])
+	}
+	source := s.functionSource(name)
+	source.level = s.permissionLevel(name)
+	source.display = display
+	source.playerFeedback = sess
+	var ok bool
+	r := s.withCommandFrame(source, func() reply {
+		var out reply
+		out, ok = s.runCommand(name, fields[0], fields[1:])
+		return out
+	})
+	return r, ok
+}
+
 // finishSourceCommand counts executed leaves rather than their numeric
 // results. Nested execute dispatches already delivered their leaf feedback.
 func (s *Server) finishSourceCommand(source *commandSourceFrame, name string, before int, r reply) reply {
@@ -107,6 +129,13 @@ func (s *Server) finishSourceCommand(source *commandSourceFrame, name string, be
 	}
 	for i, extra := range r.extra {
 		emit(extra, i < len(r.extraEcho) && r.extraEcho[i])
+	}
+	// A later fork can send inventory changes to the same observer.
+	// Deliver this success and its operator echo before running that fork,
+	// then retain only the result for stores and the outer command.
+	if source.forked && source.playerFeedback != nil && !failure {
+		s.sendCommandReplyNamed(source.playerFeedback, source.display, "", r)
+		r.styled, r.text, r.extra, r.afterFeedback = false, "", nil, nil
 	}
 	// Commands send feedback before their result callback. Feedback can
 	// itself update/reload a command minecart's synced base fields.

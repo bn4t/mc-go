@@ -1633,7 +1633,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   required/optional references execute. Measured nested/recursive function
   execution honors command-sequence budgets with captured sources. Supported
   execute plans share outer action/fork limits, batched predicates and ordered
-  stores. `TestExecuteVehicleRelationsParity` checks the vehicle, controller
+  stores. Player-issued forks preserve the sender and interleave recipe
+  updates with replies to the sender and notices to other operators.
+  `TestExecuteVehicleRelationsParity` checks the vehicle, controller
   and direct passenger forks for two players, a boat and a nested pig.
   `TestExecuteOwnerParity` covers 14 pet and horse-family owners, five
   negative controls, owner removal and reuse of a living entity UUID.
@@ -37735,3 +37737,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestRecipeBookTargetsParity, TestRecipeBookArgumentsParity, TestRecipeBookPlayerNamesParity and TestRecipeBookQuotedNamesParity check 139 commands against both connections, with exact hashes for grants, removals and reply components. TestRecipeCommandDisplays checks ordered map IDs, duplicate suppression and independent seen flags. Measurements used live packets and the action names and reply keys in RecipeCommand and ServerRecipeBook from the inner 26.2 jar (SHA-1 `86765a5899bd9c96461036a628796b4245715058`).
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Operator notifications between execute forks have separate evidence. This comparison uses the built-in recipe list and a two-player selection. Mixed client protocols and custom recipes remain outside it.
+
+## Slice — Player feedback across execute forks (2026-12-26)
+
+- **Measured** With two operators, `/execute as @a[sort=furthest] run recipe give @s map_cloning` changed the far player's book and sent that player's success to the issuer before the issuer received their own eight entries. With no explicit sort the first player admitted got the first change. The second operator saw both names, in the same order. Queries and silent failures lacked operator echoes.
+- **Implemented** Retain the issuing connection while the executor changes. Deliver completed fork feedback before the result callback and the next player's changes. Keep the result for score stores and suppress duplicate sends from the enclosing command. Use the admitted player order in both execution paths. Functions keep their existing output policy.
+- **Pinned** TestExecuteRecipeFeedbackParity and TestExecuteBookOrderParity compare both players' ordered book updates and full chat components through 56 commands. Cases include nested redirects, opposite target orders, failed and repeated requests, experience changes and queries, tags, game mode and disabled command feedback.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Measured player commands on protocol 776. Commands from console, automated sources and mixed-protocol clients have separate coverage.
