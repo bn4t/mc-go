@@ -696,12 +696,13 @@ func (s *Server) tpTeleportTransition(e *Entity, x, y, z float64, yaw, pitch flo
 		s.wpMoveSource(e, nil)
 	}
 	e.knownSpeedInit = false // Teleport resets the next position baseline, not the cached value.
-	// Vanilla's teleportSetPosition just repositions — the tracker
-	// emits entity_position_sync on the next sendChanges (its
-	// teleportDelay branch), never from the command itself —
-	// PosDirty is vanilla's needsSync, forcing sendChanges next tick.
-	e.teleportDelay = 401
-	e.PosDirty = true
+	// A living teleport still uses the ordinary movement codec.
+	// A ground transition or a delta outside the short range selects
+	// an absolute position. Short moves keep the tracker baseline.
+	if !e.Living {
+		e.teleportDelay = 401
+		e.PosDirty = true
+	}
 	e.NeedsSync = true
 	if !asPassenger {
 		s.tpNotifyRidingPlayers(e, relMask, mx, my, mz, myaw, mpitch)

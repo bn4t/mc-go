@@ -501,6 +501,8 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Entity manager, spawn/remove/teleport
       `TestPlayerVisibilityOverWire` checks player identity, movement and
       removal after the new viewer sends a ground status.
+      `TestEntityTrackingParity` follows 20 moves through a 32-block cap,
+      including signed deltas and vertical section changes.
       `TestLateLivingTeleportPairParity` checks both viewers’ exact spawn,
       position and head packets across a frozen command teleport.
       Initial join avoids duplicate pairing; measured NoGravity base metadata
@@ -37042,3 +37044,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestToolWearParity` compares five phases of slot changes, events and ordered stats, with explicit pickup and break controls. `TestCritSweepParity` requires the five measured sound groups, a two-target sweep and single-target critical, weak, sprinting and fist hits. It retains the particle, animation, damage and health comparisons.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Elapsed time statistic values remain variable. The partially recharged swing still uses a health interval. An extra Go motion packet on an overlapping weak hit remains under investigation.
+
+## Slice — Living movement within and across tracking sections (2026-12-26)
+
+- **Measured** A cold replay lost the first move. Random viewer positions could also put the second move outside the initial radius. With both viewers at 8.5, 8.5, a stand going from 30.5 to 31.5 at Z 31.5 kept sending movement beyond the 32-block cap. Changing only Y from −60 to −44 removed it. A move inside the radius in the same upper section did not restore it. Returning to the lower section did. A ground transition sent an absolute position. Subsequent short teleports used signed deltas.
+- **Implemented** Evaluate living section changes before sending movement and retain existing viewers between those checks. Keep the ground and displacement decisions in the ordinary tracker for living command teleports. Confirm the projected viewer position, completed column batches, distant load and advancing player frames in the replay.
+- **Pinned** `TestEntityTrackingParity` checks 20 command legs with exact movement payloads and ordered pairing, metadata, attributes and removal. They include −8, +8, stationary repeats, 32 versus 32.00001 blocks and the far return. `TestLivingRangeCrossingWithinSection` exercises both 775 and 776 on Go.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The replay excludes the independent all-zero periodic position refresh. It does not establish the exact phase of each move or equivalent behavior for every nonliving vehicle.

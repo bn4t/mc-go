@@ -329,8 +329,7 @@ func (sess *Session) trackedPairs() []int32 {
 	return ids
 }
 
-// pairable is the vanilla pairing predicate for one session/entity.
-func (s *Server) pairable(sess *Session, e *Entity) bool {
+func trackingEligible(sess *Session, e *Entity) bool {
 	if sess.state.Load() != StatePlay || sess.deathTrackingRetired {
 		return false
 	}
@@ -346,6 +345,25 @@ func (s *Server) pairable(sess *Session, e *Entity) bool {
 	// keeps it out of the tracker until its chunk loads. A dying mob
 	// remains trackable until removal, including for new observers.
 	if e.Dormant || e.Dim != sess.dimName() || e.javaPlayer != nil && e.javaPlayer.deathTrackingRetired {
+		return false
+	}
+	return true
+}
+
+// A paired living entity keeps its viewers between section changes.
+// Leaving the radius within a section does not cut off movement.
+func (s *Server) canSendTrackedMove(sess *Session, e *Entity) bool {
+	if s.isPlayerEntity(e.ID) {
+		return true
+	}
+	if e.Living && e.lastSect == sectOf(e.X, e.Y, e.Z) {
+		return trackingEligible(sess, e)
+	}
+	return s.pairable(sess, e)
+}
+
+func (s *Server) pairable(sess *Session, e *Entity) bool {
+	if !trackingEligible(sess, e) {
 		return false
 	}
 	px, _, pz, _, _, _ := sess.Pos()

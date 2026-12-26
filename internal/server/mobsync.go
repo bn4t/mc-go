@@ -336,23 +336,16 @@ func (s *Server) mobSyncFlush(e *Entity) {
 		// item's first emit carrying the fall since spawn.
 		s.latchSyncBaseline(e)
 	}
-	// Vanilla's sendChanges rounds the entity's own tickCount up to the
-	// next updateInterval multiple when a teleport marked it
-	// (entity.syncPosition) — the position packet rides THIS tick and
-	// the cadence phase restarts a full interval later. PosDirty is
-	// mc-go's needsSync; the >400 teleportDelay is the same latch.
-	if e.teleportDelay == 401 {
-		// Pair against the destination before sending the correction.
-		// In a frozen world there is no later entityTrackStep.
-		if e.Living && e.Type != EntityTypePlayer {
-			if sec := sectOf(e.X, e.Y, e.Z); sec != e.lastSect {
-				e.lastSect = sec
-				s.sessions.Range(func(_, v any) bool {
-					s.evalPair(v.(*Session), e)
-					return true
-				})
-			}
+	// A change of section refreshes the audience before the movement
+	// packet. This also runs while the simulation is frozen.
+	if e.Living && e.Type != EntityTypePlayer {
+		if sec := sectOf(e.X, e.Y, e.Z); sec != e.lastSect {
+			e.lastSect = sec
+			s.sessions.Range(func(_, v any) bool { s.evalPair(v.(*Session), e); return true })
 		}
+	}
+	// An explicit full sync restarts the interval phase.
+	if e.teleportDelay == 401 {
 		iv := s.entitySyncInterval(e)
 		e.SyncCount = (e.SyncCount/iv)*iv + iv
 	}
@@ -658,10 +651,7 @@ func (s *Server) forEachEntityTracker(e *Entity, send func(*Session)) {
 		if !other.tracksEntity(e.ID) {
 			return true
 		}
-		// sendChanges only reaches sessions still paired after the
-		// section-change eval — mob positions are live on e, so a live
-		// pairable check approximates vanilla's post-eval seenBy.
-		if s.isPlayerEntity(e.ID) || s.pairable(other, e) {
+		if s.canSendTrackedMove(other, e) {
 			send(other)
 		}
 		return true

@@ -2697,7 +2697,7 @@ func (s *Server) broadcastEntityPositionSync(except *Session, id int32, x, y, z 
 		if sess.dimName() != dim || !sess.tracksEntity(id) {
 			return true
 		}
-		if e, ok := s.entities.Get(id); ok && !s.isPlayerEntity(id) && !s.pairable(sess, &e) {
+		if e, ok := s.entities.Get(id); ok && !s.canSendTrackedMove(sess, &e) {
 			return true
 		}
 		ids := sess.ids()

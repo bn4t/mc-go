@@ -317,3 +317,61 @@ func TestFrozenTeleportColumnDelivery(t *testing.T) {
 		}
 	})
 }
+
+// Exercise the relative and absolute branches on both protocol profiles.
+// An update can cross the radius with the body still in its old section.
+func TestLivingRangeCrossingWithinSection(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	s.SetFrozen(true)
+	a, b := entityViewer(t, s, 776, "Near"), entityViewer(t, s, 775, "Other")
+	viewers := []*Session{a, b}
+	for _, v := range viewers {
+		v.setPos(8.5, -60, 8.5, 0, 0, true)
+		v.sent = map[[2]int]bool{{2, 0}: true}
+		v.info.ViewDistance = 2
+	}
+	e := s.entities.Spawn(&Entity{Type: mustEntityType("armor_stand"), Dim: dimOverworld, Living: true, NoGravity: true, X: 40.5, Y: -60, Z: 8.5, Grounded: true, Health: 20, AirSupply: 300})
+	s.broadcastEntitySpawn(nil, *e)
+	s.frozenTrackerStep()
+	for _, v := range viewers {
+		entityPacketOf(t, entityPackets(t, v), v.ids().PlaySpawnEntity)
+	}
+	move := func(x, y float64) {
+		t.Helper()
+		s.tpMove(&dataEntity{mob: e}, x, y, 8.5, func(yaw, pitch float32) ([2]float32, [2]float32) { return [2]float32{}, [2]float32{} }, dimOverworld, 0)
+		s.frozenTrackerStep()
+	}
+	move(41.5, -60)
+	var delta protocol.Buffer
+	delta.VarInt(e.ID)
+	delta.Short(4096)
+	delta.Short(0)
+	delta.Short(0)
+	delta.Bool(true)
+	for _, v := range viewers {
+		if s.pairable(v, e) || !v.tracksEntity(e.ID) {
+			t.Fatal("expected retained pairing outside the radius")
+		}
+		if got := entityPacketOf(t, entityPackets(t, v), v.ids().PlayMoveEntityPos); !bytes.Equal(got, delta.Bytes()) {
+			t.Fatalf("relative move %x", got)
+		}
+	}
+	move(32.5, -60)
+	for _, v := range viewers {
+		entityPacketOf(t, entityPackets(t, v), v.ids().PlayEntityTeleportCB)
+	}
+	move(41.5, -60)
+	for _, v := range viewers {
+		if got := entityPacketOf(t, entityPackets(t, v), v.ids().PlayEntityTeleportCB); !bytes.Equal(got, encodeEntityTeleport(e.ID, 41.5, -60, 8.5, 0, 0, true)) {
+			t.Fatalf("absolute move %x", got)
+		}
+	}
+	move(41.5, -44)
+	for _, v := range viewers {
+		packets := entityPackets(t, v)
+		if len(packets) != 1 || packets[0].id != v.ids().PlayRemoveEntity || v.tracksEntity(e.ID) {
+			t.Fatalf("section change sent %v", packets)
+		}
+	}
+}
