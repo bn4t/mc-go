@@ -191,8 +191,9 @@ type ItemStack struct {
 	DyedColorZero bool  `json:"dyed_color_zero,omitempty"`
 	// PotDeco is the minecraft:pot_decorations component — the four
 	// side item names "back,left,right,front" (brick for a blank side).
-	// Empty means the component is absent.
-	PotDeco string `json:"pot_deco,omitempty"`
+	// An empty string leaves the default unless explicitly removed.
+	PotDeco        string `json:"pot_deco,omitempty"`
+	PotDecoRemoved bool   `json:"pot_deco_removed,omitempty"`
 }
 
 // setItemCustomName keeps literal strings distinct from structured component
@@ -271,7 +272,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.BaseColor == other.BaseColor &&
 		it.FireworkExp == other.FireworkExp && it.Fireworks == other.Fireworks &&
 		it.Dye == other.Dye && it.DyedColor == other.DyedColor && it.hasDyedColor() == other.hasDyedColor() &&
-		it.PotDeco == other.PotDeco
+		it.PotDeco == other.PotDeco && it.PotDecoRemoved == other.PotDecoRemoved
 }
 
 // enchLevel reports the stack's level of one enchantment, or 0 when
@@ -611,6 +612,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		removed++
 	}
 	if it.Limits.DamageRemoved {
+		removed++
+	}
+	if it.PotDecoRemoved {
 		removed++
 	}
 	if it.ContainerRemoved {
@@ -990,6 +994,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.SwingRemoved {
 		b.VarInt(compSwingAnimation)
 	}
+	if it.PotDecoRemoved {
+		b.VarInt(compPotDeco)
+	}
 	if it.ContainerRemoved {
 		b.VarInt(compContainer)
 	}
@@ -1290,25 +1297,25 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 			return fmt.Errorf("slot: invalid note block sound %q", raw)
 		}
 		it.NoteBlockSound = name
-	case compPotDeco: // minecraft:pot_decorations — four item ids,
-		// back, left, right, front.
-		n, err := r.VarInt()
+	case compPotDeco:
+		n, err := slotWireCount(r, 4)
 		if err != nil {
 			return err
 		}
-		var parts []string
-		for ; n > 0; n-- {
-			iid, err := r.VarInt()
+		parts := make([]string, 0, n)
+		for range n {
+			id, err := r.VarInt()
 			if err != nil {
 				return err
 			}
-			name, ok := itemNameOf(iid)
+			name, ok := world.ItemName(id)
 			if !ok {
-				name = strconv.Itoa(int(iid))
+				return fmt.Errorf("slot: unknown pot decoration %d", id)
 			}
 			parts = append(parts, name)
 		}
-		it.PotDeco = strings.Join(parts, ",")
+		it.PotDeco = potSides(parts)
+		it.PotDecoRemoved = false
 	case compRepairCost: // minecraft:repair_cost, VarInt payload
 		if it.RepairCost, err = r.VarInt(); err != nil {
 			return err

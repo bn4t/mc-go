@@ -70,13 +70,6 @@ func jukeboxDiscComponents(disc ItemStack) map[string]any {
 		}
 		out["minecraft:suspicious_stew_effects"] = list
 	}
-	if disc.PotDeco != "" {
-		list := nbt.List{Elem: nbt.TagString}
-		for _, name := range strings.Split(disc.PotDeco, ",") {
-			list.Items = append(list.Items, "minecraft:"+name)
-		}
-		out["minecraft:pot_decorations"] = list
-	}
 	if disc.InstrumentRemoved {
 		delete(out, "minecraft:instrument")
 		out["!minecraft:instrument"] = map[string]any{}
@@ -189,6 +182,7 @@ func jukeboxNestedComponents(disc ItemStack, components map[string]any) ItemStac
 		bundleSetItems(&disc, items)
 	}
 	disc.normalizeContainer()
+	disc.normalizePotSides()
 	return disc
 }
 

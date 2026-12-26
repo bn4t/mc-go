@@ -63,24 +63,6 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int, c
 				return ItemStack{}, fmt.Errorf("slot: unmodeled instrument %q", name)
 			}
 			it.Instrument = name
-		case compPotDeco:
-			n, err := slotWireCount(r, 4)
-			if err != nil || n != 4 {
-				return ItemStack{}, fmt.Errorf("slot: partial pot decorations are outside the current four-side model")
-			}
-			parts := make([]string, 0, 4)
-			for range 4 {
-				id, err := r.VarInt()
-				if err != nil {
-					return ItemStack{}, err
-				}
-				name, ok := itemNameOf(id)
-				if !ok {
-					return ItemStack{}, fmt.Errorf("slot: unknown pot decoration")
-				}
-				parts = append(parts, name)
-			}
-			it.PotDeco = strings.Join(parts, ",")
 		case compPotionDurationScale:
 			if err := readPotionScale(r, &it); err != nil {
 				return ItemStack{}, err
@@ -301,6 +283,8 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int, c
 			it.Limits.DamageRemoved = true
 		case compUnbreakable:
 			it.Limits.Unbreakable = false
+		case compPotDeco:
+			it.PotDecoRemoved = true
 		case compContainer:
 			it.ContainerRemoved = true
 		case compRepairCost:
@@ -342,6 +326,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int, c
 	}
 	if !containerTemplate {
 		it.normalizeContainer()
+		it.normalizePotSides()
 	}
 	it.normalizeWritableBook()
 	it.normalizeSwingAnimation()

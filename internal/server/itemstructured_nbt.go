@@ -26,11 +26,13 @@ func itemStructuredComponentsNBT(components map[string]any, it ItemStack) {
 		}
 		components["minecraft:suspicious_stew_effects"] = effects
 	}
-	if it.PotDeco != "" {
+	if it.PotDecoRemoved {
+		components["!"+potComponent] = map[string]any{}
+	} else if it.PotDeco != "" {
 		sides := nbt.List{Elem: nbt.TagString}
 		for _, name := range strings.Split(it.PotDeco, ",") {
 			sides.Items = append(sides.Items, "minecraft:"+name)
 		}
-		components["minecraft:pot_decorations"] = sides
+		components[potComponent] = sides
 	}
 }

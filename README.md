@@ -1928,6 +1928,11 @@ anonymously when selected.
 
 Commands such as `/give` and `/tp` resolve live player targets after Play
 admission. The `/give` limit is 100 stacks at the item's effective stack size.
+For `pot_decorations`, list up to four registered items in back, left,
+right and front order. Missing sides use bricks. Four bricks give a
+plain decorated pot, including at the crafting table. Other items keep
+that list as an explicit component. `!pot_decorations` removes the
+built-in sides of a decorated pot.
 On item commands the `container` component accepts a nested item name
 or a stack with components. Counts must be in 1–99 and respect each
 item's own stack limit. Invalid counts leave the held stack unchanged.

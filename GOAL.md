@@ -287,6 +287,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestItemContainerDefaultsParity` and `TestContainerPatchOrderParity`
       cover 110 empty, removed and nested component edits. Creative
       defaults and list length checks include 39 live slot copies.
+      Pot decoration coverage includes 30 accepted commands, 13 rejected
+      edits, 16 creative slots and the four-brick crafting result.
       `TestContainerMergeParity` checks 57 grants involving explicit
       removals, sparse and nested contents and stack size overrides.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
@@ -37449,3 +37451,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickBannerParity`, `TestPickBannerWithDataParity`, `TestPickBannerFieldsParity` and `TestPickBannerFieldsWithDataParity` check source records, complete inventory slots and repeat picks. `TestPlaceAndPickBannerParity` covers ten held items including conflicting block data and unrelated components. Unit tests exercise replace, restore, update contents and both styled slot byte sequences.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The cases cover registered banner patterns. Custom registries, all text component forms, client rendering and native insertion order after reload remain open.
+
+## Slice — Pot side defaults on held, nested and crafted items (2026-12-26)
+
+- **Measured** The official server padded lists of zero through four registered items with bricks, including creative inputs. A pot with four bricks had no added component. Stone kept all four sides. Nested templates kept explicit defaults and removals. In the four-brick crafting test the old Go server sent a four-entry decoration patch on the preview, cursor and parked result while vanilla sent a plain stack.
+- **Implemented** Decode short lists in the command and slot readers, validate the registered names and the length, and normalize actual stacks against their item defaults. Track explicit removal through stack comparison and native saves. Preserve the template patch inside containers. Normalize the pot recipe output.
+- **Pinned** `TestPotSidesCommandsParity` checks 30 accepted edits and `TestRejectedPotSidesParity` pins feedback and an unchanged hand for 13 failures. `TestCreativePotSidesParity` compares the selected slot and inventory after 16 edits. `TestCraftPlainPotParity` checks preview, pickup, grid consumption and parking. `TestNativeStructuredComponentsSaveParity` also checks saved item components in a block tag query. Unit tests cover both slot profiles, invalid payloads and native round trips.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The item checks do not cover a decorated pot's block record, breaking the pot, or player insertion and extraction.

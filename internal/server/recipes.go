@@ -203,6 +203,7 @@ func matchDecoratedPot(r *data.Recipe, names []string, filled []bool, boxH, boxW
 	}
 	// assemble: PotDecorations(back,left,right,front) on the template.
 	out.PotDeco = names[1] + "," + names[3] + "," + names[5] + "," + names[7]
+	out.normalizePotSides()
 	return out, true
 }
 

@@ -1159,6 +1159,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	}
 	patch.ID = id
 	patch.normalizeContainer()
+	patch.normalizePotSides()
 	patch.normalizeLimits()
 	if patch.damageLimit() > 0 && patch.stackLimit() > 1 {
 		return ItemStack{}, componentReply(commandError("arguments.item.malformed", "Item cannot be both damageable and stackable")), false
@@ -1388,6 +1389,7 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 				it.BottleAmp = 0
 			case "pot_decorations":
 				it.PotDeco = ""
+				it.PotDecoRemoved = true
 			default:
 				return ItemStack{}, errToken("argument.item.components.unknown", tokNum), false
 			}
@@ -1804,21 +1806,11 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 			}
 			it.StewEffects = strings.Join(parts, ",")
 		case "pot_decorations":
-			// [item,item,item,item] — the four side items in
-			// back, left, right, front order.
-			if vtag.kind != snbtList || len(vtag.items) != 4 {
-				return ItemStack{}, errToken("arguments.item.component.malformed", tokNum,
-					"minecraft:pot_decorations", val), false
+			sides, problem := parsePotSides(vtag)
+			if problem != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, potComponent, problem), false
 			}
-			var parts []string
-			for _, e := range vtag.items {
-				if e.kind != snbtString {
-					return ItemStack{}, errToken("arguments.item.component.malformed", tokNum,
-						"minecraft:pot_decorations", val), false
-				}
-				parts = append(parts, strings.TrimPrefix(e.str, "minecraft:"))
-			}
-			it.PotDeco = strings.Join(parts, ",")
+			it.PotDeco = sides
 		case "writable_book_content", "written_book_content":
 			// A malformed record fails the way vanilla's codec error
 			// does: Malformed '<component>' component: '<value>'.

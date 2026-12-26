@@ -611,6 +611,7 @@ func itemNBTSlotted(it ItemStack, slot int8) map[string]any {
 // a chest is three fields and not four.
 func itemNBT(it ItemStack) map[string]any {
 	it.normalizeContainer()
+	it.normalizePotSides()
 	m := itemNBTInner(it)
 	m["count"] = it.Count
 	return m
@@ -621,6 +622,7 @@ func itemNBT(it ItemStack) map[string]any {
 // box, which travel with the item and are what a dropped box holds.
 func itemComponentsNBT(it ItemStack) map[string]any {
 	it.normalizeContainer()
+	it.normalizePotSides()
 	return itemTemplateComponentsNBT(it)
 }
 
@@ -1060,6 +1062,7 @@ func itemsInto(v any, dst []ItemStack) {
 func itemFromNBT(m map[string]any) ItemStack {
 	it := itemTemplateFromNBT(m)
 	it.normalizeContainer()
+	it.normalizePotSides()
 	return it
 }
 
