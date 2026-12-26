@@ -11,7 +11,7 @@ import (
 // change the patch. Ordinary single-component stacks stay on the direct
 // encoder, and equal stacks can still merge regardless of insertion order.
 func (it *ItemStack) rememberComponentKeys(keys []string) {
-	if len(keys) < 2 && it.Glider != gliderAdded {
+	if len(keys) < 2 && !it.keepOrderForWear() {
 		return
 	}
 	domain := builtinDomain(ProtocolVersion, "minecraft:data_component_type")
@@ -29,10 +29,14 @@ func (it *ItemStack) rememberComponentKeys(keys []string) {
 	it.rememberPatchOrder(string(order))
 }
 
+// Keep the original additions for equipment that can acquire
+// damage after the first flight or successful enchanted strike.
+func (it ItemStack) keepOrderForWear() bool {
+	return it.Damage == 0 && (it.Glider == gliderAdded || it.Ench != "")
+}
+
 func (it *ItemStack) rememberPatchOrder(order string) {
-	// A glider can acquire damage after its first flight. The new
-	// component must follow all previously supplied additions.
-	if it.Glider == gliderAdded && it.Damage == 0 {
+	if it.keepOrderForWear() {
 		it.patchOrder = order
 		return
 	}

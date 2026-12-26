@@ -50,6 +50,10 @@ func (s *Server) wearSlot(sess *Session, slot int16, damage int32) {
 // Resolve the stack while holding the item lock. Body and saddle gear
 // have no inventory cell and must not advance the owner's menu revision.
 func (s *Server) wearStack(sess *Session, damage int32, lookup func() (*ItemStack, int16)) {
+	s.wearStackWithUpdate(sess, damage, lookup, false)
+}
+
+func (s *Server) wearStackWithUpdate(sess *Session, damage int32, lookup func() (*ItemStack, int16), menuUpdate bool) {
 	if damage <= 0 || sess.mode() == GameModeCreative {
 		return
 	}
@@ -74,7 +78,7 @@ func (s *Server) wearStack(sess *Session, damage int32, lookup func() (*ItemStac
 		*target = it
 	}
 	cur := *target
-	if slot >= 0 {
+	if slot >= 0 && !menuUpdate {
 		sess.invState.Add(1)
 	}
 	sess.invMu.Unlock()
@@ -91,7 +95,11 @@ func (s *Server) wearStack(sess *Session, damage int32, lookup func() (*ItemStac
 		sess.addItemStat(statBroken, it.ID, 1)
 	}
 	if slot >= 0 {
-		_ = s.sendContainerSlot(sess, slot, cur)
+		if menuUpdate {
+			sess.pendingInventoryChanges.Or(1 << slot)
+		} else {
+			_ = s.sendContainerSlot(sess, slot, cur)
+		}
 	}
 	if empt {
 		s.fireInventoryChanged(sess)
@@ -179,6 +187,10 @@ func (s *Server) mineWear(sess *Session, info blockHardness) {
 // item-used statistic per hit and take item_damage_per_attack
 // durability points.
 func (s *Server) attackWear(sess *Session) {
+	s.attackWearForMenu(sess, false)
+}
+
+func (s *Server) attackWearForMenu(sess *Session, menuUpdate bool) {
 	it := sess.heldStack()
 	name, ok := world.ItemName(it.ID)
 	if !ok {
@@ -189,7 +201,8 @@ func (s *Server) attackWear(sess *Session) {
 		return
 	}
 	sess.addItemStat(statUsed, it.ID, 1)
-	s.wearHeld(sess, dpa)
+	slot := invSlotForHotbar(sess.held.Load())
+	s.wearStackWithUpdate(sess, dpa, func() (*ItemStack, int16) { return &sess.inv[slot], slot }, menuUpdate)
 }
 
 // bypassesArmor lists the damage types vanilla tags

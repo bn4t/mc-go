@@ -1029,6 +1029,13 @@ Vanishing. Creative breaks drop nothing. Explosions can break the
 stand and release equipment even when the command reports failure.
 `/kill` removes the stand immediately without dropping anything.
 
+A direct hit on an armor stand can use an iron sword without dealing
+health damage. A rejected hit leaves the sword unchanged. Successful
+creative hits count as uses and cost no durability. Fire Aspect sets
+the burn timer. Knockback can move the stand without the usual push
+away from the attacker. A charged sweep sends a directional particle
+at half the attacker’s height.
+
 A burning armor stand loses four health every 20 ticks if it starts
 above half a point. If that leaves at most half a point, it breaks.
 Direct contact with a flame can still break an already burning stand

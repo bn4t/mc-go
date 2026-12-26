@@ -593,6 +593,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestArmorStandDamageSourcesParity`, `TestArmorStandHitWindowParity`
       and `TestArmorStandDamageFlagsParity` cover all 51 command damage
       sources, event 32, breaks, game rules and attacker restrictions.
+      `TestArmorStandAttackParity`, `TestArmorStandSweepParity` and
+      `TestArmorStandEnchantedAttackParity` check direct attacks, menu
+      revisions, weapon wear, scores and nine directed sweep angles.
       `TestAnimalFeedingParity` and `TestAnimalFeedingLimitsParity` check
       73 hand interactions with a second viewer, including growth,
       server swings, flower effects and stack-dependent eating sounds.
@@ -37021,3 +37024,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFrozenTrackerOrderParity` checks IDs, exact flag bytes, duplicate and missing packets, three fixed orders and all eleven sequences against 26.2. `TestTrackerSlotChurn`, `TestTrackerDimensionMembership` and `TestBoatStepMetadataPhase` exercise wrapped collisions, growth, shrink, dormancy, dimension changes and the last pending update. Keep the frame-by-frame `TestBoatHurtPaddleWireParity` assertions and the existing rocket flight comparison.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These traces cover a single visible group with frozen edits and separate vehicle and projectile sequences. Cross-dimension interleaving, simultaneous chunk entries and the combined running order of other entity families remain open.
+
+## Slice — Armor stand melee, weapon use and directed sweeps (2026-12-26)
+
+- **Measured** With two play connections and the world frozen, an accepted attack without health loss gave a damage score of zero. Rejected attacks left both sword wear and use count alone. Creative sword hits awarded use without wear. A first survival hit sent status 32, sweep sound and a directional particle before the slot update. Knockback II produced a single motion packet and Fire Aspect I set Fire to 80 without immediate flame metadata. The last sword use sent event 47 before the empty slot.
+- **Implemented** Use the stand hit result to gate the attack sound, effects, exhaustion, explicit zero statistic and weapon use. Leave its basic hurt impulse out and retain extra knockback. Send sword wear with the player menu pass after tracking. Keep the original enchantment ahead of newly added damage. Use the player’s scaled pose height, float angle and signed offsets in the count-zero sweep packet.
+- **Pinned** `TestArmorStandAttackParity` exercises 13 attacks in survival, creative, adventure and spectator modes, including markers, visibility, small stands, invulnerability, repeated item metadata and exact slot revisions. `TestArmorStandSweepParity` checks nine complete particle packets, including fractional angles, signed zero and a broken sword. `TestArmorStandEnchantedAttackParity` checks the fire timer, motion, wear order and exhaustion. `TestStandAttackWear` exercises menu state wrap and `TestStandAttackDamageScore` retains the previous total.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measured targets are stationary stands. Moving contact, grouped sweep victims, spear jabs, other weapon overrides and combinations of enchantments need separate traces.

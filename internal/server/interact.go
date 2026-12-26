@@ -389,11 +389,34 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 			// dropAllDeathLoot clears the slots — capture the ominous
 			// head flag before damageMob runs the death drops.
 			headOminous := e.Equips[equipHelmet].Ominous
-			dealt, graced, died := s.damageMob(&e, plan.damage, "player_attack", sess, &damageInfo{
+			hit := s.applyMobHit(&e, plan.damage, "player_attack", sess, &damageInfo{
 				typeName: dmgType,
 				cause:    sess.entityID.Load(),
 				direct:   sess.entityID.Load(),
 			})
+			if name == "armor_stand" {
+				if !hit.accepted {
+					s.broadcastAttackSound(sess, sndAttackNodamage)
+					return
+				}
+				// A wobble and a break both count as successful attacks.
+				// Neither changes health or earns a living kill.
+				if !hit.died {
+					s.mobAttackKnockback(sess, e.ID, plan.scale)
+					if fire := int32(sess.heldStack().enchLevel("fire_aspect")) * 80; fire > 0 && fire > e.FireTicks {
+						// Burning becomes visible on the next living tick.
+						s.entities.SetFireTicks(e.ID, fire)
+					}
+				}
+				s.attackAftermath(sess, plan, e.ID, 0, bb)
+				s.attackWearForMenu(sess, true)
+				if stat, ok := CustomStatID("damage_dealt"); ok {
+					sess.awardStat(statCustom, stat, 0)
+				}
+				sess.addExhaustion(.1)
+				return
+			}
+			dealt, graced, died := hit.dealt, hit.graced, hit.died
 			if dealt > 0 {
 				// Melee lands on player_hurt_entity too: the direct
 				// entity is the player and there's no projectile tag.
@@ -786,11 +809,12 @@ func (s *Server) doSweepAttack(sess *Session, victimEID int32, plan attackPlan, 
 		}
 		return true
 	})
-	rad := float64(yaw) * math.Pi / 180
-	px := ax - math.Sin(rad)
-	py := ay + 1.8*0.5 // getY(0.5): half the player's bounding height
-	pz := az + math.Cos(rad)
-	s.broadcastParticles(sess.dimName(), particleSweepAttack, px, py, pz, 0, 0, 0, 0, 1)
+	// A count of zero sends one directed sweep. The offsets retain
+	// the float table results, including the sign on negative zero.
+	angle := float64(yaw * float32(math.Pi/180))
+	dx, dz := -float64(mthSin(angle)), float64(mthCos(angle))
+	py := ay + chestBoundsOf(sess).height*.5
+	s.broadcastParticles(sess.dimName(), particleSweepAttack, ax+dx, py, az+dz, dx, 0, dz, 0, 0)
 }
 
 // hurtYaw is the yaw of the damage direction (from the victim toward
@@ -1233,11 +1257,20 @@ func (s *Server) mobAttackKnockback(sess *Session, eid int32, scale float32) {
 	}
 	res := s.mobKnockbackResistance(&e)
 	ax, _, az, yaw, _, _ := sess.Pos()
-	vx, vy, vz := knockDelta(e.MotionX, e.MotionY, e.MotionZ, mobHurtKnockbackStrength, res, ax-e.X, az-e.Z, e.Grounded)
+	vx, vy, vz := e.MotionX, e.MotionY, e.MotionZ
+	stand := e.Type == mustEntityType("armor_stand")
+	if !stand {
+		vx, vy, vz = knockDelta(vx, vy, vz, mobHurtKnockbackStrength, res, ax-e.X, az-e.Z, e.Grounded)
+	}
 	extra := float64(sess.heldStack().enchLevel("knockback")) / 2
 	sprint := sprintKnockbackHit(sess, scale)
 	if sprint {
 		extra += 0.5
+	}
+	// The stand does not take the primary hurt impulse. Without
+	// additional knockback there is no velocity change to send.
+	if stand && extra <= 0 {
+		return
 	}
 	if extra > 0 {
 		kx, kz := knockbackYaw(yaw)

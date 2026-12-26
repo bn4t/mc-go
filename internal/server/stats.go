@@ -105,7 +105,15 @@ func (st *statStore) restoreSavedStats(p playerPersist) {
 // saved value can stay negative after an award. Even a counter already
 // at the limit goes back in the next statistics response.
 func (sess *Session) addStat(category, id, delta int32) {
-	if delta == 0 || id < 0 {
+	if delta != 0 {
+		sess.awardStat(category, id, delta)
+	}
+}
+
+// awardStat also handles an explicit zero award. A hit that took
+// no health can create a score or dirty an existing counter.
+func (sess *Session) awardStat(category, id, delta int32) {
+	if id < 0 {
 		return
 	}
 	sess.statMu.Lock()
