@@ -182,7 +182,7 @@ type Entity struct {
 	ConversionStarter [16]byte
 	HasConvStarter    bool
 	Silent            bool
-	boatSilentDirty   bool
+	baseSilentDirty   bool
 	// NoGravity mirrors Entity's NoGravity — summon NBT; gravity
 	// never pulls the entity while set. Saved as a byte only when
 	// true, matching Entity.saveWithoutId.
@@ -1133,8 +1133,9 @@ type Entity struct {
 	// the living entity id a boost-use rocket rides (0 = free flight).
 	AttachedTo int32
 	// ShotAtAngle is DATA_SHOT_AT_ANGLE — dispenser-fired rockets
-	// skip the free-flight horizontal acceleration.
-	ShotAtAngle bool
+	// keep their launch velocity even at a wall.
+	ShotAtAngle      bool
+	rocketAngleDirty bool
 	// RocketLife is FireworkRocketEntity.life — ticks since launch;
 	// the rocket explodes when it exceeds Fuse (its lifetime).
 	RocketLife int32

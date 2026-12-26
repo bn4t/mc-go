@@ -11,8 +11,8 @@ package server
 //     0.15 toward the face. Successful launches award item use.
 //     Creative players keep the stack on protocol 776.
 //   - Rocket tick: life==0 fires the FIREWORK_ROCKET_LAUNCH ambient
-//     sound once; an attached rocket copies its owner's position every
-//     tick (the client's own rocket applies the acceleration); a free
+//     sound once. An attached rocket accelerates its gliding owner
+//     and follows the pilot's arm on each world step. A free
 //     rocket's horizontal delta scales ×1.15/tick with a +0.04 y-draft
 //     (shot-at-angle rockets fly fixed); life > lifetime explodes.
 //   - explode: entity-event 17, EXPLODE game event, damage = 5+2*n per
@@ -64,34 +64,32 @@ func rocketLifetime(st ItemStack) int32 {
 // Serializer ids follow the 26.2 registration order: 7 = ITEM_STACK,
 // 19 = OPTIONAL_UNSIGNED_INT, 8 = BOOLEAN.
 func encodeRocketMetadata(e *Entity) []byte {
+	return rocketMetadata(e, e.AttachedTo != 0, e.ShotAtAngle)
+}
+
+// Pairing carries nondefaults. Reloading the stack always sends slot 8,
+// and a changed angle must include an explicit false on reset.
+func rocketMetadata(e *Entity, attached, angle bool) []byte {
 	var b protocol.Buffer
 	b.Byte(8)
 	b.Byte(7) // ITEM_STACK
-	st := e.Item
-	if st.ID == 0 {
-		// DATA_ID_FIREWORKS_ITEM defaults to the item's default stack.
-		if id, ok := world.ItemID("firework_rocket"); ok {
-			st = ItemStack{ID: id, Count: 1}
-		}
-	}
-	writeSlot(&b, st)
-	if e.AttachedTo != 0 {
+	writeSlot(&b, rocketItem(e))
+	if attached {
 		b.Byte(9)
 		b.Byte(19) // OPTIONAL_UNSIGNED_INT
 		b.VarInt(e.AttachedTo + 1)
 	}
-	if e.ShotAtAngle {
+	if angle {
 		b.Byte(10)
 		b.Byte(8) // BOOLEAN
-		b.Byte(1)
+		b.Bool(e.ShotAtAngle)
 	}
 	b.Byte(0xFF)
 	return b.Bytes()
 }
 
-// spawnFireworkRocket mints a rocket entity: the vanilla ctor's tiny
-// triangle-jitter initial delta, lifetime from the stack's flight
-// duration, the held stack copied into entity data. attachedTo is
+// Launches use triangular horizontal jitter and a fixed upward velocity.
+// The held stack supplies both the lifetime and item metadata. attachedTo is
 // the entity id a boost rocket rides (0 for free-flight spawns).
 func (s *Server) spawnFireworkRocket(d *dimension, st ItemStack, x, y, z float64, attachedTo, owner int32) *Entity {
 	const j = 0.002297
@@ -102,7 +100,7 @@ func (s *Server) spawnFireworkRocket(d *dimension, st ItemStack, x, y, z float64
 		Y:            y,
 		Z:            z,
 		MotionX:      (rand.Float64() - rand.Float64()) * j,
-		MotionY:      0.05 + (rand.Float64()-rand.Float64())*j,
+		MotionY:      0.05,
 		MotionZ:      (rand.Float64() - rand.Float64()) * j,
 		Item:         st,
 		AttachedTo:   attachedTo,
@@ -110,6 +108,9 @@ func (s *Server) spawnFireworkRocket(d *dimension, st ItemStack, x, y, z float64
 		RocketLife:   0,
 		arrowShooter: owner,
 	})
+	if pilot := s.sessionByEntityID(owner); pilot != nil {
+		e.ProjOwner, e.HasProjOwner = pilot.getUUID(), true
+	}
 	s.broadcastEntitySpawn(nil, *e)
 	s.broadcastEntityMetadata(e.ID, encodeRocketMetadata(e))
 	return e
@@ -241,6 +242,10 @@ func (s *Server) useFireworkPlace(sess *Session, hand int32, x, y, z int32, dx, 
 //     block hits explode only when the rocket has explosions.
 //   - life > lifetime explodes.
 func (s *Server) fireworkTick(e *Entity) {
+	e.HasBeenShot = true
+	if !e.LeftOwner {
+		e.LeftOwner = s.rocketOwnerLeftOwner(e)
+	}
 	if e.RocketLife == 0 && !e.Silent {
 		// FireworkRocketEntity.tick's first tick: level.playSound(null,
 		// getX(), getY(), getZ(), …) — a positional AMBIENT sound at the
@@ -270,11 +275,12 @@ func (s *Server) fireworkTick(e *Entity) {
 				// A non-gliding owner has no stored delta.
 				e.MotionX, e.MotionY, e.MotionZ = 0, 0, 0
 			}
+			e.faceFlight(e.MotionX, e.MotionY, e.MotionZ)
 			s.broadcastEntityTeleport(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, false)
 		}
 		hit = s.rocketHitScan(e)
 	} else {
-		if !e.ShotAtAngle || e.rocketHColl {
+		if !e.ShotAtAngle {
 			f := 1.15
 			if e.rocketHColl {
 				f = 1.0
@@ -295,6 +301,7 @@ func (s *Server) fireworkTick(e *Entity) {
 			e.Y += e.MotionY
 			e.Z += e.MotionZ
 		}
+		e.faceFlight(e.MotionX, e.MotionY, e.MotionZ)
 		s.broadcastEntityTeleport(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, false)
 	}
 	if hit.sess != nil || hit.mob != nil {
@@ -355,7 +362,7 @@ func (s *Server) rocketHitScan(e *Entity) (hit rocketHit) {
 	best := 1.0
 	var bSess *Session
 	var bMob *Entity
-	leftOwner := s.rocketOwnerLeftOwner(e)
+	leftOwner := e.LeftOwner
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.state.Load() != StatePlay || sess.dead || sess.dimName() != e.Dim {
@@ -443,22 +450,26 @@ func (s *Server) rocketOwnerLeftOwner(e *Entity) bool {
 	return sx1 >= ox+hw || sx2 <= ox-hw || sz1 >= oz+hw || sz2 <= oz-hw || sy1 >= oy+h || sy2 <= oy
 }
 
-// rocketHandOffset is Entity.getHandHoldingItemAngle: the point 0.5
-// out the holding arm, view(0°, yaw±80°)·0.5 — +80° for the main arm
-// (mc-go doesn't parse client_information's main_arm; RIGHT is the
-// default) and −80° when only the offhand still holds a rocket.
+// A gliding player holds the boost half a block from the body, at
+// yaw plus 80 degrees for the right arm or minus 80 for the left.
 func (s *Server) rocketHandOffset(sess *Session) (ox, oy, oz float64) {
 	_, _, _, yaw, _, _ := sess.Pos()
 	main, _ := sess.stackForHand(0)
 	off, _ := sess.stackForHand(1)
 	mainName, _ := itemNameOf(main.ID)
 	offName, _ := itemNameOf(off.ID)
-	ang := 80.0
+	// An offhand-only stack switches the launch arm. If both hands
+	// or neither hold rockets, use the player's preferred arm.
+	left := sess.clientSettings().MainHand == 0
 	if offName == "firework_rocket" && mainName != "firework_rocket" {
-		ang = -80.0
+		left = !left
 	}
-	yr := (float64(yaw) + ang) * (math.Pi / 180)
-	return -math.Sin(yr) * 0.5, 0, math.Cos(yr) * 0.5
+	angle := float32(80)
+	if left {
+		angle = -angle
+	}
+	direction, _ := glideLookVector(yaw+angle, 0)
+	return direction[0] * .5, 0, direction[2] * .5
 }
 
 // clipSolidSegment walks a segment and returns the first solid cell's
@@ -670,49 +681,27 @@ func (s *Server) fireworksDeathMsg(victim *Session, e *Entity) component {
 	return translatable("death.attack.fireworks", playerChatComponent(victim))
 }
 
-// applyRocketSummonNBT reads the rocket's /summon keys — Life,
-// LifeTime, ShotAtAngle, FireworksItem ({id,count,components}). Only
-// the fireworks component parses inside the item compound.
-func applyRocketSummonNBT(e *Entity, tag *snbtTag) {
-	if v, ok := tag.vals["Life"]; ok && v.kind == snbtNumber {
-		e.RocketLife = int32(snbtNum(v))
+// A missing or unreadable stack falls back to one ordinary rocket.
+func rocketItem(e *Entity) ItemStack {
+	if !e.Item.Empty() {
+		return e.Item
 	}
-	if v, ok := tag.vals["LifeTime"]; ok && v.kind == snbtNumber {
-		e.Fuse = int32(snbtNum(v))
-	}
-	if v, ok := tag.vals["ShotAtAngle"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-		e.ShotAtAngle = true
-	}
-	if v, ok := tag.vals["FireworksItem"]; ok && v.kind == snbtCompound {
-		e.Item = snbtItemCost(v)
-		if e.Item.ID == 0 {
-			if id, ok := world.ItemID("firework_rocket"); ok {
-				e.Item.ID = id
-			}
-		}
-		if comps, ok := v.vals["components"]; ok && comps.kind == snbtCompound {
-			for key, cv := range comps.vals {
-				short := strings.TrimPrefix(key, "minecraft:")
-				if short != "fireworks" || cv.kind != snbtCompound {
-					continue
-				}
-				fv, ok := cv.vals["flight_duration"]
-				if !ok || fv.kind != snbtNumber {
-					continue
-				}
-				var b strings.Builder
-				b.WriteString(strconv.Itoa(int(snbtNum(fv))))
-				if ev, ok := cv.vals["explosions"]; ok && ev.kind == snbtList {
-					for _, it := range ev.items {
-						exp, ok2 := parseFireworkExplosionSNBT(it)
-						if !ok2 {
-							continue
-						}
-						b.WriteString(";" + exp)
-					}
-				}
-				e.Item.Fireworks = b.String()
-			}
-		}
+	id, _ := world.ItemID("firework_rocket")
+	return ItemStack{ID: id, Count: 1}
+}
+
+// Entity data and the launch tracker share the same stack decoder.
+// Boost attachment is a live reference, separate from projectile credit.
+func (s *Server) loadRocketFields(e *Entity, tag map[string]any) {
+	e.RocketLife, _ = nbtInt32(tag["Life"])
+	e.Fuse, _ = nbtInt32(tag["LifeTime"])
+	e.ShotAtAngle = nbtTruth(tag["ShotAtAngle"])
+	e.Item = savedEntityStack(tag["FireworksItem"])
+	e.HasBeenShot = nbtTruth(tag["HasBeenShot"])
+	e.LeftOwner = nbtTruth(tag["LeftOwner"])
+	e.ProjOwner, e.HasProjOwner = foxTrustedUUID(tag["Owner"])
+	e.arrowShooter = 0
+	if e.HasProjOwner {
+		e.arrowShooter = s.entityIDByUUID(e.ProjOwner)
 	}
 }

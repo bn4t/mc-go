@@ -705,6 +705,12 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		}
 		m["HasBeenShot"] = nbtBool(e.HasBeenShot)
 	}
+	if typeName == "firework_rocket" {
+		m["Life"] = e.RocketLife
+		m["LifeTime"] = e.Fuse
+		m["ShotAtAngle"] = nbtBool(e.ShotAtAngle)
+		m["FireworksItem"] = itemNBT(rocketItem(e))
+	}
 	// AbstractArrow.addAdditionalSaveData's tail — every key except
 	// inBlockState and weapon is unconditional: life short, shake
 	// byte, inGround/pickup/damage/crit/PierceLevel/SoundEvent/item.
@@ -1494,6 +1500,11 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if name == "area_effect_cloud" {
 		e.CloudDurationOnUse, _ = nbtInt32(save["DurationOnUse"])
 	}
+	if name == "firework_rocket" {
+		wasAngled := e.ShotAtAngle
+		s.loadRocketFields(e, save)
+		e.rocketAngleDirty = e.rocketAngleDirty || wasAngled != e.ShotAtAngle
+	}
 	if name == "item" {
 		e.Item = savedEntityStack(save["Item"])
 		e.ItemHP = int32(itemSavedShort(save["Health"], 5))
@@ -1693,8 +1704,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	e.Grounded = entityGroundFlag(save["OnGround"])
 	e.FallDist, _ = nbtDouble(save["fall_distance"])
 	silent := nbtTruth(save["Silent"])
-	if boat && silent != e.Silent {
-		e.boatSilentDirty = true
+	if (boat || name == "firework_rocket") && silent != e.Silent {
+		e.baseSilentDirty = true
 	} else if e.Living && silent != e.Silent {
 		e.MetaDirty = true
 	}
@@ -2056,6 +2067,11 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		known["Item"], known["Age"], known["PickupDelay"] = true, true, true
 		known["Owner"], known["Thrower"] = true, true
 	}
+	if name == "firework_rocket" {
+		for _, key := range []string{"Life", "LifeTime", "ShotAtAngle", "FireworksItem", "HasBeenShot", "LeftOwner", "Owner"} {
+			known[key] = true
+		}
+	}
 	if chestedMountTypes[name] {
 		known["Items"] = true
 	}
@@ -2208,6 +2224,12 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		// The tracker is still running under /tick freeze, even though
 		// the next world tick may be arbitrarily far in the future.
 		e.MetaDirty = true
+	}
+	if name == "firework_rocket" {
+		b.Raw(rocketMetadata(e, false, e.rocketAngleDirty))
+		e.dataSync = b.Bytes()
+		e.dataSyncTick = s.gameTime()
+		return
 	}
 	if name == "item" {
 		// An item load replaces the stack even for edits that only

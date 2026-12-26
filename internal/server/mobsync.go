@@ -357,6 +357,7 @@ func (s *Server) mobSyncFlush(e *Entity) {
 	prepareCommandMinecartMetadata(e)
 	if len(e.dataSync) > 0 && s.gameTime() >= e.dataSyncTick {
 		data := withEntityBaseMetadata(e.dataSync, e, true)
+		e.rocketAngleDirty = false
 		e.dataSync = nil
 		s.broadcastEntityMetadata(e.ID, data)
 	} else if e.MetaDirty || baseDirty {

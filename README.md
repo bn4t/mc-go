@@ -744,7 +744,13 @@ alone leaves it in your hand. A boost starts the rocket's configured
 cooldown, including in Creative. A launch from a block waits for any
 active cooldown to expire and leaves the item ready for the next launch.
 Creative players keep their rockets. A rocket starting inside a creature
-can fly out without hitting it. While gliding, impact checks use the latest
+can fly out without hitting it. An angled rocket with no explosion
+stays against a wall until its fuse runs out. A rocket with a star
+explodes on impact. During a boost the rocket follows your preferred
+arm, switching sides when only the offhand holds a rocket.
+`/data get` exposes its flight time, fuse, stack and projectile owner.
+
+While gliding, impact checks use the latest
 reported position and current velocity. A player who sends no movement
 can hit a wall within one tick's reach. A distant wall stays out of reach.
 

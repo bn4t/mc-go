@@ -433,34 +433,7 @@ func (s *Server) wpMakeConnection(r *Session, src wpSource, rx, ry, rz float64) 
 func wpAzimuthAngle(src wpSource, rx, _, rz float64) float32 {
 	dx := rx - src.pos[0]
 	dz := rz - src.pos[2]
-	return waypointBearing(dx, -dz)
-}
-
-// waypointBearing retains the 26.2 angular approximation on the wire.
-// Reduce to the first octant, round the sine to a 1/256 grid and
-// interpolate the residual angle from its sine. Even the normalization
-// error is observable in the low bits of a transmitted bearing.
-func waypointBearing(y, x float64) float32 {
-	length2 := x*x + y*y
-	const estimate = uint64(6910469410427058090)
-	inv := math.Float64frombits(estimate - (math.Float64bits(length2) >> 1))
-	inv *= 1.5 - .5*length2*inv*inv
-	ax, ay := math.Abs(x), math.Abs(y)
-	small, large := min(ax, ay)*inv, max(ax, ay)*inv
-	grid := math.RoundToEven(small*256) / 256
-	theta := math.Asin(grid)
-	residual := small*math.Cos(theta) - large*grid
-	theta += residual + residual*residual*residual/6
-	if ay > ax {
-		theta = math.Pi/2 - theta
-	}
-	if x < 0 {
-		theta = math.Pi - theta
-	}
-	if y < 0 {
-		theta = -theta
-	}
-	return float32(theta)
+	return float32(mthAtan2(dx, -dz))
 }
 
 // wpCreateConnection is ServerWaypointManager.createConnection.

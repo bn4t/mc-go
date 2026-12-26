@@ -2,15 +2,15 @@ package server
 
 import "math"
 
-// Projectile headings are part of the saved Rotation and of relative
-// movement packets. With the 26.2 angle approximation, even parallel
+// Projectile headings and locator bearings use the same angle in radians.
+// With the 26.2 angle approximation, even parallel
 // velocities of different lengths need not yield identical floats.
 //
 // Resolve the acute angle using a reference direction on a 1/256 sine
 // grid. The cross product gives the sine of the small residual, where a
 // cubic arcsine expansion suffices. Use one reciprocal square root
 // refinement with the measured seed, preserving its small length error.
-func flightAngle(y, x float64) float32 {
+func mthAtan2(y, x float64) float64 {
 	r2 := x*x + y*y
 	if r2 == 0 {
 		return 0
@@ -36,7 +36,12 @@ func flightAngle(y, x float64) float32 {
 	if y < 0 {
 		angle = -angle
 	}
-	return float32(angle * 57.2957763671875)
+	return angle
+}
+
+// Rotation uses the widened single-precision degrees per radian.
+func flightAngle(y, x float64) float32 {
+	return float32(mthAtan2(y, x) * 57.2957763671875)
 }
 
 func easeFlightAngle(prev, aim float32) float32 {

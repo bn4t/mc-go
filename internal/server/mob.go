@@ -612,7 +612,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			// FireworkRocketEntity.readAdditionalSaveData — Life,
 			// LifeTime, ShotAtAngle, and the FireworksItem stack.
 			if name == "firework_rocket" {
-				applyRocketSummonNBT(e, tag)
+				saved, _ := snbtToValue(tag).(map[string]any)
+				s.loadRocketFields(e, saved)
 			}
 			if bs, ok := tag.vals["carriedBlockState"]; ok && name == "enderman" {
 				// EnderMan.readAdditionalSaveData drops an air
@@ -2209,6 +2210,8 @@ func (s *Server) broadcastFreshMob(e *Entity) {
 		// The pairing bundle contains the stack. A newly summoned rocket
 		// repeats it with the angle flag on the first tracker pass.
 		e.dataSync = encodeRocketMetadata(e)
+		e.baseSilentDirty = e.Silent
+		e.rocketAngleDirty = e.ShotAtAngle
 		return
 	}
 	if cn, ok := EntityTypeName(e.Type); ok && cn == "area_effect_cloud" {

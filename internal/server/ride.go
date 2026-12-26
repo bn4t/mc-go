@@ -1130,7 +1130,8 @@ func (s *Server) vehicleTickStep() {
 		}
 		// This existing all-entity pass also covers static families
 		// without a mob tracker; earlier family flushes consume the flag.
-		if !ep.presenceOnly && ep.hasBaseMetadataChange() {
+		// The rocket tracker combines the base flags and the item.
+		if !ep.presenceOnly && ep.hasBaseMetadataChange() && !(ep.Type == mustEntityType("firework_rocket") && len(ep.dataSync) != 0) {
 			s.broadcastEntityMetadata(ep.ID, withEntityBaseMetadata(nil, ep, true))
 		}
 		// AbstractBoat's onGround: a spawned boat falls until its box

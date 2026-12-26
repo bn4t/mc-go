@@ -1487,6 +1487,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       including cooldowns, item use, tracker data and explosion damage.
       `TestRocketFaceContactParity` checks 18 flight paths and
       `TestSummonedRocketTrackingParity` follows five live launches.
+      `TestFireworkRocketHitParity` checks projectile tags, rotation,
+      contact, cover, live edits, expiry and the boost position for
+      both arm preferences.
       `TestGlideImpactParity` follows nine cold gliders for 44 player
       frames, including repeated and lethal impacts.
       `TestSaturationHealthWireParity` checks health updates and silent
@@ -36361,3 +36364,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMinecartRiderKickParity` waits for both ticking columns and fences input with scored entity queries. It checks both viewers, seat ownership, three damage steps, stationary brakes, a forward run of at least 70 player frames including three world steps, and the final stop. In the paired run the server received 72 frames of input and stopped at X 23.374439676699. Go stopped at X 23.276875867401 after 70. Every sample matched the rail displacement and drag for its own frame. `TestFrozenMinecartInput` covers the empty, ridden, paced and detached states.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The travel trace uses default straight rails. Slopes, collisions, repeated activation and the experimental movement mode need separate coverage.
+
+## Slice — rocket flight, live data and boost position (2026-12-26)
+
+- **Measured** From X 16.5, an angled rocket moving 0.8 per step hits the pillager on step 5 and a wall at X 24 on step 10. A starless shot stays at (23.875, −59.5, 16.5) until step 15. Go drifted up 0.4 blocks by step 14. The official query includes the stack, both counters, angle, owner and shot flags. Editing only life resends the stack. Resetting Silent and the angle sends their false values around the same stack. A boost launches with vertical speed 0.05 and follows the preferred arm unless only the other hand holds a rocket.
+- **Implemented** Use the common projectile heading calculation, including its radian result for locator bearings. Angled shots keep their velocity against a wall. Summon, queries and data edits share the stack codec and track the owner and launch state. Pair and flush the stack together with the changed flags. Resolve arm preference and the two hands on each attached step.
+- **Pinned** `TestFireworkRocketHitParity` replaces the previous delay-based fixture. Both servers expose the exact heading floats through 14 steps, a drifting silent stack of four, a reverse shot with an unresolved owner, four live edits, event 17 followed by removal, pillager health 17.359217 and player health 20 under cover versus 17.876795 in the open. An attached shot checks the launch, ten-step impulse and five hand changes. `TestRocketFlightFields` and `TestRocketEditTracker` cover lifetime boundaries and repeated edits before one flush.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Flight counters use world steps. The player keeps gliding independently between queries. This test bounds that later velocity and checks the rocket's own impulse after step ten. Native entity-region persistence and exact movement packet cadence are separate checks.
