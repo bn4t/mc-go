@@ -268,7 +268,7 @@ func TestJavaBlockBroadcastProjectsEachViewerWithoutChangingWorld(t *testing.T) 
 	for _, tc := range []struct {
 		session *Session
 		want    [2]int32
-	}{{normal, [2]int32{int32(world.Stone), int32(world.Dirt)}}, {projected, [2]int32{701, 91}}} {
+	}{{normal, [2]int32{int32(world.Dirt), int32(world.Stone)}}, {projected, [2]int32{91, 701}}} {
 		packet := <-tc.session.sendCh
 		packet = materializeOutboundPacket(t, tc.session, packet)
 		if packet.id != LatestVersion().IDs.PlaySectionBlocksUpdate {
@@ -280,10 +280,12 @@ func TestJavaBlockBroadcastProjectsEachViewerWithoutChangingWorld(t *testing.T) 
 		if err != nil || count != 2 {
 			t.Fatalf("section count=%d,%v", count, err)
 		}
-		for _, want := range tc.want {
+		// Both viewers see the same local coordinates in wire order.
+		for i, state := range tc.want {
 			value, err := r.VarLong()
-			if err != nil || int32(uint64(value)>>12) != want {
-				t.Fatalf("section projection=%d,%v want%d", uint64(value)>>12, err, want)
+			_, local := blockChangeSlot(s.dims[dimOverworld], [2]world.Pos{other, pos}[i])
+			if want := int64(state)<<12 | int64(local); err != nil || value != want {
+				t.Fatalf("section projection=%x,%v want %x", value, err, want)
 			}
 		}
 	}

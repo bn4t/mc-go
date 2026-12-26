@@ -463,6 +463,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestSectionChangeOrderParity` checks 19 complete section update
       bodies. `TestMixedSectionChangesParity` checks ordered sections,
       final-state batching, signed coordinates and three recipients.
+      Two-entry captures also cover the local positions used by the teleport
+      and per-viewer projection tests.
       `TestHopperTransferParity` covers transfer, hopper and furnace
       sided rules and the smoker and blast furnace fuel rate. The furnace
       family's recipe sets are the data pack's own, and what each of the
@@ -36292,3 +36294,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBedStatisticsParity` covers daytime refusal, two entries, action 0 and dirty statistic order on protocol 776 with displayed score receipts. `TestSleepStatTransitions` checks the counters directly. `TestSleepingPlayerNativeSaveParity` and its cold counterpart check the explicit zero and sleep count at SleepTimer 100 in the saved statistics file.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This checks the rest counters for an online player. World time skips, bed motion and other custom statistics have separate evidence.
+
+## Slice — two-entry section updates on arrival (2026-12-26)
+
+- **Measured** The full internal suite exposed two older insertion-order expectations. On the jar, local X 3 precedes X 2 for writes at Y 70, both at Z 2 with stone and air and at Z 3 with dirt and stone.
+- **Implemented** Updated the arrival test and checked both the emitted position and the projected state for each Java viewer. Production code is unchanged.
+- **Pinned** `TestMixedSectionChangesParity` adds three functions to set up the air change and verify both two-entry packet bodies on both servers. `TestTeleportFlushesSeenDestinationChanges` and `TestJavaBlockBroadcastProjectsEachViewerWithoutChangingWorld` preserve the light, destination, mapping and canonical world assertions.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The artificial mapping is exercised internally. The external comparison uses the native 776 registry.

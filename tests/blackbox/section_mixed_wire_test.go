@@ -24,6 +24,9 @@ func TestMixedSectionChangesParity(t *testing.T) {
 		name           string
 		commands, want []string
 	}{
+		{"seed", []string{"setblock 2 70 2 stone"}, []string{"08/000000800000204601"}},
+		{"arrival", []string{"setblock 2 70 2 air", "setblock 3 70 2 stone"}, []string{"54/000000000000000402a626a604"}},
+		{"project", []string{"setblock 2 70 3 stone", "setblock 3 70 3 dirt"}, []string{"54/000000000000000402b6c602b624"}},
 		{"write", []string{"fill -3 -33 -2 -2 -16 -2 stone", "setblock -3 -17 -2 diamond_block", "setblock -2 -30 -2 blue_stained_glass", "setblock -2 -30 -2 gold_block", "setblock -3 -32 -2 air", "setblock -1 0 -3 obsidian"}, []string{"54/fffffffffffffffd02ef3bef3d", "54/fffffffffffffffe20ee3bea3be13de2ddc804e23be53de53be63be13bec3be83be73de01be03de33be33de43de43be73bed3befbbaf0ae93bef3ded3dea3de63deb3beb3de83dee3de93dec3d", "54/ffffffffffffffff02e03be03d", "08/ffffffffffffd000a91a"}},
 		{"clear", []string{"fill -3 -33 -2 -2 -16 -2 air", "setblock -1 0 -3 air"}, []string{"54/fffffffffffffffd02ef1bef1d", "54/fffffffffffffffe1fee1bea1be11de21de21be51de51be61be11bec1be81be71de01de31be31de41de41be71bed1bef1be91bef1ded1dea1de61deb1beb1de81dee1de91dec1d", "54/ffffffffffffffff02e01be01d", "08/ffffffffffffd00000"}},
 		{"restore", []string{"setblock -15 -47 -13 stone", "setblock -15 -47 -13 gold_block", "setblock -15 -47 -13 air", "setblock -16 -48 -16 diamond_block"}, []string{"54/fffffffffffffffd0280a0af0ab102"}},

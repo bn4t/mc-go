@@ -143,7 +143,7 @@ func TestTeleportFlushesSeenDestinationChanges(t *testing.T) {
 		for _, change := range []struct {
 			pos   world.Pos
 			state world.Block
-		}{{feet, world.Air}, {nearby, world.Stone}} {
+		}{{nearby, world.Stone}, {feet, world.Air}} {
 			_, local := blockChangeSlot(d, change.pos)
 			value, err := r.VarLong()
 			if want := int64(change.state)<<12 | int64(local); err != nil || value != want {
