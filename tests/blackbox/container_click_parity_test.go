@@ -437,8 +437,9 @@ func (d *clickDriver) foldPkts(pkts []usePkt) (slotsTouched, sawCarried bool) {
 				}
 				m[decoded] = stackKey(it)
 			}
-			// Window 0 content also ends with the cursor stack.
-			if it, err := readSlotBB(r); err == nil {
+			// A background inventory refresh cannot replace the active
+			// menu's cursor. A negative win means the menu has closed.
+			if it, err := readSlotBB(r); err == nil && (wid == d.win || d.win < 0) {
 				d.snap.carried = stackKey(it)
 				sawCarried = true
 				if wid == d.win && n == 63 && decoded == n && r.Remaining() == 0 {

@@ -918,7 +918,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestUseCooldownHornParity` follows completed and interrupted horn
       uses, including both hands and replacement of the active timer.
       `TestEmptyMapUseCooldownParity` checks both hands and map stack
-      sizes. `TestFishingRodUseCooldownParity` checks both ends of the
+      sizes. `TestMapUseAtTableParity` checks 30 new map IDs, player
+      inventory refreshes and the separate menu cursor across six menus.
+      `TestFishingRodUseCooldownParity` checks both ends of the
       line and a blocked second use in Survival and Creative.
       `TestDrinkUseCooldownParity`, `TestDrinkInterruptParity` and
       `TestFoodUseCooldownParity` cover meal timing, full hunger, both
@@ -37865,3 +37867,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRepairComponentTableParity` compares the slot and cursor frames for the two lifts, two placements, result pickup and storage, including four refusals and 13 captured output patches. `TestRepairComponentInputs` isolates the stack count and exercises both orientations. `TestPlayerRepairExplicitZero` checks the small grid preview, pickup and consumption.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are crafting-grid rules. Anvil repair, material costs, and durability loss during other interactions have separate checks.
+
+## Slice — empty maps with an open menu (2026-12-26)
+
+- **Measured** At an open crafting table, using an empty map in Creative updated just the new map slot. Survival sent window zero with an empty cursor before the hand and destination in the open menu. Go previously sent a redundant hand update and omitted the full refresh. The same packet order held at a cartography table, furnace, chest, hopper and anvil.
+- **Implemented** Map creation tracks the changed slots and broadcasts them in menu order. A background inventory refresh advances its own revision and preserves pending changes and the active cursor. The click driver also keeps the two cursors separate.
+- **Pinned** `TestMapUseAtTableParity` checks 54 steps across the six menus. Each starts with three empty maps and a dozen quartz. Two Creative uses and three Survival uses allocate IDs 0 through 29 across the six players. The final exchange verifies the stack held during both the second and last Survival uses. `TestBackgroundInventorySnapshot` checks the 32767 wrap and pending changes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are scripted main-hand checks. Offhand use in an open menu, a full inventory and save handoff need separate evidence.

@@ -1626,26 +1626,40 @@ func (s *Server) sendCarriedItem(sess *Session, it ItemStack) error {
 // Opening a player inventory and refreshing it after a throw both
 // advance the 776 menu state once for the full snapshot.
 func (s *Server) sendInventorySnapshot(sess *Session) error {
+	return s.refreshPlayerInventory(sess, true)
+}
+
+func (s *Server) refreshPlayerInventory(sess *Session, active bool) error {
 	if sess.ver.Protocol == ProtocolVersion {
 		sess.invState.Store((sess.invState.Load() + 1) & 32767)
 	}
-	return s.sendContainerContent(sess)
+	return s.writePlayerInventory(sess, active)
 }
 
 // sendContainerContent syncs the full player inventory window.
 func (s *Server) sendContainerContent(sess *Session) error {
+	return s.writePlayerInventory(sess, true)
+}
+
+// Window zero has its own empty cursor while another menu owns the
+// carried stack. That menu still needs its pending slot updates.
+func (s *Server) writePlayerInventory(sess *Session, active bool) error {
 	var b protocol.Buffer
-	b.VarInt(0) // window 0: player inventory
+	b.VarInt(0)
 	b.VarInt(sess.invState.Load())
 	b.VarInt(slotCount)
+	var cursor ItemStack
 	sess.invMu.Lock()
-	sess.pendingInventoryChanges.Store(0)
-	sess.pendingRecipeSlots = nil
+	if active {
+		sess.pendingInventoryChanges.Store(0)
+		sess.pendingRecipeSlots = nil
+		cursor = sess.carried
+	}
 	for i := 0; i < slotCount; i++ {
 		sess.writeSlot(&b, sess.inv[i])
 	}
 	sess.invMu.Unlock()
-	sess.writeSlot(&b, sess.carried)
+	sess.writeSlot(&b, cursor)
 	return sess.write(sess.ids().PlayContainerContent, b.Bytes())
 }
 

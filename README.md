@@ -2185,7 +2185,12 @@ even while world time is frozen.
 Empty maps and fishing rods accept custom cooldowns in either hand.
 In Survival the last map turns into a filled map in place. A stack
 shrinks by one and the filled map goes into storage. In Creative the
-original hand stays intact. A fishing rod starts its timer on both
+original hand stays intact. With a crafting table, cartography table,
+furnace, chest, hopper or anvil open, Survival refreshes the player
+inventory before updating the open menu. A stack on the menu cursor
+stays there. Creative sends only the slot that received the map.
+
+A fishing rod starts its timer on both
 casting and retrieval. Trying to reel in early leaves the line out.
 
 Ender pearls and wind charges still throw at full hunger. Their timers

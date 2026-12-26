@@ -137,11 +137,12 @@ func (s *Server) useEmptyMap(sess *Session, st ItemStack, slot int16) {
 	sess.windowMu.Lock()
 	w := sess.window
 	sess.windowMu.Unlock()
-	if w == nil && sess.ver.Protocol == ProtocolVersion {
-		// A changed hand triggers one full refresh, including the filled
-		// map in storage if a stack of empty maps remains. In Creative
-		// the hand is unchanged and only the new storage slot is sent.
+	if sess.ver.Protocol == ProtocolVersion {
 		creative := sess.mode() == GameModeCreative
+		var changed uint64
+		if !creative {
+			changed = 1 << slot
+		}
 		if st.Empty() {
 			sess.setStack(slot, filled)
 		} else {
@@ -152,14 +153,18 @@ func (s *Server) useEmptyMap(sess *Session, st ItemStack, slot int16) {
 			if !rest.Empty() {
 				s.dropItemLocked(sess, rest)
 			}
-			if creative {
-				for _, u := range updates {
-					s.sendPlayerPickupSlot(sess, u.slot, u.stack)
-				}
+			for _, u := range updates {
+				changed |= 1 << u.slot
 			}
 		}
+		// Survival first refreshes the player inventory, even with another
+		// menu open. Creative keeps the hand and only broadcasts new slots.
 		if !creative {
-			_ = s.sendInventorySnapshot(sess)
+			_ = s.refreshPlayerInventory(sess, w == nil)
+		}
+		if w != nil || creative {
+			sess.pendingInventoryChanges.Or(changed)
+			s.flushInventoryChanges(sess)
 		}
 		s.fireInventoryChanged(sess)
 		return

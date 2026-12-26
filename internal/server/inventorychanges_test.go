@@ -8,6 +8,45 @@ import (
 	"mc-go/internal/world"
 )
 
+func TestBackgroundInventorySnapshot(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "MapView", .5, 70, .5)
+	p.invState.Store(32767)
+	p.carried = ItemStack{ID: world.ItemIDs["stone"], Count: 3}
+	p.pendingInventoryChanges.Store(1 << slotHotbarStart)
+	p.pendingRecipeSlots = map[int16]ItemStack{slotHotbarStart: p.carried}
+	// The first snapshot runs behind another menu. Only the second
+	// owns the active cursor and settles pending inventory updates.
+	for i, active := range []bool{false, true} {
+		if err := s.refreshPlayerInventory(p, active); err != nil {
+			t.Fatal(err)
+		}
+		if len(p.sendCh) != 1 {
+			t.Fatalf("active=%v: got %d packets", active, len(p.sendCh))
+		}
+		pkt := materializeOutboundPacket(t, p, <-p.sendCh)
+		want := append([]byte{0, byte(i), slotCount}, make([]byte, slotCount)...)
+		if active {
+			want = append(want, 3, 1, 0, 0)
+		} else {
+			want = append(want, 0)
+		}
+		if pkt.id != IDPlayContainerContent || !bytes.Equal(pkt.data, want) {
+			t.Fatalf("active=%v: %#x %x, want snapshot %x", active, pkt.id, pkt.data, want)
+		}
+		if p.invState.Load() != int32(i) || p.carried.Count != 3 {
+			t.Fatalf("active=%v: revision %d cursor %+v", active, p.invState.Load(), p.carried)
+		}
+		if active {
+			if p.pendingInventoryChanges.Load() != 0 || p.pendingRecipeSlots != nil {
+				t.Fatal("active refresh kept pending changes")
+			}
+		} else if p.pendingInventoryChanges.Load() != 1<<slotHotbarStart || p.pendingRecipeSlots[slotHotbarStart].Count != 3 {
+			t.Fatal("background refresh lost pending changes")
+		}
+	}
+}
+
 func TestPlayerInventoryCloseStateWrap(t *testing.T) {
 	s := New("unused")
 	p := placeSession(t, s, "CloseWrap", .5, 70, .5)
