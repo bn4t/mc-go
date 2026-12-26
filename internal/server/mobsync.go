@@ -84,6 +84,20 @@ func mobSyncAttrs(e *Entity, now int64) []byte {
 			}
 		}
 
+		// Creative reach is a transient modifier. It affects packets for
+		// the owner and tracking viewers but never the native save.
+		if p := e.javaPlayer; p != nil && p.mode() == GameModeCreative {
+			var extra attrModifier
+			switch a {
+			case "block_interaction_range":
+				extra = attrBlockMod()
+			case "entity_interaction_range":
+				extra = attrEntityMod()
+			}
+			if _, present := e.AttrMods[a][extra.key]; extra.key != "" && !present {
+				mods = append(mods, extra)
+			}
+		}
 		base, has := e.AttrBase[a]
 		if !has {
 			base = bases[a]

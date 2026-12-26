@@ -3917,7 +3917,7 @@ func (sess *Session) advMatch(ad selAdv) bool {
 
 // gamemodeNameOf is the selector-visible mode name.
 func gamemodeNameOf(sess *Session) string {
-	return []string{"survival", "creative", "adventure", "spectator"}[sess.gameMode]
+	return gameModeNames[sess.mode()]
 }
 
 // componentNBTValue reserializes a stored component for entity NBT.

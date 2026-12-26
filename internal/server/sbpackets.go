@@ -88,11 +88,14 @@ func (sess *Session) setMode(m byte) {
 	sess.playerRecord.markStateDirty()
 }
 
-// setGameMode applies a mode change the way vanilla does: the player's
-// abilities are re-sent, a Game Event (change game mode) goes to every
-// viewer, and the survival state is re-seeded.
+// Protocol 776 makes the same request as /gamemode on the sender.
 func (s *Server) setGameMode(sess *Session, mode byte) {
 	if mode > GameModeSpectator {
+		return
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		name := gameModeNames[mode]
+		s.sendCommandReply(sess, "gamemode "+name, s.runGamemode(sess.getName(), []string{name}))
 		return
 	}
 	sess.setMode(mode)

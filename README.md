@@ -1429,6 +1429,10 @@ Play, including after a 26.2 Configuration hold. With the default `false`,
 returning players resume their recorded mode. `/defaultgamemode` sets the
 world default. With forcing enabled, it also updates admitted Play players
 and returns how many changed mode.
+The 26.2 game-mode switcher uses the same permission and feedback rules
+as `/gamemode`. The target receives the abilities and mode event. Everyone
+receives the tab-list update. Players tracking the target also see the
+Creative reach modifiers on top of any custom interaction ranges.
 The dedicated executable reads commands from standard input. `stop` saves
 the world and server data before shutdown. Closing standard input leaves the
 server running. Set `broadcast-console-to-ops=false` to suppress console

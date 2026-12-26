@@ -1,18 +1,18 @@
 package server
 
-// parseGameMode maps a /gamemode argument to its id. Vanilla only
-// accepts the exact lowercase names; anything else (including
-// capitalised variants) fails with argument.gamemode.invalid.
+var gameModeNames = [...]string{
+	GameModeSurvival:  "survival",
+	GameModeCreative:  "creative",
+	GameModeAdventure: "adventure",
+	GameModeSpectator: "spectator",
+}
+
+// Game mode names are exact and case sensitive.
 func parseGameMode(tok string) (byte, bool) {
-	switch tok {
-	case "survival":
-		return GameModeSurvival, true
-	case "creative":
-		return GameModeCreative, true
-	case "adventure":
-		return GameModeAdventure, true
-	case "spectator":
-		return GameModeSpectator, true
+	for mode, name := range gameModeNames {
+		if tok == name {
+			return byte(mode), true
+		}
 	}
 	return 0, false
 }
@@ -45,8 +45,19 @@ func (s *Server) changePlayerGameModeOwned(sess *Session, mode byte) bool {
 	s.broadcastPlayerInfoGamemode(sess)
 	_ = s.sendGameEvent(sess, 3, float32(mode))
 	_ = s.sendAbilities(sess)
+	if old == GameModeSpectator {
+		s.resetSpectatorCameraOwned(sess)
+	}
 	if old == GameModeCreative || mode == GameModeCreative {
-		_ = sess.writeAttributes776(updateAttributesMode(sess.entityID.Load(), mode))
+		if e, ok := s.entities.GetPtr(sess.entityID.Load()); ok && sess.ver.Protocol == ProtocolVersion {
+			// Publish both reach entries with the next tracked metadata
+			// changes. Use the final mode and preserve any custom base.
+			sess.respawnReachPending = false
+			e.markAttrDirty("block_interaction_range")
+			e.markAttrDirty("entity_interaction_range")
+		} else {
+			_ = sess.writeAttributes776(updateAttributesMode(sess.entityID.Load(), mode))
+		}
 	}
 	return true
 }
@@ -57,11 +68,10 @@ func (s *Server) changePlayerGameModeOwned(sess *Session, mode byte) bool {
 // .success.other naming the target), gameMode.changed to a remote
 // target plus a gray-italic chat.type.admin broadcast to the other
 // operators (which also fires on self switches), refreshed abilities,
-// re-sent reach attributes to the target when creative is left or
-// entered, and a gamemode-only Player Info Update to every player,
-// target included. Repeating the current
-// mode is silent; the mode argument is required, unknown names fail,
-// an unknown target fails, and a trailing argument is rejected.
+// reach updates to the player and current trackers on Creative transitions,
+// and a gamemode-only Player Info Update to every player,
+// target included. Repeating the current mode is silent. A missing or
+// unknown mode, unknown target or trailing argument is rejected.
 func (s *Server) runGamemode(player string, args []string) reply {
 	sender := s.findSessionByName(player)
 	source := s.commandFrame(player)
@@ -102,24 +112,17 @@ func (s *Server) runGamemode(player string, args []string) reply {
 	modeName := translatable("gameMode." + args[0])
 	messages := make([]component, 0, len(targets))
 	for _, target := range targets {
-		old := target.mode()
-		if old == mode {
+		if !s.changePlayerGameModeOwned(target, mode) {
 			continue
 		}
-		target.setMode(mode)
-		target.applyGameModeFlight(old, mode)
-		_ = s.sendAbilities(target)
-		_ = s.sendGameEvent(target, 3, float32(mode))
 		if target == self {
 			messages = append(messages, translatable("commands.gamemode.success.self", modeName))
 		} else {
-			s.sendSystemChatComponent(target, translatable("gameMode.changed", modeName))
+			if s.gameRuleBool("minecraft:send_command_feedback") {
+				s.sendSystemChatComponent(target, translatable("gameMode.changed", modeName))
+			}
 			messages = append(messages, translatable("commands.gamemode.success.other", s.entityTargetComponent(target), modeName))
 		}
-		if old == GameModeCreative || mode == GameModeCreative {
-			_ = target.writeAttributes776(updateAttributesMode(target.entityID.Load(), mode))
-		}
-		s.broadcastPlayerInfoGamemode(target)
 	}
 	if len(messages) == 0 {
 		return reply{hasResult: true, outcome: commandSucceeded}
