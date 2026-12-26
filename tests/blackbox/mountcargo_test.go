@@ -305,6 +305,33 @@ func TestPackEquipmentParity(t *testing.T) {
 	})
 }
 
+func TestSaddleWorkNativeHandoff(t *testing.T) {
+	const tag = "cold_work_donkey"
+	cost := int32(4)
+	h := mobHandoff{name: "SaddleWork", kind: "donkey", tag: tag}
+	h.check = func(data map[string]any) {
+		t.Helper()
+		want := map[string]any{"saddle": map[string]any{"id": "minecraft:saddle", "count": int32(1), "components": map[string]any{"minecraft:repair_cost": cost}}}
+		if !reflect.DeepEqual(data["equipment"], want) {
+			t.Fatalf("equipment %#v want %#v", data["equipment"], want)
+		}
+	}
+	h.create = func(p *entityReachProbe) int32 {
+		if err := p.client.Command(`summon donkey 8.5 -60 9.5 {Tags:["cold_work_donkey"],Tame:1b,NoAI:1b,Silent:1b,PersistenceRequired:1b,ChestedHorse:1b,equipment:{saddle:{id:"minecraft:saddle",count:1,components:{"minecraft:repair_cost":4}}}}`); err != nil {
+			t.Fatal(err)
+		}
+		return waitEntityAtBB(t, p.client, "donkey", 8.5, -60, 9.5)
+	}
+	h.resume = func(p *entityReachProbe, id int32, phase string) {
+		h.check(p.query(id, nil))
+		if phase == "Go" {
+			p.command(`data modify entity @e[tag=cold_work_donkey,limit=1] equipment.saddle.components."minecraft:repair_cost" set value 7`)
+			cost = 7
+		}
+	}
+	h.run(t)
+}
+
 // Keep the same UUID and compare both the saved NBT and the full menu
 // after each restart. Edit a cargo cell on Go before returning to vanilla.
 func TestPackCargoNativeHandoff(t *testing.T) {

@@ -575,6 +575,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       a hotbar or offhand exchange and the final inventory refresh.
       `TestPackTransferParity` checks 91 clicks, menu predictions, stale
       revisions and the complete contents after reopening.
+      `TestSaddleWorkNativeHandoff` follows a donkey's saddle repair cost
+      through both servers and a change from four to seven on Go.
       `TestPackCargoNativeHandoff` verifies the saved mule and menu after
       each restart, including a Go cargo change loaded on vanilla.
       `TestCamelFeedParity` counts hearts per click and checks health and age.
@@ -37107,3 +37109,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickupStackLimitsParity` follows 18 drops through spawn, both item metadata updates, the collector and count, consecutive slot updates, removal and the typed inventory reply. `TestDamagedPickupStack` checks six variants with full storage, an empty offhand, matching equipment and limited capacity.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Simultaneous collectors and transfers through other menus remain separate checks.
+
+## Slice — keep saddle repair costs stable across reloads (2026-12-26)
+
+- **Measured** The 26.2 save and entity query store the saddle's repair cost as an integer. The first full internal run after the durability changes caught a mismatch in the loaded stack. A single repair cost on a saddle had acquired a redundant internal component order. The same command on a tool needs that order for the first hit.
+- **Implemented** Check whether the resolved stack can wear before retaining the position for future damage. Revisit single additions after resolving the command's item type. Preserve the cost and the order of actual additions and removals.
+- **Pinned** `TestPackCargoNative` caught the regression. `TestSingleComponentOrderOnLoad` checks commands and saved stacks for three items without durability and two tools. `TestSaddleWorkNativeHandoff` checks the same donkey UUID, live queries and entity regions across vanilla, Go and vanilla, including a change from four to seven on Go.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover one repair cost and the existing pack inventory cases. Other component combinations remain open.

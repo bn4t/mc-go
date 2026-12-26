@@ -54,6 +54,9 @@ func (it ItemStack) wearLimit() (int32, bool) {
 func (it *ItemStack) normalizeLimits() {
 	p := &it.Limits
 	if *p == (ItemLimits{}) {
+		if len(it.patchOrder) == 1 && !it.keepOrderForWear() {
+			it.patchOrder = ""
+		}
 		return
 	}
 	if p.MaxStackSize == maxStackOfID(it.ID) {

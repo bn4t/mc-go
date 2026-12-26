@@ -30,7 +30,17 @@ func (it *ItemStack) rememberComponentKeys(keys []string) {
 
 // A first hit or flight appends damage after the existing additions.
 func (it ItemStack) keepOrderForWear() bool {
-	return it.Damage == 0 && !it.Limits.DamageRemoved && (it.Glider == gliderAdded || it.Ench != "" || it.Weapon.Set || it.Limits.MaxDamage > 0 || it.RepairCost > 0)
+	if it.Damage != 0 || it.Limits.DamageRemoved {
+		return false
+	}
+	// Command patches are parsed before we know the base item. Once
+	// resolved, only items that can wear need a place for future damage.
+	if it.ID != 0 {
+		if _, ok := it.wearLimit(); !ok {
+			return false
+		}
+	}
+	return it.Glider == gliderAdded || it.Ench != "" || it.Weapon.Set || it.Limits.MaxDamage > 0 || it.RepairCost > 0
 }
 
 func (it *ItemStack) rememberPatchOrder(order string) {

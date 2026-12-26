@@ -346,6 +346,7 @@ which appears in menu slot 2 after saddle and body equipment. Removing
 the chest clears its contents. Replacing the saved item list with a
 command only overwrites the cells it names. The restart checks include
 a saddle, a damaged tool and cargo edited on Go and reopened on vanilla.
+They also cover editing the repair cost on a donkey's saddle between saves.
 
 Tamed nautiluses and zombie nautiluses have a two-slot inventory for a
 saddle and nautilus armor. Sneaking beside a tamed adult opens its

@@ -56,6 +56,27 @@ func TestItemPatchOrderRoundTrip(t *testing.T) {
 	check(named, "01c40701001302")
 }
 
+func TestSingleComponentOrderOnLoad(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	for _, name := range []string{"saddle", "stone", "stick", "iron_sword", "diamond_pickaxe"} {
+		base := ItemStack{ID: world.ItemIDs[name], Count: 1, RepairCost: 4}
+		want := base
+		if _, wears := base.wearLimit(); wears {
+			want.patchOrder = string(rune(compRepairCost))
+		}
+		cmd, _, ok := s.parseItemStack([]string{name + "[repair_cost=4]"}, 1)
+		if !ok {
+			t.Fatal(name)
+		}
+		for path, got := range map[string]ItemStack{"command": cmd, "native": itemFromNBT(itemNBT(base))} {
+			if got != want {
+				t.Errorf("%s %s order %x want %x, cost %d", name, path, got.patchOrder, want.patchOrder, got.RepairCost)
+			}
+		}
+	}
+}
+
 func TestRepairCostRemovalAndWork(t *testing.T) {
 	for _, tc := range []struct{ input, want string }{
 		{"!repair_cost,!equippable", "01fa0600021320"},
