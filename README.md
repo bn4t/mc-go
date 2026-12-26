@@ -1927,6 +1927,12 @@ to item tags from the active packs, item counts, exact components and
 component predicates. A pending loot table keeps its optional signed
 64-bit seed. Invalid identifiers, reversed ranges and repeated fields
 produce command errors before the item changes.
+An empty `container=[]` matches the built-in contents of a barrel.
+On a stone item the same command adds a component. Removing the
+component with `!container` changes the barrel and leaves stone alone.
+Nested item templates keep explicit additions and removals. Creative
+inventory copies also keep trailing empty slots. Native item saves
+record only occupied positions.
 For example, `/give @s stick[max_stack_size=4] 9` grants two stacks of
 four and one extra stick in an empty inventory. Its feedback shows nine
 items and a single stick in the hover. Air grants report the quantity

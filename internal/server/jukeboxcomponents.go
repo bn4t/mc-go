@@ -188,6 +188,7 @@ func jukeboxNestedComponents(disc ItemStack, components map[string]any) ItemStac
 		}
 		bundleSetItems(&disc, items)
 	}
+	disc.normalizeContainer()
 	return disc
 }
 

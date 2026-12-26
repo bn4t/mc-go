@@ -338,9 +338,7 @@ func jukeboxComparableDisc(disc ItemStack) ItemStack {
 	if name == "firework_rocket" && disc.Fireworks == "" {
 		disc.Fireworks = "1"
 	}
-	if (name == "shulker_box" || strings.HasSuffix(name, "_shulker_box")) && disc.Contents == nil {
-		disc.Contents = new([shulkerSlots]ItemStack)
-	}
+	disc.normalizeContainer()
 	return disc
 }
 

@@ -610,17 +610,9 @@ func itemNBTSlotted(it ItemStack, slot int8) map[string]any {
 // left out entirely when the stack carries none, so a plain diamond in
 // a chest is three fields and not four.
 func itemNBT(it ItemStack) map[string]any {
-	name, ok := world.ItemName(it.ID)
-	if !ok {
-		name = "air"
-	}
-	m := map[string]any{
-		"id":    "minecraft:" + name,
-		"count": it.Count,
-	}
-	if comps := itemComponentsNBT(it); len(comps) > 0 {
-		m["components"] = comps
-	}
+	it.normalizeContainer()
+	m := itemNBTInner(it)
+	m["count"] = it.Count
 	return m
 }
 
@@ -628,6 +620,11 @@ func itemNBT(it ItemStack) map[string]any {
 // stores them: damage, enchantments, and the items inside a shulker
 // box, which travel with the item and are what a dropped box holds.
 func itemComponentsNBT(it ItemStack) map[string]any {
+	it.normalizeContainer()
+	return itemTemplateComponentsNBT(it)
+}
+
+func itemTemplateComponentsNBT(it ItemStack) map[string]any {
 	comps := map[string]any{}
 	if data := it.CustomData.compound(); data != nil {
 		comps[itemCustomDataComponent] = data
@@ -797,6 +794,9 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	if it.LootTable != "" {
 		comps["minecraft:container_loot"] = it.containerLootNBT()
 	}
+	if it.ContainerRemoved {
+		comps["!"+containerComponent] = map[string]any{}
+	}
 	if it.Contents == nil {
 		return comps
 	}
@@ -812,12 +812,9 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 		})
 	}
 	if len(list.Items) == 0 {
-		if name, _ := world.ItemName(it.ID); !strings.HasSuffix(name, "copper_chest") {
-			return comps
-		}
 		list.Elem = nbt.TagEnd
 	}
-	comps["minecraft:container"] = list
+	comps[containerComponent] = list
 	return comps
 }
 
@@ -831,14 +828,18 @@ func (it ItemStack) containerLootNBT() map[string]any {
 	return fields
 }
 
-// itemNBTInner is a stack nested inside a component, where the slot is
-// the component's own field and a count of one is left out.
+// Container entries are templates. They retain even a redundant component
+// patch until the entry becomes a stack, and omit a count of one.
 func itemNBTInner(it ItemStack) map[string]any {
-	m := map[string]any{"id": itemNBT(it)["id"]}
+	name, ok := world.ItemName(it.ID)
+	if !ok {
+		name = "air"
+	}
+	m := map[string]any{"id": "minecraft:" + name}
 	if it.Count != 1 {
 		m["count"] = it.Count
 	}
-	if comps := itemComponentsNBT(it); len(comps) > 0 {
+	if comps := itemTemplateComponentsNBT(it); len(comps) > 0 {
 		m["components"] = comps
 	}
 	return m
@@ -1057,6 +1058,12 @@ func itemsInto(v any, dst []ItemStack) {
 
 // itemFromNBT reads one saved stack, components included.
 func itemFromNBT(m map[string]any) ItemStack {
+	it := itemTemplateFromNBT(m)
+	it.normalizeContainer()
+	return it
+}
+
+func itemTemplateFromNBT(m map[string]any) ItemStack {
 	name, _ := m["id"].(string)
 	var it ItemStack
 	if id, ok := world.ItemID(strings.TrimPrefix(name, "minecraft:")); ok {
@@ -1074,9 +1081,6 @@ func itemFromNBT(m map[string]any) ItemStack {
 			_ = setPotionContents(&it, v)
 		}
 		it.loadContainerItems(comps)
-		if list, ok := comps["minecraft:container"].(nbt.List); ok && len(list.Items) == 0 && strings.HasSuffix(name, "copper_chest") {
-			it.Contents = new([shulkerSlots]ItemStack)
-		}
 		if v, ok := comps["minecraft:bundle_contents"]; ok {
 			it.Bundle, _ = bundleContentsFromNBT(v)
 		}
@@ -1097,6 +1101,7 @@ func itemFromNBT(m map[string]any) ItemStack {
 		// the item command parser. Common fields come from the same decoder
 		// as item commands and direct setblock inventory tags.
 		decoded.Contents, decoded.ExtraContents, decoded.Bundle = it.Contents, it.ExtraContents, it.Bundle
+		decoded.ContainerRemoved = it.ContainerRemoved
 		if lock, ok := comps["minecraft:lock"].(map[string]any); ok {
 			decoded.ContainerLock, _ = newContainerLockData(lock)
 		}
@@ -1128,7 +1133,12 @@ func itemFromNBT(m map[string]any) ItemStack {
 // Native item components are sparse slot records, distinct from the
 // byte-indexed Items list on a placed container.
 func (it *ItemStack) loadContainerItems(comps map[string]any) {
-	list, _ := comps["minecraft:container"].(nbt.List)
+	list, ok := comps[containerComponent].(nbt.List)
+	if !ok {
+		_, it.ContainerRemoved = comps["!"+containerComponent].(map[string]any)
+		return
+	}
+	it.Contents = new([shulkerSlots]ItemStack)
 	for _, anyEntry := range list.Items {
 		entry, ok := anyEntry.(map[string]any)
 		if !ok {
@@ -1142,10 +1152,7 @@ func (it *ItemStack) loadContainerItems(comps map[string]any) {
 		if !ok {
 			continue
 		}
-		it.putContained(int(slot), itemFromNBT(inner))
-	}
-	if it.containedLength() == 0 {
-		it.Contents = nil
+		it.putContained(int(slot), itemTemplateFromNBT(inner))
 	}
 }
 

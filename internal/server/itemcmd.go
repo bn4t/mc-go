@@ -1158,9 +1158,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 		patch = st
 	}
 	patch.ID = id
-	if patch.Contents != nil && patch.containedLength() == 0 && !strings.HasSuffix(full, "copper_chest") {
-		patch.Contents = nil
-	}
+	patch.normalizeContainer()
 	patch.normalizeLimits()
 	if patch.damageLimit() > 0 && patch.stackLimit() > 1 {
 		return ItemStack{}, componentReply(commandError("arguments.item.malformed", "Item cannot be both damageable and stackable")), false
@@ -1334,6 +1332,7 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 				it.LootTable, it.LootSeed = "", 0
 			case "container":
 				it.Contents, it.ExtraContents = nil, nil
+				it.ContainerRemoved = true
 			case "bundle_contents":
 				it.Bundle = ""
 				it.BundleSelected = 0

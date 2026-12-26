@@ -148,7 +148,7 @@ func readBundleContents(r *protocol.PacketReader, depth int) (string, error) {
 		if err != nil || count == 0 {
 			return "", fmt.Errorf("bundle: invalid item count")
 		}
-		child, err := readCanonicalStackTail(r, ItemStack{ID: id, Count: count}, depth+1)
+		child, err := readCanonicalStackTail(r, ItemStack{ID: id, Count: count}, depth+1, false)
 		if err != nil {
 			return "", err
 		}

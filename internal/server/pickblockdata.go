@@ -49,9 +49,8 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, state world.Blo
 		"furnace", "smoker", "blast_furnace", "brewing_stand", "hopper", "crafter",
 		"campfire", "chiseled_bookshelf", "shelf":
 		// Read a snapshot without opening the menu or rolling a loot table.
-		// Copper chests have no implicit empty container on the item.
 		items, _ := fields["Items"].(nbt.List)
-		if len(items.Items) > 0 || strings.HasSuffix(bstate(state), "copper_chest") {
+		if len(items.Items) > 0 || !defaultItemComponent(stack.ID, containerComponent) {
 			stack.Contents = new([shulkerSlots]ItemStack)
 			itemsInto(items, stack.Contents[:])
 		}

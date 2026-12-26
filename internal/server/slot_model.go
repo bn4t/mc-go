@@ -28,9 +28,9 @@ func readCanonicalSlot(r *protocol.PacketReader, depth int) (ItemStack, error) {
 	} else if count > 127 {
 		return ItemStack{}, fmt.Errorf("slot: count %d exceeds 127", count)
 	}
-	return readCanonicalStackTail(r, ItemStack{ID: id, Count: count}, depth)
+	return readCanonicalStackTail(r, ItemStack{ID: id, Count: count}, depth, false)
 }
-func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (ItemStack, error) {
+func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int, containerTemplate bool) (ItemStack, error) {
 	if depth > 16 {
 		return ItemStack{}, fmt.Errorf("slot: semantic nesting exceeded")
 	}
@@ -149,12 +149,13 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 				if err != nil || count == 0 {
 					return ItemStack{}, fmt.Errorf("slot: invalid contained count")
 				}
-				inner, err := readCanonicalStackTail(r, ItemStack{ID: id, Count: count}, depth+1)
+				inner, err := readCanonicalStackTail(r, ItemStack{ID: id, Count: count}, depth+1, true)
 				if err != nil {
 					return ItemStack{}, err
 				}
 				it.putContained(int(j), inner)
 			}
+			it.rememberContainerWidth(n)
 		case compBannerPatterns:
 			n, err := slotWireCount(r, 1024)
 			if err != nil {
@@ -300,6 +301,8 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 			it.Limits.DamageRemoved = true
 		case compUnbreakable:
 			it.Limits.Unbreakable = false
+		case compContainer:
+			it.ContainerRemoved = true
 		case compRepairCost:
 			it.RepairCostRemoved = true
 		case compCustomData:
@@ -336,6 +339,9 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		}
 		it.Ominous = true
 		it.BannerPatterns = ""
+	}
+	if !containerTemplate {
+		it.normalizeContainer()
 	}
 	it.normalizeWritableBook()
 	it.normalizeSwingAnimation()

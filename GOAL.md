@@ -276,6 +276,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestStoragePlacementOverridesParity` checks 15 further item inputs.
       Six storage command tests cover 93 valid and 56 rejected edits
       involving locks, item predicates, component removals and pending loot.
+      `TestItemContainerDefaultsParity` and `TestContainerPatchOrderParity`
+      cover 110 empty, removed and nested component edits. Creative
+      defaults and list length checks include 39 live slot copies.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
       five pending hopper records through repeated picks and hand use.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
@@ -37396,3 +37399,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestStorageLockAndLootCommandsParity`, `TestStoragePredicateBoundsParity` and `TestLockComponentValuesParity` check 93 successful inputs. Only the one compound with the measured ordering variation allows two exact slot bodies. `TestStoragePredicateRejectionParity`, `TestStorageLockFieldRejectionParity` and `TestLockComponentErrorsParity` compare the feedback, cursors and unchanged hand for 56 failures. Two further placements cover a high slot and a locked barrel with a negative seed.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Specialized predicates, combinations of malformed fields and command hover contents remain partial.
+
+## Slice — Empty containers, template patches and trailing slots (2026-12-26)
+
+- **Measured** The official server folded an empty list on a barrel and kept it on stone. A removal had the opposite effect. Templates inside a chest retained both instructions. Lengths of one through 256 with trailing vacancies survived a creative edit and slot copy, while a native item query showed only occupied positions.
+- **Implemented** Use the generated item defaults to distinguish inherited, added and removed contents. Keep the raw nested template until it becomes a stack. Store a wire length only for trailing empty positions. Encode nested items once and keep the native list sparse.
+- **Pinned** `TestItemContainerDefaultsParity` and `TestContainerPatchOrderParity` check 68 and 42 commands with inventory readback, feedback keys and full slot bytes. `TestCreativeContainerDefaultsParity` covers 36 edits. `TestCreativeContainerWidthParity` compares 39 inventory tags and copied slot bodies, including widths 27, 28, 128 and 256. Unit tests exercise both supported wire profiles, nested patches and invalid lengths.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover the container component. They leave other component defaults, merge behavior and arbitrary nested item codecs open.

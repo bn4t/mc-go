@@ -63,6 +63,24 @@ func parseContainerItem(s *Server, tag *snbtTag) (ItemStack, string) {
 // directly by placed storage blocks. Keep only occupied higher slots so
 // one item at index 255 does not allocate 229 more full item stacks.
 const itemContainerSize = 256
+const containerComponent = "minecraft:container"
+
+// No patch and removing a component are distinct on container items.
+// On other items, adding even an empty list changes the stack.
+func (it *ItemStack) normalizeContainer() {
+	if it.Contents == nil && !it.ContainerRemoved {
+		return
+	}
+	implicit := defaultItemComponent(it.ID, containerComponent)
+	if it.Contents != nil {
+		it.ContainerRemoved = false
+		if implicit && it.containedLength() == 0 {
+			it.Contents = nil
+		}
+	} else if !implicit {
+		it.ContainerRemoved = false
+	}
+}
 
 type extraItemSlots map[uint8]ItemStack
 
@@ -70,6 +88,7 @@ func (it *ItemStack) putContained(slot int, child ItemStack) {
 	if slot < 0 || slot >= itemContainerSize {
 		return
 	}
+	it.ContainerRemoved = false
 	if it.Contents == nil {
 		it.Contents = new([shulkerSlots]ItemStack)
 	}
@@ -108,8 +127,21 @@ func (it *ItemStack) containedAt(slot int) ItemStack {
 	return (*it.ExtraContents)[uint8(slot)]
 }
 
-// A wire list includes gaps up to the final occupied slot.
+// The slot protocol can include trailing empty positions. Only keep a
+// length when it cannot be recovered from the occupied positions alone.
+// Native item tags have no way to express those trailing positions.
+func (it *ItemStack) rememberContainerWidth(n int32) {
+	it.ContainerWidth = 0
+	if int(n) > it.occupiedLength() {
+		it.ContainerWidth = uint16(n)
+	}
+}
+
 func (it *ItemStack) containedLength() int {
+	return max(int(it.ContainerWidth), it.occupiedLength())
+}
+
+func (it *ItemStack) occupiedLength() int {
 	if it.ExtraContents != nil {
 		n := 0
 		for i := range *it.ExtraContents {

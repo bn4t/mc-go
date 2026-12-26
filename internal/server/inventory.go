@@ -37,6 +37,7 @@ type ItemStack struct {
 	Damage            int32            `json:"damage,omitempty"`
 	RepairCost        int32            `json:"repair_cost,omitempty"`
 	RepairCostRemoved bool             `json:"repair_cost_removed,omitempty"`
+	ContainerRemoved  bool             `json:"container_removed,omitempty"`
 	Glider            gliderPatch      `json:"glider,omitempty"`
 	Equippable        equipmentPatch   `json:"equippable,omitempty"`
 	Weapon            WeaponPatch      `json:"weapon,omitzero"`
@@ -54,13 +55,12 @@ type ItemStack struct {
 	Name            string              `json:"name,omitempty"`
 	BlockEntityData itemBlockEntityData `json:"block_entity_data,omitzero"`
 	CustomData      itemCustomData      `json:"custom_data,omitempty"`
-	// Contents is a shulker box's stored items. It is a pointer so
-	// ItemStack stays comparable with ==, which the inventory tests and
-	// the change-detection paths rely on; a box holding anything is
-	// therefore also not stackable with a plain box, exactly as vanilla
-	// refuses to merge stacks with different components.
-	Contents      *[shulkerSlots]ItemStack `json:"contents,omitempty"`
-	ExtraContents *extraItemSlots          `json:"extra_contents,omitempty"`
+	// Item containers keep the first 27 slots inline in a separate array.
+	// The pointers keep ItemStack comparable and avoid allocating slots on
+	// every item. A nil pointer inherits the default unless removed.
+	Contents       *[shulkerSlots]ItemStack `json:"contents,omitempty"`
+	ExtraContents  *extraItemSlots          `json:"extra_contents,omitempty"`
+	ContainerWidth uint16                   `json:"container_width,omitempty"`
 	// Bundle holds a canonical JSON list of nested stacks; selection is transient
 	// and absent from both the vanilla wire component and persistent NBT.
 	Bundle         string `json:"bundle,omitempty"`
@@ -242,7 +242,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 	}
 	return it.Bundle == other.Bundle && it.Contents == nil && other.Contents == nil &&
 		it.Limits == other.Limits && it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
-		it.RepairCostRemoved == other.RepairCostRemoved &&
+		it.RepairCostRemoved == other.RepairCostRemoved && it.ContainerRemoved == other.ContainerRemoved &&
 		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
 		it.SwingSet == other.SwingSet && it.SwingRemoved == other.SwingRemoved &&
 		it.Glider == other.Glider && it.Equippable == other.Equippable &&
@@ -607,6 +607,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		removed++
 	}
 	if it.Limits.DamageRemoved {
+		removed++
+	}
+	if it.ContainerRemoved {
 		removed++
 	}
 	if it.RepairCostRemoved {
@@ -980,6 +983,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	if it.SwingRemoved {
 		b.VarInt(compSwingAnimation)
+	}
+	if it.ContainerRemoved {
+		b.VarInt(compContainer)
 	}
 }
 
@@ -1437,6 +1443,7 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 			}
 			it.putContained(int(i), inner)
 		}
+		it.rememberContainerWidth(n)
 	case compFireworkExp: // minecraft:firework_explosion
 		exp, err := readFireworkExplosion(r)
 		if err != nil {

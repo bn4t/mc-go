@@ -115,3 +115,157 @@ func TestExtraItemSlotsInSaveGraph(t *testing.T) {
 		t.Fatal("cyclic extended inventory accepted")
 	}
 }
+
+func TestItemContainerDefaults(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	for _, tc := range []struct {
+		name     string
+		implicit bool
+	}{
+		{"barrel", true}, {"trapped_chest", true}, {"blue_shulker_box", true}, {"campfire", true}, {"oak_shelf", true}, {"decorated_pot", true},
+		{"copper_chest", false}, {"stone", false}, {"paper", false}, {"chest_minecart", false}, {"music_disc_cat", false},
+	} {
+		plain := ItemStack{ID: world.ItemIDs[tc.name], Count: 1}
+		for _, remove := range []bool{false, true} {
+			suffix := "[container=[]]"
+			if remove {
+				suffix = "[!container]"
+			}
+			input := tc.name + suffix
+			got, _, ok := s.parseItemStack([]string{input}, 1)
+			if !ok {
+				t.Fatalf("rejected %s", input)
+			}
+			unchanged := remove != tc.implicit
+			if (got == plain) != unchanged || samePickItem(got, plain) != unchanged || got.Stackable(plain) != unchanged || jukeboxSameDisc(got, plain) != unchanged {
+				t.Errorf("%s matched the prototype incorrectly", input)
+			}
+			if got.ContainerRemoved != (tc.implicit && remove) || (got.Contents != nil) != (!tc.implicit && !remove) {
+				t.Fatalf("%s wrong container patch", input)
+			}
+			saved := itemComponentsNBT(got)
+			if itemComponentPresent(got.ID, containerComponent, saved) == remove {
+				t.Errorf("%s wrong effective contents %v", input, saved)
+			}
+			if !samePickItem(got, itemFromNBT(itemNBT(got))) {
+				t.Errorf("%s native item changed: %v", input, itemNBT(got))
+			}
+			for _, version := range []int32{775, 776} {
+				profile, _ := javaProfileFor(version)
+				var b protocol.Buffer
+				if err := profile.writeSlot(&b, got); err != nil {
+					t.Fatalf("%s %d: %v", input, version, err)
+				}
+				for _, untrusted := range []bool{false, true} {
+					raw := b.Bytes()
+					if untrusted {
+						raw = untrustedSlotForTest(t, profile, got)
+					}
+					r := protocol.NewPacketReader(raw)
+					copy, err := profile.readSlotInput(r, untrusted)
+					if err != nil || r.Remaining() != 0 || !samePickItem(copy, got) {
+						t.Errorf("%s version %d framed %v: got %v from %x (%v)", input, version, untrusted, itemNBT(copy), raw, err)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestItemContainerWireWidth(t *testing.T) {
+	for _, version := range []int32{775, 776} {
+		profile, _ := javaProfileFor(version)
+		for _, width := range []uint16{1, 3, 27, 28, 128, 256} {
+			for _, filled := range []bool{false, true} {
+				if filled && width < 3 {
+					continue
+				}
+				it := ItemStack{ID: world.ItemIDs["barrel"], Count: 1, Contents: new([shulkerSlots]ItemStack), ContainerWidth: width}
+				if filled {
+					it.putContained(1, ItemStack{ID: world.ItemIDs["paper"], Count: 2})
+				}
+				var b protocol.Buffer
+				if err := profile.writeSlot(&b, it); err != nil {
+					t.Fatal(err)
+				}
+				for _, untrusted := range []bool{false, true} {
+					raw := b.Bytes()
+					if untrusted {
+						raw = untrustedSlotForTest(t, profile, it)
+					}
+					r := protocol.NewPacketReader(raw)
+					got, err := profile.readSlotInput(r, untrusted)
+					if err != nil || r.Remaining() != 0 || !samePickItem(got, it) || got.containedLength() != int(width) {
+						t.Fatalf("protocol %d length %d framed %v got %d, %v", version, width, untrusted, got.containedLength(), err)
+					}
+				}
+				saved := itemComponentsNBT(it)
+				if _, ok := saved[containerComponent]; !ok {
+					t.Fatal("lost explicit container")
+				}
+				native := itemFromNBT(itemNBT(it))
+				want := 0
+				if filled {
+					want = 2
+				}
+				if native.containedLength() != want || samePickItem(native, it) {
+					t.Fatalf("native length %d got %d", width, native.containedLength())
+				}
+			}
+		}
+		for _, bad := range []ItemStack{
+			{ID: 1, Count: 1, ContainerWidth: 3},
+			{ID: 1, Count: 1, Contents: new([shulkerSlots]ItemStack), ContainerWidth: 257},
+			{ID: 1, Count: 1, Contents: new([shulkerSlots]ItemStack), ContainerRemoved: true},
+		} {
+			var b protocol.Buffer
+			if err := profile.writeSlot(&b, bad); err == nil {
+				t.Fatalf("protocol %d accepted invalid container", version)
+			}
+		}
+	}
+}
+
+func TestNestedContainerPatches(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	for _, name := range []string{"barrel", "stone", "copper_chest", "shulker_box"} {
+		for _, remove := range []bool{false, true} {
+			key, val := "minecraft:container", "[]"
+			if remove {
+				key, val = "!minecraft:container", "{}"
+			}
+			input := "chest[container=[{slot:32,item:{id:\"" + name + "\",components:{\"" + key + "\":" + val + "}}}]]"
+			it, _, ok := s.parseItemStack([]string{input}, 1)
+			if !ok {
+				t.Fatalf("rejected %s", input)
+			}
+			child := it.containedAt(32)
+			if child.ContainerRemoved != remove || (child.Contents == nil) != remove {
+				t.Fatalf("lost patch %s", input)
+			}
+			if native := itemFromNBT(itemNBT(it)); !samePickItem(it, native) {
+				t.Fatalf("native roundtrip %s: %v", input, itemNBT(native))
+			}
+			for _, version := range []int32{775, 776} {
+				profile, _ := javaProfileFor(version)
+				var b protocol.Buffer
+				if err := profile.writeSlot(&b, it); err != nil {
+					t.Fatal(err)
+				}
+				for _, untrusted := range []bool{false, true} {
+					raw := b.Bytes()
+					if untrusted {
+						raw = untrustedSlotForTest(t, profile, it)
+					}
+					r := protocol.NewPacketReader(raw)
+					got, err := profile.readSlotInput(r, untrusted)
+					if err != nil || r.Remaining() != 0 || !samePickItem(it, got) {
+						t.Fatalf("%s version %d framed %v got %v %v", input, version, untrusted, itemNBT(got), err)
+					}
+				}
+			}
+		}
+	}
+}

@@ -352,7 +352,7 @@ func (p *javaProfile) writeSlot(b *protocol.Buffer, it ItemStack) error {
 	if err := validateSlotName(it); err != nil {
 		return err
 	}
-	if it.Contents != nil || it.Bundle != "" {
+	if it.Contents != nil || it.ContainerWidth != 0 || it.Bundle != "" {
 		nodes := 0
 		if err := validateSlotContents(it, 0, &nodes, map[*[shulkerSlots]ItemStack]bool{}); err != nil {
 			return err
@@ -621,6 +621,12 @@ func validateSlotContents(it ItemStack, depth int, nodes *int, path map[*[shulke
 		if err := validateSlotContents(child, depth+1, nodes, path); err != nil {
 			return err
 		}
+	}
+	if it.ContainerRemoved && it.Contents != nil {
+		return fmt.Errorf("slot: container both added and removed")
+	}
+	if it.ContainerWidth > itemContainerSize || it.ContainerWidth != 0 && it.Contents == nil {
+		return fmt.Errorf("slot: invalid container width %d", it.ContainerWidth)
 	}
 	if it.Empty() || it.Contents == nil {
 		return nil
