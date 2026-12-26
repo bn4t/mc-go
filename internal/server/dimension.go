@@ -95,7 +95,9 @@ type dimension struct {
 	// genBEDone the generated chunks whose block entities are installed
 	// (genblockentity.go). Simulation goroutine only.
 	genericBE map[world.Pos]*genericBlockEntity
-	genBEDone map[[2]int]bool
+	// Test controller insertion order and lookup width per loaded section.
+	testPoints map[world.Pos]*testPointSection
+	genBEDone  map[[2]int]bool
 	// jukeboxes is every loaded jukebox block entity — the held
 	// record plus the JukeboxSongPlayer's ticking state. Entries are
 	// created on disc insert and die on eject/break/overwrite.

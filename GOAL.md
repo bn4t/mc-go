@@ -327,6 +327,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       signal-driven block tests and difficulty/weather environments have scoped pins.
       `TestGameTestHighlightObserverParity` checks both recipients,
       nested selectors and silent command feedback for `/test pos`.
+      Four position probes cover all rotations, signed hit and relative
+      coordinates, overlapping controllers, section growth and removal.
       `TestPlayPingParity` checks the exact signed eight-byte echo, and
       `TestPlayPingRequestBodyParity` checks the typed Play rejection and
       closure for short requests and trailing bytes.
@@ -37915,3 +37917,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGridBundleDyeParity` and `TestTableBundleDyeParity` compare 22 steps each, including the cursor and nested item patches. `TestGridBundleResultParity` and `TestTableBundleResultParity` keep their original expectations for planks and partial ingredient transfers.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These runs cover one nesting step and two filled outputs. Further nesting depths and mixed component combinations remain open.
+
+## Slice — overlapping test controllers and highlight coordinates (2026-12-26)
+
+- **Measured** Vanilla chose a containing controller in an earlier chunk or section even when another was closer. Within one section, editing a tied controller kept its priority. Removal and replacement moved it behind its peer. The 13th point changed the selected origin, and nine points in the same bucket could change it earlier. Removing all the points preserved the larger table's order.
+- **Implemented** Track test controllers by dimension and section, including newly created and restored records. Keep insertion order, compare coordinate hash buckets at the observed width and apply the rotated footprint before selecting the first match. Preserve the width of expanded sections after removal.
+- **Pinned** `TestGameTestHighlightBoundsParity`, `TestGameTestPointOrderParity`, `TestGameTestPointGrowthParity` and `TestGameTestPointCollisionParity` check 179 command results, including the 16-byte packet after feedback and its absence on misses. Unit tests cover creation, edits, removal, section reuse and collisions.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The protocol inventory now counts 189 checked and 67 partial rows. The highlight packet has direct, redirected, suppressed and denied controls. Lookup order after a world restart and much denser sections remain outside these live tests.

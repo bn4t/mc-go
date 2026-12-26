@@ -293,6 +293,7 @@ func (s *Server) restoreGenericBlockEntity(d *dimension, pos world.Pos, id strin
 			current.fields = fields
 			return
 		}
+		d.addTestPoint(pos)
 	}
 	d.genericBE[pos] = &genericBlockEntity{id: id, fields: fields}
 	if id == hiveBlockID {
@@ -459,6 +460,9 @@ func (s *Server) genericBEOnWrite(d *dimension, pos world.Pos, blk, old world.Bl
 		nn, _ := world.StateOwner(blk)
 		on, _ := world.StateOwner(old)
 		if spec, ok := blockEntityOf(blk); !ok || spec.name != g.id || nn != on {
+			if g.id == testInstanceBlockEntityID {
+				d.removeTestPoint(pos)
+			}
 			delete(d.genericBE, pos)
 			g = nil
 		}

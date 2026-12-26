@@ -484,6 +484,9 @@ For `/test pos`, the command source receives the relative coordinates
 and the executing player sees the highlight. The coordinates arrive
 first when both go to one player. Disabling command feedback still
 allows the highlight. Nested `/execute` commands preserve this order.
+When several tests contain the target, the first controller in the
+world's point-of-interest traversal provides the relative origin.
+The closest controller can be a different one.
 
 Test instance controllers retain formatted error messages during edits,
 saves and transfers between servers. Both implementations read the same

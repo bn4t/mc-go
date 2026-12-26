@@ -21,6 +21,7 @@ func (s *Server) testInstanceAt(d *dimension, pos world.Pos) *genericBlockEntity
 	if d.genericBE == nil {
 		d.genericBE = map[world.Pos]*genericBlockEntity{}
 	}
+	d.addTestPoint(pos)
 	d.genericBE[pos] = g
 	return g
 }
