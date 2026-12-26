@@ -754,7 +754,9 @@ Creative players keep their rockets. A rocket starting inside a creature
 can fly out without hitting it. An angled rocket with no explosion
 stays against a wall until its fuse runs out. A rocket with a star
 explodes on impact. During a boost the rocket follows your preferred
-arm, switching sides when only the offhand holds a rocket.
+arm, switching sides when only the offhand holds a rocket. The pilot and
+nearby observers see movement relative to the last tracked position. Large
+jumps use a position correction that includes the rocket's velocity.
 `/data get` exposes its flight time, fuse, stack and projectile owner.
 A saved rocket resumes its flight when its column becomes active. Its
 owner and remaining fuse survive a restart. A boost ends when the server

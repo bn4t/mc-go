@@ -35,15 +35,20 @@ func TestPacedStepTrackerCount(t *testing.T) {
 // Pair running and paced frames with their world ticks, then exercise an
 // independent tick with no preceding player frame.
 func TestArrowFrameTrackerCount(t *testing.T) {
-	for _, name := range []string{"arrow", "spectral_arrow", "trident"} {
+	for _, name := range []string{"arrow", "spectral_arrow", "trident", "firework_rocket"} {
 		t.Run(name, func(t *testing.T) {
 			s := simulationTestServer(t)
 			entityViewer(t, s, 776, "ArrowWatcher")
 			e := s.entities.Spawn(&Entity{Type: mustEntityType(name), Dim: dimOverworld, X: .5, Y: -32, Z: .5, VX: 2400})
+			if name == "firework_rocket" {
+				e.Fuse = 100
+				e.MotionX = .25
+				e.ShotAtAngle = true
+			}
 			check := func(track, age int, pre bool) {
 				t.Helper()
-				if e.SyncCount != int64(track) || int(e.TicksLived) != age || e.arrowTracked != pre {
-					t.Fatalf("tracker %d age %d pretracked %t, want %d %d %t", e.SyncCount, e.TicksLived, e.arrowTracked, track, age, pre)
+				if e.SyncCount != int64(track) || int(e.TicksLived) != age || e.projectileTracked != pre {
+					t.Fatalf("tracker %d age %d pretracked %t, want %d %d %t", e.SyncCount, e.TicksLived, e.projectileTracked, track, age, pre)
 				}
 			}
 			s.clock.setFrozen(true)
@@ -69,6 +74,12 @@ func TestArrowFrameTrackerCount(t *testing.T) {
 			s.gameTickOwned()
 			check(5, 3, false)
 
+			if name == "firework_rocket" {
+				if e.RocketLife != 3 || e.X != 1.25 {
+					t.Fatalf("age %d position %v", e.RocketLife, e.X)
+				}
+				return
+			}
 			// The tip is in air after its old block disappears. Falling
 			// through the stuck and flying branches must still track once.
 			e.arrowStuckBlock = "stone"

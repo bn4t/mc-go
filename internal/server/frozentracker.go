@@ -31,7 +31,7 @@ func (s *Server) frozenTrackerStep() {
 	stepping := s.clock.pacedStep
 	s.clock.mu.Unlock()
 	if stepping {
-		s.trackArrowsBeforePlayers()
+		s.trackProjectilesBeforePlayers()
 		return
 	}
 	playerType := mustEntityType("player")

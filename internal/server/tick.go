@@ -715,7 +715,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 	s.chunkGenSpawnStep()
 	s.flushSeatChanges()
 	if effectTickLead > 0 {
-		s.trackArrowsBeforePlayers()
+		s.trackProjectilesBeforePlayers()
 	} else {
 		s.frozenTrackerStep()
 	}

@@ -436,22 +436,23 @@ func (s *Server) spawnArrow(shooter *Session, x, y, z float64, yaw, pitch float3
 	return e
 }
 
-// The arrow tracker publishes the previous pose before a player
+// The arrow and rocket trackers publish the previous pose before a player
 // receives the play_time score for this frame. Do not advance flight
 // here. A standalone world tick still tracks immediately before travel.
-func (s *Server) trackArrowsBeforePlayers() {
+func (s *Server) trackProjectilesBeforePlayers() {
 	arrow, spectral, trident := mustEntityType("arrow"), mustEntityType("spectral_arrow"), mustEntityType("trident")
-	var arrows []*Entity
+	rocket := mustEntityType("firework_rocket")
+	var tracked []*Entity
 	s.entities.mu.RLock()
 	for _, e := range s.entities.byID {
-		if !e.Dying && (e.Type == arrow || e.Type == spectral || e.Type == trident) {
-			arrows = append(arrows, e)
+		if !e.Dying && !e.Dormant && (e.Type == arrow || e.Type == spectral || e.Type == trident || e.Type == rocket) {
+			tracked = append(tracked, e)
 		}
 	}
 	s.entities.mu.RUnlock()
-	for _, e := range arrows {
+	for _, e := range tracked {
 		s.mobSyncFlush(e)
-		e.arrowTracked = true
+		e.projectileTracked = true
 	}
 }
 
@@ -487,8 +488,8 @@ func (s *Server) arrowTickStep() {
 		// Arrows, spectral arrows and tridents stick in the block they
 		// hit; the thrown items and hurting projectiles just despawn.
 		sticks := name == "arrow" || name == "spectral_arrow" || isTrident
-		tracked := e.arrowTracked
-		e.arrowTracked = false
+		tracked := e.projectileTracked
+		e.projectileTracked = false
 		if sticks && !e.arrowStuck && !e.tridentStuck {
 			// The embed check runs at the head of AbstractArrow.tick:
 			// a non-air block whose collision shape contains the
@@ -560,8 +561,8 @@ func (s *Server) arrowTickStep() {
 			}
 		}
 		if name == "firework_rocket" {
-			// A summoned stack gets a tracker resend before the first launch.
-			if len(e.dataSync) != 0 {
+			// Publish the last completed pose and any dirty metadata before flight.
+			if !tracked {
 				s.mobSyncFlush(e)
 			}
 			// FireworkRocketEntity.tick runs its own whole path —

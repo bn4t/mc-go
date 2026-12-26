@@ -276,7 +276,6 @@ func (s *Server) fireworkTick(e *Entity) {
 				e.MotionX, e.MotionY, e.MotionZ = 0, 0, 0
 			}
 			e.faceFlight(e.MotionX, e.MotionY, e.MotionZ)
-			s.broadcastEntityTeleport(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, false)
 		}
 		hit = s.rocketHitScan(e)
 	} else {
@@ -302,7 +301,6 @@ func (s *Server) fireworkTick(e *Entity) {
 			e.Z += e.MotionZ
 		}
 		e.faceFlight(e.MotionX, e.MotionY, e.MotionZ)
-		s.broadcastEntityTeleport(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, false)
 	}
 	if hit.sess != nil || hit.mob != nil {
 		// onHitEntity: explode unconditionally — even starless
