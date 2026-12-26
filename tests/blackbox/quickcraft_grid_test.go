@@ -12,6 +12,7 @@ func TestQuickCraftGridParity(t *testing.T) {
 	defer tg.cleanup()
 	run := func(addr, name string) []string {
 		d := newClickDriverOn(t, addr, name, "minecraft:crafting_table", 12, [][2]string{{"hotbar.0", "minecraft:oak_planks 8"}, {"hotbar.1", "minecraft:crafting_table"}}, nil)
+		d.clickQuery = 1
 		tableKey := d.snap.menu[38]
 		if tableKey == "" || tableKey == "-" {
 			t.Fatal("missing reference crafting-table item")

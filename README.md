@@ -1972,6 +1972,8 @@ equips one and returns the displaced helmet to storage. A full Survival
 inventory drops the helmet and credits the drop to the player. An empty
 hotbar slot or offhand can take one 2×2 crafting result per key press.
 
+Closing a chest during a drag returns the carried stack to inventory.
+In the measured empty-hotbar case, all three items return to the first slot.
 Dragging over player inventory slots checks the predicted cursor at
 each step. A correctly predicted merge into one hotbar slot stays
 silent. Distributing ingredients across the 2×2 grid sends a preview

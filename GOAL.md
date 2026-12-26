@@ -1007,7 +1007,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   revisions, including hidden equipment, 2×2 preview and cursor updates.
   `TestPlayerStackLimitsParity` checks 77 clicks across 22 inventory
   setups with effective stack limits, including splits, drag, quick move,
-  pickup-all and Creative cloning.
+  pickup-all and Creative cloning. `TestQuickCraftStorageParity` and
+  `TestQuickCraftGridParity` check 53 clicks across storage, player and
+  crafting menus, including the stack return on close.
   `TestGrindstoneParity` checks all 43 clicks, cursor corrections and
   six takes with event position and actual XP paid.
   ground pickups update visible slots between animation and removal;
@@ -37176,3 +37178,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** the four unchanged stacks, one changed stack, exact feedback, queried item and slot bytes in `TestModifyDamageParity`. `TestApplySetDamage` retains the application checks at one and nine and now checks the measured empty-conditions result. `TestDamageModifierLimits` checks application and stack differences separately.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The full internal run on `9d095dca` exposed a failed identity application check. Nonempty conditional functions and other number providers remain incomplete.
+
+## Slice — Drag receipts across chest closure and crafting grids (2026-12-26)
+
+- **Measured** a chest drag with a cursor of five over two occupied slots. The result adds two to each and leaves one. A Creative fill then places 64 in each selected slot. Closing during the next drag returns all three carried items to the first hotbar slot. Both crafting grids produce a table from two planks per cell.
+- **Implemented** numbered block queries of empty space after each drag input and close in the two fixtures. The driver folds the changed slots, cursor and state ID through each reply. Earlier gap-based runs on the same build lost different vanilla drag results, first the remainder and then the Creative fill.
+- **Pinned** all 36 clicks in `TestQuickCraftStorageParity` and 17 in `TestQuickCraftGridParity`. The chest check requires one inventory return matching the stack on the cursor before replacing the hotbar contents. Both grid checks include an attempted result-slot selection and a four-cell distribution.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire status for Container Click stays partial. The new receipts apply to these drag sequences.

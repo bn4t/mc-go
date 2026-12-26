@@ -4,7 +4,44 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
+
+// A quiet interval can expire during a drag. A numbered query of air
+// follows the click on the same gameplay queue, including for drag steps
+// with no changed slots. Fold the whole reply before echoing its state ID.
+func (d *clickDriver) awaitClickQuery(tag string, fold func([]usePkt)) {
+	d.t.Helper()
+	var q protocol.Buffer
+	q.VarInt(d.clickQuery)
+	q.Position(d.stationX, 2047, 0)
+	if err := d.pw.WritePacket(server.IDPlayBlockEntityTagQuerySB, q.Bytes()); err != nil {
+		d.t.Fatal(err)
+	}
+	until := time.Now().Add(10 * time.Second)
+	for time.Now().Before(until) {
+		pkts := d.sink.take()
+		fold(pkts)
+		for _, p := range pkts {
+			if p.id != server.IDPlayTagQueryCB {
+				continue
+			}
+			r := protocol.NewPacketReader(p.data)
+			id, a := r.VarInt()
+			end, b := r.Byte()
+			if a != nil || b != nil || r.Remaining() != 0 || id != d.clickQuery || end != 0 {
+				d.t.Fatalf("%s %s query %d got %x", d.name, tag, d.clickQuery, p.data)
+			}
+			d.clickQuery++
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	d.t.Fatalf("%s %s no click receipt %d", d.name, tag, d.clickQuery)
+}
 
 // TestQuickCraftStorageParity uses nonempty cursors throughout: even
 // split, one-per-slot, duplicate selection, interruption, creative fill,
@@ -14,6 +51,7 @@ func TestQuickCraftStorageParity(t *testing.T) {
 	defer tg.cleanup()
 	run := func(addr, name string) []string {
 		d := newClickDriverOn(t, addr, name, "minecraft:chest", 2, [][2]string{{"hotbar.0", "minecraft:dirt 10"}}, nil)
+		d.clickQuery = 1
 		var out []string
 		check := func(tag string, w0 bool, wantCursor int, want map[int32]int) {
 			m := d.snap.menu
@@ -80,7 +118,14 @@ func TestQuickCraftStorageParity(t *testing.T) {
 		d.click("pickup-before-close", 6, 0, 0, false, false)
 		d.click("start-before-close", -999, 0, 5, false, false)
 		d.click("select-before-close", 4, 1, 5, false, false)
+		carried, sets := d.snap.carried, d.invSets
+		if !strings.HasSuffix(carried, "#3") {
+			t.Fatalf("%s expected three items before closing, got %s", name, carried)
+		}
 		d.close()
+		if d.invSets != sets+1 || d.snap.p0[36] != carried {
+			t.Fatalf("%s close returned %d stacks, hotbar %s want %s", name, d.invSets-sets, d.snap.p0[36], carried)
+		}
 		sendCommand(t, d.pw, "item replace entity @s hotbar.0 with minecraft:dirt 10")
 		if !digSentinel(t, d.pw, d.sink, "DRAG-ITEM", 10e9) {
 			t.Fatal("item setup barrier")

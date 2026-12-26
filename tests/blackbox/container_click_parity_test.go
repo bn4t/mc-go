@@ -111,6 +111,7 @@ func stackKey(it server.ItemStack) string {
 // slot traffic into logical state.
 type clickDriver struct {
 	chestSnapshots int
+	clickQuery     int32 // nonzero uses a numbered gameplay receipt in drag sequences
 	t              *testing.T
 	name           string
 	sink           *useClient
@@ -619,7 +620,11 @@ func (d *clickDriver) click(tag string, slot int16, button byte, mode int32, w0 
 			}
 		}
 	}
-	settleUse(d.t, d.sink, fold, tag)
+	if d.clickQuery != 0 {
+		d.awaitClickQuery(tag, fold)
+	} else {
+		settleUse(d.t, d.sink, fold, tag)
+	}
 	if len(pending) != 0 {
 		deadline := time.Now().Add(10 * time.Second)
 		for len(pending) != 0 && time.Now().Before(deadline) {
@@ -665,8 +670,15 @@ func (d *clickDriver) close() {
 	d.t.Helper()
 	var b protocol.Buffer
 	b.VarInt(d.win)
-	_ = d.pw.WritePacket(server.IDPlayCloseContainerSB, b.Bytes())
-	settleUse(d.t, d.sink, func(pkts []usePkt) { d.foldPkts(pkts) }, "close")
+	if err := d.pw.WritePacket(server.IDPlayCloseContainerSB, b.Bytes()); err != nil {
+		d.t.Fatal(err)
+	}
+	fold := func(pkts []usePkt) { d.foldPkts(pkts) }
+	if d.clickQuery != 0 {
+		d.awaitClickQuery("close", fold)
+	} else {
+		settleUse(d.t, d.sink, fold, "close")
+	}
 	d.win = -1
 }
 
