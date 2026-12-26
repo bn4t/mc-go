@@ -238,6 +238,10 @@ summons. This preserves owner links across seat levels, chicken timers,
 llama strength and cargo, pet poses, custom names, rotation, motion and
 age fields in the tested cases. A fresh horse-family mount sets a rider's
 body yaw to zero and passes on its pitch. Riders keep their head angle.
+A tagged living summon clamps numeric health to its loaded maximum,
+including when the tag omits the attribute list. Nonnumeric health
+uses the maximum. Zero health removes the entity from ordinary
+selectors while its saved data is still available by runtime ID.
 Modern attributes and permanent modifiers
 also apply to the measured scale and health consumers. Class-specific
 loading remains partial. Bare pig and zombie summons report their permanent spawn-bonus

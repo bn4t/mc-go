@@ -2485,11 +2485,10 @@ func (e *Entity) ensureMetaInit() {
 	}
 	e.metaInited = true
 	n, _ := EntityTypeName(e.Type)
-	e.metaSent = livingMeta{air: mobMaxAirSupply(n), health: 1.0, swell: -1, pumpkin: true, villType: 2, villLevel: 1}
+	// Construction dirties health even when loading the saved value
+	// brings it back to the defined pairing default of one.
+	e.metaSent = livingMeta{air: mobMaxAirSupply(n), health: -1, swell: -1, pumpkin: true, villType: 2, villLevel: 1}
 	if isCubeMob(n) {
-		// Construction changes health before the final load. Even a one-HP
-		// cube returns to its defined value with the entry still dirty.
-		e.metaSent.health = -1
 		e.metaSent.cubeSize = 1
 		e.metaSent.maxFuse = -1
 	}
@@ -3196,7 +3195,7 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 	}
 	// Pairing omits the defined health of 1. The first dirty pack can
 	// still carry it when construction set and then restored the value.
-	if !isCubeMob(name) || e.Health != 1 {
+	if e.Health != 1 {
 		b.Byte(9)
 		b.Byte(3)
 		b.Float(e.Health)

@@ -1398,6 +1398,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestSummonedRiderFieldsParity` checks 36 records for twelve setups and
   `TestNestedRiderOwnerParity` follows owners across three seat levels.
   `TestSummonedRiderAnglesParity` checks the body and head angles in 63 adds.
+  `TestSummonHealthBoundsParity` checks the initial and edited health
+  of 30 entity types. `TestSummonHealthCodecParity` checks 22 typed
+  inputs, runtime ID queries, live selectors and 44 metadata packets.
   `TestDedicatedFillTerrainLifetimeParity` checks temporary FULL access for a
   fill's cold interior, including a filter that matches nothing.
   `TestDedicatedEmptyPausedFillTerrainParity` checks the same coverage during
@@ -36805,3 +36808,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWolfSavedAttributesParity` checks 12 inputs before attribute commands, after an unrelated edit, on owner removal and on reassignment. `TestWolfMalformedOwnerHealthParity` checks eight forms around a custom base and invalid replacement. `TestOwnedWolfPassengerParity` compares three rider records. `TestWolfSavedAttributeInstances` inspects health, effective maximum and instance creation directly.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover frozen load order and rider data. Wild and tamed AI, live profile lookup and other tamable species remain separate.
+
+## Slice — Tagged living health without attribute lists (2026-12-26)
+
+- **Measured** A Health value of 1007 loaded above the maximum on 28 of 30 tested Go entities. Vanilla capped the value on both summon and edit, with maxima from 1 to 500. Invalid types fell back to the maximum. At zero the live selector failed while the runtime ID query still returned Health. At one the first pairing omitted index 9 and the following dirty update included it.
+- **Implemented** Use the loaded maximum for every living summon with a Health tag. Accept numeric NBT through the shared float reader, clamp to the valid range and keep the maximum for malformed fields. Omit the default one on pairing and retain the first dirty health value even after it returns to one.
+- **Pinned** `TestSummonHealthBoundsParity` checks two reads and an intervening edit on each of 30 kinds. `TestSummonHealthCodecParity` compares float bits in 22 query responses, live selector results and both complete metadata payloads per input. `TestTaggedHealthBounds` covers implicit and explicit bases, sizes, owners and malformed values.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover frozen creation and command edits. They do not establish damage, death timing or every class-specific maximum.

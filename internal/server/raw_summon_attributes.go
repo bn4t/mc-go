@@ -23,13 +23,13 @@ func applyRawLivingSummonAttributes(e *Entity, tag *snbtTag) bool {
 	}
 	if list := tag.vals["attributes"]; list != nil && list.kind == snbtList {
 		applyPackedAttrs(e, snbtToValue(list))
-	} else if !cube && name != "wolf" {
+	} else if !cube && name != "wolf" && tag.vals["Health"] == nil {
 		return false
 	}
 	loadedMax := effectiveMobAttributeMaxHealth(e)
 	e.Health = loadedMax
-	if health, present := tag.vals["Health"]; present {
-		e.Health = max(float32(0), min(float32(snbtNum(health)), loadedMax))
+	if health, present := nbtFloat(tag.fieldValue("Health")); present {
+		e.Health = max(float32(0), min(health, loadedMax))
 	}
 	e.MaxHealth = effectiveMobAttributeMaxHealth(e)
 	return true
