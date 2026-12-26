@@ -112,9 +112,22 @@ func (it *ItemStack) setBundleTemplates(items []ItemStack) {
 func bundleSetItems(it *ItemStack, items []ItemStack) {
 	it.setBundleTemplates(items)
 	it.normalizeBundle()
+	if it.Bundle == "" && it.patchOrder != "" {
+		it.rememberPatchOrder(strings.ReplaceAll(it.patchOrder, string(rune(compBundleContents)), ""))
+	}
 }
 
+// Editing realizes every direct template, even when only the
+// selection changes. A nested bundle keeps its own templates.
 func bundleItemsForEdit(it ItemStack) []ItemStack {
+	items := orderedBundleItems(it)
+	for i := range items {
+		items[i].normalizeStorageComponents()
+	}
+	return items
+}
+
+func orderedBundleItems(it ItemStack) []ItemStack {
 	if it.bundleWire != "" {
 		r := protocol.NewPacketReader([]byte(it.bundleWire))
 		if items, err := readBundleTemplates(r, 0); err == nil && r.Remaining() == 0 {
@@ -133,10 +146,12 @@ func (it *ItemStack) normalizeStorageComponents() {
 }
 
 func bundleToggle(it *ItemStack, index int32) {
-	if !isBundle(*it) && it.Bundle == "" {
+	if it.Bundle == "" {
 		return
 	}
-	if index < 0 || int(index) >= len(bundleItems(*it)) || it.BundleSelected == index+1 {
+	items := bundleItemsForEdit(*it)
+	bundleSetItems(it, items)
+	if index < 0 || int(index) >= len(items) || it.BundleSelected == index+1 {
 		it.BundleSelected = 0
 	} else {
 		it.BundleSelected = index + 1
@@ -153,18 +168,23 @@ func bundleRemove(it *ItemStack) ItemStack {
 		index = 0
 	}
 	out := items[index]
-	out.normalizeStorageComponents()
 	items = append(items[:index], items[index+1:]...)
 	bundleSetItems(it, items)
 	it.BundleSelected = 0
 	return out
 }
 
+// Bundle items handle menu clicks only while their contents component
+// is present. Other items can carry the same component and weight.
+func (it ItemStack) canEditBundle() bool {
+	return isBundle(it) && !it.BundleRemoved
+}
+
 func bundleWeight(it ItemStack, depth int) *big.Rat {
-	if depth > 16 {
+	if depth > maxItemTemplateDepth {
 		return big.NewRat(1<<30, 1)
 	}
-	if isBundle(it) || it.Bundle != "" {
+	if it.Bundle != "" || it.canEditBundle() {
 		weight := big.NewRat(1, 16)
 		for _, child := range bundleItems(it) {
 			weight.Add(weight, new(big.Rat).Mul(bundleWeight(child, depth+1), big.NewRat(int64(child.Count), 1)))
@@ -174,7 +194,7 @@ func bundleWeight(it ItemStack, depth int) *big.Rat {
 	if it.Bees > 0 {
 		return big.NewRat(1, 1)
 	}
-	return big.NewRat(1, int64(maxStackOfID(it.ID)))
+	return big.NewRat(1, int64(it.stackLimit()))
 }
 
 func bundleInsert(bundle *ItemStack, source *ItemStack) int32 {
@@ -205,8 +225,9 @@ func bundleInsert(bundle *ItemStack, source *ItemStack) int32 {
 	}
 	inserted := source.withCount(n)
 	for i, it := range items {
-		if inserted.Stackable(it) {
-			inserted.Count += it.Count
+		if inserted.stackLimit() > 1 && inserted.Stackable(it) {
+			// Keep the existing entry's component and NBT field order.
+			inserted = it.withCount(n + it.Count)
 			items = append(items[:i], items[i+1:]...)
 			break
 		}

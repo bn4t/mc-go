@@ -12,7 +12,6 @@ func (s *Server) spillDestroyedBundle(source *Entity) {
 	items := bundleItemsForEdit(source.Item)
 	bundleSetItems(&source.Item, nil)
 	for _, item := range items {
-		item.normalizeStorageComponents()
 		if item.Empty() {
 			continue
 		}

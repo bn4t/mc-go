@@ -672,10 +672,6 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 			b.Raw(customData)
 		}
 	}
-	if it.Bundle != "" {
-		b.VarInt(compBundleContents)
-		writeBundleContents(b, it)
-	}
 	if it.Limits.MaxStackSize > 0 {
 		b.VarInt(compMaxStackSize)
 		b.VarInt(it.Limits.MaxStackSize)
@@ -969,6 +965,12 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(compSwingAnimation)
 		b.VarInt(it.SwingType)
 		b.VarInt(it.SwingDuration)
+	}
+	// A first insertion adds contents after the other components.
+	// An earlier explicit order is restored by writeSlotPatch.
+	if it.Bundle != "" {
+		b.VarInt(compBundleContents)
+		writeBundleContents(b, it)
 	}
 	if it.Limits.MaxStackSize < 0 {
 		b.VarInt(compMaxStackSize)

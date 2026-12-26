@@ -1124,7 +1124,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   trapped chests emit per-viewer redstone power. Bundles preserve contents
   and support selection, clicks and continuous held use. Bundle template tests cover
   92 accepted commands, 62 rejections, 84 creative edits and a four-barrel
-  native handoff. Other checks cover nonempty cursor drag and double-click
+  native handoff. Another 268 menu snapshots cover both bundle click
+  directions, partial transfers, equal-item merges and stack limits.
+  Other checks cover nonempty cursor drag and double-click
   collection for player/storage/crafting menus, offhand swaps for player/chest/
   generic storage; specialized action-menu drag/collect gestures, armor restrictions,
   result callbacks and transient-menu cursor returns; furnace/hopper/brewing gestures, bottle/fuel caps and
@@ -37583,3 +37585,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBundleTemplatesParity`, `TestBundleValuesParity` and `TestCustomDataOrderParity` check 72 command replies, held slots and inventories. `TestNestedBundleTemplatesParity` adds 20 nested slots. Three rejection comparisons cover 62 failures and `TestCreativeBundleTemplatesParity` covers 84 edits. `TestBundleTemplatesNativeHandoff` checks four barrels, including two first written by vanilla. Unit tests cover both protocol profiles, native reload, extraction and stack identity.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The 64-level bound is the deepest successful case tested. Deeper nesting, arbitrary components and all menu interactions remain unverified.
+
+## Slice — Bundle capacity and stack merging in player inventory (2026-12-26)
+
+- **Measured** On the official server a half-full bundle takes five of ten dirt blocks with `max_stack_size=10`. Three items with a limit of four leave room for sixteen ordinary blocks. A removed contents component disables both click overrides. Editing realizes the direct templates, and a merge retains the previous entry's field order.
+- **Implemented** Bundle capacity uses exact fractions with each stack's own maximum. The contents component determines the overhead even on a different item type. Menu edits apply the defaults before comparing entries. Unstackable items remain separate. A refill appends the contents component after the other additions.
+- **Pinned** `TestBundleWeightParity` checks 68 clicks across 16 scenarios. `TestBundleMergingParity` checks 20 further pairs from each side of the click, adding 200 snapshots. Each stale revision yields a full player menu including the cursor, followed by an independent entity inventory query. `TestBundleEffectiveWeight` and `TestBundleMergingAndOrder` cover rounding, one-slot items, component equality and refilling.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover the player inventory. Other menu types, sounds and prediction handling have separate evidence and remain partial.

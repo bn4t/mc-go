@@ -54,9 +54,9 @@ func (s *Server) selectBundleItem(sess *Session, slot, index int32) {
 		return
 	}
 	it := bundleMenuGet(sess, w, int(slot))
-	before := it.BundleSelected
+	before := it
 	bundleToggle(&it, index)
-	if before != it.BundleSelected {
+	if before != it {
 		bundleMenuPut(sess, w, int(slot), it)
 	}
 }
@@ -98,7 +98,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	}
 	cur := sess.carriedBuffer()
 	target := bundleMenuGet(sess, w, int(slot))
-	if !isBundle(cur) && !isBundle(target) {
+	if !cur.canEditBundle() && !target.canEditBundle() {
 		return false
 	}
 	// A bundle can be on either side of the click. Reconcile the
@@ -128,7 +128,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	handled := false
 	sound := ""
 	var changes menuGestureChanges
-	if isBundle(cur) {
+	if cur.canEditBundle() {
 		if button == 0 && !target.Empty() {
 			handled = true
 			probe, source := cur, target
@@ -156,7 +156,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 			}
 		}
 	}
-	if !handled && isBundle(target) {
+	if !handled && target.canEditBundle() {
 		modifiable := gestureSlotMayPickup(sess, w, int(slot)) && gestureSlotMayPlace(sess, w, int(slot), target)
 		if button == 0 && !cur.Empty() {
 			handled = true
@@ -177,9 +177,12 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 				}
 			}
 		}
-		if !handled && !stalePlayer {
+		if !handled {
+			before := target
 			bundleToggle(&target, -1)
-			bundleMenuPut(sess, w, int(slot), target)
+			if target != before {
+				bundleMenuPut(sess, w, int(slot), target)
+			}
 		}
 	}
 	if !handled {

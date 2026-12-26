@@ -1984,6 +1984,11 @@ can carry its own components, including a nested bundle. Command
 tooltips show the contents and custom data. An empty bundle has
 its default contents, while `bundle[!bundle_contents]` removes
 the component. Outgoing item slots support up to 64 nested templates.
+Bundle capacity follows each item's effective stack limit. A bundle
+half full of stone can take five more items with a stack limit of ten.
+A nested bundle adds one sixteenth of the total capacity to the weight
+of its contents. A hive with occupants takes the entire bundle. A bundle
+with its contents component removed uses ordinary inventory clicks.
 
 On item commands the `container` component accepts a nested item name
 or a stack with components. Counts must be in 1–99 and respect each
