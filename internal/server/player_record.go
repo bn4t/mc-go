@@ -40,6 +40,7 @@ type playerRecord struct {
 	gameMode       byte
 
 	admissionRevision uint64 // order of committed presence, simulation-owned
+	bodyWithdrawn     bool   // leave notice and tracker removal for this admission, simulation-owned
 }
 
 func (p *playerRecord) ID() player.ID { return p.incarnation }

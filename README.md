@@ -53,7 +53,9 @@ player scores, including the lock state of trigger scores. They also restore
 team settings and membership and send the team state to joining clients.
 On 26.2 the joining client receives the visible scoreboard before its first
 position correction. Its player list contains existing players in join order,
-followed by its own profile.
+followed by its own profile. When a player leaves, nearby players see
+the departure notice, then the body disappears and the player list updates.
+Players outside tracking range receive the notice and list update.
 The team display name, prefix and suffix accept styled chat components. Command
 storage also survives native world saves and restarts by namespace. Custom
 bossbars retain their settings and assigned players across native restarts.

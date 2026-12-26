@@ -39,7 +39,7 @@ func TestRosterDepartureParity(t *testing.T) {
 			for _, p := range viewers {
 				p.query(p.client.EntityID, nil)
 			}
-			for _, action := range []string{"close", "kick", "replace"} {
+			for _, action := range []string{"close", "kick", "close", "kick", "replace"} {
 				leaving := joinBoatViewer(t, ctx, host.addr, name, 10.5)
 				id := leaving.client.EntityID
 				var drop protocol.Buffer
@@ -144,6 +144,7 @@ func TestRosterDepartureParity(t *testing.T) {
 						t.Fatal("reused active entity ID")
 					}
 				}
+				var feedbackFirst bool
 				for i, p := range viewers {
 					waitNoteUsePacket(t, p.ctx, p.client, "roster removal", func(q conformance.Packet) bool {
 						watch(i)(q)
@@ -155,7 +156,18 @@ func TestRosterDepartureParity(t *testing.T) {
 					}
 					want = append(want, "remove")
 					if action == "kick" {
-						want = append(want, []string{"kick", "admin"}[i])
+						// Native command feedback can precede the connection
+						// teardown or follow it. Both viewers see the same
+						// ordering and neither sees feedback inside it.
+						reply := []string{"kick", "admin"}[i]
+						if i == 0 {
+							feedbackFirst = len(trace[i]) > 0 && trace[i][0] == reply
+						}
+						if feedbackFirst {
+							want = append([]string{reply}, want...)
+						} else {
+							want = append(want, reply)
+						}
 					}
 					if next != nil {
 						want = append(want, join(i, next.client.EntityID)...)

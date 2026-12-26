@@ -172,6 +172,7 @@ func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
 		s.rememberAdmittedAdminProfile(p.java)
 	}
 	p.admitted = true
+	p.bodyWithdrawn = false
 	p.active.Store(true)
 	if p.java != nil {
 		p.java.lastPlayerAction = time.Now()
@@ -263,10 +264,8 @@ func (s *Server) deactivatePlayerPresenceOwned(p *playerRecord, reason string) *
 		s.bus.Publish(event.TopicPlayerLeave, map[string]string{"name": state.Profile.Name})
 	}
 	log.Printf("%s left the game", state.Profile.Name)
-	if p.java != nil {
-		s.broadcastSystemChatComponent(component{color: "yellow", translate: "multiplayer.player.left", with: []any{playerChatComponent(p.java)}})
-	}
-	s.removePlayerPresenceOwned(p)
+	s.withdrawPlayerBodyOwned(p)
+	s.broadcastPlayerInfoRemove([][16]byte{p.profile().UUID})
 	return &player.Update{Kind: player.Removed, Player: state, Reason: reason}
 }
 

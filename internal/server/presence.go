@@ -247,12 +247,18 @@ func (s *Server) announcePlayerPresenceOwned(p *playerRecord) {
 	}
 }
 
-func (s *Server) removePlayerPresenceOwned(p *playerRecord) {
-	// The tracker drops the old body first. Every viewer then loses
-	// its tab entry, including on a duplicate login. Admission publishes
-	// the successor's profile before its new entity.
+// Disconnect cleanup can precede retirement. Replacement and
+// reconfiguration go straight to retirement. All three announce
+// departure before removing the body from nearby viewers, once.
+func (s *Server) withdrawPlayerBodyOwned(p *playerRecord) {
+	if p.bodyWithdrawn {
+		return
+	}
+	p.bodyWithdrawn = true
+	if p.java != nil {
+		s.broadcastSystemChatComponent(component{color: "yellow", translate: "multiplayer.player.left", with: []any{playerChatComponent(p.java)}})
+	}
 	s.broadcastEntityRemoveIn(p.dimName(), p.java, []int32{p.entityID.Load()})
-	s.broadcastPlayerInfoRemove([][16]byte{p.profile().UUID})
 }
 
 // sendPlayerInfoTo sends rows for all existing players to one session.
