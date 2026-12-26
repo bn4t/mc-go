@@ -17,25 +17,19 @@ import (
 	"mc-go/internal/world"
 )
 
-// One copy travels in each direction. The second set of positions is
-// written only by the official server, so the return trip cannot pass
-// by reopening the first save.
+type storageHandoffBlock struct {
+	x                  int32
+	block, kind, input string
+	fields             map[string]any
+}
+
 func TestShelfAndFireNativeHandoff(t *testing.T) {
-	const actor = "ColdShelves"
-	jar := blackboxJar(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
-	defer cancel()
-	type sample struct {
-		x                  int32
-		block, kind, input string
-		fields             map[string]any
-	}
 	item := func(slot int8, id string, count int32) nbt.List {
 		return nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{"Slot": slot, "id": "minecraft:" + id, "count": count}}}
 	}
 	named := item(2, "paper", 4)
 	named.Items[0].(map[string]any)["components"] = map[string]any{"minecraft:custom_name": "Data"}
-	cases := []sample{
+	cases := []storageHandoffBlock{
 		{4, "oak_shelf", "shelf", `{align_items_to_bottom:1b,Items:[{Slot:0b,id:"minecraft:emerald",count:32},{Slot:3b,id:"minecraft:stick",count:2}]}`, map[string]any{"align_items_to_bottom": int8(1), "Items": item(0, "emerald", 32)}},
 		{5, "chiseled_bookshelf", "chiseled_bookshelf", `{last_interacted_slot:4,Items:[{Slot:4b,id:"minecraft:book",count:1}]}`, map[string]any{"last_interacted_slot": int32(4), "Items": item(4, "book", 1)}},
 		{6, "campfire", "campfire", `{CookingTimes:[I;0,2,0,0],CookingTotalTimes:[I;0,300,0,0],Items:[{Slot:1b,id:"minecraft:beef",count:1}]}`, map[string]any{"CookingTimes": []int32{0, 2, 0, 0}, "CookingTotalTimes": []int32{0, 300, 0, 0}, "Items": item(1, "beef", 1)}},
@@ -43,10 +37,43 @@ func TestShelfAndFireNativeHandoff(t *testing.T) {
 		{9, "chiseled_bookshelf", "chiseled_bookshelf", `{last_interacted_slot:1b,Items:[{Slot:2b,id:"minecraft:paper",count:4,components:{"minecraft:custom_name":"Data"}}]}`, map[string]any{"last_interacted_slot": int32(1), "Items": named}},
 		{10, "soul_campfire", "campfire", `{CookingTimes:[I;-1,7,9,20,23],CookingTotalTimes:[I;300],Items:[{Slot:3b,id:"minecraft:potato",count:3}]}`, map[string]any{"CookingTimes": []int32{-1, 7, 9, 20}, "CookingTotalTimes": []int32{300, 0, 0, 0}, "Items": item(3, "potato", 3)}},
 	}
-	for _, tc := range cases {
-		tc.fields["components"] = map[string]any{}
+	runStorageNativeHandoff(t, "ColdShelves", "shelves and campfires", cases, 3)
+}
+
+func TestPotAndBannerNativeHandoff(t *testing.T) {
+	sides := func(first, last string) nbt.List {
+		return nbt.List{Elem: nbt.TagString, Items: []any{"minecraft:" + first, "minecraft:brick", "minecraft:brick", "minecraft:" + last}}
 	}
-	checkSave := func(root string, rows []sample) {
+	layer := func(pattern, color string) nbt.List {
+		return nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{"pattern": "minecraft:" + pattern, "color": color}}}
+	}
+	cases := []storageHandoffBlock{
+		{4, "decorated_pot", "decorated_pot", `{sherds:["archer_pottery_sherd"],item:{id:"paper",count:3,components:{"minecraft:custom_name":"Mail"}}}`, map[string]any{"sherds": sides("archer_pottery_sherd", "brick"), "item": map[string]any{"id": "minecraft:paper", "count": int32(3), "components": map[string]any{"minecraft:custom_name": "Mail"}}}},
+		{5, "blue_banner", "banner", `{CustomName:"Sea",patterns:[{pattern:"cross",color:"yellow"}]}`, map[string]any{"CustomName": "Sea", "patterns": layer("cross", "yellow")}},
+		{6, "decorated_pot", "decorated_pot", `{LootTable:"demo:one",LootTableSeed:-5L,item:{id:"diamond",count:7}}`, map[string]any{"LootTable": "demo:one", "LootTableSeed": int64(-5)}},
+		{7, "white_banner", "banner", `{CustomName:{text:"Label",bold:1b},components:{"minecraft:custom_data":{a:3}}}`, map[string]any{"CustomName": map[string]any{"text": "Label", "bold": int8(1)}, "components": map[string]any{"minecraft:custom_data": map[string]any{"a": int32(3)}}}},
+		{8, "decorated_pot", "decorated_pot", `{sherds:["angler_pottery_sherd","brick","brick","mourner_pottery_sherd"],item:{id:"torch",count:7}}`, map[string]any{"sherds": sides("angler_pottery_sherd", "mourner_pottery_sherd"), "item": map[string]any{"id": "minecraft:torch", "count": int32(7)}}},
+		{9, "red_banner", "banner", `{CustomName:"Air",patterns:[{pattern:"circle",color:"white"}]}`, map[string]any{"CustomName": "Air", "patterns": layer("circle", "white")}},
+		{10, "decorated_pot", "decorated_pot", `{LootTable:"demo:two",LootTableSeed:32L,components:{"minecraft:custom_name":"Sealed"}}`, map[string]any{"LootTable": "demo:two", "LootTableSeed": int64(32), "components": map[string]any{"minecraft:custom_name": "Sealed"}}},
+		{11, "purple_banner", "banner", `{patterns:[{pattern:"bad",color:"red"},{pattern:"flower",color:"orange"}]}`, map[string]any{"patterns": layer("flower", "orange")}},
+	}
+	runStorageNativeHandoff(t, "ColdPot", "pots and banners", cases, 4)
+}
+
+// One copy travels in each direction. The second set of positions is
+// written only by the official server, so the return trip cannot pass
+// by reopening the first save.
+func runStorageNativeHandoff(t *testing.T, actor, label string, cases []storageHandoffBlock, firstCount int) {
+	t.Helper()
+	jar := blackboxJar(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
+	defer cancel()
+	for _, tc := range cases {
+		if tc.fields["components"] == nil {
+			tc.fields["components"] = map[string]any{}
+		}
+	}
+	checkSave := func(root string, rows []storageHandoffBlock) {
 		t.Helper()
 		chunk := readSavedChunk(t, filepath.Join(world.DimensionDir(root, "minecraft:overworld"), "region"), 0, 0, -64, 384)
 		entries, ok := chunk.raw["block_entities"].(nbt.List)
@@ -120,15 +147,15 @@ func TestShelfAndFireNativeHandoff(t *testing.T) {
 	}
 	first := filepath.Join(t.TempDir(), "world")
 	core, client := startGo(first)
-	live(client, 0, 3)
+	live(client, 0, firstCount)
 	if err := core.SaveWorld(); err != nil {
 		t.Fatal(err)
 	}
-	checkSave(first, cases[:3])
+	checkSave(first, cases[:firstCount])
 	nativeDir := t.TempDir()
 	javaWorld := filepath.Join(nativeDir, "world")
-	copyVerifiedNormalColdWorld(t, first, javaWorld, "Go to vanilla shelves and campfire")
-	checkSave(javaWorld, cases[:3])
+	copyVerifiedNormalColdWorld(t, first, javaWorld, "Go to vanilla "+label)
+	checkSave(javaWorld, cases[:firstCount])
 	_ = client.Close()
 	core.Stop()
 
@@ -144,12 +171,12 @@ func TestShelfAndFireNativeHandoff(t *testing.T) {
 	}
 	addr, say, wait := vanillaConsole(t, jar, port, map[string]string{"view-distance": "2", "simulation-distance": "2", "function-permission-level": "4"}, files, nativeDir)
 	javaClient := compactSaveOpen(t, ctx, addr, 776, actor)
-	live(javaClient, 3, 6)
+	live(javaClient, firstCount, len(cases))
 	driver := movingBorderDriver{t: t, ctx: ctx, client: javaClient}
 	movingBorderReply(t, driver.command("save-all flush"), "commands.save.success")
 	checkSave(javaWorld, cases)
 	back := filepath.Join(t.TempDir(), "world")
-	copyVerifiedNormalColdWorld(t, javaWorld, back, "Vanilla to Go shelves and campfires")
+	copyVerifiedNormalColdWorld(t, javaWorld, back, "Vanilla to Go "+label)
 	checkSave(back, cases)
 	_ = javaClient.Close()
 	say("stop")
@@ -158,5 +185,5 @@ func TestShelfAndFireNativeHandoff(t *testing.T) {
 	}
 	_, reloaded := startGo(back)
 	defer reloaded.Close()
-	live(reloaded, 6, 6)
+	live(reloaded, len(cases), len(cases))
 }

@@ -278,7 +278,7 @@ func (s *Server) runSetblock(player string, args []string) reply {
 		s.restoreBlockEntity(d, be)
 	}
 	beSpec, hasEntity := blockEntityOf(blk)
-	ownFields := hasEntity && (shelfOrCampfireSlots(beSpec.name) > 0 || beSpec.name == "minecraft:banner")
+	ownFields := hasEntity && hasStorageFields(beSpec.name)
 	if tag != nil && hasEntity && (ownFields || beSpec.name == "minecraft:copper_golem_statue" || isSignLikeBlock(blk)) {
 		be := snbtToValue(tag).(map[string]any)
 		be["id"], be["x"], be["y"], be["z"] = beSpec.name, int32(x), int32(y), int32(z)

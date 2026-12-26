@@ -1328,9 +1328,13 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 	if stack.Empty() {
 		return
 	}
-	if g := sess.dimension().genericBE[pos]; g != nil && g.id == "minecraft:banner" {
+	g := sess.dimension().genericBE[pos]
+	switch {
+	case g != nil && g.id == "minecraft:banner":
 		pickBannerBlock(g, &stack)
-	} else if includeData {
+	case g != nil && g.id == potBlockID:
+		pickDecoratedPot(g, &stack, includeData)
+	case includeData:
 		s.addPickedBlockData(sess.dimension(), pos, blk, &stack)
 	}
 	sess.pickStack(stack)

@@ -492,6 +492,10 @@ For example, wheat gives seeds, a potted plant gives the plant and a
 candle cake gives the cake. Picks preserve light levels, test
 block modes and copper golem statue poses. A creative player can copy
 the honey level from a hive or nest by requesting stored block data.
+A regular pick keeps a decorated pot's four sides. Request stored data
+to copy its contents, other components and pending loot. Placing a
+pot uses slot zero of the held container. A pending block loot table
+can hide a placed item from saves while it remains available to pick.
 Standing and wall banners return their base color, name and ordered
 layers with either pick mode. Placing a banner uses the held item's
 name and patterns even when the block data includes its own copies.

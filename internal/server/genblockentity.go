@@ -251,7 +251,9 @@ func (s *Server) restoreGenericBlockEntity(d *dimension, pos world.Pos, id strin
 	if d.genericBE == nil {
 		d.genericBE = map[world.Pos]*genericBlockEntity{}
 	}
-	if id == "minecraft:banner" {
+	if id == potBlockID {
+		fields = decoratedPotFields(fields)
+	} else if id == "minecraft:banner" {
 		fields = bannerBlockFields(fields)
 	} else if shelfOrCampfireSlots(id) > 0 {
 		fields = shelfOrCampfireFields(id, fields)
@@ -335,6 +337,9 @@ func genericSaveFields(d *dimension, pos world.Pos, g *genericBlockEntity) map[s
 	for k, v := range g.fields {
 		out[k] = cloneNBTValue(v)
 	}
+	if g.id == potBlockID && out["LootTable"] != nil {
+		delete(out, "item")
+	}
 	if g.id == "minecraft:beehive" {
 		l, _ := out["bees"].(nbt.List)
 		n := int(d.bees[pos])
@@ -384,6 +389,8 @@ func blockEntityUpdateTag(typ string, f map[string]any) []byte {
 // keys and the update tag use the same per-type insertion order.
 func blockEntityFieldOrder(typ string) []string {
 	switch strings.TrimPrefix(typ, "minecraft:") {
+	case "banner":
+		return nameComponentSeq
 	case "jigsaw":
 		return jigsawFieldOrder
 	case "structure_block":
@@ -448,6 +455,11 @@ func encodeBlockEntityUpdateTag(typ string, f map[string]any) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// These records have their own field decoders for creation and setblock.
+func hasStorageFields(id string) bool {
+	return shelfOrCampfireSlots(id) > 0 || id == "minecraft:banner" || id == potBlockID
+}
+
 // genericBEOnWrite is LevelChunk.setBlockState's block entity rule for
 // the generic store: the block entity survives a state change of the
 // same block and dies with any other write.
@@ -463,7 +475,7 @@ func (s *Server) genericBEOnWrite(d *dimension, pos world.Pos, blk, old world.Bl
 		}
 	}
 	if g == nil && blk != old {
-		if spec, ok := blockEntityOf(blk); ok && (shelfOrCampfireSlots(spec.name) > 0 || spec.name == "minecraft:banner") {
+		if spec, ok := blockEntityOf(blk); ok && hasStorageFields(spec.name) {
 			s.restoreGenericBlockEntity(d, pos, spec.name, nil)
 			return
 		}

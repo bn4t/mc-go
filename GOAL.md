@@ -282,6 +282,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       inventory reads, tagged picks and repeated selection.
       Five banner tests cover both pick flags on 34 standing and wall
       records, plus ten placements, including styled names.
+      Decorated pot coverage includes both flags on 58 records, 22
+      placements, a native handoff with banners and 11 packet pairs.
       Six storage command tests cover 93 valid and 56 rejected edits
       involving locks, item predicates, component removals and pending loot.
       `TestItemContainerDefaultsParity` and `TestContainerPatchOrderParity`
@@ -37459,3 +37461,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPotSidesCommandsParity` checks 30 accepted edits and `TestRejectedPotSidesParity` pins feedback and an unchanged hand for 13 failures. `TestCreativePotSidesParity` compares the selected slot and inventory after 16 edits. `TestCraftPlainPotParity` checks preview, pickup, grid consumption and parking. `TestNativeStructuredComponentsSaveParity` also checks saved item components in a block tag query. Unit tests cover both slot profiles, invalid payloads and native round trips.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The item checks do not cover a decorated pot's block record, breaking the pot, or player insertion and extraction.
+
+## Slice — Decorated pot records, picks and placements (2026-12-26)
+
+- **Measured** Ordinary picks copied only the sides. The stored mode also copied the live item in slot zero, other components and pending loot as typed block data. A placed inventory took effect after the typed fields. With a pending table the inventory was visible to pick yet absent from the block record. The official server also wrote name content before bold in banner update packets.
+- **Implemented** Normalize saved pot sides after filtering unknown entries, load one item with the native count fallback, and keep the block's loot fields separate from an item loot component. Apply held sides and slot zero during placement. Preserve the component order when picking, and use the observed text order in banner updates.
+- **Pinned** The six decorated pot pick tests compare 58 source records twice, including repeat selection. `TestPlaceAndPickPotParity` and `TestPlaceAndPickPotLootParity` cover 22 placements. `TestPotAndBannerNativeHandoff` verifies four Go records in vanilla and four additional official records after a cold return to Go. It checks region contents, verified copies and live queries. `TestPotAndBannerUpdatesParity` compares 11 ordered packet pairs. Local tests exercise count boundaries, the transient slot, restore, source isolation and replacement.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover data transfer. Manual insertion, breaking, hopper interaction, loot rolls and the full spectrum of item properties still need separate checks.
