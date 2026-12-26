@@ -14,6 +14,7 @@ package blackbox
 // across servers.
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -40,10 +41,14 @@ func TestMsgSelectorParity(t *testing.T) {
 		_ = c2.SetDeadline(time.Time{})
 		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink2 := newChatSink(pr2, pw2)
-		time.Sleep(400 * time.Millisecond)
+		// Use the second player's first broadcast to finish both joins.
+		sendCommand(t, pw2, "say MESSAGE_READY")
+		for _, sn := range []*chatSink{sink, sink2} {
+			waitForExactSayBB(t, sn, "MESSAGE_READY", 10*time.Second)
+		}
 
 		var out [][]string
-		for _, cmd := range []string{
+		for n, cmd := range []string{
 			"msg Q hi @a bye",
 			"msg Q hi @s",
 			"say all @e[type=player]!",
@@ -52,14 +57,19 @@ func TestMsgSelectorParity(t *testing.T) {
 			"msg Q plain",
 			"msg @a broadcast @s",
 		} {
-			sink.take()
-			sink2.take()
 			sendCommand(t, pw, cmd)
-			time.Sleep(400 * time.Millisecond)
+			marker := fmt.Sprintf("MESSAGE_DONE_%d", n)
+			sendCommand(t, pw, "say "+marker)
 			var evs []string
-			for _, pair := range [][2]any{{"P", sink}, {"Q", sink2}} {
-				who, sn := pair[0].(string), pair[1].(*chatSink)
-				for _, line := range sn.take() {
+			for _, pair := range []struct {
+				who  string
+				sink *chatSink
+			}{{"P", sink}, {"Q", sink2}} {
+				who := pair.who
+				for _, line := range waitForExactSayBB(t, pair.sink, marker, 10*time.Second) {
+					if structureSaidBB([]string{line}, marker) {
+						continue
+					}
 					i := strings.Index(line, ":")
 					if i < 0 {
 						continue

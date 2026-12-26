@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -96,18 +97,19 @@ func TestSpawnCommandParity(t *testing.T) {
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
 		sink := newChatSink(pr, pw)
 		sink.setCaptureLimit(1 << 20)
-		time.Sleep(400 * time.Millisecond)
 		// Drain the join burst through a command barrier so a delayed
 		// default-spawn packet cannot be attributed to the first command.
 		sendCommand(t, pw, "say SPAWNPARITY_READY")
 		waitForExactSayBB(t, sink, "SPAWNPARITY_READY", 10*time.Second)
-		sink.take()
 		var out [][]string
-		for _, cmd := range cmds {
-			sink.take()
+		for i, cmd := range cmds {
 			sendCommand(t, pw, cmd)
-			time.Sleep(450 * time.Millisecond)
-			out = append(out, spawnEvents(sink.take()))
+			marker := fmt.Sprintf("SPAWNPARITY_%d", i)
+			sendCommand(t, pw, "say "+marker)
+			// The marker uses disguised chat. spawnEvents keeps system
+			// chat and spawn packets through that receipt.
+			lines := waitForExactSayBB(t, sink, marker, 10*time.Second)
+			out = append(out, spawnEvents(lines))
 		}
 		return out
 	}

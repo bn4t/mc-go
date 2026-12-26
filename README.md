@@ -1725,6 +1725,8 @@ rendered the saved blocks and the restored hotbar stack. See the
   Java 775 and 776 profiles. Smoke coverage is separate from gameplay coverage.
 - `tests/blackbox/` — the differential parity suite (build tag
   compatibility retained; oracle execution is enabled at runtime).
+  The spawn command and message selector tests use distinct `/say`
+  receipts to separate commands even when the server is busy.
 - `tools/gen*` — generators that read the vanilla jar/datagen output and
   emit the `*_gen.go` tables. `vanilla/` holds the oracle jar and the
   generated data packs; it is gitignored and must be recreated locally.

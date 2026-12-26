@@ -1619,6 +1619,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   arguments plus positioned/facing vec3, with mixed/invalid syntax pinned.
   `TestDefaultSpawnChangeWireParity` checks the raw spawn update before
   feedback across 24 commands and two viewers.
+  `TestSpawnCommandParity` and `TestMsgSelectorParity` capture each
+  command through a numbered broadcast after confirming admission.
   Direct /setblock, /fill, /clone, /data, /item, /spawnpoint,
   /setworldspawn, /place, both /fillbiome corners, and the /loot spawn,
   insert, replace-block, fish and mine positions use the same frame resolver;
@@ -37745,3 +37747,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestExecuteRecipeFeedbackParity and TestExecuteBookOrderParity compare both players' ordered book updates and full chat components through 56 commands. Cases include nested redirects, opposite target orders, failed and repeated requests, experience changes and queries, tags, game mode and disabled command feedback.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Measured player commands on protocol 776. Commands from console, automated sources and mixed-protocol clients have separate coverage.
+
+## Slice — Command replies under load (2026-12-26)
+
+- **Measured** Two runs using 450 ms per command put a spawn success next to the following rotation error or put a spawn update in the next command. A 400 ms wait on two message recipients also let a late join notice appear alongside the first selector expansion.
+- **Implemented** Wait for a decoded broadcast from the second operator on both connections, then use an exact numbered broadcast from the sender for each message. Separate spawn command captures the same way. Keep every preceding system message and spawn update in its command group.
+- **Pinned** TestSpawnCommandParity compares 43 command groups. TestMsgSelectorParity compares both players across seven selector and literal messages. TestStructureSayMarkerRejectsErrorContext verifies that echoed error text cannot satisfy the marker.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The server code is unchanged in this slice. Both servers ran the revised probes with other builds in progress.
