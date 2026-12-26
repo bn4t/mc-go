@@ -978,7 +978,9 @@ armor wear. Each affected slot shows one final update after any breaks.
 sets the fraction of durability left. On a 250-use iron sword this leaves
 49 points of damage after single-precision rounding. With `add:true` the
 fraction is added to the remaining durability. The same modifier on
-`/item replace ... from` changes the copy. Fixed numbers, constant
+`/item replace ... from` changes the copy. An empty conditions list
+allows the modifier to run. A successful edit that leaves the item
+unchanged keeps its slot revision. Fixed numbers, constant
 providers and lists of these edits are supported. Other providers and
 conditional loot functions remain incomplete.
 

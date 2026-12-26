@@ -639,7 +639,7 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		if !ok {
 			return r
 		}
-		if worn, ok := applySetDamage(args[modArg], st); ok {
+		if worn, ok := applySetDamage(args[modArg], st); ok && worn != st {
 			s.writeItemBlock(d, pos, mustParseItemSlot(args[slotArg]), worn)
 			st = worn
 		}
@@ -659,7 +659,7 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		if !ok {
 			continue
 		}
-		if worn, wok := applySetDamage(args[modArg], st); wok {
+		if worn, wok := applySetDamage(args[modArg], st); wok && worn != st {
 			s.itemWrite(d, id, worn)
 			st = worn
 		}
@@ -681,6 +681,8 @@ func (s *Server) runItemModify(player string, args []string) reply {
 // A set_damage number is the fraction of durability to retain. Both
 // the remaining fraction and the new wear use single precision. For
 // example, retaining 0.8 of a 250-use tool leaves 49 points of wear.
+// The bool reports application, including a valid edit that preserves
+// the original stack. Callers compare values before writing a slot.
 func applySetDamage(tok string, st ItemStack) (ItemStack, bool) {
 	limit, wears := st.wearLimit()
 	if st.Empty() || !wears || tok == "" {
@@ -703,7 +705,7 @@ func applySetDamage(tok string, st ItemStack) (ItemStack, bool) {
 	default:
 		return st, false
 	}
-	initial := st
+	applied := false
 	for _, f := range functions {
 		fn := f.vals["function"]
 		if fn == nil || strings.TrimPrefix(fn.str, "minecraft:") != "set_damage" {
@@ -730,8 +732,9 @@ func applySetDamage(tok string, st ItemStack) (ItemStack, bool) {
 		wear := (1 - min(float32(1), max(float32(0), fraction))) * float32(limit)
 		// The largest positive int rounds up to 2^31 as a float.
 		st.setDamageValue(int32(min(int64(limit), int64(wear))))
+		applied = true
 	}
-	return st, st != initial
+	return st, applied
 }
 
 // mustParseItemSlot maps a slot token already parsed successfully.

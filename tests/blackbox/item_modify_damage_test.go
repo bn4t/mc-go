@@ -71,6 +71,11 @@ func TestModifyDamageParity(t *testing.T) {
 			{`iron_sword[damage=18]`, `[{function:"set_damage",damage:0.8}]`, false, "00a301002401bf0701000331"},
 			{`iron_sword[damage=18]`, `[{function:"set_damage",damage:0.3},{function:"set_damage",damage:0.1,add:true}]`, false, "00a701002401bf070100039601"},
 			{`iron_sword[damage=18]`, `[{function:"set_damage",damage:0.5},{function:"set_damage",damage:1.0}]`, false, "00ab01002401bf070000"},
+			{`iron_pickaxe`, `{function:"set_damage",damage:1.0}`, false, ""},
+			{`iron_pickaxe`, `{function:"set_damage",damage:9}`, false, ""},
+			{`iron_pickaxe[damage=125]`, `{function:"set_damage",damage:0.5,conditions:[]}`, false, ""},
+			{`iron_pickaxe[damage=125]`, `[{function:"set_damage",damage:1},{function:"set_damage",damage:0.5}]`, false, ""},
+			{`iron_pickaxe`, `{function:"set_damage",damage:0.5,conditions:[]}`, false, "00bb01002401c1070100037d"},
 		} {
 			d.observe = nil
 			_ = d.capture("clear @s")

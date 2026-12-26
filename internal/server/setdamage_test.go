@@ -6,11 +6,8 @@ import (
 	"mc-go/internal/world"
 )
 
-// Vanilla 26.2's set_damage fractions read back exact damages on an
-// iron pickaxe (max 250): 0.0/0.1/0.2/0.5/0.8/0.9 wear to
-// 250/225/200/125/49/25. The float32 truncation is the only rounding
-// fitting 0.8 -> 49 and 0.1 -> 225 at once; the rest of the behavior
-// (clamp, damageable-only, no-op shapes) is documented guesses.
+// The official server rounds these fractions in single precision. A
+// recognized modifier applies even if the pick is already undamaged.
 func TestApplySetDamage(t *testing.T) {
 	pick, ok := world.ItemID("iron_pickaxe")
 	if !ok {
@@ -45,11 +42,13 @@ func TestApplySetDamage(t *testing.T) {
 			t.Errorf("f=%s: stack rewritten to %+v", tc.f, got)
 		}
 	}
+	if got, ok := applySetDamage(`{"function":"set_damage","damage":0.5,"conditions":[]}`, ItemStack{ID: pick, Count: 1}); !ok || got.Damage != 125 {
+		t.Errorf("empty conditions: got damage=%d applied=%t", got.Damage, ok)
+	}
 	for _, tok := range []string{
 		`{"function":"set_count","count":3}`,
 		`[{"function":"set_damage","damage":0.5}`,
 		`{"function":"set_damage"}`,
-		`{"function":"set_damage","damage":0.5,"conditions":[]}`,
 		`{"function":"minecraft:set_damage","damage":"0.5"}`,
 	} {
 		if _, ok := applySetDamage(tok, ItemStack{ID: pick, Count: 1}); ok {

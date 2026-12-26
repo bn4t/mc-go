@@ -1369,7 +1369,7 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Multithreaded session/tick/world-shard model
 - [~] Full command tree (Brigadier) parity: `/item replace` (with/from,
   block/entity) and `item modify` support fixed `set_damage` fractions,
-  additive repairs and inline lists. `TestModifyDamageParity` checks 46
+  additive repairs and inline lists. `TestModifyDamageParity` checks 51
   edits and `TestCopyDamageParity` checks 12 copy sequences through a
   player, barrel and stand. `TestItemSNBTParity` checks modifier grammar.
   `TestRandomCommandWireParity` checks the operator
@@ -37168,3 +37168,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** 19 frames with `TestTestBlockFramingParity` and 17 edits with `TestTestBlockPacketParity`, including UTF-16 and byte limits, invalid UTF-8, NUL, identical writes and exact state and data bytes. `TestTestBlockPermissionParity` checks levels zero, one, two and four, four game modes and three other blocks. `TestTestBlockEncodingParity` checks both disconnects and socket closures, the remote query before and after `save-all flush`, persisted fields and a repair from over 500 blocks away. Unit tests check strict NBT encoding and cold restoration.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Set Test Block is checked for protocol 776. The wire inventory now records 176 checked and 80 partial entries. Full chunk transfers, controller execution and other block entity data remain separate.
+
+## Slice — Damage application without a slot revision (2026-12-26)
+
+- **Measured** an undamaged iron pickaxe at retained fractions one and nine, a half-worn pickaxe with empty conditions and an edit list that returns to the starting value. Each reports success without a slot update. Applying the same empty-conditions modifier to a fresh pickaxe sets wear to 125.
+- **Implemented** separate checks for a recognized damage modifier and a changed stack. The application result also covers valid identity edits and the slot writer runs only after a value change. Empty conditions permit the edit.
+- **Pinned** the four unchanged stacks, one changed stack, exact feedback, queried item and slot bytes in `TestModifyDamageParity`. `TestApplySetDamage` retains the application checks at one and nine and now checks the measured empty-conditions result. `TestDamageModifierLimits` checks application and stack differences separately.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The full internal run on `9d095dca` exposed a failed identity application check. Nonempty conditional functions and other number providers remain incomplete.
