@@ -372,6 +372,18 @@ func blockEntityUpdateTag(typ string, f map[string]any) []byte {
 	return data
 }
 
+// An operator query includes the components compound. Its remaining
+// keys and the update tag use the same per-type insertion order.
+func blockEntityFieldOrder(typ string) []string {
+	switch strings.TrimPrefix(typ, "minecraft:") {
+	case "jigsaw":
+		return jigsawFieldOrder
+	case "test_instance_block":
+		return []string{"test", "size", "color", "shadow_color", "text", "bold", "strikethrough", "italic", "obfuscated"}
+	}
+	return nil
+}
+
 func encodeBlockEntityUpdateTag(typ string, f map[string]any) ([]byte, error) {
 	var tag map[string]any
 	pick := func(keys ...string) {
@@ -420,11 +432,7 @@ func encodeBlockEntityUpdateTag(typ string, f map[string]any) ([]byte, error) {
 		return nil, nil
 	}
 	var buf bytes.Buffer
-	var order []string
-	if typ == "jigsaw" {
-		order = jigsawFieldOrder
-	}
-	if err := nbt.WriteUnnamedSeq(&buf, tag, order); err != nil {
+	if err := nbt.WriteUnnamedSeq(&buf, tag, blockEntityFieldOrder(typ)); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

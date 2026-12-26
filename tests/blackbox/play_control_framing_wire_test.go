@@ -111,23 +111,26 @@ func TestSwingAnimationWireParity(t *testing.T) {
 
 func assertPlayControlOutcome(t *testing.T, peer *conformance.PlayClient, detail string) {
 	t.Helper()
-	if detail == "" {
-		if err := peer.Command("list"); err != nil {
-			t.Fatal(err)
-		}
-	}
 	ctx, cancel := context.WithTimeout(t.Context(), 7*time.Second)
 	defer cancel()
+	if detail != "" {
+		p, err := peer.WaitDisconnect(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertPlayDecodeDetail(t, ctx, peer, p, detail)
+		return
+	}
+	if err := peer.Command("list"); err != nil {
+		t.Fatal(err)
+	}
 	p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
-		return p.ID == server.IDPlayDisconnect ||
-			(p.ID == server.IDPlaySystemChatCB && bytes.Contains(p.Data, []byte("commands.list.players")))
+		return p.ID == server.IDPlayDisconnect || p.ID == server.IDPlaySystemChatCB && bytes.Contains(p.Data, []byte("commands.list.players"))
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if detail != "" {
-		assertPlayDecodeDetail(t, ctx, peer, p, detail)
-	} else if p.ID != server.IDPlaySystemChatCB {
+	if p.ID != server.IDPlaySystemChatCB {
 		t.Fatalf("valid packet yielded packet %#x, body %x", p.ID, p.Data)
 	}
 }

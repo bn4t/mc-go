@@ -184,6 +184,10 @@ func (c *PlayClient) SendPacket(id int32, data []byte) error {
 // On read failure the framed stream must be closed; it cannot safely resume at
 // an assumed next frame after a timeout or cancellation.
 func (c *PlayClient) ReadPacket(ctx context.Context) (Packet, error) {
+	return c.readPacket(ctx, true)
+}
+
+func (c *PlayClient) readPacket(ctx context.Context, reply bool) (Packet, error) {
 	c.readMu.Lock()
 	defer c.readMu.Unlock()
 	deadline := time.Now().Add(c.config.Timeout)
@@ -200,6 +204,9 @@ func (c *PlayClient) ReadPacket(ctx context.Context) (Packet, error) {
 			return Packet{}, ctx.Err()
 		}
 		return Packet{}, err
+	}
+	if !reply {
+		return Packet{ID: p.id, Data: p.data}, nil
 	}
 	switch p.id {
 	case 0x2c: // clientbound keep_alive
@@ -227,6 +234,18 @@ func (c *PlayClient) ReadPacket(ctx context.Context) (Packet, error) {
 
 // WaitPacket has one total deadline even while unrelated packets keep arriving.
 func (c *PlayClient) WaitPacket(ctx context.Context, match func(Packet) bool) (Packet, error) {
+	return c.waitPacket(ctx, match, true)
+}
+
+// WaitDisconnect reads through packets already in flight without sending
+// control replies. After a terminal request the peer can close its read
+// side while the final disconnect is still buffered. The caller must
+// verify the reason and subsequent connection closure.
+func (c *PlayClient) WaitDisconnect(ctx context.Context) (Packet, error) {
+	return c.waitPacket(ctx, func(p Packet) bool { return p.ID == 0x20 }, false)
+}
+
+func (c *PlayClient) waitPacket(ctx context.Context, match func(Packet) bool, reply bool) (Packet, error) {
 	if match == nil {
 		return Packet{}, errors.New("nil packet matcher")
 	}
@@ -236,7 +255,7 @@ func (c *PlayClient) WaitPacket(ctx context.Context, match func(Packet) bool) (P
 		defer cancel()
 	}
 	for {
-		p, err := c.ReadPacket(ctx)
+		p, err := c.readPacket(ctx, reply)
 		if err != nil {
 			return Packet{}, err
 		}

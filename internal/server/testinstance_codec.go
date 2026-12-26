@@ -31,46 +31,6 @@ func (d testInstanceData) native() map[string]any {
 	}
 	return out
 }
-func testInstanceComponent(value any) (any, bool) {
-	switch v := value.(type) {
-	case string:
-		return v, true
-	case map[string]any:
-		valid := false
-		for _, key := range []string{"text", "translate", "selector", "keybind", "nbt"} {
-			if _, ok := v[key].(string); ok {
-				valid = true
-			}
-		}
-		if _, ok := v["score"].(map[string]any); ok {
-			valid = true
-		}
-		if !valid {
-			return nil, false
-		}
-		if len(v) == 1 {
-			if text, ok := v["text"].(string); ok {
-				return text, true
-			}
-		}
-		return cloneNBTValue(v), true
-	case nbt.List:
-		if len(v.Items) == 0 {
-			return nil, false
-		}
-		for _, child := range v.Items {
-			if _, ok := testInstanceComponent(child); !ok {
-				return nil, false
-			}
-		}
-		tag, _, err := parseSNBTTag(componentSNBT(v), 0)
-		if err != nil {
-			return nil, false
-		}
-		return compWire(tag), true
-	}
-	return nil, false
-}
 
 func testInstanceCodecBool(value any) (bool, bool) {
 	switch n := value.(type) {
@@ -186,16 +146,19 @@ func testInstanceDataFromNative(value any) (out testInstanceData, ok bool) {
 	return out, true
 }
 func testInstanceSavedFields(in map[string]any, current *genericBlockEntity) map[string]any {
-	data := testInstanceData{}
-	if current != nil && current.id == testInstanceBlockEntityID {
-		if prior, ok := testInstanceDataFromNative(current.fields["data"]); ok {
-			data = prior
-		}
-	}
+	out := make(map[string]any)
 	if loaded, ok := testInstanceDataFromNative(in["data"]); ok {
-		data = loaded
+		out["data"] = loaded.native()
+	} else if current != nil && current.id == testInstanceBlockEntityID && current.fields["data"] != nil {
+		// A failed load keeps the prior record. A profile shorthand may itself
+		// have produced an unencodable property list. In that case the server
+		// omits the entire data field until another edit replaces it.
+		if prior, ok := testInstanceDataFromNative(current.fields["data"]); ok {
+			out["data"] = prior.native()
+		}
+	} else {
+		out["data"] = (testInstanceData{}).native()
 	}
-	out := map[string]any{"data": data.native()}
 	if errors, ok := in["errors"].(nbt.List); ok && errors.Elem == nbt.TagCompound {
 		markers := nbt.List{Elem: nbt.TagCompound}
 		for _, entry := range errors.Items {

@@ -474,6 +474,13 @@ client. Generation uses the controller's facing and the selected pool
 and anchor. The single-block template comparison covers all six
 directions, retained jigsaws and their final blocks.
 
+Test instance controllers retain formatted error messages during edits,
+saves and transfers between servers. Both implementations read the same
+three records in a vanilla to Go to vanilla world transfer. A malformed
+component can end the connection. Some oversized player profile maps
+instead leave the controller without a saved data field until it is
+edited again.
+
 Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions
 with native templates, jigsaw editor/generation, test-block editors and

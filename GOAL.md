@@ -248,6 +248,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestJigsawPacketParity` verifies exact query and update bytes.
       `TestJigsawGeneratePacketParity` checks all six fronts, retained
       anchors and final blocks in a single-cell template.
+      `TestInstanceControllerPacketParity` checks all seven actions.
+      `TestInstanceErrorComponentParity` and
+      `TestInstanceErrorRejectionParity` cover 310 component inputs.
+      `TestInstanceMessageNativeHandoff` checks three controller records
+      on both servers before and after edits.
       Structure, jigsaw, test-block
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
@@ -37219,3 +37224,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestJigsawPacketFieldOrder` compares the two serialized tags with a captured blank edit. `TestJigsawPacketParity` checks ten edits, including a 163,989-byte update. `TestJigsawPermissionParity` checks eleven requests. `TestJigsawFinalStateLimitParity` crosses the NBT boundary on a tracked block. The two framing comparisons check 42 editor and ten generation bodies. `TestJigsawGeneratePacketParity` checks 26 requests covering six directions, signed depth limits, distinct keep bytes, all game modes, operator levels, missing targets and the final positive control. It verifies the controller after each non-overlapping placement.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Set Jigsaw Block and Jigsaw Generate are checked for protocol 776. The inventory records 180 checked and 76 partial rows. Larger recursive pools, terrain processors and arbitrary imported templates need separate coverage.
+
+## Slice — test controller messages, editor actions and native records (2026-12-26)
+
+- **Measured** The first editor comparison exposed a disconnect on a valid list of three strings. Vanilla retains the first string as text and writes the others as siblings. The Go conversion through SNBT gave them a compound list type. The first 162 component inputs exposed 120 differences in acceptance or the returned value. Further trials found player-profile and hover-stack cases. At 17 properties the list form disconnects, while the map form can decode and then fail to serialize. The operator query then contains only `components`, and the update has an empty compound. A valid edit restores the fields.
+- **Implemented** Decode the test controller's contents and events directly from NBT. Reuse the text style and list normalization, check profile and hover data, and retain the `test` before `size` order in both writers. The conformance client's `WaitDisconnect` consumes pending controls without sending replies that can race the peer closing its socket. A broken pipe in the initial rejection sweep motivated this change. A separate test covers a missing disconnect. The handoff fixture counts the live and shutdown checks during the same Go visit separately.
+- **Pinned** `TestInstanceControllerPacketParity` checks 39 actions and status or failure replies. `TestInstanceControllerPermissionParity` checks 22 requests. `TestInstanceControllerFramingParity` checks 41 frames. The two error comparisons check 179 accepted messages and 131 typed rejections with closure. `TestInstanceProfileOmissionParity` checks four omitted records followed by repair. `TestInstanceMessageNativeHandoff` checks three native controllers across two transfers and four saves. `TestTestInstanceErrorMessages` checks typed round trips and retained inputs. `TestWaitDisconnectWithPendingControl` checks both terminal outcomes with pending keepalive, position and chunk controls.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test Instance Block Action is checked for protocol 776. The inventory records 181 checked and 75 partial rows. The comparison covers the listed messages and actions. Additional item components, arbitrary custom tests and client-side interaction with the editor still need coverage.
