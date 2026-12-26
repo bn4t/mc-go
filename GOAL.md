@@ -1143,6 +1143,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   covers opening a chest and placing on the far face with extended reach.
   `TestPickAndInteractEntityRangeWireParity` checks entity picks and
   offhand armor stand interactions at reach and world border limits.
+  `TestArmorStandPoseWireParity` checks 13 initial poses, seven edits,
+  46 saved values and 31 metadata packets. `TestArmorStandPassengerParity`
+  compares three stands in ordinary and nested records.
   `TestHeldBundleSelectionWireParity` checks main-hand and offhand
   selection during continuous use and each inventory revision.
   `TestBundleSelectionIndexWireParity` covers invalid negative entry
@@ -36816,3 +36819,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSummonHealthBoundsParity` checks two reads and an intervening edit on each of 30 kinds. `TestSummonHealthCodecParity` compares float bits in 22 query responses, live selector results and both complete metadata payloads per input. `TestTaggedHealthBounds` covers implicit and explicit bases, sizes, owners and malformed values.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover frozen creation and command edits. They do not establish damage, death timing or every class-specific maximum.
+
+## Slice — Armor stand joint angles and base plates (2026-12-26)
+
+- **Measured** The official server paired nondefault limb rotations at indices 16 through 21 in head, body, left arm, right arm, left leg and right leg order. Bit 8 at index 15 hid the base plate. A changed head wrapped 550 to 190. Removing just the head reset it, while removing the Pose compound preserved the current angles. Negative multiples of 360 retained negative zero on the wire but saved positive zero. Go dropped these fields, printed mob-only flags and omitted the stand’s empty brain.
+- **Implemented** Decode the six numeric triples with their separate defaults. Share the same angle values and base plate state across summons, nested riders and live loads. Save only nondefault triples, use field write order for hash ties in command replies, and combine changed rotations with visibility and stand flags in a single tracker update.
+- **Pinned** `TestArmorStandPoseWireParity` compares 46 full value components and 31 complete metadata bodies over 13 summons and seven edits. Two edits have no metadata change. `TestArmorStandPassengerParity` compares nine full records. `TestArmorStandPoseValues` checks invalid numbers, saved element types, signed zero and the tracker snapshot after reset.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover frozen commands and the first world step. Cold file exchange and numeric edge cases for the stand flags are tracked separately.

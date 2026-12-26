@@ -23,6 +23,8 @@ func (e *Entity) setStandInvisible(hidden bool) {
 func armorStandSavedFields(e *Entity, m map[string]any) {
 	m["Invisible"] = nbtBool(e.livingFlags&0x20 != 0)
 	m["Small"] = nbtBool(e.Small)
+	m["NoBasePlate"] = nbtBool(e.NoBasePlate)
+	m["Pose"] = e.standPose.save()
 	m["ShowArms"] = nbtBool(e.ShowArms)
 	m["DisabledSlots"] = e.DisabledSlots
 	delete(m, "Marker")
@@ -32,9 +34,19 @@ func armorStandSavedFields(e *Entity, m map[string]any) {
 }
 
 func armorStandLoadFields(e *Entity, m map[string]any) {
-	e.setStandInvisible(nbtTruth(m["Invisible"]))
-	e.Small, e.ShowArms, e.ArmorStandMarker = nbtTruth(m["Small"]), nbtTruth(m["ShowArms"]), nbtTruth(m["Marker"])
-	e.DisabledSlots, _ = nbtInt32(m["DisabledSlots"])
+	readArmorStandFields(e, func(k string) any { return m[k] })
+}
+
+// Read only the stand's own fields. A rider may carry an entire
+// passenger tree in the same tag.
+func readArmorStandFields(e *Entity, read func(string) any) {
+	e.setStandInvisible(nbtTruth(read("Invisible")))
+	e.NoBasePlate = nbtTruth(read("NoBasePlate"))
+	e.loadStandPose(read("Pose"))
+	e.Small = nbtTruth(read("Small"))
+	e.ShowArms = nbtTruth(read("ShowArms"))
+	e.ArmorStandMarker = nbtTruth(read("Marker"))
+	e.DisabledSlots, _ = nbtInt32(read("DisabledSlots"))
 }
 
 // Public Entity.getPistonPushReaction overrides, measured across the registry.

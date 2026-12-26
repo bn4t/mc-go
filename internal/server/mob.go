@@ -1674,24 +1674,8 @@ func (s *Server) loadTaggedMob(d *dimension, e *Entity, name string, tag *snbtTa
 		e.NoGravity = true
 	}
 	if name == "armor_stand" {
-		if v := tag.vals["Invisible"]; v != nil {
-			e.setStandInvisible(nbtTruth(snbtToValue(v)))
-		}
-		if v, ok := tag.vals["Marker"]; ok {
-			e.ArmorStandMarker = v.num == "1b" || v.num == "1" || v.str == "true"
-		}
-	}
-	// Armor stand NBT: Small halves the click-height bands,
-	// ShowArms unlocks the hand slots, DisabledSlots is the
-	// replace/take/place bitmask.
-	if v, ok := tag.vals["Small"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-		e.Small = true
-	}
-	if v, ok := tag.vals["ShowArms"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-		e.ShowArms = true
-	}
-	if v, ok := tag.vals["DisabledSlots"]; ok {
-		e.DisabledSlots = int32(snbtNum(v))
+		readArmorStandFields(e, tag.fieldValue)
+		e.NoAI, e.CanPickUpLoot, e.PersistenceRequired, e.LeftHanded = false, false, false, false
 	}
 	// AreaEffectCloud's readAdditionalSaveData keys — Radius/
 	// Duration/WaitTime/RadiusOnUse/RadiusPerTick feed the
@@ -2220,6 +2204,9 @@ func encodeArmorStandFlags(e *Entity) byte {
 	if e.ShowArms {
 		flags |= 0x04
 	}
+	if e.NoBasePlate {
+		flags |= 0x08
+	}
 	return flags
 }
 
@@ -2239,6 +2226,7 @@ type livingMeta struct {
 	frozen     int32
 	health     float32
 	asFlags    byte
+	standPose  *standPose
 	mobFlags   byte
 	sheared    bool // sheep wool byte / bogged mushrooms
 	color      int8 // sheep wool byte low nibble
@@ -2308,6 +2296,7 @@ func snapLivingMeta(e *Entity) livingMeta {
 		frozen:     e.TicksFrozen,
 		health:     e.Health,
 		asFlags:    encodeArmorStandFlags(e),
+		standPose:  e.standPose,
 		mobFlags:   mobFlagsByte(e),
 		sheared:    e.Sheared,
 		color:      e.Color,
@@ -2619,6 +2608,7 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 			b.Byte(0) // type: byte
 			b.Byte(fl)
 		}
+		e.standPose.writeChanges(&b, last.standPose)
 		e.metaSent = snapLivingMeta(e)
 		if len(b.Bytes()) == 0 {
 			return nil
@@ -3208,6 +3198,7 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 			b.Byte(0)  // type: byte
 			b.Byte(fl)
 		}
+		e.standPose.writeChanges(&b, nil)
 		b.Byte(0xFF)
 		return b.Bytes()
 	}

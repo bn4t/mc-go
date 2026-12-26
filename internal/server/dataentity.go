@@ -72,6 +72,8 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 			if steps, ok := readNBTPath(args[3], true); ok {
 				if n := len(steps); n >= 2 && steps[n-2].key == "components" && steps[n-1].key == "minecraft:equippable" {
 					seq = equipmentFieldOrder
+				} else if n > 0 && steps[n-1].key == "Pose" && (n == 1 || passengerPath(steps[:n-1])) {
+					seq = standLimbs[:]
 				} else if passengerPath(steps) {
 					seq = passengerSaveSeq
 				}
@@ -753,7 +755,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	// other non-living entities emit the shared set only.
 	if e.Living {
 		m["AbsorptionAmount"] = e.AbsorptionAmount
-		m["CanPickUpLoot"] = nbtBool(e.CanPickUpLoot)
+		if typeName != "armor_stand" {
+			m["CanPickUpLoot"] = nbtBool(e.CanPickUpLoot)
+		}
 		m["DeathTime"] = int16(e.deathTicks)
 		m["FallFlying"] = int8(0)
 		if e.FallFlying {
@@ -761,13 +765,15 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		}
 		m["Health"] = e.Health
 		m["HurtTime"] = e.HurtTime
-		m["LeftHanded"] = nbtBool(e.LeftHanded)
-		// Mob.addAdditionalSaveData writes NoAI only while set —
-		// the absent key reads back as the false default.
-		if e.NoAI {
-			m["NoAI"] = nbtBool(true)
+		if typeName != "armor_stand" {
+			m["LeftHanded"] = nbtBool(e.LeftHanded)
+			// Mob.addAdditionalSaveData writes NoAI only while set —
+			// the absent key reads back as the false default.
+			if e.NoAI {
+				m["NoAI"] = nbtBool(true)
+			}
+			m["PersistenceRequired"] = nbtBool(e.PersistenceRequired)
 		}
-		m["PersistenceRequired"] = nbtBool(e.PersistenceRequired)
 		m["current_impulse_context_reset_grace_time"] = int32(0)
 		// AgeableMob.addAdditionalSaveData: the age triple always
 		// while canBeABaby; Animal declares InLove independently —
@@ -1141,9 +1147,7 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	if e.Living {
 		// Living mobs have a Brain compound. Modeled memories are
 		// filled by the entity-specific save code below.
-		if typeName != "armor_stand" {
-			m["Brain"] = map[string]any{"memories": map[string]any{}}
-		}
+		m["Brain"] = map[string]any{"memories": map[string]any{}}
 		m["attributes"] = mobAttrPack(e, typeName)
 		e.wpIcon.saveTo(m)
 		// LivingEntity.save adds active_effects after attributes; it
@@ -1617,8 +1621,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 	// A boat ignores Mob.NoAI. Index 15 is not a boat metadata entry.
 	boat := isBoatEntityName(name)
-	e.NoAI = !boat && nbtTruth(save["NoAI"])
-	e.CanPickUpLoot = nbtTruth(save["CanPickUpLoot"])
+	e.NoAI = !boat && name != "armor_stand" && nbtTruth(save["NoAI"])
+	e.CanPickUpLoot = name != "armor_stand" && nbtTruth(save["CanPickUpLoot"])
 	e.loadLivingEquipment(save["equipment"])
 	loadMobDropChances(e, save["drop_chances"])
 	if overworldZombifyTypes[name] {
@@ -1630,7 +1634,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if patrollingTypes[name] {
 		loadPatrolFields(e, save["PatrolLeader"], save["Patrolling"], save["patrol_target"])
 	}
-	e.PersistenceRequired = nbtTruth(save["PersistenceRequired"])
+	e.PersistenceRequired = name != "armor_stand" && nbtTruth(save["PersistenceRequired"])
 	e.Invulnerable = nbtTruth(save["Invulnerable"])
 	e.CustomNameVisible = nbtTruth(save["CustomNameVisible"])
 	if zombieTypes[name] {
@@ -2090,7 +2094,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		known["DuplicationCooldown"], known["listener"] = true, true
 	}
 	if name == "armor_stand" {
-		for _, k := range []string{"Small", "ShowArms", "DisabledSlots", "Marker", "Invisible"} {
+		for _, k := range []string{"Small", "ShowArms", "DisabledSlots", "Marker", "Invisible", "NoBasePlate", "Pose"} {
 			known[k] = true
 		}
 	}
@@ -2152,15 +2156,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	// resends them as a second packet.
 	e.ensureMetaInit()
 	var b protocol.Buffer
-	if name == "armor_stand" && prevSharedFlags != e.livingFlags {
-		// The shared byte must also reach viewers during a tick freeze.
+	if name == "armor_stand" && (prevSharedFlags != e.livingFlags || prevArmorFlags != encodeArmorStandFlags(e)) {
+		// Tracker order combines visibility, baseplate and limb edits.
 		e.MetaDirty = true
-	}
-	if name == "armor_stand" && prevArmorFlags != encodeArmorStandFlags(e) {
-		b.Byte(15)
-		b.Byte(0)
-		b.Byte(encodeArmorStandFlags(e))
-		e.metaSent.asFlags = encodeArmorStandFlags(e)
 	}
 	if prevName != e.CustomName {
 		if e.witherBar != nil {

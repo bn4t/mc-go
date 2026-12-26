@@ -967,6 +967,13 @@ record alone leaves the attribute unchanged.
 Successful armor stand equipment swaps show the acting player a swing
 of the hand used. Reaching into an empty slot with an empty hand leaves
 both the animation and the equipment unchanged.
+
+Armor stands read and save all six `Pose` rotations and `NoBasePlate`.
+Each angle wraps at 360 degrees. Setting a limb to its default omits
+it from saved data. To reset every limb, use
+`/data modify entity @e[type=armor_stand,limit=1] Pose set value {}`.
+Removing the whole `Pose` field leaves the live angles in place.
+
 Armor stands that catch fire lose four health at each 20-tick burn
 boundary. A stand with half a point of health or less after the burn
 breaks immediately. Its equipment drops above it when `block_drops` is

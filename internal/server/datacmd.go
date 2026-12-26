@@ -1142,6 +1142,8 @@ func nbtPrettyMapSeq(t map[string]any, seq []string) []component {
 			component{emptyKey: " "})
 		if child, ok := t[k].(map[string]any); ok && k == "minecraft:equippable" {
 			out = append(out, nbtPrettyMapSeq(child, equipmentFieldOrder)...)
+		} else if child, ok := t[k].(map[string]any); ok && k == "Pose" && slices.Contains(seq, "Passengers") {
+			out = append(out, nbtPrettyMapSeq(child, standLimbs[:])...)
 		} else if k == "Passengers" && slices.Contains(seq, k) {
 			out = append(out, nbtPrettyElemsSeq(t[k], passengerSaveSeq)...)
 		} else {
