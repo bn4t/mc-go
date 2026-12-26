@@ -59,12 +59,18 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 
 	switch args[0] {
 	case "get":
+		var name component
+		if tgt.sess != nil {
+			name = s.teamFormattedName(tgt.sess)
+		} else {
+			name = tgt.nameComp()
+		}
 		target, scale, bad := readDataQuery(save.m, args[3:], 4)
 		if bad != nil {
 			return *bad
 		}
 		if scale != nil {
-			return scale.reply(target, "commands.data.entity.get", tgt.nameComp())
+			return scale.reply(target, "commands.data.entity.get", name)
 		}
 		seq := save.seq
 		if len(args) > 3 {
@@ -86,7 +92,7 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 				}
 			}
 		}
-		comp := translatable("commands.data.entity.query", tgt.nameComp(), component{extra: save.orders.elements(target, seq), text: ""})
+		comp := translatable("commands.data.entity.query", name, component{extra: save.orders.elements(target, seq), text: ""})
 		return dataQueryReply(comp, target, len(args) > 3)
 
 	case "merge":

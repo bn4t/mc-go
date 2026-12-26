@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -24,7 +25,13 @@ func TestSelectorArgsParity(t *testing.T) {
 	defer targets.cleanup()
 
 	tag := fmt.Sprintf("szp%d", time.Now().UnixNano()%1_000_000)
+	// Freeze before spawning the pig so gravity cannot change either
+	// vertical boundary. Give the relative volume two explicit origins.
+	volume := "execute if entity @e[type=minecraft:pig,tag=" + tag + ",dx=100,dy=100,dz=100]"
 	cmds := []string{
+		"tick freeze",
+		"tp @s 7.5 -60 7.5 0 0",
+		"data get entity @s Pos",
 		"summon minecraft:pig 9.5 -59 10.5 {NoAI:1b,Tags:[\"" + tag + "\"]}",
 		"scoreboard objectives add zzso dummy",
 		"scoreboard players set @s zzso 9",
@@ -64,7 +71,14 @@ func TestSelectorArgsParity(t *testing.T) {
 		// volume
 		"execute if entity @e[type=minecraft:pig,tag=" + tag + ",x=9.5,y=-59,z=10.5,dx=0.4,dy=1,dz=0.4]",
 		"execute if entity @e[type=minecraft:pig,tag=" + tag + ",x=9.5,y=-59,z=10.5,dx=-1,dy=1,dz=-1]",
-		"execute if entity @e[type=minecraft:pig,tag=" + tag + ",dx=100,dy=100,dz=100]",
+		"data get entity @e[tag=" + tag + ",limit=1] Pos",
+		volume,
+		"tp @s 11.5 -60 7.5 0 0",
+		"data get entity @s Pos",
+		volume,
+		"tp @s 7.5 -60 7.5 0 0",
+		"data get entity @s Pos",
+		volume,
 		// type entries: include set + negation + tags
 		"execute if entity @e[tag=" + tag + ",type=minecraft:pig,type=minecraft:zombie]",
 		"execute if entity @e[type=minecraft:zombie,type=!minecraft:zombie]",
@@ -87,6 +101,13 @@ func TestSelectorArgsParity(t *testing.T) {
 		"execute if entity @e[tag=" + tag + ",dx=0,dy=0,dz=0]",
 		"execute if entity @a[sort=arbitrary]",
 		"kill @e[type=minecraft:pig]",
+		"team modify zteam color aqua",
+		`team modify zteam prefix {text:"(",bold:true}`,
+		`team modify zteam suffix {text:")",italic:true}`,
+		"data get entity @s Pos",
+		"data get entity @s Pos[0] 2",
+		"team leave @s",
+		"data get entity @s Pos",
 	}
 
 	run := func(addr string) [][]string {
@@ -94,10 +115,11 @@ func TestSelectorArgsParity(t *testing.T) {
 		defer c.Close()
 		_ = c.SetDeadline(time.Time{})
 		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
+		sink := newChatSinkResolvedTP(pr, pw)
 		sink.setCaptureLimit(1 << 20)
 		sendCommand(t, pw, "say SELECTOR_READY")
 		waitForExactSayBB(t, sink, "SELECTOR_READY", 20*time.Second)
+		var hits []bool
 		var out [][]string
 		for i, cmd := range cmds {
 			sendCommand(t, pw, cmd)
@@ -115,7 +137,23 @@ func TestSelectorArgsParity(t *testing.T) {
 			if len(evs) == 0 {
 				t.Errorf("%s: no command reply for %q", addr, cmd)
 			}
+			if cmd == volume {
+				if len(evs) != 1 {
+					t.Fatalf("%s volume replies %v", addr, evs)
+				}
+				switch evs[0] {
+				case `chat {"translate": "commands.execute.conditional.pass_count", "with": [i(1)]}`:
+					hits = append(hits, true)
+				case `chat {"color": "red", "extra": [{"translate": "commands.execute.conditional.fail"}], "text": ""}`:
+					hits = append(hits, false)
+				default:
+					t.Fatalf("%s volume reply %s", addr, evs[0])
+				}
+			}
 			out = append(out, evs)
+		}
+		if !slices.Equal(hits, []bool{true, false, true}) {
+			t.Fatalf("%s relative volume results %v", addr, hits)
 		}
 		return out
 	}

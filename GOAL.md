@@ -1627,6 +1627,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   command through a numbered broadcast after confirming admission.
   The remote summon probe checks the sender and target positions, then
   verifies the origin selected by `execute at` and `execute as`.
+  `TestSelectorArgsParity` measures a fixed pig from both sides of a
+  relative box. Player data query names cover a plain team, a colored
+  team with styled affixes, and leaving the team.
   Direct /setblock, /fill, /clone, /data, /item, /spawnpoint,
   /setworldspawn, /place, both /fillbiome corners, and the /loot spawn,
   insert, replace-block, fish and mine positions use the same frame resolver;
@@ -37785,3 +37788,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestTableResultMovesParity` and `TestTableResultSpaceParity` compare 89 ordered checkpoints across 42 setups. They check the wire, inventory, offhand, item spawns and crafted and dropped counts through table and player transfers, refusals, repeats, correct and incorrect predictions, honey bottles, stew and cake. Unit tests cover revision wrap, refusal and a single retained stack.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The original GUI trace is in ignored run `recipe-gui-b59b-go`. These server comparisons cover the measured default ingredients and gestures. Other table input gestures and a fresh rendered check are separate.
+
+## Slice — selector volumes and player names in data replies (2026-12-26)
+
+- **Measured** The live relative volume witness depended on the initial spawn. The official wire showed a pig at 9.5, -59, 10.5 and a player at 7.5, -60, 7.5, then 11.5, -60, 7.5 and back. The same forward box contained one, zero and one tagged pigs. The new position reads exposed missing team siblings on the player argument. A second comparison covered aqua, bold and italic affixes, a scaled X coordinate and leaving the team.
+- **Implemented** Use the target player's team display name for regular and scaled entity data reads. Freeze and teleport before the selector probes. Keep the remote summon comparison in a tagged file with its Play helpers so default builds can vet the package.
+- **Pinned** `TestSelectorArgsParity` compares the full reply trees across 72 command groups and requires the three volume outcomes independently per server. `TestExecuteAtSummonParity` retains the exact sender, fox and wolf coordinates.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks use players and the named test entities. Other entity display-name consumers remain separate.

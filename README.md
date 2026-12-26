@@ -1735,6 +1735,9 @@ rendered the saved blocks and the restored hotbar stack. See the
   receipts to separate commands even when the server is busy.
   Each participant completes Play admission first. The remote summon
   test waits for the destination chunk and checks all three coordinates.
+  Run the remote summon check with `-tags blackbox`. Selector volume
+  tests move the player across a known boundary. Player names in
+  `/data get entity` replies include team colors, prefixes and suffixes.
 - `tools/gen*` — generators that read the vanilla jar/datagen output and
   emit the `*_gen.go` tables. `vanilla/` holds the oracle jar and the
   generated data packs; it is gitignored and must be recreated locally.
