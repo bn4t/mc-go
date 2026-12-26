@@ -8,9 +8,9 @@ import (
 	"mc-go/internal/nbt"
 )
 
-// The saved Owner reference uses four integers. The loader also accepts
-// older names, dashed UUID strings and numeric lists.
-func (s *Server) tamableOwner(value any) ([16]byte, bool) {
+// numericEntityUUID reads the first four numbers from a UUID list
+// or array. Entity UUID fields never use the legacy owner name reader.
+func numericEntityUUID(value any) ([16]byte, bool) {
 	switch v := value.(type) {
 	case []int32:
 		if len(v) >= 4 {
@@ -36,26 +36,36 @@ func (s *Server) tamableOwner(value any) ([16]byte, bool) {
 			}
 			return uuidFromInts(parts[:]), true
 		}
-	case string:
-		if javaStringLength(v) > 16 {
-			return savedOwnerUUID(v)
-		}
-		if v == "" {
-			return [16]byte{}, false
-		}
-		// Use the UUID admitted under the actual spelling when cached.
-		// Unknown offline names derive their UUID from the lowercase key.
-		key := strings.ToLower(v)
-		cache := &s.adminProfiles
-		cache.mu.Lock()
-		row, ok := cache.profiles[cache.names[key]]
-		cache.mu.Unlock()
-		if ok && time.Now().Before(row.expiry) {
-			return commandEntityUUID(row.UUID)
-		}
-		if !s.OnlineMode {
-			return offlineUUID(key), true
-		}
+
+	}
+	return [16]byte{}, false
+}
+
+// The saved Owner reference uses four integers. The loader also accepts
+// older names, dashed UUID strings and numeric lists.
+func (s *Server) tamableOwner(value any) ([16]byte, bool) {
+	v, ok := value.(string)
+	if !ok {
+		return numericEntityUUID(value)
+	}
+	if javaStringLength(v) > 16 {
+		return savedOwnerUUID(v)
+	}
+	if v == "" {
+		return [16]byte{}, false
+	}
+	// Use the UUID admitted under the actual spelling when cached.
+	// Unknown offline names derive their UUID from the lowercase key.
+	key := strings.ToLower(v)
+	cache := &s.adminProfiles
+	cache.mu.Lock()
+	row, ok := cache.profiles[cache.names[key]]
+	cache.mu.Unlock()
+	if ok && time.Now().Before(row.expiry) {
+		return commandEntityUUID(row.UUID)
+	}
+	if !s.OnlineMode {
+		return offlineUUID(key), true
 	}
 	return [16]byte{}, false
 }

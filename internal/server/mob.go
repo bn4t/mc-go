@@ -577,6 +577,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 	if name == "player" || name == "fishing_bobber" {
 		return componentReply(commandError("entity.not_summonable", "minecraft:"+name))
 	}
+	if uid, present := tag.summonUUID(); present && s.entities.hasSummonUUID(d.name, uid) {
+		return componentReply(commandError("commands.summon.failed.uuid"))
+	}
 	// EndCrystal and EnderDragon carry their own entity state
 	// (endcrystal.go, enderdragon.go).
 	if name == "end_crystal" || name == "ender_dragon" {
@@ -609,7 +612,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			// UUID:[I;a,b,c,d] — honored like vanilla's summon NBT so
 			// tests can mint a known entity id for references
 			// (e.g. an item entity's Thrower).
-			if u, ok := snbtUUID(tag, "UUID"); ok {
+			if u, ok := tag.summonUUID(); ok {
 				e.UUID = u
 			}
 			// FireworkRocketEntity.readAdditionalSaveData — Life,
@@ -1320,7 +1323,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				e.NoGravity = true
 			}
 		}
-		s.entities.Spawn(e)
+		s.entities.spawnSummoned(tag, e)
 		if tag != nil {
 			if tv, ok := tag.vals["Tags"]; ok && tv.kind == snbtList {
 				var tags []any
@@ -1365,7 +1368,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		if !ok {
 			return textReply("Unknown entity: " + args[0])
 		}
-		e := s.entities.Spawn(&Entity{
+		e := s.entities.spawnSummoned(tag, &Entity{
 			Type: id,
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
@@ -1504,7 +1507,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				}
 			}
 		}
-		s.entities.Spawn(e)
+		s.entities.spawnSummoned(tag, e)
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
@@ -1531,7 +1534,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		e.readFlightRotation(tag)
 		e.MotionX, e.MotionY, e.MotionZ = mx, my, mz
 		e.VX, e.VY, e.VZ = int16(mx*8000), int16(my*8000), int16(mz*8000)
-		s.entities.Spawn(e)
+		s.entities.spawnSummoned(tag, e)
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
@@ -1590,7 +1593,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				}
 			}
 		}
-		s.entities.Spawn(e)
+		s.entities.spawnSummoned(tag, e)
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
@@ -1606,7 +1609,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				mz = snbtNum(mv.items[2])
 			}
 		}
-		e := s.entities.Spawn(&Entity{
+		e := s.entities.spawnSummoned(tag, &Entity{
 			Type: mustEntityType(name),
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
@@ -1653,7 +1656,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				power = float32(snbtNum(pv))
 			}
 		}
-		e := s.entities.Spawn(&Entity{
+		e := s.entities.spawnSummoned(tag, &Entity{
 			Type: mustEntityType(name),
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
@@ -1689,7 +1692,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
 	if name == "lightning_bolt" {
-		e := s.entities.Spawn(&Entity{
+		e := s.entities.spawnSummoned(tag, &Entity{
 			Type: mustEntityType("lightning_bolt"),
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,

@@ -269,7 +269,10 @@ func (s *Server) newEnderDragon(d *dimension, x, y, z float64) *Entity {
 // spawnEnderDragon adds a dragon to the level: its id, then the eight
 // part ids the client derives (id+1..id+8).
 func (s *Server) spawnEnderDragon(e *Entity) *Entity {
-	e = s.entities.Spawn(e)
+	return s.trackEnderDragon(s.entities.Spawn(e))
+}
+
+func (s *Server) trackEnderDragon(e *Entity) *Entity {
 	s.entities.nextID.Add(8)
 	e.Dormant = s.shouldPark(e.Dim)
 	if !e.Dormant {
@@ -290,7 +293,7 @@ func (s *Server) summonEndEntity(d *dimension, name string, x, y, z float64, tag
 			e.dragon.phaseSent = phaseHover
 		}
 	}
-	return s.spawnEnderDragon(e)
+	return s.trackEnderDragon(s.entities.spawnSummoned(tag, e))
 }
 
 // applyDragonSave reads the dragon keys of a save compound.

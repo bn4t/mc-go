@@ -136,7 +136,10 @@ func crystalSetBeam(e *Entity, p *world.Pos) {
 // it with the players in range. A crystal whose data left the defaults
 // also goes out dirty on the next tick.
 func (s *Server) spawnEndCrystal(e *Entity) *Entity {
-	e = s.entities.Spawn(e)
+	return s.trackEndCrystal(s.entities.Spawn(e))
+}
+
+func (s *Server) trackEndCrystal(e *Entity) *Entity {
 	e.Dormant = s.shouldPark(e.Dim)
 	if !e.Dormant {
 		s.broadcastEntitySpawn(nil, *e)
@@ -350,7 +353,7 @@ func (s *Server) summonEndCrystal(d *dimension, x, y, z float64, tag *snbtTag) *
 			applySummonTags(e, m["Tags"])
 		}
 	}
-	return s.spawnEndCrystal(e)
+	return s.trackEndCrystal(s.entities.spawnSummoned(tag, e))
 }
 
 // applyCrystalSave reads the crystal keys of a save compound - the

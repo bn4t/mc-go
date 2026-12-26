@@ -1380,6 +1380,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   block edits, rejected cross-boundary fills and cold regions on disk.
   `TestDedicatedRCONSummonParity` checks the console origin, local coordinates,
   spawn bounds and stored summon results.
+  `TestSummonUUIDParity` checks the saved and spawned UUIDs for 20 kinds
+  and duplicate feedback. `TestSummonUUIDLifetimeParity` checks zero scores,
+  marker identity and reuse after the death animation.
   `TestDedicatedFillTerrainLifetimeParity` checks temporary FULL access for a
   fill's cold interior, including a filter that matches nothing.
   `TestDedicatedEmptyPausedFillTerrainParity` checks the same coverage during
@@ -36723,3 +36726,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestExecuteOwnerParity` compares 19 kinds, replacement, removal, a later summon, a boat reference, the death boundary and reuse. The first fixture caught an independent issue where a summoned boat ignored its specified UUID. The final test copies and verifies the actual boat UUID before the negative check. `TestMountOwnerFormsParity` compares 16 value forms on both a wolf and a horse, reading the reference and running the command after each write. `TestMountOwnerReload` and `TestOwnerRelationSource` cover all nine equine load paths, cross-dimension lookup, dormant and removed entities.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Duplicate and explicit summon identities, the origin and leasher relations, combat relations and a native handoff of these edited mounts need separate coverage.
+
+## Slice — Summon identity and duplicate lifetime (2026-12-26)
+
+- **Measured** The 19-kind probe found successful duplicate summons on the Go server, including projectile and vehicle paths that assigned a random UUID to the first summon. Vanilla kept the supplied four integers, accepted the first four numbers from longer lists and preserved zero. A string, scalar or short list produced a fresh UUID. Reusing a loaded root identity returned `commands.summon.failed.uuid` and stored zero for both result and success. A killed cow still blocked reuse after 19 world steps. A cat could use that identity after 20.
+- **Implemented** Factor numeric UUID reading away from the name conversions used by pet owners. Check registration in the command's actual destination dimension before any spawn or side effects. Distinguish an explicit zero UUID from a request for a generated one and register the supplied identity before sending spawn data. Cover vehicles, projectiles, items, plain nonliving records, End entities and the existing living summon path.
+- **Pinned** `TestSummonUUIDParity` compares the spawn ID, UUID and type with saved UUIDs and exact match counts on 20 kinds, plus collisions across types and with an online player and ten input forms. `TestSummonUUIDLifetimeParity` verifies typed stores, absence of rejected entities, all-zero and server-only marker identities and reuse after death. `TestSummonUUIDAdmission` checks typed and malformed inputs, same-dimension admission and registration removal.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the command's root collision check is covered here. Nested passenger identities, native reload and unrelated spawn payload fields remain separate work.

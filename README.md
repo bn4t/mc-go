@@ -214,6 +214,13 @@ list to clear the inventory. Removing the field leaves the current contents
 in place. Both fields survive a native save and restart. Item selection,
 hunting and bartering still have gaps.
 
+For `/summon`, a numeric UUID array or list uses the first four values.
+The server preserves an explicit zero UUID and generates a new one when
+the value is missing or malformed. A root UUID already in the destination
+world rejects the summon, even while the previous entity is dying. The
+identity becomes available on removal. Nested passenger identity checks
+and cold restore still need coverage.
+
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
 remains partial. Bare pig and zombie summons report their permanent spawn-bonus

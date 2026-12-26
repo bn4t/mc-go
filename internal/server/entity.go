@@ -1248,10 +1248,15 @@ func NewManager() *Manager {
 // the process-local counter, which restarts even when entities persist.
 // An empty Dim defaults to the overworld.
 func (m *Manager) Spawn(e *Entity) *Entity {
-	e.ID = m.nextID.Add(1) - 1
 	if e.UUID == ([16]byte{}) {
 		e.UUID = randomUUID()
 	}
+	return m.register(e)
+}
+
+// register assigns a runtime ID after the persistent UUID is known.
+func (m *Manager) register(e *Entity) *Entity {
+	e.ID = m.nextID.Add(1) - 1
 	if e.Type == mustEntityType("wither") {
 		e.witherBar = &witherBossBar{id: randomUUID(), progress: 1}
 	}
