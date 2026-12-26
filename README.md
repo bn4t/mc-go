@@ -2488,6 +2488,10 @@ are available. Environment knobs:
   other implementations get parity-checked. Fixtures that seed player files
   or configure the embedded server run with local targets.
 
+`TestPotAndBannerUpdatesParity` sets `random_tick_speed` to zero before
+covering grass with the test floor. This keeps unrelated dirt changes
+out of the single-block update comparison.
+
 The test package is also discoverable without `-tags blackbox`. Oracle
 comparisons explicitly skip when their prerequisites are absent; tests never
 download the jar. A default test run therefore does not establish vanilla

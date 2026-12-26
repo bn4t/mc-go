@@ -283,7 +283,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Five banner tests cover both pick flags on 34 standing and wall
       records, plus ten placements, including styled names.
       Decorated pot coverage includes both flags on 58 records, 22
-      placements, a native handoff with banners and 11 packet pairs.
+      placements, a native handoff with banners and 11 packet pairs
+      under zero random tick speed.
       Six storage command tests cover 93 valid and 56 rejected edits
       involving locks, item predicates, component removals and pending loot.
       `TestItemContainerDefaultsParity` and `TestContainerPatchOrderParity`
@@ -37469,3 +37470,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** The six decorated pot pick tests compare 58 source records twice, including repeat selection. `TestPlaceAndPickPotParity` and `TestPlaceAndPickPotLootParity` cover 22 placements. `TestPotAndBannerNativeHandoff` verifies four Go records in vanilla and four additional official records after a cold return to Go. It checks region contents, verified copies and live queries. `TestPotAndBannerUpdatesParity` compares 11 ordered packet pairs. Local tests exercise count boundaries, the transient slot, restore, source isolation and replacement.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover data transfer. Manual insertion, breaking, hopper interaction, loot rolls and the full spectrum of item properties still need separate checks.
+
+## Slice — Isolating pot and banner update packets from covered grass (2026-12-26)
+
+- **Measured** The initial comparison passed. Two repetitions against the same server then included a second change. Both vanilla section packets contained state 10 (dirt) at Y −61 under the test floor. The first additional write was at X 6, Z 11 and the next was at X 4, Z 5. They coincided with different tested blocks at Y −59.
+- **Implemented** Set `minecraft:random_tick_speed` to zero with a successful rule receipt before building the floor. Retain the same targets, inputs, frame barriers, order and complete packet comparisons.
+- **Pinned** `TestPotAndBannerUpdatesParity` keeps the 22-packet SHA-256 `a1d7cac846c72c548f8bead66d4a9577bcf10c43ba72629c09b6b762b0dfc461` measured before the fixture change. `TestBlockEntityPiggybackParity` provides an independent sign, chest and furnace comparison.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This controls a source of unrelated section traffic in the test. It does not establish grass decay timing or cross-block scheduling parity.

@@ -43,6 +43,9 @@ func runStorageUpdates(t *testing.T, actor string, inputs []string, digest strin
 			c.freezeAt(4, 8.5, -59, 15, map[[2]int32]bool{{0, 0}: true})
 			c.waitForEntityTicks([2]int32{0, 0})
 			c.command("scoreboard objectives add FlushTicks minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
+			// Covered grass beneath the floor can otherwise turn to dirt on the
+			// same step, combining two writes into a section update.
+			c.command("gamerule minecraft:random_tick_speed 0", "commands.gamerule.set")
 			c.command("fill 2 -60 4 14 -60 11 minecraft:stone", "commands.fill.success")
 			c.advance(1)
 			c.waitPlayerFrames("FlushTicks", 2)
