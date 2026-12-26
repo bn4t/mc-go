@@ -816,7 +816,10 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 		})
 	}
 	if len(list.Items) == 0 {
-		return comps
+		if name, _ := world.ItemName(it.ID); !strings.HasSuffix(name, "copper_chest") {
+			return comps
+		}
+		list.Elem = nbt.TagEnd
 	}
 	comps["minecraft:container"] = list
 	return comps
@@ -1057,6 +1060,9 @@ func itemFromNBT(m map[string]any) ItemStack {
 			_ = setPotionContents(&it, v)
 		}
 		it.Contents = shulkerContentsFromNBT(comps)
+		if list, ok := comps["minecraft:container"].(nbt.List); ok && len(list.Items) == 0 && strings.HasSuffix(name, "copper_chest") {
+			it.Contents = new([shulkerSlots]ItemStack)
+		}
 		if v, ok := comps["minecraft:bundle_contents"]; ok {
 			it.Bundle, _ = bundleContentsFromNBT(v)
 		}

@@ -260,6 +260,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       poses and finishes, and honey levels with both data choices.
       `TestPickInventoryMenuParity` and `TestPickMenuChangesParity`
       cover 40 picks in all four modes and with an open chest.
+      `TestPickBlockSavedFieldsParity` compares 74 include-data
+      requests, covering idle machines, controllers, sensors and signs.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
       including NaN payloads. `TestStructurePacketActionsParity` covers
       all action and mode pairs, placement and corner scans.
@@ -37274,3 +37276,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickInventoryMenuParity` and `TestPickMenuChangesParity` check 40 picks, inventory contents before and after, both revisions and the complete inventory stream through two observed player ticks. `TestPickMenuDeferredRevisions` checks wraparound, net cancellation and close before publication.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire checks use a single chest and plain picked items. Other screen types and additional saved item data still need separate checks.
+
+## Slice — Creative picks from fresh block entities (2026-12-26)
+
+- **Measured** Of 74 include-data requests to 26.2, three gave no item and 39 carried components. A fresh furnace included four short timers and the recipe record. A copper chest included an explicit empty container. The first Go trace after the state and menu fixes disagreed on 32 rows. Repeated changes to a test block kept the saved mode while the item state reflected the latest property.
+- **Implemented** Creative picks use saved custom fields without chunk coordinates or the outer components map. Fresh machines and listeners supply their initial values. Command blocks drop power and condition flags. The slot writer preserves the ordered fields of editor records and empty copper containers survive an item save.
+- **Pinned** `TestPickBlockSavedFieldsParity` checks the exact selected slot and revision, item bytes and queried inventory on both servers. The ordered rows hash to `9f452356e79ffc28e21e5e794561a7cb7c6b2a50c87d6f9a1efc25d8a44f7601` with SHA-256. `TestPickBlockStoredFields` checks that a pick leaves the source intact. `TestPickCopperChestEmptyContainer` checks the empty-container distinction.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The 74 inputs cover default records and selected state changes. Custom stored items, profiles, names, locks and loot tables require additional checks.

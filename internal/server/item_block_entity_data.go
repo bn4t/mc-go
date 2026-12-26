@@ -48,11 +48,15 @@ type itemBlockEntityData struct {
 }
 
 func newItemBlockEntityData(kind string, data map[string]any) (itemBlockEntityData, error) {
+	return orderedItemBlockEntityData(kind, data, nil)
+}
+
+func orderedItemBlockEntityData(kind string, data map[string]any, order []string) (itemBlockEntityData, error) {
 	if _, ok := builtinDomain(ProtocolVersion, blockEntityTypeRegistry).byName[kind]; !ok {
 		return itemBlockEntityData{}, fmt.Errorf("slot: unknown block entity type %q", kind)
 	}
 	var body bytes.Buffer
-	if err := nbt.WriteUnnamed(&body, data); err != nil {
+	if err := nbt.WriteUnnamedSeq(&body, data, order); err != nil {
 		return itemBlockEntityData{}, err
 	}
 	return itemBlockEntityData{Type: kind, NBT: base64.StdEncoding.EncodeToString(body.Bytes())}, nil

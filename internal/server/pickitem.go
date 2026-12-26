@@ -2,12 +2,7 @@ package server
 
 import "mc-go/internal/world"
 
-func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, block world.Block, stack *ItemStack) {
-	if spec, ok := signSpecOf(block); ok {
-		text, _ := s.signAt(d, pos)
-		stack.BlockEntityData, _ = newItemBlockEntityData(spec.name, signData(text))
-		return
-	}
+func (s *Server) addPickedStorage(d *dimension, pos world.Pos, block world.Block, stack *ItemStack) {
 	var contents [shulkerSlots]ItemStack
 	name, _ := world.StateOwner(block)
 	switch {
@@ -17,7 +12,7 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, block world.Blo
 			copy(contents[:], chest.slots[:])
 		}
 		d.chests.mu.Unlock()
-	case isShulkerBoxBlock(block) || name == "minecraft:barrel":
+	case isShulkerBoxBlock(block) || name == "barrel":
 		d.containers.mu.Lock()
 		if container := d.containers.containers[pos]; container != nil {
 			copy(contents[:], container.slots)
