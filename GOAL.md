@@ -889,6 +889,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestRiderShiftWireParity` checks taps, held dismounts, position
       and support updates on stationary boats, minecarts and pigs.
       Both viewers must have the same vehicle and passenger before input.
+      `TestMinecartRiderKickParity` checks both viewers across a powered
+      activator exit and a second rider's forward input and release on
+      unpowered track, including frozen and stepped travel.
       `TestInteractShiftWireParity` checks Shift on hits and misses and
       `TestRespawnInteractShiftWireParity` checks minecart interaction
       before and after Player Loaded.
@@ -36350,3 +36353,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestJoinWaypointParity` checks 16 successive admissions and exits in both directions, including a gold marker, a hidden spectator, a disabled locator bar, quadrant changes and the 332-block boundary. `TestRosterDeparture775Parity` verifies the full removal body and surrounding packets. `TestWaypointParity` now decodes every icon, type and trailing byte.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The waypoint row remains partial. Live style changes, visibility changes between world steps and dimension transfers need separate evidence.
+
+## Slice — minecart player ticks and activator exits (2026-12-26)
+
+- **Measured** Two tracked carts straddled the Z 32 chunk boundary. On a frozen 26.2 server, the rider received the empty seat list in the same player frame as boarding. The other client got it one frame later, before both received hurt time 10, direction −1 and damage 50. With no player aboard, damage stayed at 50 until three world steps produced 49, 48 and 47. The old Go cart waited for the world step to move or eject, sent duplicate exits and missed the initial damage.
+- **Implemented** Right-click mounting sets both ends of the riding link. After a frozen passenger graph walk, each occupied plain cart gets one rail pass. A paced world step owns the pass on that frame. The shared vehicle tracker flushes pending hurt fields and the passenger list in order. Rider input uses the server's sampled yaw.
+- **Pinned** `TestMinecartRiderKickParity` waits for both ticking columns and fences input with scored entity queries. It checks both viewers, seat ownership, three damage steps, stationary brakes, a forward run of at least 70 player frames including three world steps, and the final stop. In the paired run the server received 72 frames of input and stopped at X 23.374439676699. Go stopped at X 23.276875867401 after 70. Every sample matched the rail displacement and drag for its own frame. `TestFrozenMinecartInput` covers the empty, ridden, paced and detached states.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The travel trace uses default straight rails. Slopes, collisions, repeated activation and the experimental movement mode need separate coverage.

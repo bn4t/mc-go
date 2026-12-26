@@ -119,7 +119,7 @@ func TestInteractShiftAdmissionAndMount(t *testing.T) {
 			t.Fatal("same key state dirtied flags twice")
 		}
 		interact(cart.ID, 0)
-		if rider.riding.Load() != cart.ID || rider.sneaking || !rider.sharedFlagsDirty || rider.sharedFlags.Load() != 0 {
+		if rider.riding.Load() != cart.ID || e.Riding != cart.ID || rider.sneaking || !rider.sharedFlagsDirty || rider.sharedFlags.Load() != 0 {
 			t.Fatal("primary action did not release Shift and mount")
 		}
 		if e.Pose != poseStanding || rider.poseEmit.Load() != poseStanding+1 {

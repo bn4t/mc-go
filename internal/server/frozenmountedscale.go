@@ -3,7 +3,8 @@ package server
 import "sort"
 
 // Frozen owner frames still consume dimensions in a player-mounted graph.
-// This callback advances age, effects, fire, hurt timers, boat damage and portal cooldown.
+// Player passengers keep rail travel, vehicle damage, age, effects, fire,
+// hurt timers and portal cooldown running.
 // It runs once globally, before the existing per-player seating consumers.
 func (s *Server) frozenMountedScaleCallbacksOwned() {
 	if !s.clock.isFrozen() || s.clock.isSprinting() {
@@ -14,11 +15,16 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 	s.clock.mu.Lock()
 	stepping := s.clock.pacedStep
 	s.clock.mu.Unlock()
-	var converting []*Entity
+	var converting, carts []*Entity
 	s.forEachFrozenMountedEntityOwned(func(e *Entity) {
 		name, _ := EntityTypeName(e.Type)
-		if !stepping && !e.Dying && isBoatEntityName(name) {
-			e.boatDirty |= e.decayVehicleHurt()
+		if !stepping && !e.Dying {
+			if isBoatEntityName(name) || name == "minecart" {
+				e.vehicleDirty |= e.decayVehicleHurt()
+			}
+			if name == "minecart" {
+				carts = append(carts, e)
+			}
 		}
 		if frozenMountedPortalEligible(e) {
 			portalCooldownFrame(e)
@@ -71,8 +77,11 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 			}
 		}
 	})
-	// Replacing a mount rewrites its passenger list. Finish the graph
-	// walk first so every original member gets exactly one callback.
+	// Activation and conversion may change the graph. First visit
+	// every original passenger once, then apply those changes.
+	for _, cart := range carts {
+		s.advanceMinecart(cart, "minecart", false)
+	}
 	for _, e := range converting {
 		name, _ := EntityTypeName(e.Type)
 		s.overworldZombificationTick(e, name)

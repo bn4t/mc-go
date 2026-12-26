@@ -58,7 +58,7 @@ func (s *Server) frozenTrackerStep() {
 		if e.Dormant || !s.mobInSimulationRange(e) {
 			continue
 		}
-		s.flushBoatMetadata(e)
+		s.flushVehicleMetadata(e)
 		s.mobSyncFlush(e)
 	}
 }

@@ -441,7 +441,7 @@ type Entity struct {
 	// PaddleL/PaddleR are AbstractBoat's DATA_ID_PADDLE_LEFT/RIGHT —
 	// the driver's paddle input as last reported by paddle_boat.
 	PaddleL, PaddleR bool
-	boatDirty        vehicleMetadataFields
+	vehicleDirty     vehicleMetadataFields
 	// VehDamage/VehHurtTime/VehHurtDir are VehicleEntity's
 	// DATA_ID_DAMAGE(10)/DATA_ID_HURT(8)/DATA_ID_HURTDIR(9): damage
 	// accumulates amount*10 per hit and destroys past 40; hurtTime is
@@ -2224,10 +2224,10 @@ func encodeBoatMeta(e *Entity) []byte {
 // A changed entry stays dirty even when another input restores it.
 func (e *Entity) setBoatPaddles(left, right bool) {
 	if left != e.PaddleL {
-		e.boatDirty |= boatLeftPaddle
+		e.vehicleDirty |= boatLeftPaddle
 	}
 	if right != e.PaddleR {
-		e.boatDirty |= boatRightPaddle
+		e.vehicleDirty |= boatRightPaddle
 	}
 	e.PaddleL, e.PaddleR = left, right
 }
@@ -2266,12 +2266,12 @@ func (e *Entity) vehicleMetadata(fields vehicleMetadataFields) []byte {
 	return b.Bytes()
 }
 
-func (s *Server) flushBoatMetadata(e *Entity) {
-	if e.boatDirty == 0 {
+func (s *Server) flushVehicleMetadata(e *Entity) {
+	if e.vehicleDirty == 0 {
 		return
 	}
-	data := withEntityBaseMetadata(e.vehicleMetadata(e.boatDirty), e, true)
-	e.boatDirty = 0
+	data := withEntityBaseMetadata(e.vehicleMetadata(e.vehicleDirty), e, true)
+	e.vehicleDirty = 0
 	s.broadcastEntityMetadata(e.ID, data)
 }
 

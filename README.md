@@ -1013,6 +1013,13 @@ or the end of the loading grace period. On a fresh respawn with no
 movement or Player Loaded message, the first accepted entity click
 and targeted attack follow 60 player frames, even in a frozen world.
 
+A ridden minecart keeps moving on player ticks during `/tick freeze`.
+On a straight unpowered rail, holding forward nudges a slow cart and
+releasing the key lets the rail brake it. A powered activator ejects
+the rider immediately. Other viewers see the empty seat on the next
+tick, before the cart starts shaking. Once empty, the cart waits for
+a world step to count down the damage.
+
 The front player controls the boat paddles. A second rider can take over
 when the driver leaves. The first simulation tick without a player in
 front clears active paddles, including when a mob occupies that seat.

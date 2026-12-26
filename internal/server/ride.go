@@ -152,6 +152,11 @@ func (s *Server) rideVehicle(sess *Session, eid int32, sneaking bool) {
 	// vehicleFirstGood anchors at the mount position — the driver's
 	// first move_vehicle measures its delta from here.
 	veh.VehAnchor = [3]float64{veh.X, veh.Y, veh.Z}
+	// Mirror command and saved mounts. The frozen graph follows the
+	// player entity up to the vehicle and validates the return edge.
+	if body, ok := s.entities.GetPtr(rider); ok {
+		body.Riding = eid
+	}
 	sess.riding.Store(eid)
 	// positionRider seats the rider on mount: the server's player pos
 	// is the seat from the first ride tick, so the seat-follow never
@@ -1044,7 +1049,7 @@ func (s *Server) vehicleHurt(sess *Session, ep *Entity, amount float32) {
 	}
 	name, _ := EntityTypeName(ep.Type)
 	if isBoatEntityName(name) {
-		ep.boatDirty |= fields
+		ep.vehicleDirty |= fields
 	} else {
 		s.broadcastEntityMetadata(ep.ID, ep.vehicleMetadata(fields))
 	}
@@ -1102,7 +1107,7 @@ func (e *Entity) decayVehicleHurt() vehicleMetadataFields {
 // Resolve the front seat when the boat next ticks. Any release and
 // damage decay become part of the same tracker update.
 func (s *Server) boatControlTick(e *Entity) {
-	e.boatDirty |= e.decayVehicleHurt()
+	e.vehicleDirty |= e.decayVehicleHurt()
 	if !e.PaddleL && !e.PaddleR {
 		return
 	}
@@ -1121,7 +1126,7 @@ func (s *Server) vehicleTickStep() {
 			continue
 		}
 		if !ep.Dying && !ep.Dormant {
-			s.flushBoatMetadata(ep)
+			s.flushVehicleMetadata(ep)
 		}
 		// This existing all-entity pass also covers static families
 		// without a mob tracker; earlier family flushes consume the flag.
@@ -1145,7 +1150,12 @@ func (s *Server) vehicleTickStep() {
 		// after the settle's physics move, not the pairing itself. A
 		// hurt boat keeps the eager wobble path below, which owns
 		// SyncCount for the countdown.
-		if name, ok := EntityTypeName(ep.Type); ok && isBoatEntityName(name) {
+		name, _ := EntityTypeName(ep.Type)
+		if name == "minecart" {
+			ep.vehicleDirty |= ep.decayVehicleHurt()
+			continue
+		}
+		if isBoatEntityName(name) {
 			if !ep.Dying && !ep.Dormant {
 				hurt := ep.VehHurtTime > 0 || ep.VehDamage > 0
 				if hurt {
@@ -1293,77 +1303,85 @@ func (s *Server) minecartTickStep() {
 			}
 			ep.TickCount++
 		}
-		if ordinaryVehicle(name) && ep.ExtraNBT != nil {
-			ep.ExtraNBT["HasTicked"] = int8(0)
-		}
-		w := s.dimWorld(e.Dim)
-		ox, oz := ep.X, ep.Z
-		var before minecartTrackStep
-		if s.MinecartImprovements {
-			before = minecartTrackState(ep)
-		}
-		if !ep.NoGravity {
-			ep.MotionY -= 0.08
-		} // Entity.applyGravity
-		// getCurrentBlockPosOrRailBelow: the rail can sit at the cart's
-		// own block pos or one block below.
-		fx, fz := int(math.Floor(ep.X)), int(math.Floor(ep.Z))
-		fy := int(math.Floor(ep.Y))
-		railPos := world.Pos{X: fx, Y: fy, Z: fz}
-		rb := w.GetBlock(railPos)
-		ron, _ := world.StateOwner(rb)
-		if !railBlockNames[ron] {
-			railPos.Y--
-			rb = w.GetBlock(railPos)
-			ron, _ = world.StateOwner(rb)
-		}
-		if railBlockNames[ron] {
-			shape, _ := world.StateProperty(rb, "shape")
-			powered, _ := world.StateProperty(rb, "powered")
-			s.minecartOnRail(ep, w, railPos, ron, shape, powered)
-			if ron == "activator_rail" && powered == "true" {
-				if name == "command_block_minecart" {
-					s.commandMinecartActivate(ep)
-				} else {
-					s.minecartActivatorHit(ep)
-				}
+		s.advanceMinecart(ep, name, true)
+	}
+}
+
+// Frozen player mounts share the same track physics, but their tracker
+// has already run on this frame. Leave its next interval intact.
+func (s *Server) advanceMinecart(ep *Entity, name string, track bool) {
+	if ordinaryVehicle(name) && ep.ExtraNBT != nil {
+		ep.ExtraNBT["HasTicked"] = int8(0)
+	}
+	w := s.dimWorld(ep.Dim)
+	ox, oz := ep.X, ep.Z
+	var before minecartTrackStep
+	if s.MinecartImprovements {
+		before = minecartTrackState(ep)
+	}
+	if !ep.NoGravity {
+		ep.MotionY -= 0.08
+	} // Entity.applyGravity
+	// getCurrentBlockPosOrRailBelow: the rail can sit at the cart's
+	// own block pos or one block below.
+	fx, fz := int(math.Floor(ep.X)), int(math.Floor(ep.Z))
+	fy := int(math.Floor(ep.Y))
+	railPos := world.Pos{X: fx, Y: fy, Z: fz}
+	rb := w.GetBlock(railPos)
+	ron, _ := world.StateOwner(rb)
+	if !railBlockNames[ron] {
+		railPos.Y--
+		rb = w.GetBlock(railPos)
+		ron, _ = world.StateOwner(rb)
+	}
+	if railBlockNames[ron] {
+		shape, _ := world.StateProperty(rb, "shape")
+		powered, _ := world.StateProperty(rb, "powered")
+		s.minecartOnRail(ep, w, railPos, ron, shape, powered)
+		if ron == "activator_rail" && powered == "true" {
+			if name == "command_block_minecart" {
+				s.commandMinecartActivate(ep)
+			} else {
+				s.minecartActivatorHit(ep)
 			}
-		} else {
-			s.minecartOffRail(ep, w, fx, fy, fz)
 		}
-		// An entity-bound command can remove its own cart during activation.
-		if _, exists := s.entities.GetPtr(ep.ID); !exists {
+	} else {
+		s.minecartOffRail(ep, w, fx, fy, fz)
+	}
+	// An entity-bound command can remove its own cart during activation.
+	if _, exists := s.entities.GetPtr(ep.ID); !exists {
+		return
+	}
+	s.minecartYawTail(ep, ox, oz)
+	s.minecartPushPickup(ep, name)
+	// positionRider: every non-player passenger rides welded to
+	// the seat attachment — x/z = the cart's, y = +0.1875
+	// (villagers and wandering traders sit at the lowered 0.0).
+	for _, pid := range ep.Passengers {
+		rp, ok := s.entities.GetPtr(pid)
+		if !ok {
 			continue
 		}
-		s.minecartYawTail(ep, ox, oz)
-		s.minecartPushPickup(ep, name)
-		// positionRider: every non-player passenger rides welded to
-		// the seat attachment — x/z = the cart's, y = +0.1875
-		// (villagers and wandering traders sit at the lowered 0.0).
-		for _, pid := range ep.Passengers {
-			rp, ok := s.entities.GetPtr(pid)
-			if !ok {
-				continue
-			}
-			rname, _ := EntityTypeName(rp.Type)
-			if rname == "player" {
-				continue
-			}
-			seat := 0.1875
-			if rname == "villager" || rname == "wandering_trader" {
-				seat = 0
-			}
-			if rp.X != ep.X || rp.Z != ep.Z || rp.Y != ep.Y+seat {
-				rp.X, rp.Z = ep.X, ep.Z
-				rp.Y = ep.Y + seat
-				rp.PosDirty = true
-				rp.NeedsSync = true
-				s.mobSyncFlush(rp)
-			}
+		rname, _ := EntityTypeName(rp.Type)
+		if rname == "player" {
+			continue
 		}
-		if s.MinecartImprovements {
-			ep.recordMinecartTrackStep(before)
+		seat := 0.1875
+		if rname == "villager" || rname == "wandering_trader" {
+			seat = 0
 		}
+		if rp.X != ep.X || rp.Z != ep.Z || rp.Y != ep.Y+seat {
+			rp.X, rp.Z = ep.X, ep.Z
+			rp.Y = ep.Y + seat
+			rp.PosDirty = true
+			rp.NeedsSync = true
+			s.mobSyncFlush(rp)
+		}
+	}
+	if s.MinecartImprovements {
+		ep.recordMinecartTrackStep(before)
+	}
+	if track {
 		s.mobSyncFlush(ep)
 	}
 }
@@ -1560,8 +1578,8 @@ func moveIntentVec(x, z, yawDeg float64) (float64, float64) {
 		n := math.Sqrt(l)
 		x, z = x/n, z/n
 	}
-	sn := math.Sin(yawDeg * 0.017453292)
-	cs := math.Cos(yawDeg * 0.017453292)
+	angle := float64(float32(yawDeg) * float32(math.Pi/180))
+	sn, cs := float64(mthSin(angle)), float64(mthCos(angle))
 	return x*cs - z*sn, z*cs + x*sn
 }
 
@@ -1751,7 +1769,12 @@ func (s *Server) minecartOnRail(ep *Entity, w *world.World, bp world.Pos, railNa
 func (s *Server) minecartActivatorHit(ep *Entity) {
 	if len(ep.Passengers) > 0 {
 		var mobs []int32
+		var riders []*Session
 		for _, pid := range ep.Passengers {
+			if sess := s.sessionByEntityID(pid); sess != nil && sess.riding.Load() == ep.ID {
+				riders = append(riders, sess)
+				continue
+			}
 			if rp, ok := s.entities.GetPtr(pid); ok {
 				rp.Riding = 0
 				// Entity.removePassenger arms a 60-tick
@@ -1771,19 +1794,27 @@ func (s *Server) minecartActivatorHit(ep *Entity) {
 				s.mobSyncFlush(rp)
 			}
 		}
-		s.sessions.Range(func(_, v any) bool {
-			sess := v.(*Session)
-			if sess.state.Load() == StatePlay && sess.riding.Load() == ep.ID {
+		if len(riders) == 0 {
+			s.broadcastSetPassengers(ep)
+		}
+		for _, sess := range riders {
+			// The passenger sees its exit immediately. Other trackers
+			// receive one empty seat list before the first hurt update.
+			if sess.ver.Protocol == ProtocolVersion {
+				s.dismountOnInput(sess, sess.effectNow())
+			} else {
 				s.dismount(sess)
 			}
-			return true
-		})
-		s.broadcastSetPassengers(ep)
+		}
 	}
 	if ep.VehHurtTime == 0 {
+		if ep.VehHurtDir == 0 {
+			ep.VehHurtDir = 1
+		}
 		ep.VehHurtDir = -ep.VehHurtDir
 		ep.VehHurtTime = 10
 		ep.VehDamage = 50
+		ep.vehicleDirty |= vehicleHurtTime | vehicleHurtDirection | vehicleDamage
 	}
 }
 

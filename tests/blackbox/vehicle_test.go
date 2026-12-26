@@ -1,15 +1,18 @@
 package blackbox
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"net"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -1507,136 +1510,233 @@ func TestMinecartRailParity(t *testing.T) {
 	}
 }
 
-// cartEID waits for the watcher's minecart add_entity, servicing both
-// sockets like boatEID.
-func cartEID(t *testing.T, v *vehPair, window time.Duration) int32 {
-	t.Helper()
-	found := int32(0)
-	poll := func(c net.Conn, pr *protocol.Reader, pw *protocol.Writer, observe bool) {
-		defer c.SetReadDeadline(time.Time{})
-		_ = c.SetReadDeadline(time.Now().Add(30 * time.Millisecond))
-		for {
-			p, err := pr.ReadPacket()
-			if err != nil {
-				return
+// TestMinecartRiderKickParity measures each cart against the driver's
+// play_time. Empty carts advance only on world steps during a freeze.
+func TestMinecartRiderKickParity(t *testing.T) {
+	const lead, rear = "BOATA", "BOATB"
+	tg := requireBlackboxFiles(t, map[string]string{
+		"gamemode": "survival", "command-spam-threshold-seconds": "0",
+		"view-distance": "3", "simulation-distance": "3",
+	}, map[string]string{"ops.json": opsJSONFor(lead, rear)}, func(s *server.Server) {
+		s.GameMode = server.GameModeSurvival
+		s.ViewDistance = 3
+	})
+	defer tg.cleanup()
+	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 160*time.Second)
+			defer cancel()
+			a := compactSaveOpen(t, ctx, host.addr, 776, lead)
+			d := &combatClock{t: t, peer: a}
+			d.freezeAt(3, 21, -60, 30.5, map[[2]int32]bool{{1, 1}: true, {1, 2}: true})
+			b := compactSaveOpen(t, ctx, host.addr, 776, rear)
+			rb := &combatClock{t: t, peer: b}
+			rb.freezeAt(3, 21.5, -60, 33.2, map[[2]int32]bool{{1, 1}: true, {1, 2}: true})
+			if err := b.Move(21.5, -60, 33.2, -90, 0, true); err != nil {
+				t.Fatal(err)
 			}
-			switch int32(p.ID) {
-			case server.IDPlayKeepAliveCB:
-				_ = pw.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-			case server.IDPlayChunkBatchDone:
-				_ = ackChunkBatch(pw)
-			case server.IDPlaySyncPos:
-				if id, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
-					var b protocol.Buffer
-					b.VarInt(id)
-					_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
-				}
-			default:
-				if !observe {
-					continue
-				}
-				if int32(p.ID) == 1 {
-					r := protocol.NewPacketReader(p.Data)
-					eid, _ := r.VarInt()
-					r.UUID()
-					ty, _ := r.VarInt()
-					if n, _ := server.EntityTypeName(ty); n == "minecart" {
-						found = eid
+			d.waitForEntityTicks([2]int32{1, 1}, [2]int32{1, 2})
+			d.command("setblock 20 -61 32 minecraft:redstone_block", "commands.setblock.success")
+			d.command("setblock 20 -60 32 minecraft:activator_rail[shape=east_west,powered=true]", "commands.setblock.success")
+			d.command("fill 21 -60 32 22 -60 32 minecraft:rail[shape=east_west]", "commands.fill.success")
+			d.command("fill 20 -60 34 25 -60 34 minecraft:powered_rail[shape=east_west,powered=false]", "commands.fill.success")
+			d.command("fill 26 -60 34 34 -60 34 minecraft:rail[shape=east_west]", "commands.fill.success")
+			d.advance(2)
+			d.command("scoreboard objectives add railAge minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
+			d.command("scoreboard players set @a railAge 0", "commands.scoreboard.players.set.success.multiple")
+			d.command("scoreboard objectives setdisplay sidebar railAge", "commands.scoreboard.objectives.display.set")
+			var frame [2]int32
+			var ids [2]int32
+			var obs [2][]string
+			var stamps [2][]int32
+			listen := func(i int) func(conformance.Packet) {
+				return func(q conformance.Packet) {
+					r := protocol.NewPacketReader(q.Data)
+					switch q.ID {
+					case server.IDPlayUpdateScore:
+						name, _ := r.String()
+						k, _ := r.String()
+						val, _ := r.VarInt()
+						if name == rear && k == "railAge" {
+							if i == 1 && frame[i] > 0 && val != frame[i]+1 {
+								t.Fatalf("driver frame %d after %d", val, frame[i])
+							}
+							frame[i] = val
+						}
+					case server.IDPlaySpawnEntity:
+						id, _ := r.VarInt()
+						r.Read(16)
+						k, _ := r.VarInt()
+						kind, _ := server.EntityTypeID("minecart")
+						if k == kind {
+							ids[i] = id
+							obs[i] = append(obs[i], "spawn")
+							stamps[i] = append(stamps[i], frame[i])
+						}
+					case server.IDPlayEntityMetadata, server.LatestVersion().IDs.PlaySetPassengers:
+						id, _ := r.VarInt()
+						if id == ids[i] {
+							rest, _ := r.Read(r.Remaining())
+							obs[i] = append(obs[i], fmt.Sprintf("%x/%x", q.ID, rest))
+							stamps[i] = append(stamps[i], frame[i])
+						}
 					}
 				}
 			}
-		}
-	}
-	end := time.Now().Add(window)
-	for time.Now().Before(end) && found == 0 {
-		poll(v.ca, v.pra, v.pwa, false)
-		poll(v.cb, v.prb, v.pwb, true)
-	}
-	if found == 0 {
-		t.Fatalf("no minecart spawn seen within %s", window)
-	}
-	return found
-}
+			d.observe = listen(0)
+			d.extra = []int32{server.IDPlayUpdateScore, server.LatestVersion().IDs.PlaySetPassengers}
+			var tx int32
+			sample := func(i int, id int32) map[string]any {
+				t.Helper()
+				tx++
+				peer := []*conformance.PlayClient{a, b}[i]
+				requestEntityDataBB(t, peer, tx, id)
+				return readEntityDataBB(t, ctx, peer, tx, listen(i))
+			}
+			settle := func(n int64) {
+				t.Helper()
+				d.waitPlayerFrames("railAge", n)
+				sample(0, a.EntityID)
+				sample(1, b.EntityID)
+			}
+			summon := func(pos string) {
+				t.Helper()
+				ids = [2]int32{}
+				obs = [2][]string{}
+				stamps = [2][]int32{}
+				d.command("summon minecraft:minecart "+pos, "commands.summon.success")
+				sample(0, a.EntityID)
+				sample(1, b.EntityID)
+				if ids[0] == 0 || ids[0] != ids[1] {
+					t.Fatalf("cart ids %v events %v", ids, obs)
+				}
+			}
+			mount := func(actor *conformance.PlayClient) string {
+				t.Helper()
+				var p protocol.Buffer
+				p.VarInt(ids[0])
+				p.VarInt(0)
+				p.Byte(0)
+				p.Bool(false)
+				sendChatWirePacket(t, actor, server.IDPlayInteractSB, p.Bytes())
+				var seats protocol.Buffer
+				seats.VarInt(1)
+				seats.VarInt(actor.EntityID)
+				return fmt.Sprintf("6b/%x", seats.Bytes())
+			}
+			expect := func(want ...string) {
+				t.Helper()
+				for i, got := range obs {
+					if !slices.Equal(got, want) {
+						t.Fatalf("viewer %d at %v got %v, want %v", i, stamps[i], got, want)
+					}
+				}
+			}
+			settle(2)
+			summon("20.5 -60 32")
+			seated := mount(a)
+			settle(4)
+			if tag := sample(0, a.EntityID); tag["RootVehicle"] != nil {
+				t.Fatalf("activator kept rider %v", tag["RootVehicle"])
+			}
+			// The driver gets the empty list on ejection. The observer gets
+			// it before damage on the next pass. Neither gets a duplicate.
+			want := []string{"spawn", seated, "6b/00", "63/08010a0901ffffffff0f0a0342480000ff"}
+			expect(want...)
+			start := stamps[0][1]
+			if start <= 0 || !slices.Equal(stamps[0][1:], []int32{start, start, start + 1}) || !slices.Equal(stamps[1][1:], []int32{start, start + 1, start + 1}) {
+				t.Fatalf("ejection frames %v", stamps)
+			}
+			for _, damage := range []string{"63/0801090a0342440000ff", "63/0801080a0342400000ff", "63/0801070a03423c0000ff"} {
+				d.advance(1)
+				settle(2)
+				want = append(want, damage)
+				expect(want...)
+			}
 
-// TestMinecartRiderKickParity pins the two rider-driven rail
-// behaviors: a powered activator_rail ejects its passenger
-// (activateMinecart), and a player rider's forward input kicks a
-// near-stopped cart +0.001/tick while bypassing the unpowered
-// powered_rail brake (getLastClientMoveIntent).
-func TestMinecartRiderKickParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("BOATA", "BOATB"),
-	}, nil)
-	defer targets.cleanup()
-	for _, tag := range []string{"vanilla", "mc-go"} {
-		addr := targets.vanilla
-		if tag == "mc-go" {
-			addr = targets.mcgo
-		}
-		v := joinVehPair(t, addr)
-		drainChunkWindow(t, tag, v.ca, v.pra, v.pwa, 300*time.Millisecond)
-		drainChunkWindow(t, tag, v.cb, v.prb, v.pwb, 300*time.Millisecond)
-		sendCommand(t, v.pwa, "tp @s 21 -60 30.5 -90 0")
-		sendCommand(t, v.pwb, "tp @s 21.5 -60 33.2 -90 0")
-		sendCommand(t, v.pwa, "kill @e[type=minecart]")
-		// Activator eject: powered activator_rail on a redstone block.
-		sendCommand(t, v.pwa, "setblock 20 -61 32 minecraft:redstone_block")
-		sendCommand(t, v.pwa, "setblock 20 -60 32 minecraft:activator_rail[shape=east_west,powered=true]")
-		for x := 21; x <= 22; x++ {
-			sendCommand(t, v.pwa, fmt.Sprintf("setblock %d -60 32 minecraft:rail[shape=east_west]", x))
-		}
-		// Rider kick: a dead powered_rail run that normally brakes a
-		// cart dead — the intent kick skips that brake.
-		for x := 20; x <= 25; x++ {
-			sendCommand(t, v.pwa, fmt.Sprintf("setblock %d -60 34 minecraft:powered_rail[shape=east_west,powered=false]", x))
-		}
-		for x := 26; x <= 34; x++ {
-			sendCommand(t, v.pwa, fmt.Sprintf("setblock %d -60 34 minecraft:rail[shape=east_west]", x))
-		}
-		time.Sleep(400 * time.Millisecond)
-
-		// Leg A: mount the activator cart via right-click interact —
-		// the powered rail ejects within a tick and stamps
-		// DATA_ID_DAMAGE=50 (activateMinecart is isVehicle-gated, so
-		// the ~50-decaying damage metadata + cleared RootVehicle
-		// prove mount AND eject).
-		sendCommand(t, v.pwa, `summon minecraft:minecart 20.5 -60 32 {Tags:["ac"]}`)
-		acEID := cartEID(t, v, 3*time.Second)
-		sendInteractEntity(v.pwa, acEID)
-		o := vehWatch(t, v, true, acEID, 2*time.Second)
-		if o.floatMax[10] < 45 {
-			t.Fatalf("%s: activator never stamped damage (meta %v)", tag, o.floatMax)
-		}
-		// The eject clears the rider's RootVehicle — player passengers
-		// never appear in the vehicle's Passengers NBT, so the mount
-		// state is read off the rider instead.
-		if _, riding := dataGetFloat(t, v, "data get entity @e[type=player,name=BOATA,limit=1] RootVehicle"); riding {
-			t.Fatalf("%s: activator rail did not eject the rider", tag)
-		}
-
-		// Leg B: mount the dead-powered-rail cart and hold forward —
-		// the intent kick launches it past the brake run. Player B
-		// rides (A's 60-tick boardingCooldown from the leg-A eject
-		// would block a fresh mount for 3s).
-		sendCommand(t, v.pwa, `summon minecraft:minecart 21.5 -60 34 {Tags:["bc"]}`)
-		bcEID := cartEID(t, v, 3*time.Second)
-		sendInteractEntity(v.pwb, bcEID)
-		time.Sleep(400 * time.Millisecond)
-		if _, ok := dataGetFloat(t, v, "data get entity @e[type=player,name=BOATB,limit=1] RootVehicle"); !ok {
-			t.Fatalf("%s: interact never mounted cart bc", tag)
-		}
-		sendPlayerInput(v.pwb, 0x01) // forward, rider yaw -90 -> +X
-		time.Sleep(3500 * time.Millisecond)
-		sendPlayerInput(v.pwb, 0x00)
-		bx, _ := dataGetFloat(t, v, "data get entity @e[type=minecart,tag=bc,limit=1] Pos[0]")
-		// +0.001/tick kick on the 0.96 slowdown — a multi-block creep
-		// vs dead stop without input.
-		if bx < 21.8 {
-			t.Fatalf("%s: rider input never moved the cart (x=%.4f)", tag, bx)
-		}
-		t.Logf("%s: activator eject ok; rider-kick cart at %.4f", tag, bx)
-		v.ca.Close()
-		v.cb.Close()
+			summon("21.5 -60 34")
+			seated = mount(b)
+			settle(8)
+			expect("spawn", seated)
+			if sample(1, b.EntityID)["RootVehicle"] == nil {
+				t.Fatal("second cart never mounted")
+			}
+			// Query on either side of an input. Each receipt carries the last
+			// observed driver score so even a split burst bounds the action.
+			type state struct {
+				age  int32
+				x, v float64
+			}
+			read := func() state {
+				t.Helper()
+				raw := sample(1, ids[1])
+				pos, vel := entityVectorBB(t, raw, "Pos"), entityVectorBB(t, raw, "Motion")
+				if pos[1] != -59.9375 || pos[2] != 34.5 || vel[1] != 0 || vel[2] != 0 {
+					t.Fatalf("off track %v %v", pos, vel)
+				}
+				return state{frame[1], pos[0], vel[0]}
+			}
+			first := read()
+			if first.x != 21.5 || first.v != 0 {
+				t.Fatalf("idle cart moved %v", first)
+			}
+			sendChatWirePacket(t, b, server.IDPlayPlayerInputSB, []byte{1})
+			points := []state{read()}
+			for _, n := range []int64{2, 8, 22, 40, 70} {
+				// Include paced world steps. A mounted cart still advances only once.
+				if n == 22 {
+					d.advance(3)
+				}
+				last := points[len(points)-1]
+				if delay := int64(points[0].age-last.age) + n; delay > 0 {
+					d.waitPlayerFrames("railAge", delay)
+				}
+				points = append(points, read())
+			}
+			release := points[len(points)-1]
+			sendChatWirePacket(t, b, server.IDPlayPlayerInputSB, []byte{0})
+			points = append(points, read())
+			settle(6)
+			stopped := read()
+			points = append(points, stopped)
+			expect("spawn", seated)
+			if stopped.v != 0 || stopped.x < 21.8 || sample(1, b.EntityID)["RootVehicle"] == nil {
+				t.Fatalf("stopped %v, samples %v", stopped, points)
+			}
+			// Compare all observations to a single press/release pair. For
+			// straight track the kick precedes the three-quarter displacement,
+			// then rolling drag applies. Braking is active only after release.
+			matches := func(on, off int32) bool {
+				x, v := 21.5, 0.
+				age := first.age
+				for _, p := range points {
+					for ; age < p.age; age++ {
+						if age >= on && age < off && v*v < .01 {
+							v += .001
+						} else if v < .03 {
+							v = 0
+						} else {
+							v *= .5
+						}
+						x += .75 * v
+						v *= .997
+					}
+					if math.Abs(p.x-x) > 1e-11 || math.Abs(p.v-v) > 1e-13 {
+						return false
+					}
+				}
+				return true
+			}
+			for on := first.age; on <= points[0].age; on++ {
+				for off := release.age; off <= points[len(points)-2].age; off++ {
+					if off-on >= 70 && matches(on, off) {
+						t.Logf("driver frames %d..%d, stopped at %.12f", on, off, stopped.x)
+						return
+					}
+				}
+			}
+			t.Fatalf("cart frames after %+v: %+v", first, points)
+		})
 	}
 }
 
