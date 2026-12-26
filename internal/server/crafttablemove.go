@@ -156,11 +156,23 @@ func (s *Server) moveTableResult(sess *Session, w *openWindow, button byte, mode
 			}
 			s.setCarriedLocked(sess, cur)
 		case 1:
+			// A Shift-click processes a preview before testing room.
+			// With no room the processed map remains in the result slot.
+			preview := out
 			s.cartographyApplyPost(sess, &out)
 			overflow = sess.moveTableStorage(out, slotOffhand-1, slotMainStart, touched)
 			credit -= overflow.Count
 			if credit == 0 {
+				if preview.MapPost != 0 {
+					w.craft.slots[craftTableResult] = out
+					*touched = append(*touched, craftTableResult)
+				}
 				return
+			}
+			// A successful quick craft processes the original preview again.
+			// The inventory keeps the first ID. Both maps enter saved data.
+			if preview.MapPost != 0 {
+				s.cartographyApplyPost(sess, &preview)
 			}
 		case 2:
 			hand, ok := inventorySwapSlot(button)

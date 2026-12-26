@@ -133,6 +133,63 @@ func TestTableInputRevisionWrap(t *testing.T) {
 	}
 }
 
+func TestMapCraftingTableCapacity(t *testing.T) {
+	for _, blocked := range []bool{true, false} {
+		s, p, w := openShelfTable(t)
+		id := s.maps.create(p.dimension().name, 16, -42)
+		if id != 0 {
+			t.Fatalf("first map %d", id)
+		}
+		base := ItemStack{ID: world.ItemIDs["filled_map"], Count: 1, MapID: id + 1}
+		for i := 1; i <= 9; i++ {
+			w.craft.slots[i] = ItemStack{ID: world.ItemIDs["paper"], Count: 2}
+		}
+		w.craft.slots[5] = base
+		s.refreshTableResult(p, w.craft)
+		preview := base
+		preview.MapPost = mapPostScale
+		result := base
+		result.MapID++
+		if w.craft.slots[0] != preview {
+			t.Fatalf("preview %+v", w.craft.slots[0])
+		}
+		for i := slotMainStart; i < slotOffhand; i++ {
+			p.inv[i] = ItemStack{ID: world.ItemIDs["quartz"], Count: 64}
+		}
+		shift := func(btn byte) { s.routeClickContainer(p, clickWindowPacket(t, p, w.id, 0, btn, 1)) }
+		next := int64(3)
+		if blocked {
+			next = 2
+			untouched := w.craft.slots
+			untouched[0] = result
+			inventory := p.inv
+			p.windowState = 32767
+			for _, btn := range []byte{0, 1} {
+				shift(btn)
+				if w.craft.slots != untouched || p.inv != inventory || p.windowState != 0 || s.maps.next != next {
+					t.Fatalf("blocked shift %d: output %+v, state %d, next %d", btn, w.craft.slots[0], p.windowState, s.maps.next)
+				}
+			}
+		}
+		p.inv[slotOffhand-1] = ItemStack{}
+		shift(0)
+		if got := p.inv[slotOffhand-1]; got != result || !w.craft.slots[0].Empty() || !w.craft.slots[5].Empty() || s.maps.next != next {
+			t.Fatalf("blocked=%v: got %+v, output %+v, center %+v, next %d", blocked, got, w.craft.slots[0], w.craft.slots[5], s.maps.next)
+		}
+		for _, i := range []int{1, 2, 3, 4, 6, 7, 8, 9} {
+			if w.craft.slots[i].Count != 1 {
+				t.Fatalf("paper in %d: %+v", i, w.craft.slots[i])
+			}
+		}
+		for id := int32(1); id < int32(next); id++ {
+			md, ok := s.maps.get(id)
+			if !ok || md.scale != 1 || md.dimension != p.dimension().name || s.maps.dirty[id].revision != md.revision || md.revision == 0 {
+				t.Fatalf("derived map %d: present %v, scale %d, save revision %d", id, ok, md.scale, md.revision)
+			}
+		}
+	}
+}
+
 func TestTableResultRefusal(t *testing.T) {
 	s, p, w := openShelfTable(t)
 	shelf := w.craft.slots[0]

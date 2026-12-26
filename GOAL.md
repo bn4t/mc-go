@@ -652,6 +652,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestNautilusNativeHandoff` checks aquatic mount menus across
       owner and equipment changes in a vanilla → Go → vanilla transfer.
       `TestCartographyParity` requires map IDs 0 and 6 in player slots.
+      `TestMapResultSpaceParity` and `TestMapResultBundleParity` check
+      blocked and successful scaling, both allocated IDs, the scale limit
+      and the bundle cursor.
       `TestExplorerMapCraftingParity` checks paper ring and table previews
       with two marker types shared across copies. `TestExplorerMapInventoryWireParity`
       checks a saved pixel plane, marker types, offsets and rotation.
@@ -37875,3 +37878,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMapUseAtTableParity` checks 54 steps across the six menus. Each starts with three empty maps and a dozen quartz. Two Creative uses and three Survival uses allocate IDs 0 through 29 across the six players. The final exchange verifies the stack held during both the second and last Survival uses. `TestBackgroundInventorySnapshot` checks the 32767 wrap and pending changes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are scripted main-hand checks. Offhand use in an open menu, a full inventory and save handoff need separate evidence.
+
+## Slice — crafting table map IDs with and without space (2026-12-26)
+
+- **Measured** A blocked number key and a mismatched cursor left ID 0 pending. The first blocked Shift-click produced ID 1 without consuming the paper or center map. Repeating it was silent. A fresh successful Shift-click stored ID 2 and allocated ID 3. Reusing ID 3 in a paper ring worked, while a yet unallocated ID did not.
+- **Implemented** The table processes a scaling preview before the storage check. Refusal leaves that processed stack in the result slot. A successful quick craft processes the original preview again, keeping the first new stack in inventory. Resuming a processed result allocates no further ID.
+- **Pinned** `TestMapResultSpaceParity` compares 28 checkpoints, including both buttons, direct pickup, the second ID and scale four. `TestMapResultBundleParity` checks 14 more through pickup, swap refusal and putting ID 4 into a bundle. Both digests include ordered slot and cursor bodies. `TestMapCraftingTableCapacity` verifies the input counts, revision wrap, map scales and dirty save records.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover scaling at a crafting table. They do not establish all cartography table transfers or a cold read of the extra map.

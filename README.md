@@ -2561,6 +2561,11 @@ beyond the map edge. An active explorer marker prevents scaling a copy
 with a ring of paper. A cartography table still offers scaling. Terrain
 changes made with a map in either hand persist in its native record.
 A locked copy keeps its original pixels.
+
+When scaling a map with a ring of paper, Shift-clicking with no space
+leaves the scaled map in the result slot. Making room and trying again
+transfers that same map. With room on the first Shift-click, a second
+map ID is also allocated and the first goes to the player.
 On Linux and macOS, completed native saves check the world filesystem and
 notify connected 26.2 operators with permission level 3 or higher when
 available space falls below 64 MiB. Each notification uses the current operator list,
