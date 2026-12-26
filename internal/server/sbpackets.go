@@ -1077,6 +1077,9 @@ func (s *Server) handleMoveVehicle(sess *Session, p protocol.Packet) {
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_vehicle_movement"))
 		return
 	}
+	if s.awaitingPlayerTeleport(sess) || sess.ver.Protocol == ProtocolVersion && !sess.clientTerrainReady() {
+		return
+	}
 	vid := sess.riding.Load()
 	if vid == 0 {
 		return

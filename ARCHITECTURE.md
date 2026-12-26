@@ -2770,6 +2770,12 @@ the existing dimension-change lifecycle and preserve rotation when the command
 does not supply a replacement. Explicit source frames must not depend on legacy
 temporary session-dimension swaps.
 
+Each 776 position sync records the resolved destination and connection
+frame. After packet validation and terrain admission, pending movement
+can update the look while leaving the travel and collision state untouched.
+Vehicle movement checks the pending sync before driver authority. Movement
+after more than 20 frames resends the absolute destination with the current
+look and a fresh ID. Only a matching confirmation admits further travel.
 
 Real Java player head tracking runs on admitted player ticks independently of
 world freeze. Packed head-yaw changes fan out to tracked observers; unchanged

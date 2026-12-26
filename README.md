@@ -1405,6 +1405,12 @@ matching position confirmation.
 Command teleports between dimensions carry the current cooldown in Respawn.
 Respawn after death clears it from the new player body and its save.
 
+After a teleport, the player can turn while the server waits for the
+client to confirm the new position. Old position and ground reports are
+ignored. If movement arrives after more than 20 player ticks without
+confirmation, the server sends the destination again with a new ID.
+This also applies when the client reports vehicle movement.
+
 For a stationary player teleported into open air by a same-dimension
 command, observers see a grounded position followed by an airborne one.
 The next absolute update follows 802 player frames later. The first

@@ -76,6 +76,10 @@ type Session struct {
 	// teleportNext issues Synchronize Player Position ids; the spawn
 	// teleport is 1, server-initiated teleports count up from there.
 	teleportNext atomic.Int32
+	// A late movement frame retries the outstanding absolute destination.
+	// These fields are owned by the simulation, like locTicks.
+	teleportFrame  int32
+	teleportTarget [3]float64
 	// The per-player respawn and death records are guarded by posMu.
 	respawn   playerRespawnPoint
 	lastDeath playerDeathLocation

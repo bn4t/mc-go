@@ -872,6 +872,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       rejection is wire-pinned before authority gates. Player pose and movement use
       positioned collision shapes, measured fit tolerances and effective scale; spectator UUID teleport
       copies target position/orientation and crosses dimensions (wire-pinned).
+      `TestTeleportPendingMovementParity` checks four player movement
+      forms, vehicle movement, quiet waits and late retries while frozen.
+      `TestPendingTeleportRetryAndLook` covers the tick 20/21 boundary
+      and confirms a superseded ID cannot release the newer correction.
       `TestRosterDepartureParity` compares close, kick and replacement
       from nearby and distant clients, including profile removal order.
       A tracked peer closing on protocol 775 has the same packet order
@@ -36392,3 +36396,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPlayerDamageRulesParity` compares health, damage type, command feedback and exact packet order for 30 attempts with independent cooldown windows. `TestPlayerDamageRuleLandingParity` checks 20, 11 and 11 health after three consecutive drops and a 1,200 cm increase each time. `TestPlayerDamageRulesMobControlParity` checks four fresh cows at 10 then 9 health. `TestPlayerDamageRuleHurtWindow` covers a rejected stronger hit before and during a valid cooldown.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Custom damage types and replacement data pack tags remain outside this comparison. The stock client's separate pre-confirmation movement report needs its own test.
+
+## Slice — Keep pre-confirmation movement out of landing and travel (2026-12-26)
+
+- **Measured** An unmodified 26.2 client reported its previous ground position between a teleport and its confirmation. On the previous Go build the report caused a fall hit before a second on landing. Two connections to vanilla showed the player staying at the new position, retaining a reported look of 77° and 90° after wrapping and clamping. More than 20 connection ticks after a teleport, the next movement caused another absolute sync with the preceding look. A quiet wait produced no retry. The 26.2 movement handlers validate numeric fields first.
+- **Implemented** Remember the resolved destination and the connection frame of each sync. Preserve rotation updates without calling movement hooks or applying travel or ground reports while the teleport is pending. Retry on a valid late movement or vehicle report. Use the latest confirmation for movement admission.
+- **Pinned** `TestTeleportPendingMovementParity` checks twelve two-client cases with a frozen world. The actor queues movement and a query before acknowledging any sync. The controller advances player frames independently. Both servers return the same position, rotation, distance, health and exact sync bodies and accept the next confirmed move. `TestPendingTeleportRetryAndLook` checks a relative command destination, the 20/21 boundary, stale confirmation, unchanged velocity and observer look. `TestPlayerNumbersKeepSharedHookResultValidation` now exercises the same proposal on both sides of a plugin correction receipt.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Other corrections, mounted transitions and concurrent dimension changes need broader coverage.

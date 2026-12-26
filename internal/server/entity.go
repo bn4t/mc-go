@@ -1341,6 +1341,16 @@ func (m *Manager) updatePlayerPose(id int32, x, y, z float64, yaw, pitch float32
 	return m.updatePose(id, x, y, z, yaw, pitch, true, trackBody, onGround, retainMotion, impulse)
 }
 
+// setPendingPlayerRotation leaves the ongoing support or airborne
+// motion and the tracker's position baseline untouched.
+func (m *Manager) setPendingPlayerRotation(owner *Session, yaw, pitch float32) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e := m.byID[owner.entityID.Load()]; e != nil && e.javaPlayer == owner {
+		e.Yaw, e.Pitch, e.HeadYaw = yaw, pitch, yaw
+	}
+}
+
 func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, playerCommit, trackBody, onGround, retainMotion bool, impulse [3]float64) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()

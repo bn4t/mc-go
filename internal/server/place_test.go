@@ -311,7 +311,10 @@ func TestHeldAndCreativeSlot(t *testing.T) {
 // real packets through a full play session.
 func TestPlaceFlowOverWire(t *testing.T) {
 	s := New("unused")
-	pr, pw := joinPlayPipe(t, s, "Builder")
+	c, pr, pw := joinPlay(t, s, "Builder")
+	defer c.Close()
+	confirmSpawnTeleport(t, pr, pw)
+	drainJoinBurst(t, pr)
 
 	// Stand next to the target in the flat world (spawn is at y=-60);
 	// reach is enforced from the eye position.

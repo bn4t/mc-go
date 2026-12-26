@@ -98,8 +98,31 @@ func TestPlayerNumbersKeepSharedHookResultValidation(t *testing.T) {
 	if sess.closing.Load() || calls != 1 || x != .5 || entity.X != .5 {
 		t.Fatal("plugin-produced invalid destination changed existing correction policy")
 	}
+	// The rejected hook result issued a position correction. A new
+	// proposal only reaches the hook once that correction is confirmed.
+	var ticket int32
+	for _, packet := range readPumpQueue(t, sess) {
+		if packet.ID != IDPlaySyncPos {
+			continue
+		}
+		id, err := protocol.NewPacketReader(packet.Data).VarInt()
+		if err != nil || id <= 0 || ticket != 0 {
+			t.Fatalf("unexpected correction %x", packet.Data)
+		}
+		ticket = id
+	}
+	if ticket == 0 {
+		t.Fatal("invalid destination was not corrected")
+	}
 	inject = false
-	s.handleMove(sess, playerNumbersPacketForUnit(sess, 1, [3]float64{math.Inf(1), 10, .5}, 0, 0))
+	proposal := playerNumbersPacketForUnit(sess, 1, [3]float64{math.Inf(1), 10, .5}, 0, 0)
+	s.handleMove(sess, proposal)
+	x, _, _, _, _, _ = sess.Pos()
+	if calls != 1 || x != .5 || entity.X != .5 || sess.closing.Load() {
+		t.Fatal("pending correction allowed a move hook or changed position")
+	}
+	s.routeTeleportConfirm(sess, protocol.Packet{ID: IDPlayTeleportConfirmSB, Data: protocol.AppendVarInt(nil, ticket)})
+	s.handleMove(sess, proposal)
 	x, _, _, _, _, _ = sess.Pos()
 	if sess.closing.Load() || calls != 2 || x != 1.5 || entity.X != 1.5 {
 		t.Fatal("coordinate infinity/plugin retargeting no longer follows shared validation")

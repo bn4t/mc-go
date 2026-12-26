@@ -870,6 +870,7 @@ func TestSprintDrainsHungerOverMovement(t *testing.T) {
 	s.GameMode = GameModeSurvival
 	c, pr, pw := joinPlay(t, s, "Sprinter")
 	defer c.Close()
+	confirmSpawnTeleport(t, pr, pw)
 	drainJoinBurst(t, pr)
 	drainToQuiet(t, pr)
 	sess := s.findSessionByName("Sprinter")

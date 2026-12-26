@@ -203,6 +203,7 @@ func TestSimulationNetworkMovementTeleportDropAndLeaveShareOwner(t *testing.T) {
 	stopTicks := s.startRuntimeTicks()
 	t.Cleanup(stopTicks)
 	client, reader, writer := joinPlay(t, s, "Concurrent")
+	confirmSpawnTeleport(t, reader, writer)
 	drainJoinBurst(t, reader)
 	readDone := make(chan struct{})
 	go func() {

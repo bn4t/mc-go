@@ -485,6 +485,23 @@ func TestTeleportConfirmTracked(t *testing.T) {
 	}
 }
 
+// Confirm the actual opening synchronization before testing post-join
+// movement. The profile burst follows this packet on the play stream.
+func confirmSpawnTeleport(t *testing.T, pr *protocol.Reader, pw *protocol.Writer) {
+	t.Helper()
+	sync, err := waitPacket(t, pr, IDPlaySyncPos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := protocol.NewPacketReader(sync.Data).VarInt()
+	if err != nil || id != 1 {
+		t.Fatalf("spawn teleport id %d, error %v", id, err)
+	}
+	if err := pw.WritePacket(IDPlayTeleportConfirmSB, protocol.AppendVarInt(nil, id)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func sendPosRot(t *testing.T, pw *protocol.Writer, x, y, z float64, yaw, pitch float32, ground bool) {
 	t.Helper()
 	var b protocol.Buffer
@@ -598,6 +615,7 @@ func TestMovementUpdatesPos(t *testing.T) {
 	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := joinPlay(t, s, "Mover")
 	defer c.Close()
+	confirmSpawnTeleport(t, pr, pw)
 	drainJoinBurst(t, pr)
 	finishJoin(t, s, pr, pw)
 	next := movementPackets(pr, pw)
@@ -804,6 +822,7 @@ func TestChunkStreamingOnMove(t *testing.T) {
 	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := joinPlay(t, s, "Walker")
 	defer c.Close()
+	confirmSpawnTeleport(t, pr, pw)
 	drainJoinBurst(t, pr)
 	finishJoin(t, s, pr, pw)
 	next := movementPackets(pr, pw)

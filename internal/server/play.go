@@ -416,6 +416,16 @@ func (s *Server) handleMove(sess *Session, p protocol.Packet) {
 		return
 	}
 	yaw, pitch = javaPlayerRotation(yaw, pitch)
+	if s.awaitingPlayerTeleport(sess) {
+		if hasRotation {
+			// Turning during the wait must not apply travel, collision,
+			// exhaustion, statistics or move hooks.
+			px, py, pz, _, _, ground := sess.Pos()
+			sess.setPos(px, py, pz, yaw, pitch, ground)
+			s.entities.setPendingPlayerRotation(sess, yaw, pitch)
+		}
+		return
+	}
 	s.applyPlayerMoveOwned(sess, frontend.Movement{
 		X: x, Y: y, Z: z, Yaw: yaw, Pitch: pitch, OnGround: flags&0x01 != 0,
 	})
@@ -911,6 +921,15 @@ func (s *Server) sendSyncPosRelative(sess *Session, x, y, z float64, dyaw, dpitc
 // sendSyncPosFlags sends a position sync with explicit Relative flags.
 func (s *Server) sendSyncPosFlags(sess *Session, x, y, z float64, yaw, pitch float32, flags int32) error {
 	id := sess.teleportNext.Add(1) - 1
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.teleportFrame = sess.locTicks
+		sess.teleportTarget = [3]float64{x, y, z}
+		// Command teleports have already committed the absolute pose.
+		if flags&7 != 0 {
+			ax, ay, az, _, _, _ := sess.Pos()
+			sess.teleportTarget = [3]float64{ax, ay, az}
+		}
+	}
 	var b protocol.Buffer
 	b.VarInt(id)
 	b.Double(x)
@@ -927,19 +946,21 @@ func (s *Server) sendSyncPosFlags(sess *Session, x, y, z float64, yaw, pitch flo
 
 func (s *Server) sendSyncPos(sess *Session, x, y, z float64) error {
 	_, _, _, yaw, pitch, _ := sess.Pos()
-	id := sess.teleportNext.Add(1) - 1
-	var b protocol.Buffer
-	b.VarInt(id)
-	b.Double(x)
-	b.Double(y)
-	b.Double(z)
-	b.Double(0) // velocity x
-	b.Double(0) // velocity y
-	b.Double(0) // velocity z
-	b.Float(yaw)
-	b.Float(pitch)
-	b.Int(0) // teleport flags: absolute
-	return sess.write(sess.ids().PlaySyncPos, b.Bytes())
+	return s.sendSyncPosFlags(sess, x, y, z, yaw, pitch, 0)
+}
+
+// A pending teleport suppresses position and ground claims, including
+// the last pre-teleport position still in flight from the client. Retry
+// only on a movement packet, using the look before that packet.
+func (s *Server) awaitingPlayerTeleport(sess *Session) bool {
+	if sess.ver.Protocol != ProtocolVersion || !teleportPending(sess) {
+		return false
+	}
+	if sess.locTicks-sess.teleportFrame > 20 {
+		dest := sess.teleportTarget
+		_ = s.sendSyncPos(sess, dest[0], dest[1], dest[2])
+	}
+	return true
 }
 
 // SendPlayDisconnect kicks a play-stage session with a plain-text reason.

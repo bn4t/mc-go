@@ -298,6 +298,7 @@ func TestForgetChunkOnFarMove(t *testing.T) {
 	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := joinPlay(t, s, "Walker")
 	defer c.Close()
+	confirmSpawnTeleport(t, pr, pw)
 	drainJoinBurst(t, pr)
 	finishJoin(t, s, pr, pw)
 	next := movementPackets(pr, pw)
