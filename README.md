@@ -74,6 +74,10 @@ With the locator bar enabled, the joining player sees nearby positions,
 more distant chunks and bearings for players over 332 blocks away.
 Waypoints appear before the opening inventory. Leaving clears the marker
 before the profile disappears, including while the world is frozen.
+On a dimension change, the traveler loses the old bodies and markers
+after the respawn packet. The first nearby marker in the destination
+shows a chunk. It gains a precise position after the position sync.
+The traveler sees nearby players spawn on the first accepted movement.
 `/waypoint modify` refreshes an existing marker immediately. Hex colors
 accept three or six digits. Resetting the color restores the team color
 when present. Switching `locator_bar` off clears the markers, and switching

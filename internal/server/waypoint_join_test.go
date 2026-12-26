@@ -43,6 +43,34 @@ func TestWaypointWithdrawal(t *testing.T) {
 	})
 }
 
+func TestWaypointArrivalView(t *testing.T) {
+	s := simulationTestServer(t)
+	v := entityViewer(t, s, 776, "Traveler")
+	s.simulationAction(func() {
+		v.changingDimension = true
+		v.centerSet = false
+		if s.wpChunkVisible([2]int32{}, v) {
+			t.Fatal("destination visible before the new view center")
+		}
+		s.sendCenterChunk(v, 0, 0)
+		if !s.wpChunkVisible([2]int32{}, v) || s.wpChunkVisible([2]int32{100, 0}, v) {
+			t.Fatal("wrong destination view after center")
+		}
+		const peer int32 = 257
+		v.setTracked(peer, true)
+		v.wpConns = map[int32]*wpConn{peer: {uuid: offlineUUID("Left"), style: "example:old", kind: wpKindVec3i}}
+		_ = entityPackets(t, v)
+		for range 2 {
+			s.untrackAll(v)
+			s.wpClearReceiver(v)
+		}
+		packets := entityPackets(t, v)
+		if len(packets) != 2 || packets[0].id != v.ids().PlayRemoveEntity || !bytes.Equal(packets[0].data, encodeRemove(peer)) || packets[1].id != v.ids().PlayWaypoint || v.tracksEntity(peer) || len(v.wpConns) != 0 {
+			t.Fatalf("old dimension cleanup %v", packets)
+		}
+	})
+}
+
 func TestWaypointHex(t *testing.T) {
 	for input, want := range map[string]string{
 		"123": "#112233", "1A5": "#11AA55", "000": "#000000",

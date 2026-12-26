@@ -308,6 +308,15 @@ func (s *Server) wpIgnore(src wpSource, r *Session, rx, ry, rz float64) bool {
 // chunk, radius clamp(requestedViewDistance, 2, serverViewDistance),
 // chessboard distance.
 func (s *Server) wpChunkVisible(chunk [2]int32, r *Session) bool {
+	// A traveler's first destination markers precede the new view center.
+	if r.changingDimension {
+		r.sentMu.Lock()
+		centered := r.centerSet
+		r.sentMu.Unlock()
+		if !centered {
+			return false
+		}
+	}
 	rx, _, rz, _, _, _ := r.Pos()
 	rcx, rcz := int32(math.Floor(rx))>>4, int32(math.Floor(rz))>>4
 	vd := r.viewRadius(s.currentViewDistance())

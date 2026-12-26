@@ -377,8 +377,14 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 	// Portal callers set that cooldown before starting the transfer.
 	sess.changingDimension = true
 	windowErr := s.moveToDimension(sess, dst, x, y, z, yaw, pitch, groundedArrival, false, func() {
-		s.fireChangedDimension(sess, old.name, dst.name)
 		_ = s.sendRespawn(sess, dst, int32(sess.portalCooldownTicks), 3)
+		if sess.ver.Protocol == ProtocolVersion {
+			// Respawn still has a removal for each old pairing. Marker
+			// removals follow the bodies, before the new position arrives.
+			s.untrackAll(sess)
+			s.wpClearReceiver(sess)
+			s.waypointPlayerMoved(sess)
+		}
 		if flags != 0 {
 			_ = s.sendSyncPosFlags(sess, x, y, z, syncYaw, syncPitch, flags)
 		} else {
@@ -393,6 +399,7 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 		}
 		_ = s.sendHealth(sess)
 	})
+	s.fireChangedDimension(sess, old.name, dst.name)
 	if windowErr == nil && groundedArrival {
 		sess.scheduleTeleportTravelMotion(x, y, z)
 	}
@@ -403,9 +410,9 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 }
 
 // moveToDimension updates ownership and tracking, synchronizes arrival, then
-// streams the destination window. Death returns can introduce the new body
-// to destination trackers immediately while pairing its view on movement.
-func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, groundedArrival, deferDestinationPairs bool, sendArrival func()) error {
+// streams the destination window. Both native travel and death returns
+// introduce the body to residents before pairing its own view on movement.
+func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64, yaw, pitch float32, groundedArrival, fromDeath bool, sendArrival func()) error {
 	old := sess.dimension()
 	eid := sess.entityID.Load()
 	from := old.name
@@ -413,12 +420,21 @@ func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64,
 	sess.setPos(x, y, z, yaw, pitch, groundedArrival)
 	s.entities.Update(eid, x, y, z, yaw, pitch, false)
 	s.entities.SetDimension(eid, dst.name)
-	// Old-dimension residents drop the traveler; the client's own
-	// tracker resets with Respawn.
+	// Residents lose the departing player's body before its marker.
 	s.broadcastEntityRemoveIn(old.name, sess, []int32{eid})
-	sess.trackMu.Lock()
-	sess.trackedEnts = nil
-	sess.trackMu.Unlock()
+	travel := !fromDeath && sess.ver.Protocol == ProtocolVersion
+	deferDestinationPairs := fromDeath || travel
+	if travel {
+		s.wpRetireSource(eid)
+		sess.wpSourceWithdrawn = false
+	} else {
+		sess.trackMu.Lock()
+		sess.trackedEnts = nil
+		sess.trackMu.Unlock()
+	}
+	sess.sentMu.Lock()
+	sess.centerSet = false
+	sess.sentMu.Unlock()
 
 	sendArrival()
 
@@ -428,9 +444,6 @@ func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64,
 		sess.deferChunkPairing = true
 		sess.lastTrackSect = sectOf(x, y, z)
 	}
-	sess.sentMu.Lock()
-	sess.centerSet = false
-	sess.sentMu.Unlock()
 	scx, scz := int(math.Floor(x))>>4, int(math.Floor(z))>>4
 	s.sendCenterChunk(sess, scx, scz)
 	windowErr := s.sendWindow(sess, scx, scz)
@@ -452,6 +465,16 @@ func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64,
 	}
 	if e, ok := playerEntity(sess); ok {
 		s.broadcastEntitySpawnIn(dst.name, sess, e)
+		if travel {
+			// Register the destination view after the body. A player can
+			// transmit as both a registered receiver and a living source.
+			// These are separate TRACKs, even for an unchanged bearing.
+			if s.mobAttr(&e, "player", "waypoint_receive_range", 0) > 0 {
+				s.wpVisitPlayer(sess, true)
+				s.wpRemakeConnections(&e)
+			}
+			s.wpRemakeConnections(&e)
+		}
 	}
 	return windowErr
 }
