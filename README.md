@@ -2250,6 +2250,10 @@ The firework and player hurt sound probes wait for a positive
 `minecraft.custom:minecraft.play_time` score before using it as a clock.
 They can run with the level frozen because player frames still advance.
 The sound probe checks both listeners and the result of each hit.
+The mob sound test waits for the summon and a matching selector. It
+captures each hit through its command reply and steps the world 12
+ticks before the kill. It also exercises four fish and a small sulfur
+cube.
 
 Differential blackbox tests boot mc-go and the vanilla jar and compare wire
 behavior using scripted protocol clients. The suite also exercises mc-go

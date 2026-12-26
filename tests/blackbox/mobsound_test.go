@@ -117,32 +117,29 @@ func voiceSounds(lines []string) []voiceSound {
 	return out
 }
 
-// TestMobHurtDeathSoundParity asserts every summonable mob's hurt and
-// death voice against vanilla: a 1-point mob_attack plays the type's
+// TestMobHurtDeathSoundParity compares 42 types on a frozen clock.
+// A one-point mob_attack plays the type's
 // hurt sound, a lethal hit plays the death sound (plus the iron
 // golem's secondary damage groan) — both positional packets at the
-// entity's feet, before the dying entity_event, and nothing for armor
+// entity's feet, and nothing for armor
 // stands. Voices are compared as (packet id, sound id, source, x, y,
 // z, volume) tuples; pitch is random on both sides and ignored.
 // Ambient sounds, splash extras and the witch's random potion drink
 // are filtered out — only the type's own voice ids count.
 func TestMobHurtDeathSoundParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
-		"ops.json": opsJSONFor("P"),
-	}, nil)
+	targets := requireBlackboxFiles(t, map[string]string{"gamemode": "creative", "view-distance": "2", "simulation-distance": "2", "command-spam-threshold-seconds": "0"}, map[string]string{"ops.json": opsJSONFor("P")}, func(s *server.Server) {
+		s.GameMode = server.GameModeCreative
+		s.ViewDistance, s.SimulationDistance = 2, 2
+	})
 	defer targets.cleanup()
 
-	// Left out of the sweep: enderman teleports away on hurt, so
-	// whether the sound packet reaches a listener is position-random;
-	// the four fish and the sulfur cube were measured live (their ids
-	// are in the table) but the fixture can't hold them reliably —
-	// fish despawn inside the leg window and the cube's summon
-	// occasionally lands at another size with different voices.
+	// Endermen can teleport out of earshot on hurt.
 	order := []string{
 		"pig", "cow", "chicken", "sheep", "zombie", "zombie_villager",
 		"villager", "wandering_trader", "skeleton", "creeper", "spider",
 		"sniffer", "iron_golem", "horse", "wolf", "cat", "ocelot",
 		"parrot", "armadillo",
+		"cod", "salmon", "pufferfish", "tropical_fish", "sulfur_cube",
 		"pillager", "ghast", "piglin",
 		"allay", "goat", "strider", "armor_stand", "husk", "drowned",
 		"stray", "wither_skeleton", "cave_spider", "witch", "blaze",
@@ -170,49 +167,58 @@ func TestMobHurtDeathSoundParity(t *testing.T) {
 	}
 
 	run := func(addr string) map[string][]voiceSound {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
+		ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
+		defer cancel()
+		c := compactSaveOpen(t, ctx, addr, 776, "P")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.setCaptureLimit(1 << 22)
-		time.Sleep(400 * time.Millisecond)
-		for _, cmd := range []string{
-			"gamemode creative @s",
-			"gamerule do_daylight_cycle false",
-			"gamerule do_mob_spawning false",
-			"gamerule do_mob_loot false",
-			"gamerule doMobGriefing false",
-			"gamerule max_entity_cramming 0",
-			"time set 18000",
-			"kill @e[type=minecraft:slime]",
-		} {
-			func() { defer func() { recover() }(); sendCommand(t, pw, cmd) }()
-			time.Sleep(250 * time.Millisecond)
+		d := &combatClock{t: t, peer: c}
+		d.freezeAt(2, 2.5, -60, 8.5, map[[2]int32]bool{{0, 0}: true})
+		d.waitForEntityTicks([2]int32{0, 0})
+		d.command("time set 18000", "commands.time.set.absolute")
+		for _, rule := range []string{"spawn_mobs false", "mob_drops false", "mob_griefing false", "max_entity_cramming 0"} {
+			d.command("gamerule minecraft:"+rule, "commands.gamerule.set")
 		}
-		sink.take()
+		d.extra = []int32{0x74}
 		out := map[string][]voiceSound{}
 		for _, tp := range order {
-			pos := "3.5 -60 3.5"
-			func() {
-				defer func() { recover() }()
-				sendCommand(t, pw, "summon minecraft:"+tp+" "+pos+" {NoAI:1b,PersistenceRequired:1b}")
-			}()
-			time.Sleep(700 * time.Millisecond)
-			sink.take()
-			sel := `@e[type=minecraft:` + tp + `,sort=nearest,limit=1]`
+			sel := "@e[type=minecraft:" + tp + ",sort=nearest,limit=1]"
+			extra := ""
+			if tp == "sulfur_cube" {
+				extra = ",Size:0"
+			}
+			d.command("summon minecraft:"+tp+" 3.5 -60 3.5 {NoAI:1b,PersistenceRequired:1b"+extra+"}", "commands.summon.success")
+			d.advance(1)
+			d.command("execute if entity "+sel, "commands.execute.conditional.pass_count")
 			for _, leg := range []struct{ key, cmd string }{
 				{"damage", "damage " + sel + " 1 minecraft:mob_attack"},
 				{"kill", "kill " + sel},
 			} {
-				func() { defer func() { recover() }(); sendCommand(t, pw, leg.cmd) }()
-				time.Sleep(900 * time.Millisecond)
-				out[tp+":"+leg.key] = append(out[tp+":"+leg.key], filter(voiceSounds(sink.take()))...)
+				var sounds []string
+				var replies int
+				d.observe = func(f conformance.Packet) {
+					if f.ID == 0x74 || f.ID == 0x75 {
+						sounds = append(sounds, fmt.Sprintf("%#x:%s", f.ID, f.Data))
+					}
+					if f.ID == server.IDPlaySystemChatCB {
+						replies++
+					}
+				}
+				// Voice delivery is synchronous with the command. Drain the
+				// reply before advancing past the initial hurt cooldown.
+				d.capture(leg.cmd)
+				d.observe = nil
+				out[tp+":"+leg.key] = filter(voiceSounds(sounds))
+				if replies != 1 {
+					t.Fatalf("%s %s returned %d chat replies", tp, leg.key, replies)
+				}
+				if leg.key == "damage" {
+					d.advance(12)
+				}
 			}
 		}
+		t.Logf("%d voice checks over %d species", len(out), len(order))
 		return out
 	}
-
 	want := run(targets.vanilla)
 	got := run(targets.mcgo)
 	for _, tp := range order {
@@ -239,6 +245,9 @@ func TestMobHurtDeathSoundParity(t *testing.T) {
 			}
 			if leg == "kill" && (len(w) == 0) != (v[1] == 0) {
 				t.Errorf("%s death: vanilla silent=%v but table id=%d", tp, len(w) == 0, v[1])
+			}
+			if leg == "kill" && v[2] != 0 && (len(w) != 2 || w[1].id != v[2]) {
+				t.Errorf("%s secondary death voice %v want %d", tp, w, v[2])
 			}
 			if leg == "kill" && len(w) > 0 && w[0].id != v[1] {
 				t.Errorf("%s death: vanilla first voice %d, table has %d", tp, w[0].id, v[1])

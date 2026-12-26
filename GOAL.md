@@ -1582,6 +1582,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       fluid volume, same-frame water edits and the ladder stop.
       `TestDamageTypeHurtSoundParity` checks both listeners on 14
       accepted hits, including the two ordered thorns sounds.
+      `TestMobHurtDeathSoundParity` compares 84 sound sequences for
+      42 types, with the hurt and death commands 12 ticks apart.
       `TestFireworkBoostParity` checks 21 rocket inputs in both hands,
       including cooldowns, item use, tracker data and explosion damage.
       `TestRocketFaceContactParity` checks 18 flight paths and
@@ -36935,3 +36937,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestNBTDecimalParity` compares all arguments of 20 replies, including both typed lists, the containing compound, six conversions to text and compact list errors. `TestNBTDecimalBoundaries` checks 14 literals. `TestNBTDecimalRoundTrip` parses adjacent finite values of both signs for each decimal exponent from −324 through 308.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases cover finite numbers. Nonfinite inputs and other text formats remain separate.
+
+## Slice — Mob hurt and death sounds on a stepped clock (2026-12-26)
+
+- **Measured** A fixed-delay recording associated the cow's hurt sound 451 with the later kill on the official server. With command replies as boundaries, the hurt produced 451 and the kill produced 452. The iron golem kill produced 899 followed by 898. Cod, salmon, pufferfish, tropical fish and a sulfur cube of saved size zero stayed visible for both actions.
+- **Implemented** Replace elapsed-time sampling and suppressed send failures with a loaded column, a frozen clock and confirmed command replies. Check the summoned target before each pair and advance twelve ticks after damage. Keep each listener's positional and entity sound packets with their command.
+- **Pinned** `TestMobHurtDeathSoundParity` checks both sound sequences on each of 42 types. The comparison includes packet, sound, source, position and volume. Armor stands and the dragon have no matching hurt or death voice in this test.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This is a test change. It does not cover random pitch, enderman relocation, changing cube sizes or command result equality. The armor stand damage response still differs.
