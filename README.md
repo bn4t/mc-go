@@ -252,6 +252,12 @@ selectors while its saved data is still available by runtime ID.
 At one health, the client gets the initial health update after the
 spawn bundle. If every metadata field is at its default, the bundle
 has no separate metadata packet.
+Bats keep the full `BatFlags` byte. Bit zero marks a resting bat.
+With AI disabled a resting bat stops below the ceiling of its current
+block, while an awake bat keeps 60 percent of its vertical speed per
+tick. Damage wakes a resting bat unless it is invulnerable to that hit.
+While the game is frozen, tracked mobs still show the dying pose and
+zero health before the next world step.
 Modern attributes and permanent modifiers
 also apply to the measured scale and health consumers. Class-specific
 loading remains partial. The bare summon equipment comparison checks

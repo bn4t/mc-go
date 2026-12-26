@@ -62,6 +62,8 @@ type Entity struct {
 	// Pumpkin is SnowGolem's DATA_PUMPKIN_ID flag — a sheared snow
 	// golem loses its carved-pumpkin head (default true at spawn).
 	Pumpkin bool
+	// BatFlags preserves the whole saved byte. Bit zero means resting.
+	BatFlags byte
 	// MooshroomVariant is MushroomCow's DATA_TYPE (index 18, int):
 	// 0 = red, 1 = brown — the brown variant eats flowers and
 	// stew_effects convert on lightning.

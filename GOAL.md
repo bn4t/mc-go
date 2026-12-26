@@ -1425,6 +1425,11 @@ four moving players, and cold four-client joins with exact terrain readback.
   inputs, runtime ID queries, live selectors and 44 metadata packets.
   `TestInitialHealthPacketParity` checks 14 one-health spawns and two
   creeper controls inside and after the spawn bundle.
+  `TestBatFlagsParity` checks 18 tagged inputs, a bare summon and 73
+  metadata packets. `TestBatRestDamageParity` covers six four-tick
+  traces with and without gravity, resting and invulnerability.
+  `TestFrozenMobDeathMetadataParity` checks the death event, pose
+  and health in six frozen cases and checks for repeats after stepping.
   `TestDedicatedFillTerrainLifetimeParity` checks temporary FULL access for a
   fill's cold interior, including a filter that matches nothing.
   `TestDedicatedEmptyPausedFillTerrainParity` checks the same coverage during
@@ -36912,3 +36917,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCreeperSwellParity` retains the 2.0 to 3.4 block stop interval, health strictly between zero and four after the blast and full health after the escape. It also requires one explosion, an absent first target and a surviving second target with a positive then negative swell direction.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The first stepped test observed health 1.100596 on vanilla and 3.108793 on Go, with stationary distances about 2.70 and 2.98. Both satisfy the original bounds. Exact approach trajectories and resulting damage remain open.
+
+## Slice — Bat resting flags and mob death on a frozen tracker (2026-12-26)
+
+- **Measured** Vanilla omitted zero flags from pairing but sent the byte in the first dirty update. A bare summon saved 0b. A value of −2.1 saved −3b and 257 saved 1b. A resting bat with NoAI at −53.65 moved to −53.89999997615814 on the next tick and lost its motion. A generic hit changed 7b to 6b with health 5. An invulnerable bat kept −1b and health 6. The health and flag changes came in the same packet. On six mobs a kill or lethal generic hit sent event 3 followed by one metadata packet with pose 7 and health zero before the first world step.
+- **Implemented** Read numeric flags through the shared byte conversion. Save all eight bits, separate the defined pairing value from the dirty baseline and clear only the resting bit after the invulnerability check. Keep the attachment and vertical velocity update active with AI disabled. Read the live bat on attacks that hold a snapshot. Combine the health and resting changes for survivors and dying bats. Make the death update eligible on the next frozen tracker pass without advancing the world clock.
+- **Pinned** `TestBatFlagsParity` compares 18 complete data components, both initial metadata lists, replacements, resets and a bare summon. `TestBatRestDamageParity` checks position, velocity, flags, health and the damage update on six live bats. `TestBatFlagsByte` covers all 256 bit patterns. `TestBatRestAndDamage` checks a protected and a successful hit. `TestFrozenMobDeathMetadataParity` checks the exact event and metadata sequence over four frozen player frames, two world ticks and two further player frames on a cow, pig, zombie, creeper, bat and sheep.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These motion cases use NoAI. Active flight decisions and natural ceiling selection remain open.

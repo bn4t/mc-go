@@ -73,6 +73,13 @@ func loadAnimalTraits(e *Entity, name string, fields animalFields) {
 	}
 	var variant int32
 	switch name {
+	case "bat":
+		flags, _ := numericNBTElement[byte](fields("BatFlags"))
+		if flags != e.BatFlags {
+			e.BatFlags = flags
+			e.MetaDirty = true
+		}
+		return
 	case "goat":
 		goat := goatTraits{
 			Screaming:    fields.flag("IsScreamingGoat", false),

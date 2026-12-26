@@ -2252,6 +2252,7 @@ type livingMeta struct {
 	freezeConv bool
 	powered    bool
 	ignited    bool
+	batFlags   int16 // -1 before the first tracker flush
 	swell      int32
 	mooVar     int32
 	interested bool
@@ -2322,6 +2323,7 @@ func snapLivingMeta(e *Entity) livingMeta {
 		freezeConv: e.FreezeConv,
 		powered:    e.Powered,
 		ignited:    e.Ignited,
+		batFlags:   int16(e.BatFlags),
 		swell:      e.SwellDir,
 		interested: e.Interested,
 		collar:     collarColorValue(e),
@@ -2484,7 +2486,7 @@ func (e *Entity) ensureMetaInit() {
 	n, _ := EntityTypeName(e.Type)
 	// Construction dirties health even when loading the saved value
 	// brings it back to the defined pairing default of one.
-	e.metaSent = livingMeta{air: mobMaxAirSupply(n), health: -1, swell: -1, pumpkin: true, villType: 2, villLevel: 1}
+	e.metaSent = livingMeta{air: mobMaxAirSupply(n), health: -1, batFlags: -1, swell: -1, pumpkin: true, villType: 2, villLevel: 1}
 	if isCubeMob(n) {
 		e.metaSent.cubeSize = 1
 		e.metaSent.maxFuse = -1
@@ -3026,6 +3028,14 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 				b.Byte(19)
 				b.Byte(31)
 				b.VarInt(id)
+			}
+		case name == "bat":
+			// Construction sets the resting bit before loading the tag.
+			// Even a cleared flag must go out in the first dirty packet.
+			if int16(e.BatFlags) != last.batFlags {
+				b.Byte(16)
+				b.Byte(0)
+				b.Byte(e.BatFlags)
 			}
 		case name == "creeper":
 			if e.Ignited != last.ignited {
@@ -3691,6 +3701,12 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 				b.Byte(8)
 				b.Bool(true)
 			}
+		case "bat":
+			if e.BatFlags != 0 {
+				b.Byte(16)
+				b.Byte(0)
+				b.Byte(e.BatFlags)
+			}
 		case "creeper":
 			if e.Ignited {
 				b.Byte(18)
@@ -4028,7 +4044,7 @@ func encodeLivingHealth(health float32) []byte {
 // encodeDyingLivingMetadata is the dirty pack a living entity's die()
 // pushes: pose flips to DYING (index 6, pose serializer 20, value 7)
 // and health lands on zero.
-func encodeDyingLivingMetadata() []byte {
+func encodeDyingLivingMetadata(e *Entity) []byte {
 	var b protocol.Buffer
 	b.Byte(6)
 	b.Byte(20)
@@ -4036,7 +4052,13 @@ func encodeDyingLivingMetadata() []byte {
 	b.Byte(9)
 	b.Byte(3)
 	b.Float(0)
-	b.Byte(0xFF)
+	if name, _ := EntityTypeName(e.Type); name == "bat" && int16(e.BatFlags) != e.metaSent.batFlags {
+		b.Byte(16)
+		b.Byte(0)
+		b.Byte(e.BatFlags)
+		e.metaSent.batFlags = int16(e.BatFlags)
+	}
+	b.Byte(0xff)
 	return b.Bytes()
 }
 
@@ -4206,7 +4228,19 @@ func (s *Server) applyMobHit(e *Entity, amount float32, typeName string, killer 
 		// This path never counts as a landed hit, even when it removes the stand.
 		return mobHurtResult{graced: true, died: s.burnArmorStand(e.ID, typeName)}
 	}
-	if kn, _ := EntityTypeName(e.Type); kn == "enderman" {
+	switch kind, _ := EntityTypeName(e.Type); kind {
+	case "bat":
+		// Attacks can hold a snapshot. Wake and track the live bat.
+		if current, ok := s.entities.GetPtr(e.ID); ok {
+			e = current
+		}
+		// Invulnerability prevents waking. Other hit checks run after
+		// waking, and the unrelated flag bits survive.
+		if e.BatFlags&1 != 0 {
+			e.BatFlags &^= 1
+			e.MetaDirty = true
+		}
+	case "enderman":
 		return s.enderHurtServer(e, amount, typeName, killer, info)
 	}
 	if e.dragon != nil {
@@ -4390,9 +4424,9 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 	}
 	// The dragon's health rides its own tracker flush (enderdragon.go).
 	if d > 0 && e.dragon == nil {
-		if typeName == "on_fire" || typeName == "fall" {
-			// The tracker sends health after landing motion and packs
-			// it with a simultaneous burn flag change.
+		if kind, _ := EntityTypeName(e.Type); typeName == "on_fire" || typeName == "fall" || kind == "bat" {
+			// The tracker sends health after movement and packs it
+			// with any simultaneous change in burning or resting.
 			e.MetaDirty = true
 			return mobHurtResult{dealt: d, graced: res.Graced, accepted: true}
 		}
@@ -4433,10 +4467,15 @@ func (s *Server) mobDie(e *Entity, killer *Session, silent bool) {
 	s.entities.SetDying(e.ID)
 	// The death pack rides the next tick's sendChanges like any dirty
 	// metadata — a /kill reply reaches the client first.
-	e.dataSync = encodeDyingLivingMetadata()
 	e.ensureMetaInit()
+	e.dataSync = encodeDyingLivingMetadata(e)
 	e.metaSent.health = 0
 	e.dataSyncTick = s.dataSyncReadyTick()
+	if s.clock.isFrozen() {
+		// Death is visible on the next tracker frame, even with the
+		// world clock stopped and the corpse timer still at zero.
+		e.dataSyncTick = s.gameTime()
+	}
 	s.broadcastEntityEventTo(nil, e.Dim, e.ID, 3)
 	s.spawnMobLoot(e, killer)
 	if e.LastHurtByPlayerTicks > 0 && s.gameRuleBool("minecraft:mob_drops") {
@@ -5266,6 +5305,16 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 				entityFluidTick(w, s.dims[e.Dim], e, bounds[0]/2, bounds[1])
 				e.NeedsSync = true
 				s.mobTravelStep(e, w, 0)
+			}
+		}
+		if ambName == "bat" && e.NoAI {
+			// The species tick still runs when navigation and travel are
+			// disabled. The attachment height uses the scaled float bounds.
+			if e.BatFlags&1 != 0 {
+				e.MotionX, e.MotionY, e.MotionZ = 0, 0, 0
+				e.Y = math.Floor(e.Y) + 1 - float64(float32(entityBBDims(e)[1]))
+			} else {
+				e.MotionY *= 0.6
 			}
 		}
 		if isCubeMob(ambName) {

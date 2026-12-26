@@ -928,6 +928,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		if abstractFishTypes[typeName] || typeName == "axolotl" {
 			m["FromBucket"] = nbtBool(e.FromBucket)
 		}
+		if typeName == "bat" {
+			m["BatFlags"] = int8(e.BatFlags)
+		}
 		if typeName == "pufferfish" {
 			m["PuffState"] = e.PuffState
 		}
@@ -2101,6 +2104,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 	if name == "experience_orb" {
 		known["Value"], known["Count"] = true, true
+	}
+	if name == "bat" {
+		known["BatFlags"] = true
 	}
 	if name == "creeper" {
 		known["ExplosionRadius"] = true
