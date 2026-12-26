@@ -669,6 +669,7 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	} else if it.RepairCost > 0 {
 		comps["minecraft:repair_cost"] = it.RepairCost
 	}
+	it.Glider.addToComponents(comps)
 	if it.Equippable == equipmentRemoved {
 		comps["!minecraft:equippable"] = map[string]any{}
 	} else if e, ok := it.Equippable.override(); ok {

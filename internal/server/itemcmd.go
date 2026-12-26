@@ -456,6 +456,7 @@ func stackHoverComponents(st ItemStack) map[string]any {
 	if st.Damage != 0 {
 		m["minecraft:damage"] = st.Damage
 	}
+	st.Glider.addToComponents(m)
 	if st.RepairCostRemoved {
 		m["!minecraft:repair_cost"] = map[string]any{}
 	} else if st.RepairCost != 0 {
@@ -1174,6 +1175,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	patch.normalizeSwingAnimation()
 	patch.normalizeUseCooldown()
 	patch.normalizeEquippable()
+	patch.normalizeGlider()
 	patch.normalizeMapDecorations()
 	return patch, reply{}, true
 }
@@ -1236,6 +1238,9 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:repair_cost")), false
 			}
 			seenRepairCost = true
+		}
+		if component == "glider" && it.Glider != 0 {
+			return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:glider")), false
 		}
 		if component == "equippable" && it.Equippable != "" {
 			return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:equippable")), false
@@ -1322,6 +1327,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			case "instrument":
 				it.Instrument = ""
 				it.InstrumentRemoved = true
+			case "glider":
+				it.Glider = gliderRemoved
 			case "equippable":
 				it.Equippable = equipmentRemoved
 			case "use_cooldown":
@@ -1712,6 +1719,11 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			}
 			it.Instrument = strings.TrimPrefix(vtag.str, "minecraft:")
 			it.InstrumentRemoved = false
+		case "glider":
+			if vtag.kind != snbtCompound {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:glider", "Not a map: "+snbtCompact(snbtToValue(vtag))), false
+			}
+			it.Glider = gliderAdded
 		case "equippable":
 			if message := it.setEquippable(snbtToValue(vtag)); message != "" {
 				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:equippable", message), false

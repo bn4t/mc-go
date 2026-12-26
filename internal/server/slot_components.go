@@ -99,6 +99,9 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		return nil
 	}
 	switch typ {
+	case compGlider:
+		// A unit component has no bytes after the type ID.
+		return nil
 	case compEquippable:
 		e, err := readEquipmentSpec(r, t.source.protocol)
 		if err != nil {

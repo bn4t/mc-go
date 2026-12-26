@@ -44,11 +44,22 @@ func (s *Server) wearHeld(sess *Session, damage int32) {
 // wearSlot is wearHeld for an arbitrary inventory slot — the offhand
 // use of a food-on-a-stick wears that stack instead of the main one.
 func (s *Server) wearSlot(sess *Session, slot int16, damage int32) {
+	s.wearStack(sess, damage, func() (*ItemStack, int16) { return &sess.inv[slot], slot })
+}
+
+// Resolve the stack while holding the item lock. Body and saddle gear
+// have no inventory cell and must not advance the owner's menu revision.
+func (s *Server) wearStack(sess *Session, damage int32, lookup func() (*ItemStack, int16)) {
 	if damage <= 0 || sess.mode() == GameModeCreative {
 		return
 	}
 	sess.invMu.Lock()
-	it := sess.inv[slot]
+	target, slot := lookup()
+	if target == nil || target.Empty() {
+		sess.invMu.Unlock()
+		return
+	}
+	it := *target
 	name, ok := world.ItemName(it.ID)
 	maxDmg, dmgOK := damageableItems[name]
 	if !ok || !dmgOK {
@@ -56,15 +67,16 @@ func (s *Server) wearSlot(sess *Session, slot int16, damage int32) {
 		return
 	}
 	it.Damage += unbreakingReduce(it, name, damage)
-	var empt bool
-	if it.Damage >= maxDmg {
-		sess.inv[slot] = ItemStack{}
-		empt = true
+	empt := it.Damage >= maxDmg
+	if empt {
+		*target = ItemStack{}
 	} else {
-		sess.inv[slot] = it
+		*target = it
 	}
-	cur := sess.inv[slot]
-	sess.invState.Add(1)
+	cur := *target
+	if slot >= 0 {
+		sess.invState.Add(1)
+	}
 	sess.invMu.Unlock()
 
 	// Vanilla fires ITEM_DURABILITY_CHANGED inside hurtAndBreak with
@@ -78,7 +90,9 @@ func (s *Server) wearSlot(sess *Session, slot int16, damage int32) {
 		s.broadcastEntityEvent(sess.entityID.Load(), breakEventForSlot(slot))
 		sess.addItemStat(statBroken, it.ID, 1)
 	}
-	_ = s.sendContainerSlot(sess, slot, cur)
+	if slot >= 0 {
+		_ = s.sendContainerSlot(sess, slot, cur)
+	}
 	if empt {
 		s.fireInventoryChanged(sess)
 	}

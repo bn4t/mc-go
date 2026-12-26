@@ -16,6 +16,12 @@ func TestCreativeComponentValuesParity(t *testing.T) {
 		// Clear to a distinct sentinel after every write so that ignoring a
 		// repeated or noncanonical representation cannot satisfy the next check.
 		for _, tc := range []struct{ name, body, want string }{
+			{"glider", "01e30701002200", `{components: {"minecraft:glider": {}}, count: 1, id: "minecraft:iron_chestplate"}`},
+			{"glider_padding", "010101002202dead", `{components: {"minecraft:glider": {}}, count: 1, id: "minecraft:stone"}`},
+			{"glider_noop", "01fa0601002200", `{count: 1, id: "minecraft:elytra"}`},
+			{"glider_missing", "01fa06000122", `{components: {"!minecraft:glider": {}}, count: 1, id: "minecraft:elytra"}`},
+			{"glider_add_remove", "01010101220022", `{count: 1, id: "minecraft:stone"}`},
+			{"glider_and_cost", "01e30702002200130103", `{components: {"minecraft:glider": {}, "minecraft:repair_cost": 3}, count: 1, id: "minecraft:iron_chestplate"}`},
 			{"slot_eight", "01010100200c08470000000101010000a40b", `{components: {"minecraft:equippable": {slot: "mainhand"}}, count: 1, id: "minecraft:stone"}`},
 			{"slot_minus_one", "010101002010ffffffff0f470000000101010000a40b", `{components: {"minecraft:equippable": {slot: "mainhand"}}, count: 1, id: "minecraft:stone"}`},
 			{"extra", "01010100200d07470000000101010000a40b01", `{components: {"minecraft:equippable": {slot: "saddle"}}, count: 1, id: "minecraft:stone"}`},

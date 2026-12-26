@@ -2,32 +2,41 @@ package server
 
 import (
 	"math"
+	"math/rand"
 
 	"mc-go/internal/world"
 )
 
-// canGlide is LivingEntity.canGlide: airborne, not a passenger, no
-// levitation effect, and some equipment slot holds a glider — the
-// item carries the glider component, its equippable slot is the one
-// it sits in, and nextDamageWillBreak (damage >= max-1) is still
-// false. The elytra is the only vanilla glider and it equips to the
-// chest slot, so the scan reduces to that one check.
-func (s *Server) canGlide(sess *Session, effectFrame int64) bool {
+// Check every equipment position, including both hands and the two
+// command-only slots. The entity filter applies during placement.
+func (s *Server) glidingEquipment(sess *Session, effectFrame int64) (usable [playerEquipmentCount]int32, n int) {
 	_, _, _, _, _, onGround := sess.Pos()
-	if onGround || sess.riding.Load() != 0 {
-		return false
+	if onGround || sess.flying || sess.riding.Load() != 0 {
+		return
 	}
 	if _, ok := playerTravelEffect(sess, effectLevitation, effectFrame); ok {
-		return false
+		return
 	}
 	sess.invMu.RLock()
-	chest := sess.inv[slotArmorStart+1]
-	sess.invMu.RUnlock()
-	name, ok := world.ItemName(chest.ID)
-	if !ok || chest.Empty() || name != "elytra" {
-		return false
+	defer sess.invMu.RUnlock()
+	for wire, id := range [playerEquipmentCount]int32{
+		equipMainHand: itemSlotMainhand, equipOffHand: itemSlotOffhand,
+		equipBoots: itemSlotFeet, equipLegs: itemSlotLegs,
+		equipChest: itemSlotChest, equipHelmet: itemSlotHead,
+		equipBody: itemSlotBody, equipSaddle: itemSlotSaddle,
+	} {
+		it, _ := sess.commandSlotLocked(id)
+		if it != nil && it.canGlideIn(equipSlotNames[wire]) {
+			usable[n] = id
+			n++
+		}
 	}
-	return chest.Damage < damageableItems["elytra"]-1
+	return
+}
+
+func (s *Server) canGlide(sess *Session, effectFrame int64) bool {
+	_, n := s.glidingEquipment(sess, effectFrame)
+	return n > 0
 }
 
 // playerInWater is LivingEntity.isInWater for the start-glide check:
@@ -87,29 +96,29 @@ func (s *Server) resumeFallFlyingTravelMotion(sess *Session) {
 	}
 }
 
-// fallFlyingTick mirrors the two vanilla sites: LivingEntity.tick
-// counts fallFlyTicks while the flag is on and zeroes it while off,
-// and updateFallFlying — run each tick the flag is set — clears it
-// when canGlide lapses, wears a random glide-capable slot whenever
-// (fallFlyTicks+1) lands on a multiple of 20, and fires the
-// ELYTRA_GLIDE game event every (fallFlyTicks+1)%10. Only the chest
-// elytra ever qualifies as a slot.
+// Count completed glide frames. The first point of wear is visible in
+// the item query and both packet streams at play_time + 20.
 func (s *Server) fallFlyingTick(sess *Session, effectFrame int64) bool {
 	if !sess.fallFlying {
 		sess.fallFlyTicks = 0
 		sess.glideDelta = [3]float64{}
 		return false
 	}
-	if !s.canGlide(sess, effectFrame) {
+	usable, n := s.glidingEquipment(sess, effectFrame)
+	if n == 0 {
 		s.stopFallFlying(sess)
 		return false
 	}
 	sess.fallFlyTicks++
-	if (sess.fallFlyTicks+1)%20 == 0 {
-		s.wearSlot(sess, slotArmorStart+1, 1)
+	if sess.fallFlyTicks%20 == 0 {
+		id := usable[0]
+		if n > 1 {
+			id = usable[rand.Intn(n)]
+		}
+		s.wearStack(sess, 1, func() (*ItemStack, int16) { return sess.commandSlotLocked(id) })
 	}
 	// LivingEntity.updateFallFlying posts ELYTRA_GLIDE every 10 ticks.
-	if (sess.fallFlyTicks+1)%10 == 0 {
+	if sess.fallFlyTicks%10 == 0 {
 		x, y, z, _, _, _ := sess.Pos()
 		s.emitGameEvent(sess.dimension(), "elytra_glide", x, y, z, sess, "")
 	}

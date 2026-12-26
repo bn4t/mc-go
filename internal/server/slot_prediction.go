@@ -127,6 +127,8 @@ func (p hashedSlotPrediction) matches(actual ItemStack) bool {
 			actual.BookWritableRemoved = false
 		case kind == compInstrument && actual.InstrumentRemoved:
 			actual.InstrumentRemoved = false
+		case kind == compGlider && actual.Glider == gliderRemoved:
+			actual.Glider = 0
 		case kind == compEquippable && actual.Equippable == equipmentRemoved:
 			actual.Equippable = ""
 		case kind == compUseCooldown && actual.UseCooldown.Removed:
@@ -148,6 +150,10 @@ func (it *ItemStack) takePredictionChecksum(kind int32) (uint32, bool) {
 		n := it.Damage
 		it.Damage = 0
 		return slotIntChecksum(n), n != 0
+	case compGlider:
+		added := it.Glider == gliderAdded
+		it.Glider = 0
+		return slotMapChecksum(nil), added
 	case compRepairCost:
 		n := it.RepairCost
 		it.RepairCost = 0

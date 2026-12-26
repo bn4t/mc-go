@@ -49,6 +49,7 @@ func modeledItemComponents(base ItemStack, components map[string]any) ItemStack 
 	patch.normalizeSwingAnimation()
 	patch.normalizeUseCooldown()
 	patch.normalizeEquippable()
+	patch.normalizeGlider()
 	patch.normalizeMapDecorations()
 	patch.rememberComponentKeys(keys)
 	return patch

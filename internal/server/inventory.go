@@ -41,6 +41,7 @@ type ItemStack struct {
 	Damage            int32            `json:"damage,omitempty"`
 	RepairCost        int32            `json:"repair_cost,omitempty"`
 	RepairCostRemoved bool             `json:"repair_cost_removed,omitempty"`
+	Glider            gliderPatch      `json:"glider,omitempty"`
 	Equippable        equipmentPatch   `json:"equippable,omitempty"`
 	UseCooldown       UseCooldownPatch `json:"use_cooldown,omitzero"`
 	// SwingSet and SwingRemoved distinguish a patch from the item prototype.
@@ -247,7 +248,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.RepairCostRemoved == other.RepairCostRemoved &&
 		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
 		it.SwingSet == other.SwingSet && it.SwingRemoved == other.SwingRemoved &&
-		it.Equippable == other.Equippable &&
+		it.Glider == other.Glider && it.Equippable == other.Equippable &&
 		it.UseCooldown == other.UseCooldown &&
 		it.Name == other.Name && it.NameComp == other.NameComp && it.BlockEntityData == other.BlockEntityData && it.CustomData == other.CustomData && it.Ench == other.Ench &&
 		it.StoredEnch == other.StoredEnch && it.Bees == other.Bees &&
@@ -572,6 +573,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 			equip = protocol.Buffer{}
 		}
 	}
+	if it.Glider == gliderAdded {
+		add++
+	}
 	if it.SwingSet {
 		add++
 	}
@@ -590,6 +594,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		removed++
 	}
 	if it.Equippable == equipmentRemoved {
+		removed++
+	}
+	if it.Glider == gliderRemoved {
 		removed++
 	}
 	if it.SwingRemoved {
@@ -881,6 +888,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(compEquippable)
 		b.Raw(equip.Bytes())
 	}
+	if it.Glider == gliderAdded {
+		b.VarInt(compGlider)
+	}
 	if it.SwingSet {
 		b.VarInt(compSwingAnimation)
 		b.VarInt(it.SwingType)
@@ -900,6 +910,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	if it.Equippable == equipmentRemoved {
 		b.VarInt(compEquippable)
+	}
+	if it.Glider == gliderRemoved {
+		b.VarInt(compGlider)
 	}
 	if it.SwingRemoved {
 		b.VarInt(compSwingAnimation)
@@ -1009,6 +1022,9 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 		}
 		it.CustomData, err = newItemCustomData(data)
 		return err
+	case compGlider:
+		it.Glider = gliderAdded
+		return nil
 	case compEquippable:
 		e, err := readEquipmentSpec(r, 776)
 		if err != nil {

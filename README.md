@@ -712,6 +712,14 @@ tracked separately. To regenerate these defaults and the registry tables,
 run `go run ./tools/genregistries` with the official reports in
 `vanilla/reports` or the default `vanilla/generated/reports` directory.
 
+Gliding works from either hand or any of the six other equipment slots
+when the item has `glider` and the matching `equippable` slot. For example,
+`/item replace entity @s armor.chest with iron_chestplate[glider={}]`
+allows gliding in an iron chestplate. Use `elytra[!glider]` to remove
+that ability. In Survival, one eligible item takes wear every 20 player
+ticks. An item with one durability point left can no longer sustain a glide.
+Creative flight blocks a glide start.
+
 In 26.2 creative inventory packets, each added component has its own byte
 limit. The server skips padding within that limit and rejects truncated
 fields. When a type occurs more than once, the last value or removal wins.
