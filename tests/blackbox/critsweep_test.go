@@ -369,6 +369,11 @@ func TestCritSweepParity(t *testing.T) {
 			t.Errorf("%s: health update count vanilla %v mc-go %v", names[i], w.health, g.health)
 		}
 		if names[i] == "weak" {
+			// The first sweep has already hit this pig. The excess damage
+			// changes its health without sending another impulse.
+			if len(w.motion) != 0 || len(g.motion) != 0 {
+				t.Errorf("weak hit motion vanilla %v mc-go %v", w.motion, g.motion)
+			}
 			// The weak swing lands mid-recharge — the dealt amount is
 			// quantized by which 50ms tick boundary each server crossed
 			// inside the scripted gap, so assert a partial hit on both

@@ -262,6 +262,12 @@ block, while an awake bat keeps 60 percent of its vertical speed per
 tick. Damage wakes a resting bat unless it is invulnerable to that hit.
 While the game is frozen, tracked mobs still show the dying pose and
 zero health before the next world step.
+
+On an ordinary mob hit, the tracker sends changed velocity before
+health and a second velocity update after health. A stronger hit within
+ten ticks applies only the excess damage, without another push or hurt
+sound. Equal and weaker hits leave health and movement unchanged.
+Drowning skips the impact update.
 Modern attributes and permanent modifiers
 also apply to the measured scale and health consumers. Class-specific
 loading remains partial. The bare summon equipment comparison checks

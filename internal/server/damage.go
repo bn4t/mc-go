@@ -9,11 +9,12 @@ import (
 
 // damageInfo describes one damage source for the Damage Event packet.
 type damageInfo struct {
-	typeName string // minecraft:damage_type registry entry
-	cause    int32  // responsible entity id, or 0
-	direct   int32  // directly dealing entity id, or 0
-	hasPos   bool
-	x, y, z  float64
+	typeName   string // minecraft:damage_type registry entry
+	cause      int32  // responsible entity id, or 0
+	direct     int32  // directly dealing entity id, or 0
+	attackPush bool   // the melee driver composes the push with its own bonuses
+	hasPos     bool
+	x, y, z    float64
 }
 
 // sendDamageEvent broadcasts one Damage Event for an entity to its

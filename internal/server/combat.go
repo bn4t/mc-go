@@ -384,8 +384,12 @@ func (s *Server) mobHurtKnockback(e *Entity, srcCause int32) {
 	res := s.mobKnockbackResistance(e)
 	vx, vy, vz := knockDelta(e.MotionX, e.MotionY, e.MotionZ, mobHurtKnockbackStrength, res,
 		sx-e.X, sz-e.Z, e.Grounded)
-	s.entities.SetMotion(e.ID, vx, vy, vz)
-	s.broadcastEntityMotion(e.Dim, e.ID, vx, vy, vz)
+	// The tracker sends the changed velocity before health, then the
+	// marked impact after health. An inline send adds a third packet.
+	if live, ok := s.entities.GetPtr(e.ID); ok {
+		live.MotionX, live.MotionY, live.MotionZ = vx, vy, vz
+		live.NeedsSync = true
+	}
 }
 
 // sessArmorNames lists the item names in the session's four armor

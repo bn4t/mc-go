@@ -748,6 +748,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       while a mob victim keeps the push in its record and the tracker's motion
       branch and hurt tail publish the native pair (`TestMobKnockbackMotionCadenceParity`);
       sword sweep raw-motion checks cover rising and falling victims.
+      `TestMobDamageGraceParity` checks 42 hits, including silent repeats,
+      damage in excess of the previous hit and the tick-ten boundary.
       `TestEntityAttackRangeWireParity` checks inclusive melee reach, custom
       range bases and rejected attacks across the world border.
       `TestInvalidAttackTargetWireParity` checks invalid arrow, trident
@@ -37052,3 +37054,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEntityTrackingParity` checks 20 command legs with exact movement payloads and ordered pairing, metadata, attributes and removal. They include −8, +8, stationary repeats, 32 versus 32.00001 blocks and the far return. `TestLivingRangeCrossingWithinSection` exercises both 775 and 776 on Go.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The replay excludes the independent all-zero periodic position refresh. It does not establish the exact phase of each move or equivalent behavior for every nonliving vehicle.
+
+## Slice — Mob impact order and repeated damage (2026-12-26)
+
+- **Measured** The weak hit following a sword sweep left 8.2256 health on both servers, but Go sent another velocity packet. On frozen cows, six attempts per source applied 2, 0, 0, 2, 0 and 3 damage. A stronger fourth attempt only updated health. The fifth at tick nine failed. Tick ten admitted a fresh impact. Sourced pushes had X velocity 0.4000000059604645 and then 0.6000000089406967.
+- **Implemented** Keep velocity on the live victim and publish surviving health on its tracker pass. The first push now precedes the health delta, with the forced impact update after it. Skip both pushes on a repeat. Distinguish the composed melee impulse from a command using the same damage type.
+- **Pinned** `TestMobDamageGraceParity` checks commands, typed health and motion, event payloads, hurt sounds and the ordered movement and metadata sequence across seven sources. `TestCritSweepParity` now requires silence for the overlapping weak hit. `TestMobRepeatHitPackets` exercises snapshot input and the 11 versus 10 remaining hurt ticks.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These stationary cows have no armor or resistance. The comparison does not cover every species, projectile bonus or status interaction.

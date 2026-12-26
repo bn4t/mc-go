@@ -4183,10 +4183,9 @@ func (s *Server) mobVillagerAngry(e *Entity, res DamageResult, info *damageInfo)
 	s.broadcastEntityEventTo(nil, e.Dim, e.ID, 13)
 }
 
-// markHurt is vanilla's Entity.markHurt: it latches hurtMarked on
-// every landed hurt outside the damage_type: no_impact tag (drown
-// only). sendChanges' tail then flushes the entity's current delta
-// unconditionally — even when the drift gate would suppress it.
+// A fresh impact outside the no_impact tag (drown only) forces
+// one velocity update at the end of the tracker pass, even when
+// the drift check would suppress a separate movement update.
 func (s *Server) markHurt(e *Entity, typeName string) {
 	if typeName == "drown" {
 		return
@@ -4248,6 +4247,22 @@ func (s *Server) applyMobHit(e *Entity, amount float32, typeName string, killer 
 	return s.mobHurtCore(e, amount, typeName, killer, info)
 }
 
+// The damage type alone cannot identify a swing. A command with a
+// player_attack source gets the normal push here. Actual swings and
+// sweeps apply their combined impulse in the attack path.
+func (s *Server) pushHurtMob(e *Entity, info *damageInfo) {
+	if info == nil || info.attackPush || noKnockback(info.typeName) {
+		return
+	}
+	source := info.cause
+	if source == 0 {
+		source = info.direct
+	}
+	if source != 0 && source != e.ID {
+		s.mobHurtKnockback(e, source)
+	}
+}
+
 // mobHurtCore is LivingEntity.hurtServer — the damage apply plus the
 // wire tail shared by every type's own hurtServer.
 func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer *Session, info *damageInfo) mobHurtResult {
@@ -4273,18 +4288,12 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 		if res.Exists && !res.Graced && res.Health > 0 && info != nil {
 			s.mobVillagerAngry(e, res, info)
 			s.broadcastDamageEvent(e.ID, *info)
-			if info.typeName != "player_attack" && !noKnockback(info.typeName) {
-				kbSrc := info.cause
-				if kbSrc == 0 {
-					kbSrc = info.direct
-				}
-				if kbSrc != 0 && kbSrc != e.ID {
-					s.mobHurtKnockback(e, kbSrc)
-				}
-			}
+			s.pushHurtMob(e, info)
 			s.mobHurtSound(e, res)
 		}
-		s.markHurt(e, typeName)
+		if res.Exists && !res.Graced && res.Health > 0 {
+			s.markHurt(e, typeName)
+		}
 		return mobHurtResult{graced: res.Graced, accepted: res.Exists && !res.Graced && res.Health > 0}
 	}
 	// Vanilla stores lastDamageSource on every landed hurt — the
@@ -4299,27 +4308,15 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 			ep.LastDamageDirect = info.direct
 		}
 	}
-	s.markHurt(e, typeName)
-	// The graced-excess branch (hurt returned inside invulnerableTime)
-	// sets b8=false in vanilla: no damage_event, no hurt/death sound —
-	// only the health meta moves, and die() still runs if it killed.
-	if info != nil && !res.Graced {
-		s.mobVillagerAngry(e, res, info)
-		s.broadcastDamageEvent(e.ID, *info)
-	}
-	// LivingEntity.hurt's merged tail applies dealDefaultKnockback to
-	// every landed entity-sourced hit outside no_knockback — including
-	// the graced-excess hit — as a 0.4 push away from the source's
-	// getEntity() (cause, falling back to direct like vanilla).
-	if info != nil && info.typeName != "player_attack" &&
-		!noKnockback(info.typeName) {
-		kbSrc := info.cause
-		if kbSrc == 0 {
-			kbSrc = info.direct
+	// A stronger repeat changes health without repeating the impact.
+	// Death and other consequences of damage still apply below.
+	if !res.Graced {
+		if info != nil {
+			s.mobVillagerAngry(e, res, info)
+			s.broadcastDamageEvent(e.ID, *info)
 		}
-		if kbSrc != 0 && kbSrc != e.ID {
-			s.mobHurtKnockback(e, kbSrc)
-		}
+		s.markHurt(e, typeName)
+		s.pushHurtMob(e, info)
 	}
 	// LivingEntity.actuallyHurt posts ENTITY_DAMAGE at the hurt
 	// position — runs for every landed hit, lethal or not.
@@ -4421,17 +4418,13 @@ func (s *Server) mobHurtCore(e *Entity, amount float32, typeName string, killer 
 			}
 		}
 	}
-	// The dragon's health rides its own tracker flush (enderdragon.go).
+	// Damage can arrive through a snapshot. Flag the live tracker so
+	// the health delta follows movement and precedes the impact packet.
+	// The dragon maintains a separate health tracker.
 	if d > 0 && e.dragon == nil {
-		if kind, _ := EntityTypeName(e.Type); typeName == "on_fire" || typeName == "fall" || kind == "bat" {
-			// The tracker sends health after movement and packs it
-			// with any simultaneous change in burning or resting.
-			e.MetaDirty = true
-			return mobHurtResult{dealt: d, graced: res.Graced, accepted: true}
+		if live, ok := s.entities.GetPtr(e.ID); ok {
+			live.MetaDirty = true
 		}
-		s.broadcastEntityMetadata(e.ID, encodeLivingHealth(health))
-		e.ensureMetaInit()
-		e.metaSent.health = health
 	}
 	return mobHurtResult{dealt: d, graced: res.Graced, accepted: true}
 }

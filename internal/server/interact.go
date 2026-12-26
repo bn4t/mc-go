@@ -390,9 +390,10 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 			// head flag before damageMob runs the death drops.
 			headOminous := e.Equips[equipHelmet].Ominous
 			hit := s.applyMobHit(&e, plan.damage, "player_attack", sess, &damageInfo{
-				typeName: dmgType,
-				cause:    sess.entityID.Load(),
-				direct:   sess.entityID.Load(),
+				attackPush: true,
+				typeName:   dmgType,
+				cause:      sess.entityID.Load(),
+				direct:     sess.entityID.Load(),
 			})
 			if name == "armor_stand" {
 				if !hit.accepted {
@@ -756,9 +757,10 @@ func (s *Server) doSweepAttack(sess *Session, victimEID int32, plan attackPlan, 
 		dmg := plan.scale * (sweepDmg + enchantDamageBonus(sess.heldStack(), vName))
 		headOminous := e.Equips[equipHelmet].Ominous
 		dealt, graced, died := s.damageMob(&e, dmg, "player_attack", sess, &damageInfo{
-			typeName: "player_attack",
-			cause:    sess.entityID.Load(),
-			direct:   sess.entityID.Load(),
+			attackPush: true,
+			typeName:   "player_attack",
+			cause:      sess.entityID.Load(),
+			direct:     sess.entityID.Load(),
 		})
 		if dealt > 0 {
 			if !graced {
