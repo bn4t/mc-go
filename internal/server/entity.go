@@ -14,9 +14,10 @@ import (
 // Entity is one spawned world entity. Dim is the dimension registry
 // name it lives in; empty means the overworld.
 type Entity struct {
-	ID   int32
-	UUID [16]byte
-	Type int32
+	trackerDim string // current slot membership, independent of a pending move
+	ID         int32
+	UUID       [16]byte
+	Type       int32
 	// presenceOnly is an immutable capability marker stamped when a neutral
 	// player record allocates this entity. It excludes that incarnation from
 	// automatic gameplay without classifying other non-living/player entities.
@@ -1241,9 +1242,10 @@ type Entity struct {
 // Manager owns entity ids and the live set. All methods are safe for
 // concurrent use; entity AI ticks read snapshots.
 type Manager struct {
-	mu     sync.RWMutex
-	byID   map[int32]*Entity
-	nextID atomic.Int32
+	mu       sync.RWMutex
+	byID     map[int32]*Entity
+	trackers map[string]*trackerSlots
+	nextID   atomic.Int32
 }
 
 // NewManager starts ids at 1 — vanilla's global entity counter hands
@@ -1324,6 +1326,10 @@ func (m *Manager) register(e *Entity) *Entity {
 	e.firstTick = true
 	m.mu.Lock()
 	m.byID[e.ID] = e
+	e.trackerDim = ""
+	if !e.Dormant && !e.presenceOnly {
+		m.addTrackerLocked(e)
+	}
 	m.mu.Unlock()
 	return e
 }
@@ -1351,8 +1357,12 @@ func (m *Manager) advanceWaypointSources() []*Entity {
 func (m *Manager) SetDimension(id int32, dim string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if e, ok := m.byID[id]; ok {
+	if e, ok := m.byID[id]; ok && e.Dim != dim {
+		m.dropTrackerLocked(e)
 		e.Dim = dim
+		if !e.Dormant && !e.presenceOnly {
+			m.addTrackerLocked(e)
+		}
 	}
 }
 
@@ -1922,6 +1932,7 @@ func (m *Manager) Remove(id int32) bool {
 	if _, ok := m.byID[id]; !ok {
 		return false
 	}
+	m.dropTrackerLocked(m.byID[id])
 	delete(m.byID, id)
 	return true
 }
@@ -2593,16 +2604,10 @@ func (s *Server) queuePassengerList(veh *Entity) {
 // Trackers publish independently in each dimension. Include unchanged
 // entities because their IDs affect the order of the changed ones.
 func (m *Manager) entityTrackerOrder(dim string) []int32 {
-	m.mu.RLock()
-	ids := make([]int32, 0, len(m.byID))
-	for id, e := range m.byID {
-		if e.Dim == dim && !e.Dormant && !e.presenceOnly {
-			ids = append(ids, id)
-		}
-	}
-	m.mu.RUnlock()
-	slices.Sort(ids)
-	return fastutilOpenOrder(ids, func(id int32) uint32 { return uint32(id) })
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.refreshTrackersLocked()
+	return m.trackers[dim].order()
 }
 
 // On a command exit the rider and its mount can both publish in the same pass.

@@ -436,26 +436,6 @@ func (s *Server) spawnArrow(shooter *Session, x, y, z float64, yaw, pitch float3
 	return e
 }
 
-// The arrow and rocket trackers publish the previous pose before a player
-// receives the play_time score for this frame. Do not advance flight
-// here. A standalone world tick still tracks immediately before travel.
-func (s *Server) trackProjectilesBeforePlayers() {
-	arrow, spectral, trident := mustEntityType("arrow"), mustEntityType("spectral_arrow"), mustEntityType("trident")
-	rocket := mustEntityType("firework_rocket")
-	var tracked []*Entity
-	s.entities.mu.RLock()
-	for _, e := range s.entities.byID {
-		if !e.Dying && !e.Dormant && (e.Type == arrow || e.Type == spectral || e.Type == trident || e.Type == rocket) {
-			tracked = append(tracked, e)
-		}
-	}
-	s.entities.mu.RUnlock()
-	for _, e := range tracked {
-		s.mobSyncFlush(e)
-		e.projectileTracked = true
-	}
-}
-
 // arrowTickStep advances flying arrows and thrown tridents one tick:
 // integrate, apply drag and gravity, then collide against living mobs
 // and players. A struck target takes the projectile's damage; the

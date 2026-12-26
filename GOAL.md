@@ -850,6 +850,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       from the driver and observer in frozen and running worlds.
       `TestBoatHurtPaddleWireParity` checks late pairing, combined damage
       and paddle updates, and frozen and stepped countdowns with a rider.
+      `TestFrozenTrackerOrderParity` compares all 304 flag updates in
+      eleven groups through tracker growth, removals and reuse.
       `TestBoatPaddleFamiliesWireParity` checks paddle input for all 20
       boat and raft types, with a minecart and a pig as negative controls.
       Native boats/rafts/chest variants and plain/chest/hopper/furnace/TNT
@@ -37011,3 +37013,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestArmorStandDamageSourcesParity`, `TestArmorStandHitWindowParity` and `TestArmorStandDamageFlagsParity` compare replies, health, fire, status, absence of hurt feedback, removals, sound fields, complete normal and small wood particle payloads, item positions within the scatter volume and both copies of each item stack. Include crossed direct and responsible entities, a cursed sword, helmet, silent and named stands. `TestArmorStandFireFloorParity` checks eleven starting health and fire source combinations around 0.5, 0.65 and 4.5. `TestStandStrikeWindow` checks stale snapshots and `TestStandDropLayers` checks negative coordinates.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests inject damage by command. Attacks from play clients, ordering of simultaneous tracker repeats and free projectile collisions need separate checks. Random item positions and sound seeds vary.
+
+## Slice — Tracker order across removals and the last stepped boat update (2026-12-26)
+
+- **Measured** Two players and 4, 12, 22, 23, 35, 46, 47, 55, 30, 10 and 20 stands gave 304 ordered updates after alternating arm visibility. Removing 25 stands retained the larger slot layout. Rebuilding from the remaining IDs gave a different order. An independent boat comparison caught two final decay packets at the same play-time score on Go in two runs. The official server kept them on consecutive frames.
+- **Implemented** Keep a separate ID slot table per dimension and retain placement through insertions, deletion clusters, resizing and changes of tracking eligibility. Snapshot active trackers before callbacks. Use their order for frozen metadata, seat ordering and the pass that sends projectile motion and pending vehicle damage before the player's score advances. A world step consumes the pending update once and leaves the next decrement for the following frame.
+- **Pinned** `TestFrozenTrackerOrderParity` checks IDs, exact flag bytes, duplicate and missing packets, three fixed orders and all eleven sequences against 26.2. `TestTrackerSlotChurn`, `TestTrackerDimensionMembership` and `TestBoatStepMetadataPhase` exercise wrapped collisions, growth, shrink, dormancy, dimension changes and the last pending update. Keep the frame-by-frame `TestBoatHurtPaddleWireParity` assertions and the existing rocket flight comparison.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These traces cover a single visible group with frozen edits and separate vehicle and projectile sequences. Cross-dimension interleaving, simultaneous chunk entries and the combined running order of other entity families remain open.

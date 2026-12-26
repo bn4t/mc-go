@@ -1247,6 +1247,14 @@ When a boat takes damage, new viewers see the current wobble, damage
 and active paddles together. The first empty tick can clear the paddles
 and reduce damage in one update. During `/tick freeze`, a player aboard
 keeps the countdown running. An empty boat waits for a world tick.
+A stepped countdown sends each change on a separate player frame,
+including the last update when the world is frozen again.
+
+For bulk edits in a frozen world, the order in which entities started
+and stopped being tracked affects the order of metadata packets.
+This has been checked on groups of up to 55 armor stands with two
+players watching.
+
 Native boats and most minecart variants preserve measured cargo, subtype state
 and supported passenger trees through vanilla-compatible saves. Minecart
 displays accept `DisplayState` and `DisplayOffset`. Removing the offset

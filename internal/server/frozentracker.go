@@ -31,31 +31,14 @@ func (s *Server) frozenTrackerStep() {
 	stepping := s.clock.pacedStep
 	s.clock.mu.Unlock()
 	if stepping {
-		s.trackProjectilesBeforePlayers()
+		s.trackBeforePlayerFrame()
 		return
 	}
 	playerType := mustEntityType("player")
-	s.entities.mu.RLock()
-	ents := make([]*Entity, 0, len(s.entities.byID))
-	for _, e := range s.entities.byID {
-		// Players flush through their own per-frame pass
-		// (playerHeadTrackingTick → mobSyncFlush, which also covers
-		// them while frozen), so this pass skips them to avoid a
-		// second flush per frame. Every other tracked type rides
-		// this pass like vanilla's entityMap: living mobs, the ender
-		// dragon, items, orbs, projectiles, vehicles, crystals and
-		// displays alike.
-		if e.Type == playerType {
-			continue
-		}
-		ents = append(ents, e)
-	}
-	s.entities.mu.RUnlock()
-	for _, e := range ents {
-		// Vanilla's frozen tracker still only covers entity-ticking-range
-		// entities, and a dormant entity's chunk is unticketed: the same
-		// admission the unfrozen family passes apply.
-		if e.Dormant || !s.mobInSimulationRange(e) {
+	// Players occupy tracker slots but already flush on their own
+	// per-frame pass. Use one snapshot so callbacks can remove entities.
+	for _, e := range s.entities.trackerSnapshot() {
+		if e.Type == playerType || e.Dormant || !s.mobInSimulationRange(e) {
 			continue
 		}
 		s.flushVehicleMetadata(e)
