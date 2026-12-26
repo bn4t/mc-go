@@ -107,6 +107,7 @@ class InvokePacket {
                                 case "chat-and-payload" -> sendChatAndPayload(vm, server, m.thread());
                                 case "pack-lifecycle" -> sendPackLifecycle(vm, server, m.thread());
                                 case "player-presentation" -> sendPlayerPresentation(vm, server, m.thread(), args[2]);
+                                case "bossbar-flags" -> bossbarFlags(vm, server, m.thread(), args[2], args[3]);
                                 case "map-patches" -> sendMapPatches(vm, server, m.thread());
                                 case "ping" -> sendPing(vm, server, m.thread(), Integer.parseInt(args[2]));
                                 case "cookie-request" -> requestCookie(vm, server, m.thread(), args[2]);
@@ -376,6 +377,27 @@ class InvokePacket {
         }
     }
 
+
+    private static void bossbarFlags(VirtualMachine vm, ObjectReference server, ThreadReference thread, String name, String masks) throws Exception {
+        int flags = ObjectReference.INVOKE_SINGLE_THREADED;
+        ClassType ids = (ClassType) vm.classesByName("net.minecraft.resources.Identifier").getFirst();
+        Method parse = ids.concreteMethodByName("parse", "(Ljava/lang/String;)Lnet/minecraft/resources/Identifier;");
+        Value id = ids.invokeMethod(thread, parse, List.of(vm.mirrorOf(name)), flags);
+        Method bars = ((ClassType) server.referenceType()).concreteMethodByName("getCustomBossEvents", "()Lnet/minecraft/server/bossevents/CustomBossEvents;");
+        ObjectReference registry = (ObjectReference) server.invokeMethod(thread, bars, List.of(), flags);
+        Method get = ((ClassType) registry.referenceType()).concreteMethodByName("get", "(Lnet/minecraft/resources/Identifier;)Lnet/minecraft/server/bossevents/CustomBossEvent;");
+        ObjectReference bar = (ObjectReference) registry.invokeMethod(thread, get, List.of(id), flags);
+        if (bar == null) throw new IllegalStateException("missing bossbar " + name);
+        String[] setters = {"setDarkenScreen", "setPlayBossMusic", "setCreateWorldFog"};
+        for (char c : masks.toCharArray()) {
+            int mask = Character.digit(c, 8);
+            if (mask < 0) throw new IllegalArgumentException("bad mask " + c);
+            for (int bit = 0; bit < setters.length; bit++) {
+                Method set = ((ClassType) bar.referenceType()).concreteMethodByName(setters[bit], "(Z)Lnet/minecraft/world/BossEvent;");
+                bar.invokeMethod(thread, set, List.of(vm.mirrorOf((mask & (1 << bit)) != 0)), flags);
+            }
+        }
+    }
 
     private static void sendMapPatches(VirtualMachine vm, ObjectReference server, ThreadReference thread) throws Exception {
         int flags = ObjectReference.INVOKE_SINGLE_THREADED;

@@ -120,6 +120,10 @@ it. A zero receive range also withdraws the player's own marker.
 The team display name, prefix and suffix accept styled chat components. Command
 storage also survives native world saves and restarts by namespace. Custom
 bossbars retain their settings and assigned players across native restarts.
+An embedded host can call `SetBossbarProperties` with a `BossbarProperties`
+value to change screen darkening, boss music and fog. The server reports
+each change to online members in that order. A hidden bar keeps its
+settings until it becomes visible again.
 A Wither's purple bar follows each viewer's tracking range and dimension.
 Its title reflects name changes immediately. With AI enabled its progress
 follows health on the next entity tick.

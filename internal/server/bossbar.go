@@ -26,6 +26,39 @@ type bossBar struct {
 	flags   byte
 }
 
+// BossbarProperties controls the three visual and audio flags on a
+// custom bossbar. The zero value clears all three.
+type BossbarProperties struct {
+	DarkenScreen   bool
+	PlayBossMusic  bool
+	CreateWorldFog bool
+}
+
+// SetBossbarProperties changes an existing custom bar and reports whether
+// a flag changed. Each changed property updates visible members in order.
+// A hidden bar keeps the new values for its next appearance.
+func (s *Server) SetBossbarProperties(id string, props BossbarProperties) bool {
+	changed := false
+	s.simulationAction(func() {
+		bar := s.findBar(id)
+		if bar == nil {
+			return
+		}
+		for i, enabled := range [...]bool{props.DarkenScreen, props.PlayBossMusic, props.CreateWorldFog} {
+			bit := byte(1 << i)
+			if (bar.flags&bit != 0) == enabled {
+				continue
+			}
+			bar.flags ^= bit
+			changed = true
+			if bar.visible {
+				s.bossbarSend(bar, 5, []byte{bar.flags})
+			}
+		}
+	})
+	return changed
+}
+
 // bossBarColors is vanilla's BossBarColor order — the packet index and
 // the chat formatting each maps to in a bar's hoverable name.
 var bossBarColors = map[string]struct {
