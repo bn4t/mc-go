@@ -269,6 +269,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       lock and loot compounds, including signed long seeds.
       `TestPickMachineFieldsParity` covers 30 tagged machine edits
       and repeated picks, including replacement at the same position.
+      Each replacement follows a successful clear and an empty hand query.
       `TestCrafterWireParity` verifies the opening acknowledgment and
       all ten initial settings before toggling a slot.
       `TestPickPlaceStorageParity` follows 38 picks through hand placement.
@@ -37367,3 +37368,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCrafterWireParity` retains the checks of toggles, trigger edges, item spawn, insertion and events. `TestCrafterSlotStateWireParity` also exercises a second viewer.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the fixture only. A delayed or missing receipt still fails the test at its deadline.
+
+## Slice — Confirm the cleared hand between machine picks (2026-12-26)
+
+- **Measured** During the 30-record machine test the vanilla owner query sometimes returned the previous crafter after the client had sent `/clear`. This occurred on the path that reused a block position, where no intervening setup command confirmed the clear.
+- **Implemented** The fixture now waits for `commands.clear.success.single` and the command marker before querying the hand. It still requires an empty inventory, hotbar index zero, the expected slot revision, the original packet trace and the unchanged source.
+- **Pinned** `TestPickMachineFieldsParity` retains the 30-record digest. The stored inventory, lock and hopper tests also exercise the independent fresh-block path.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The change is confined to the test client. It makes no assumptions about how many ticks a command takes.

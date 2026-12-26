@@ -54,9 +54,9 @@ func runTaggedBlockSequence(t *testing.T, reuse bool, player string, inputs []st
 			if !reuse || i == 0 {
 				p.prepare("stone")
 			} else {
-				if err := p.client.Command("clear @s"); err != nil {
-					t.Fatal(err)
-				}
+				// The clear command can be processed after a following entity
+				// query. Observe its success before reading the next initial state.
+				movingBorderReply(t, p.command("clear @s"), "commands.clear.success.single")
 				p.expectEmptyHand(input)
 			}
 			if err := p.client.Command("setblock 2 -60 0 " + input + " strict"); err != nil {

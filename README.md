@@ -503,6 +503,8 @@ Tagged brewing stands, crafters and comparators keep their settings
 when picked. A tagged replacement clears omitted settings, including
 slot locks and timers. The crafter menu reports all nine slot settings
 and the trigger state on opening.
+The repeated-pick test waits for the previous item to be cleared
+before it checks the next machine's contents.
 
 Hand placement restores copied inventories,
 lock predicates, pending loot and supported machine settings. The
