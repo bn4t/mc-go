@@ -631,6 +631,11 @@ and retained components. A placed item's occupant list takes precedence
 over any list inside its block entity data. Malformed saved occupants
 are skipped individually. Flower positions use the first three numeric
 coordinates. Both block types survive a native world handoff.
+Occupant timers advance in ticking chunks. Bees wait for a clear
+entrance and, in the Overworld, for daylight and dry weather. A bee
+bringing nectar back raises the honey level on its scheduled exit.
+Nearby fire can force bees out at night or through a blocked entrance.
+Other stored entity types stay in the hive.
 Either empty hand can extinguish a lit candle while preserving the stack's
 candle count. An occupied hand retains its usual item interaction.
 A candle cake can be extinguished with an upper empty-hand hit. A hungry

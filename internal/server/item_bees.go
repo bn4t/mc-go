@@ -171,6 +171,25 @@ func (orders beeKeyOrders) remember(fields map[string]any, keys []string) {
 	}
 }
 
+// Stop retaining exited occupants without disturbing the order of stored
+// components or the records that stay inside the hive.
+func (orders beeKeyOrders) forget(value any) {
+	if len(orders) == 0 {
+		return
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		delete(orders, reflect.ValueOf(v))
+		for _, child := range v {
+			orders.forget(child)
+		}
+	case nbt.List:
+		for _, child := range v.Items {
+			orders.forget(child)
+		}
+	}
+}
+
 func (orders beeKeyOrders) fromTag(value any, tag *snbtTag) {
 	if tag == nil {
 		return
@@ -192,7 +211,7 @@ func (orders beeKeyOrders) fromTag(value any, tag *snbtTag) {
 			keys = append(keys, key)
 			orders.fromTag(v[key], child)
 		}
-		slices.SortFunc(keys, func(a, b string) int { return tag.vals[a].end - tag.vals[b].end })
+		slices.SortFunc(keys, func(a, b string) int { return tag.vals[a].keyPos - tag.vals[b].keyPos })
 		orders.remember(v, keys)
 	case nbt.List:
 		for i, child := range tag.items {

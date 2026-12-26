@@ -298,6 +298,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       placements, 18 update pairs and a six-block native handoff.
       Hives cover both flags and repeated picks on 98 records,
       19 placements and a six-block native handoff.
+      Timed exits include 54 occupant readings, 105 checks of blocked
+      exits and weather, 27 cross-dimension readings and 24 entity
+      snapshots of bees released on schedule or by fire.
       Item occupants include 50 accepted commands, 31 rejections
       and 46 creative edits covering typed NBT, timer values, nested
       templates and packet order within individual records.
@@ -37540,3 +37543,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** The eight `TestPickHive*` comparisons cover both flags and repeated picks across 98 states and field sets. `TestPlaceAndPickHiveParity` checks 19 held items. In `TestHiveNativeHandoff` Go wrote three records, vanilla loaded them and wrote three more, and fresh Go checked all six. Unit tests exercise replacement, copy isolation, changing timers and the legacy count path.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons freeze time. Natural releases, detailed Silk Touch drops, pollination and exact random sequences need separate checks.
+
+## Slice — hive clocks, nectar deliveries and emergency exits (2026-12-26)
+
+- **Measured** Frozen 26.2 hives compare the old timer to the minimum before incrementing. The increment applies even on a blocked attempt. The Overworld uses the day interval [12542, 23460) and the fading rain level. After 56, 101 and 125 wet ticks, the last blocked ticks precede dry exits at steps 57, 101 and 101. Nether and End hives still release bees. Fire gets bees past obstructions without expelling unrelated occupants. Factual bytecode inspection supplied the transient fields, chances and exit offsets.
+- **Implemented** Advance the stored records in simulated columns, preserving remaining data and pick order. Timed and emergency releases share age and love adjustments, entity restoration and collision checks. Timed nectar deliveries raise honey up to five. Keep the occupancy index in sync for saves, picks and subsequent ticks.
+- **Pinned** `TestHiveTickParity` checks six steps across nine hives and the honey update. `TestHiveExitConditionsParity` covers 105 reads and 18 spawns. `TestHiveWeatherParity` checks ten storm durations and 13 time boundaries. `TestHiveDimensionParity` waits for ticking forced columns and checks 27 outcomes. `TestHiveReleaseFieldsParity` and `TestHiveFireReleaseParity` compare 12 positions and 24 entity replies. Unit cases cover reloads, admission, rollover, retained order and age locking.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Natural hive entry, pollination, the exact random stream and arbitrary saved entity fields remain open. The observed exits do not establish complete bee AI or world generation parity.

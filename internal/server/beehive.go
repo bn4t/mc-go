@@ -44,17 +44,25 @@ type beeReleaseStatus int
 const (
 	beeReleaseEmergency beeReleaseStatus = iota
 	beeReleaseReleased
+	beeReleaseTimed
 )
 
 // beeStayInHive is the environment attribute
 // gameplay/bees_stay_in_hive: the overworld day timeline ORs it true
 // on [12542,23460) and the rain/thunder weather maps set it.
-func (s *Server) beeStayInHive() bool {
+func (s *Server) beeStayInHive(d *dimension) bool {
+	// Neither the Nether nor the End uses the overworld's weather or
+	// day timeline for this attribute.
+	if d.name == dimNether || d.name == dimEnd {
+		return false
+	}
 	dt := s.dayTime() % 24000
 	if dt >= 12542 && dt < 23460 {
 		return true
 	}
-	return s.weatherRaining.Load() || s.weatherThunder.Load()
+	// Weather commands change the target immediately. The level
+	// intensity fades once per tick before occupants check the exit.
+	return s.rainLevel() > 0
 }
 
 // campfireSedated is CampfireBlock.isSmokeyPos: scan up to five
@@ -102,72 +110,27 @@ func beeOccupantRecords(d *dimension, pos world.Pos) []any {
 // releaseBeeOccupants is BeehiveBlockEntity.releaseAllOccupants over a
 // nest's occupied slots. Returns the spawned bees and the count left inside.
 func (s *Server) releaseBeeOccupants(d *dimension, pos world.Pos, blk world.Block, count int32, records []any, status beeReleaseStatus) ([]*Entity, int32) {
-	if count <= 0 {
-		return nil, 0
-	}
-	stayIn := s.beeStayInHive()
-	facing := rsPropsOf(blk)("facing")
-	step, ok := beeFacingSteps[facing]
-	if !ok {
-		step = [2]int{0, 1} // undefined facing — vanilla defaults south
-	}
-	front := world.Pos{X: pos.X + step[0], Y: pos.Y, Z: pos.Z + step[1]}
-	// getCollisionShape.isEmpty at the facing cell; the washed-away
-	// set approximates empty collision.
-	frontBlocked := !world.NonSolid(d.w.GetBlock(front))
-	// Bee hitbox: 0.55 wide, 0.5 tall (measured against a vanilla
-	// release — spawns 0.825 out the face, feet 0.25 below center).
-	const beeW, beeH = 0.55, 0.5
-	dist := 0.55 + beeW/2
-	if frontBlocked {
-		dist = 0
-	}
-	sx := float64(step[0])
-	sz := float64(step[1])
 	var released []*Entity
+	var remain nbt.List
+	g := d.genericBE[pos]
 	for i := int32(0); i < count; i++ {
-		if stayIn && status != beeReleaseEmergency {
-			break
+		var record map[string]any
+		if i < int32(len(records)) {
+			record, _ = records[i].(map[string]any)
+		} else {
+			record = defaultBeeRecord()
 		}
-		if frontBlocked && status != beeReleaseEmergency {
-			break
-		}
-		e, ok := s.summonMobRaw(d, "bee",
-			float64(pos.X)+0.5+dist*sx,
-			float64(pos.Y)+0.5-beeH/2,
-			float64(pos.Z)+0.5+dist*sz,
-			false, false)
-		if !ok {
-			break
-		}
-		if int(i) < len(records) {
-			record, _ := records[i].(map[string]any)
-			data, _ := record["entity_data"].(map[string]any)
-			fields := make(map[string]any)
-			for _, key := range []string{"Tags", "CustomName", "Silent", "NoGravity"} {
-				if value, ok := data[key]; ok {
-					fields[key] = cloneNBTValue(value)
-				}
-			}
-			if len(fields) > 0 {
-				s.applyEntitySave(e, fields)
-			}
-			e.HasNectar = nbtTruth(data["HasNectar"])
-		}
-		s.broadcastFreshMob(e)
-		released = append(released, e)
-		// beehive_exit per released occupant, BLOCKS source, at the
-		// nest (not the exit cell).
-		if snd, ok := soundEventIDs["block.beehive.exit"]; ok {
-			s.playSoundSrc(d.name, float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5, snd, 4, 1.0, 1.0, nil)
+		if e := s.tryHiveRelease(d, pos, blk, g, record, status); e != nil {
+			released = append(released, e)
+		} else {
+			remain.Elem = nbt.TagCompound
+			remain.Items = append(remain.Items, record)
 		}
 	}
-	if hive := d.genericBE[pos]; hive != nil && len(released) > 0 {
-		list, _ := hive.fields["bees"].(nbt.List)
-		list.Items = list.Items[min(len(list.Items), len(released)):]
-		hive.fields["bees"] = list
+	if g != nil && g.id == hiveBlockID && len(released) > 0 {
+		g.fields["bees"] = remain
 	}
-	return released, count - int32(len(released))
+	return released, int32(len(remain.Items))
 }
 
 // beeAngerSweep is the tail of BeehiveBlockEntity.emptyAllLivingFromHive:
@@ -256,17 +219,24 @@ func (s *Server) releaseBeesAndResetHoneyLevel(d *dimension, pos world.Pos, blk 
 	if nb, ok := world.WithProperty(blk, "honey_level", "0"); ok {
 		s.rsWriteBlockFlag2(d, pos, nb)
 	}
+	released := s.releaseStoredBees(d, pos, blk, status)
+	s.beeAngerSweep(d, released, sess, pos)
+}
+
+// A release can leave records inside, even in an emergency. Keep the
+// count in sync for the next pick, save, tick or block data query.
+func (s *Server) releaseStoredBees(d *dimension, pos world.Pos, blk world.Block, status beeReleaseStatus) []*Entity {
 	count := d.bees[pos]
 	if count <= 0 {
-		return
+		return nil
 	}
 	released, left := s.releaseBeeOccupants(d, pos, blk, count, beeOccupantRecords(d, pos), status)
-	s.beeAngerSweep(d, released, sess, pos)
 	if left <= 0 {
 		delete(d.bees, pos)
 	} else {
 		d.bees[pos] = left
 	}
+	return released
 }
 
 // useBeehive is BeehiveBlock.useItemOn: honey_level>=5 with shears or

@@ -640,6 +640,7 @@ func (s *Server) gameTickOwned() {
 	s.knotTickStep()
 	s.randomTickStep()
 	s.weatherTickStep()
+	s.hiveTickStep()
 	s.beaconTickStep()
 	s.mobEffectTickStep()
 	// Raids tick once per level tick after the living-entity pass —
