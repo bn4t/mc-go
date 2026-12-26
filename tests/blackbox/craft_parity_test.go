@@ -186,21 +186,23 @@ func TestCraftRecipeParity(t *testing.T) {
 			},
 		},
 		{
-			// Cake: three milk buckets over sugar/egg/sugar over
-			// wheat. Whether the emptied buckets stay in the grid is
-			// what this pins (the remainder source in 26.2 has no
-			// dedicated component - measured here).
+			// Milk buckets stack to one. Start with three distinct buckets
+			// so every row fills before checking the three remainders.
 			name: "cake", suf: "6", block: "minecraft:crafting_table", menu: 12,
 			gives: [][2]string{
-				{"hotbar.0", "minecraft:milk_bucket 3"},
+				{"hotbar.0", "minecraft:milk_bucket"},
 				{"hotbar.1", "minecraft:sugar 2"},
 				{"hotbar.2", "minecraft:egg 1"},
 				{"hotbar.3", "minecraft:wheat 3"},
+				{"hotbar.4", "minecraft:milk_bucket"},
+				{"hotbar.5", "minecraft:milk_bucket"},
 			},
 			steps: []step{
-				{tag: "lift-milk", slot: 37},
+				{tag: "lift-milk-1", slot: 37},
 				{tag: "m1", slot: 1, button: 1},
+				{tag: "lift-milk-2", slot: 41},
 				{tag: "m2", slot: 2, button: 1},
+				{tag: "lift-milk-3", slot: 42},
 				{tag: "m3", slot: 3, button: 1},
 				{tag: "lift-sugar", slot: 38},
 				{tag: "s4", slot: 4, button: 1},
@@ -307,11 +309,12 @@ func TestCraftRecipeParity(t *testing.T) {
 			},
 		},
 		{
-			// canCombine requires count 1 on both stacks: a 2-stack of
-			// damaged pickaxes plus a single one refuses.
+			// Two ordinary picks in one slot fail at /item. Remove the
+			// durability limit and raise the stack size to exercise a real
+			// two-item input. Both count and maximum differ from a tool.
 			name: "repair-stack", suf: "30", block: "minecraft:crafting_table", menu: 12,
 			gives: [][2]string{
-				{"hotbar.0", "minecraft:stone_pickaxe[minecraft:damage=80] 2"},
+				{"hotbar.0", "minecraft:stone_pickaxe[!minecraft:max_damage,minecraft:max_stack_size=2,minecraft:damage=80] 2"},
 				{"hotbar.1", "minecraft:stone_pickaxe[minecraft:damage=80]"},
 			},
 			steps: []step{
@@ -1145,6 +1148,38 @@ func TestCraftRecipeParity(t *testing.T) {
 						cp.p0[k] = v
 					}
 					snaps = append(snaps, cp)
+				}
+				// Keep these input and remainder checks independent of the
+				// differential. Matching empty grids used to hide failed /item grants.
+				if c.name == "cake" {
+					before, last := snaps[len(snaps)-2], snaps[len(snaps)-1]
+					cake := stackKey(server.ItemStack{ID: world.ItemIDs["cake"], Count: 1})
+					milk := stackKey(server.ItemStack{ID: world.ItemIDs["milk_bucket"], Count: 1})
+					bucket := stackKey(server.ItemStack{ID: world.ItemIDs["bucket"], Count: 1})
+					if before.menu[0] != cake || before.carried != "-" || last.menu[0] != "-" || last.carried != cake {
+						t.Fatalf("%s cake result %s -> %s, cursor %s -> %s", name, before.menu[0], last.menu[0], before.carried, last.carried)
+					}
+					for i := int32(1); i <= 9; i++ {
+						want := "-"
+						if i <= 3 {
+							if before.menu[i] != milk {
+								t.Fatalf("%s missing milk at %d: %s", name, i, before.menu[i])
+							}
+							want = bucket
+						}
+						if last.menu[i] != want {
+							t.Fatalf("%s cake cell %d got %s want %s", name, i, last.menu[i], want)
+						}
+					}
+				}
+				if c.name == "repair-stack" {
+					last := snaps[len(snaps)-1]
+					pick := server.ItemStack{ID: world.ItemIDs["stone_pickaxe"], Count: 2, Damage: 80}
+					pair := stackKey(pick)
+					pick.Count = 1
+					if last.menu[0] != "-" || last.carried != "-" || last.menu[1] != pair || last.menu[2] != stackKey(pick) {
+						t.Fatalf("%s stacked repair consumed or yielded an item: %+v", name, last)
+					}
 				}
 				return snaps
 			}

@@ -1402,6 +1402,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   Table takes cover predicted and stale clicks, repeated Shift-clicks,
   partial room, throws, swaps, right clicks, preview revisions, crafted
   counts, inventory order and returned containers.
+  The hand-crafting checks follow all six clicks through revision 18.
+  The recipe scripts verify the opening slots and check consumed and
+  refused inputs, including cake and stackable modified tools.
   Player grid result pickups check crafted statistics with both buttons,
   empty and occupied cursors, stale state, exact fits and refusals.
   Table controls cover storage and grid swaps, throws, creative clones,
@@ -37844,3 +37847,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestTableBundleResultParity` and `TestGridBundleResultParity` check 46 and 47 snapshots against vanilla, including inventory data, menu and cursor bytes, and each crafted-statistic receipt through 20 credited planks. `TestBundlePlayerCraftResult` checks zero through eight free units with current and stale clicks across revision rollover.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Capacity tests here use quartz, logs and planks. Other item components have separate evidence.
+
+## Slice — manual table revisions and admitted recipe ingredients (2026-12-26)
+
+- **Measured** Picking up four planks and placing one at a time in cells 1, 2, 4 and 5 showed a button, pressure plate, empty result and table. Taking the result sent four more previews and cleared all four cells. Both servers reached revision 18. The old cake and repair setups requested three milk buckets or two ordinary damaged pickaxes in one slot. Those grants left the slot empty. A stack with the maximum damage removed and stack limit raised to two reached the grid.
+- **Implemented** The scripted client reads the actual revision through a numbered reply after each click. It decodes stack and damage limits, explicit zero damage, removed damage and unbreakable. The cake script supplies three independent buckets. The stacked repair script checks the two remaining tools and the single tool separately.
+- **Pinned** `TestCraftingTablePackets` and `TestTableHandCraftWireParity` check the full six-click sequence. `TestCraftRecipeParity` checks the cake, three empty buckets, cleared cells and refused stack. `TestRecipeIngredientLimitsParity` checks oversized commands against a retained item. `TestRecipeIngredientSlotDecoder` checks six captured patches and every truncated prefix.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The legal two-item stack also lacks maximum damage. Its refusal alone cannot isolate the recipe's count check.

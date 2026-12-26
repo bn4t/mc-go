@@ -1858,148 +1858,6 @@ func TestCraftingPackets(t *testing.T) {
 	}
 }
 
-// TestCraftingTablePackets proves the 3x3 crafting menu at the packet
-// level: using a crafting table opens menu type 12 with 46 slots,
-// right-clicking four planks into the grid yields a crafting table in
-// the result slot, and taking it clears the grid.
-func TestCraftingTablePackets(t *testing.T) {
-	addr := requireMcGoOnly(t)
-	c, pr, pw := joinPlayBlackbox(t, addr, "Crafter")
-	defer c.Close()
-	drainToJoinBlackbox(t, "crafter", pr)
-	drainToQuietBlackbox(t, c, pr, 400*time.Millisecond)
-	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
-
-	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "setblock 8 -61 0 crafting_table")
-	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "give oak_planks 4")
-	sendChatBlackbox(t, pw, server.IDPlayChatCommandSB, "tp @s 8 -60 1")
-	confirmSyncsBlackbox(t, c, pr, pw)
-
-	var use protocol.Buffer
-	use.VarInt(0)
-	use.Position(8, -61, 0)
-	use.VarInt(1)
-	use.Float(0.5)
-	use.Float(1.0)
-	use.Float(0.5)
-	use.Bool(false)
-	use.Bool(false)
-	use.VarInt(17)
-	if err := pw.WritePacket(server.IDPlayUseItemOnSB, use.Bytes()); err != nil {
-		t.Fatal(err)
-	}
-
-	var window int32
-	for {
-		p, err := pr.ReadPacket()
-		if err != nil {
-			t.Fatalf("waiting crafting screen: %v", err)
-		}
-		if p.ID != server.IDPlayOpenScreen {
-			continue
-		}
-		r := protocol.NewPacketReader(p.Data)
-		id, _ := r.VarInt()
-		typ, err := r.VarInt()
-		if err != nil || typ != 12 {
-			t.Fatalf("menu type = %d, err %v (want 12 crafting)", typ, err)
-		}
-		window = id
-		break
-	}
-	for {
-		p, err := pr.ReadPacket()
-		if err != nil {
-			t.Fatalf("waiting crafting content: %v", err)
-		}
-		if p.ID != server.IDPlayContainerContent {
-			continue
-		}
-		r := protocol.NewPacketReader(p.Data)
-		wid, _ := r.VarInt()
-		if wid != window {
-			continue
-		}
-		_, _ = r.VarInt()
-		n, err := r.VarInt()
-		if err != nil || n != 46 {
-			t.Fatalf("crafting slots = %d, err %v (want 46)", n, err)
-		}
-		break
-	}
-
-	// Container states advance per click, so these carry the live state.
-	st := syncClickState(t, pr, pw, window)
-	click := func(slot int16, button byte) {
-		t.Helper()
-		var b protocol.Buffer
-		b.VarInt(window)
-		b.VarInt(st)
-		b.Short(slot)
-		b.Byte(button)
-		b.VarInt(0)
-		b.VarInt(0)
-		b.VarInt(0)
-		if err := pw.WritePacket(server.IDPlayClickContainerSB, b.Bytes()); err != nil {
-			t.Fatal(err)
-		}
-		st++
-	}
-	click(37, 0) // pick the planks from the hotbar
-	for _, slot := range []int16{1, 2, 4, 5} {
-		click(slot, 1) // right-click one plank into each grid cell
-	}
-
-	for {
-		p, err := pr.ReadPacket()
-		if err != nil {
-			t.Fatalf("waiting result: %v", err)
-		}
-		if p.ID != server.IDPlayContainerSlot {
-			continue
-		}
-		r := protocol.NewPacketReader(p.Data)
-		wid, _ := r.VarInt()
-		state, _ := r.VarInt()
-		slot, _ := r.Short()
-		count, _ := r.VarInt()
-		id, _ := r.VarInt()
-		// Earlier clicks also publish valid intermediate recipes (one
-		// plank makes a button). Assert the final grid's result only.
-		if wid != window || slot != 0 || state < st {
-			continue
-		}
-		if id != world.ItemIDs["crafting_table"] || count != 1 {
-			t.Fatalf("result = id %d x%d, want crafting_table x1", id, count)
-		}
-		break
-	}
-
-	// Take the result and confirm the grid clears.
-	click(0, 0)
-	sawGrid, sawResult := false, false
-	for !(sawGrid && sawResult) {
-		p, err := pr.ReadPacket()
-		if err != nil {
-			t.Fatalf("waiting take (grid=%v result=%v): %v", sawGrid, sawResult, err)
-		}
-		if p.ID != server.IDPlayContainerSlot {
-			continue
-		}
-		r := protocol.NewPacketReader(p.Data)
-		_, _ = r.VarInt()
-		_, _ = r.VarInt()
-		slot, _ := r.Short()
-		count, _ := r.VarInt()
-		if slot == 1 && count == 0 {
-			sawGrid = true
-		}
-		if slot == 0 && count == 0 {
-			sawResult = true
-		}
-	}
-}
-
 // TestHungerSprintPackets proves hunger drain reaches the wire:
 // sprinting across enough blocks consumes a food point and the server
 // syncs Set Health with the new food level.
@@ -2060,23 +1918,15 @@ func TestHungerSprintPackets(t *testing.T) {
 	}
 }
 
-// readSlotBB reads one protocol Slot (count, then item id and component
-// patches when non-empty). Component payloads are skipped so the stream
-// stays aligned; only minecraft:damage (type 3, measured on vanilla 26.2
-// as a bare VarInt, e.g. a half-worn iron pickaxe reads damage 125) is
-// understood, anything else errors loudly instead of silently desyncing
-// every slot after it.
+// readSlotBB reads the patches needed by scripted inventory interactions.
+// Unknown added components have no length prefix and fail the decode.
 func readSlotBB(r *protocol.PacketReader) (server.ItemStack, error) {
 	it, _, _, err := readSlotBBFull(r)
 	return it, err
 }
 
-// readSlotBBFull is readSlotBB plus the damage value: hasDamage reports a
-// minecraft:damage component, dmg is its value. Repair cost
-// (minecraft:repair_cost, type 19, bare VarInt, measured on 26.2)
-// decodes into the stack; any other component still fails, so a click
-// carrying an unmodeled component (enchantments, a custom name) stays
-// a loud parse error instead of a silent desync.
+// readSlotBBFull also distinguishes explicit damage zero from an omitted
+// damage value, even on a tool with a default damage component.
 func readSlotBBFull(r *protocol.PacketReader) (server.ItemStack, int32, bool, error) {
 	it, dmg, hasDmg, _, err := readSlotBBComps(r)
 	return it, dmg, hasDmg, err
@@ -2210,12 +2060,25 @@ func readSlotBBTail(r *protocol.PacketReader, count, id int32) (server.ItemStack
 		}
 		comps = append(comps, typ)
 		switch typ {
+		case 1, 2: // max_stack_size, max_damage
+			limit, err := r.VarInt()
+			if err != nil {
+				return server.ItemStack{}, 0, false, nil, err
+			}
+			if typ == 1 {
+				it.Limits.MaxStackSize = limit
+			} else {
+				it.Limits.MaxDamage = limit
+			}
+		case 4: // unbreakable is a unit component
+			it.Limits.Unbreakable = true
 		case 3: // minecraft:damage, VarInt payload (measured 26.2)
 			dmg, err = r.VarInt()
 			if err != nil {
 				return server.ItemStack{}, 0, false, nil, err
 			}
 			it.Damage = dmg
+			it.Limits.ZeroDamage = dmg == 0
 			hasDmg = true
 		case 6: // minecraft:custom_name, NBT string tag (measured 26.2)
 			tag, terr := r.Byte()
@@ -2592,8 +2455,17 @@ func readSlotBBTail(r *protocol.PacketReader, count, id int32) (server.ItemStack
 		}
 	}
 	for ; nrem > 0; nrem-- {
-		if _, err := r.VarInt(); err != nil { // removed types carry no payload
+		typ, err := r.VarInt() // removed types carry no payload
+		if err != nil {
 			return server.ItemStack{}, 0, false, nil, err
+		}
+		switch typ {
+		case 1:
+			it.Limits.MaxStackSize = -1
+		case 2:
+			it.Limits.MaxDamage = -1
+		case 3:
+			it.Limits.DamageRemoved = true
 		}
 	}
 	it.ID = id
