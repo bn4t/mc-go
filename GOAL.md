@@ -1402,6 +1402,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   Table takes cover predicted and stale clicks, repeated Shift-clicks,
   partial room, throws, swaps, right clicks, preview revisions, crafted
   counts, inventory order and returned containers.
+  Player grid result pickups check crafted statistics with both buttons,
+  empty and occupied cursors, stale state, exact fits and refusals.
   Furnace, smoker and blast furnace placements cover previews, repeated
   and maximum counts, displaced stacks, competing materials, elapsed
   time, rapid requests and independent viewer updates.
@@ -37814,3 +37816,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRecipeBookReloadParity` checks 23 checkpoints on each server including four live reloads, four saved reconnects with an observing player, five known names with twelve displays, and 1,561 names with 1,568 displays. Acknowledging every third display starting at one leaves 1,039 unread names. Native tests round-trip all 256 setting masks, map highlights and empty lists. The protocol inventory has 188 checked and 68 partial rows for the recorded scopes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Stock recipe updates and additions are covered. Custom recipe packs and whole-world handoff to the official server are separate checks.
+
+## Slice — player crafting result credit on right-click (2026-12-26)
+
+- **Measured** The official player grid returned four oak planks for a right-click into an empty cursor but credited two. With planks already held, a second right-click returned four more and raised the statistic to six. A stack of 63 blocked both buttons and a stack of 60 filled exactly. Result slot accounting uses the requested quantity for the empty cursor.
+- **Implemented** Both grids share the rounded-up half count on a secondary pickup into an empty cursor. Consuming the ingredients and transferring the entire output remain independent of that count.
+- **Pinned** `TestPlayerResultCreditParity` checks the inventory, slot revisions, result previews, cursor and crafted statistic across 23 actions including a stale retry and a malformed button. `TestPlayerResultPickupCredit` checks credit and inventory transitions directly.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measured click sequence ends at 26 credited planks. Bundle interactions have separate rules.

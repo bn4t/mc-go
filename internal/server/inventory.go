@@ -1947,7 +1947,7 @@ func (s *Server) handleClickContainer(sess *Session, p protocol.Packet) bool {
 func (s *Server) handleCraftResultClick(sess *Session, button byte, mode int32) {
 	switch mode {
 	case 0: // one craft to the cursor
-		take, ok := sess.takeCraftResult(false)
+		take, ok := sess.takeCraftResult(false, 0)
 		if !ok {
 			return
 		}
@@ -1961,7 +1961,7 @@ func (s *Server) handleCraftResultClick(sess *Session, button byte, mode int32) 
 			if empty {
 				break
 			}
-			take, ok := sess.takeCraftResult(false)
+			take, ok := sess.takeCraftResult(false, 0)
 			if !ok {
 				break
 			}

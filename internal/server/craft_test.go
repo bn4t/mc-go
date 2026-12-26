@@ -116,6 +116,31 @@ func TestCraftingTableFurnaceRecipe(t *testing.T) {
 	}
 }
 
+func TestPlayerResultPickupCredit(t *testing.T) {
+	s := New("unused")
+	p := placeSession(t, s, "HalfCraft", .5, 70, .5)
+	p.setStack(slotCraftStart, ItemStack{ID: world.ItemIDs["oak_log"], Count: 4})
+	s.refreshCraftResult(p)
+	planks := ItemStack{ID: world.ItemIDs["oak_planks"], Count: 4}
+	for i, step := range []struct {
+		held                int32
+		button              byte
+		count, credit, logs int32
+	}{
+		{0, 1, 4, 2, 3}, {4, 1, 8, 6, 2}, {63, 1, 63, 6, 2}, {60, 1, 64, 10, 1}, {0, 0, 4, 14, 0},
+	} {
+		p.carried = ItemStack{}
+		if step.held > 0 {
+			p.carried = planks.withCount(step.held)
+		}
+		s.routeClickContainer(p, clickPacket(t, p, 0, step.button, 0))
+		got := p.ensureStats().counts[statKey{statCrafted, planks.ID}]
+		if p.carried != planks.withCount(step.count) || got != step.credit || p.inv[slotCraftStart].Count != step.logs {
+			t.Fatalf("step %d carried %d, credited %d, logs %d", i, p.carried.Count, got, p.inv[slotCraftStart].Count)
+		}
+	}
+}
+
 func TestPlayerCraftResultStateWrap(t *testing.T) {
 	s := New("unused")
 	p := placeSession(t, s, "CraftWrap", .5, 70, .5)
@@ -126,7 +151,7 @@ func TestPlayerCraftResultStateWrap(t *testing.T) {
 	// The cursor cannot merge a differently named version of the result.
 	p.carried = sticks
 	p.carried.Name = "Other"
-	if _, ok := p.takeCraftResult(true); ok || p.inv[1] != plank || p.inv[3] != plank || p.inv[0] != sticks || p.carried.Name != "Other" {
+	if _, ok := p.takeCraftResult(true, 0); ok || p.inv[1] != plank || p.inv[3] != plank || p.inv[0] != sticks || p.carried.Name != "Other" {
 		t.Fatal("incompatible cursor changed the recipe or cursor")
 	}
 	p.carried = ItemStack{}

@@ -44,7 +44,7 @@ func (s *Server) handlePlayerPickup776(sess *Session, slot int16, button byte, m
 		return true
 	}
 	if slot == slotCraftResult {
-		take, _ := sess.takeCraftResult(true)
+		take, _ := sess.takeCraftResult(true, button)
 		s.syncPlayerPickup(sess, take.inputs, &prediction, stale, take.previews...)
 		s.placeCraftLeftovers(sess, take.leftovers)
 		return true

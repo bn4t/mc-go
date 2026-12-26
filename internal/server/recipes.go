@@ -660,7 +660,7 @@ type playerCraftTake struct {
 // takeCraftResult moves one whole result to the cursor. Shift-clicks repeat
 // the operation. Ordinary 776 pickups also need the intermediate recipes
 // so they can send them after releasing invMu and before any corrections.
-func (sess *Session) takeCraftResult(trackPreviews bool) (playerCraftTake, bool) {
+func (sess *Session) takeCraftResult(trackPreviews bool, button byte) (playerCraftTake, bool) {
 	sess.invMu.Lock()
 	defer sess.invMu.Unlock()
 	out := sess.inv[slotCraftResult]
@@ -678,14 +678,26 @@ func (sess *Session) takeCraftResult(trackPreviews bool) (playerCraftTake, bool)
 	// taken (onCraftedPostProcess): SCALE/LOCK mint a fresh map id.
 	sess.server.cartographyApplyPost(sess, &out)
 	take := sess.consumePlayerRecipeLocked(grid, trackPreviews)
+	credit := out.Count
 	if sess.carried.Empty() {
+		credit = emptyCursorCraftCredit(credit, button)
 		sess.carried = out
 	} else {
 		sess.carried.Count += out.Count
 	}
-	sess.addItemStat(statCrafted, out.ID, out.Count)
+	sess.addItemStat(statCrafted, out.ID, credit)
 	take.carried = sess.carried
 	return take, true
+}
+
+// A secondary pickup into an empty cursor requests half (rounded up).
+// The result slot hands over the entire output, counting the request
+// for the crafted statistic. Merging into a held stack counts it all.
+func emptyCursorCraftCredit(count int32, button byte) int32 {
+	if button == 1 {
+		return (count + 1) / 2
+	}
+	return count
 }
 
 // Book and banner copying leave the original component-bearing input.

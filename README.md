@@ -628,6 +628,9 @@ Shift-clicking a crafting table result merges existing stacks first,
 then fills the last free hotbar slot and works backwards. If only part
 of the result fits, the rest drops and the crafted statistic counts
 the items that fit. With no room the ingredients stay on the table.
+In either crafting grid, right-clicking the result with an empty cursor
+picks up the whole output and counts half of it, rounded up, in the
+crafted statistic. Merging it into a held stack counts the full output.
 A completely full inventory can block a recipe change in survival. If
 only part of a stack merges, excess ingredients can drop at the player.
 Furnaces, blast furnaces and smokers accept single, repeated and maximum

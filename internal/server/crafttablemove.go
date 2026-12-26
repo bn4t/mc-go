@@ -87,9 +87,7 @@ func (s *Server) moveTableResult(sess *Session, w *openWindow, button byte, mode
 			}
 			s.cartographyApplyPost(sess, &out)
 			if cur.Empty() {
-				if button == 1 {
-					credit = (credit + 1) / 2
-				}
+				credit = emptyCursorCraftCredit(credit, button)
 				cur = out
 			} else {
 				cur.Count += out.Count
