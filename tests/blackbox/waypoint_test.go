@@ -50,8 +50,8 @@ func TestWaypointParity(t *testing.T) {
 			}
 			out["uuid"] = "str:" + s
 		}
-		if op == 1 {
-			return out, nil
+		if op < 0 || op > 2 {
+			return nil, fmt.Errorf("invalid operation %d", op)
 		}
 		style, err := r.String()
 		if err != nil {
@@ -76,7 +76,14 @@ func TestWaypointParity(t *testing.T) {
 			return nil, err
 		}
 		out["kind"] = kind
+		if op == 1 && (style != "minecraft:default" || hasColor || kind != 0) {
+			return nil, fmt.Errorf("invalid untrack icon or location %+v", out)
+		}
 		switch kind {
+		case 0:
+			if op != 1 {
+				return nil, fmt.Errorf("empty waypoint for operation %d", op)
+			}
 		case 1:
 			var xyz [3]int32
 			for i := range xyz {
@@ -99,6 +106,11 @@ func TestWaypointParity(t *testing.T) {
 				return nil, err
 			}
 			out["angle"] = f
+		default:
+			return nil, fmt.Errorf("unknown waypoint kind %d", kind)
+		}
+		if r.Remaining() != 0 {
+			return nil, fmt.Errorf("extra waypoint bytes %d", r.Remaining())
 		}
 		return out, nil
 	}
@@ -320,7 +332,7 @@ func TestWaypointParity(t *testing.T) {
 		connB.Close()
 		time.Sleep(600 * time.Millisecond)
 		check(t, tg.tag+" B-left", wpWindow(t, sinkA, 1200*time.Millisecond), []expect{
-			{op: 1, kind: -1, uuid: uuids["B"]},
+			{op: 1, kind: 0, uuid: uuids["B"]},
 		})
 
 		// W11: kill the zombie -> UNTRACK it too.
@@ -331,7 +343,7 @@ func TestWaypointParity(t *testing.T) {
 			removed = wpWindow(t, sinkA, 50*time.Millisecond)
 		}
 		check(t, tg.tag+" zombie-killed", removed, []expect{
-			{op: 1, kind: -1, uuid: uuids["z"]},
+			{op: 1, kind: 0, uuid: uuids["z"]},
 		})
 
 		connA.Close()

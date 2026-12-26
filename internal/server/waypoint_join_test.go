@@ -1,0 +1,63 @@
+package server
+
+import (
+	"bytes"
+	"math"
+	"testing"
+
+	"mc-go/internal/protocol"
+)
+
+// An icon override on the old track never belongs to a removal.
+func TestWaypointWithdrawal(t *testing.T) {
+	s := simulationTestServer(t)
+	a := entityViewer(t, s, 776, "Near")
+	b := entityViewer(t, s, 775, "Remote")
+	const target int32 = 102
+	uuid := offlineUUID("Departed")
+	var want protocol.Buffer
+	want.VarInt(1)
+	want.Bool(true)
+	want.UUID(uuid)
+	want.String("minecraft:default")
+	want.Bool(false)
+	want.VarInt(0)
+	s.simulationAction(func() {
+		for _, p := range []*Session{a, b} {
+			p.wpConns = map[int32]*wpConn{
+				target:     {uuid: uuid, style: "example:flag", hasColor: true, color: 0xffaa00, kind: wpKindVec3i},
+				target + 1: {uuid: offlineUUID("Other"), style: "minecraft:default", kind: wpKindChunk},
+			}
+		}
+		s.wpRetireSource(target)
+		s.wpRetireSource(target)
+		for _, p := range []*Session{a, b} {
+			got := entityPackets(t, p)
+			if len(got) != 1 || got[0].id != p.ids().PlayWaypoint || !bytes.Equal(got[0].data, want.Bytes()) {
+				t.Fatalf("%d withdrawal %v, want one waypoint %x", p.ver.Protocol, got, want.Bytes())
+			}
+			if len(p.wpConns) != 1 || p.wpConns[target+1] == nil {
+				t.Fatalf("remaining waypoints %v", p.wpConns)
+			}
+		}
+	})
+}
+
+func TestWaypointBearing(t *testing.T) {
+	for _, row := range []struct {
+		x, z float64
+		bits uint32
+	}{
+		{-592, 12, 0xbfcba7f7}, {592, -12, 0x3fc677be},
+		{-400, 0, 0xbfc90fdb}, {400, 0, 0x3fc90fdb},
+		{360, -360, 0x3f490fd8}, {-360, 360, 0xc016cbe5},
+		{350, 438, 0x401dea07}, {-350, -438, 0xbf2c9750},
+		{-10, -430, 0xbcbe7abf}, {10, 430, 0x404792e5},
+		{0, 333, 0x40490fdb}, {0, -333, 0},
+	} {
+		got := wpAzimuthAngle(wpSource{}, row.x, -60, row.z)
+		if math.Float32bits(got) != row.bits {
+			t.Fatalf("bearing for (%g, %g) = %08x, want %08x", row.x, row.z, math.Float32bits(got), row.bits)
+		}
+	}
+}

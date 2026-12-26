@@ -259,6 +259,7 @@ func (s *Server) withdrawPlayerBodyOwned(p *playerRecord) {
 		s.broadcastSystemChatComponent(component{color: "yellow", translate: "multiplayer.player.left", with: []any{playerChatComponent(p.java)}})
 	}
 	s.broadcastEntityRemoveIn(p.dimName(), p.java, []int32{p.entityID.Load()})
+	s.wpRetireSource(p.entityID.Load())
 }
 
 // sendPlayerInfoTo sends rows for all existing players to one session.

@@ -56,6 +56,10 @@ position correction. Its player list contains existing players in join order,
 followed by its own profile. When a player leaves, nearby players see
 the departure notice, then the body disappears and the player list updates.
 Players outside tracking range receive the notice and list update.
+With the locator bar enabled, the joining player sees nearby positions,
+more distant chunks and bearings for players over 332 blocks away.
+Waypoints appear before the opening inventory. Leaving clears the marker
+before the profile disappears, including while the world is frozen.
 The team display name, prefix and suffix accept styled chat components. Command
 storage also survives native world saves and restarts by namespace. Custom
 bossbars retain their settings and assigned players across native restarts.

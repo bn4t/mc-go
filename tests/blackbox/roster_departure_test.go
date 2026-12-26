@@ -212,8 +212,21 @@ func TestRosterDeparture775Parity(t *testing.T) {
 			profile.VarInt(1)
 			profile.UUID(uuid)
 			// Wait for this body to be tracked before ending its connection.
+			var tracked, paired bool
+			var track, untrack protocol.Buffer
+			track.VarInt(0)
+			track.Bool(true)
+			track.UUID(uuid)
+			untrack.VarInt(1)
+			untrack.Bool(true)
+			untrack.UUID(uuid)
+			untrack.String("minecraft:default")
+			untrack.Bool(false)
+			untrack.VarInt(0)
 			if _, err := viewer.WaitPacket(ctx, func(q conformance.Packet) bool {
-				return q.ID == 0x01 && bytes.HasPrefix(q.Data, spawn.Bytes())
+				tracked = tracked || q.ID == 0x8a && bytes.HasPrefix(q.Data, track.Bytes())
+				paired = paired || q.ID == 0x01 && bytes.HasPrefix(q.Data, spawn.Bytes())
+				return tracked && paired
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -225,14 +238,20 @@ func TestRosterDeparture775Parity(t *testing.T) {
 				if q.ID == 0x4d && bytes.Equal(q.Data, entity.Bytes()) {
 					trace = append(trace, q.ID)
 				}
+				if q.ID == 0x8a {
+					if !bytes.Equal(q.Data, untrack.Bytes()) {
+						t.Fatalf("775 untrack %x want %x", q.Data, untrack.Bytes())
+					}
+					trace = append(trace, q.ID)
+				}
 				if q.ID == 0x45 && bytes.Equal(q.Data, profile.Bytes()) {
 					trace = append(trace, q.ID)
 					return true
 				}
 				return false
 			})
-			if err != nil || !slices.Equal(trace, []int32{0x4d, 0x45}) {
-				t.Fatalf("profile 775 removals %x, want entity then profile, err %v", trace, err)
+			if err != nil || !slices.Equal(trace, []int32{0x4d, 0x8a, 0x45}) {
+				t.Fatalf("profile 775 removals %x, want entity, waypoint then profile, err %v", trace, err)
 			}
 		})
 	}

@@ -239,6 +239,11 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// then the player window state and inventory.
 	scx, scz := chunkCenterAt(x, z)
 	s.sendCenterChunk(sess, scx, scz)
+	if native {
+		// The receiver sees current transmitters before the opening
+		// inventory, including when the simulation is frozen.
+		s.waypointUpdatePlayer(sess)
+	}
 	syncAbsorptionCap := player.AttrsDirty["max_absorption"]
 	s.sendSavedPlayerEffects(sess)
 	if err := s.sendInventorySnapshot(sess); err != nil {
@@ -319,6 +324,10 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	// ...and the joiner spawns for everyone already online.
 	if e, ok := playerEntity(sess); ok {
 		s.broadcastEntitySpawn(sess, e)
+	}
+	if native {
+		// Only a committed player may be advertised to other receivers.
+		s.wpRemakeConnections(player)
 	}
 	if syncAbsorptionCap {
 		// The owner has its opening update. Flush the same dirty attributes

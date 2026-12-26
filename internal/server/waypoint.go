@@ -4,10 +4,10 @@
 // Wire layout (measured on 26.2 + ClientboundTrackedWaypointPacket):
 //
 //	TRACK   op 0: Either[UUID,String] identifier, Icon, waypoint type+contents
-//	UNTRACK op 1: identifier only
+//	UNTRACK op 1: identifier, default icon, empty location
 //	UPDATE  op 2: identifier, Icon, waypoint type+contents
 //	identifier: bool(1)=UUID + 16 bytes for entity transmitters
-//	Icon: ResourceLocation style string + optional int32 color
+//	Icon: ResourceLocation style string + optional three-byte RGB color
 //	waypoint type: 0 empty, 1 VEC3I (x,y,z VarInts), 2 CHUNK (cx,cz VarInts),
 //	3 AZIMUTH (float32 angle radians)
 //
@@ -174,7 +174,12 @@ func (s *Server) wpSourceOf(e *Entity, receiver *Session) wpSource {
 	if ps := s.sessionByEntityID(e.ID); ps != nil {
 		x, y, z, _, _, _ := ps.Pos()
 		src.pos = [3]float64{x, y, z}
-		src.spectator = ps.gameMode == 3
+		src.spectator = ps.mode() == GameModeSpectator
+		if ps.ver.Protocol == ProtocolVersion && ps.active.Load() {
+			// Admission makes a player visible without waiting for a
+			// world tick. Mobs still wait through their spawn tick.
+			src.firstTick = false
+		}
 	} else {
 		src.pos = [3]float64{e.X, e.Y, e.Z}
 	}
@@ -400,7 +405,7 @@ func wpColorValue(c string) int32 {
 // wpMakeConnection is LivingEntity.makeWaypointConnectionWith: empty on
 // firstTick/self/ignore, else the kind-selected connection.
 func (s *Server) wpMakeConnection(r *Session, src wpSource, rx, ry, rz float64) *wpConn {
-	if src.firstTick || src.id == r.entityID.Load() {
+	if src.firstTick || src.id == r.entityID.Load() || src.uuid == r.getUUID() {
 		return nil
 	}
 	if s.wpIgnore(src, r, rx, ry, rz) {
@@ -428,7 +433,34 @@ func (s *Server) wpMakeConnection(r *Session, src wpSource, rx, ry, rz float64) 
 func wpAzimuthAngle(src wpSource, rx, _, rz float64) float32 {
 	dx := rx - src.pos[0]
 	dz := rz - src.pos[2]
-	return float32(math.Atan2(dx, -dz))
+	return waypointBearing(dx, -dz)
+}
+
+// waypointBearing retains the 26.2 angular approximation on the wire.
+// Reduce to the first octant, round the sine to a 1/256 grid and
+// interpolate the residual angle from its sine. Even the normalization
+// error is observable in the low bits of a transmitted bearing.
+func waypointBearing(y, x float64) float32 {
+	length2 := x*x + y*y
+	const estimate = uint64(6910469410427058090)
+	inv := math.Float64frombits(estimate - (math.Float64bits(length2) >> 1))
+	inv *= 1.5 - .5*length2*inv*inv
+	ax, ay := math.Abs(x), math.Abs(y)
+	small, large := min(ax, ay)*inv, max(ax, ay)*inv
+	grid := math.RoundToEven(small*256) / 256
+	theta := math.Asin(grid)
+	residual := small*math.Cos(theta) - large*grid
+	theta += residual + residual*residual*residual/6
+	if ay > ax {
+		theta = math.Pi/2 - theta
+	}
+	if x < 0 {
+		theta = math.Pi - theta
+	}
+	if y < 0 {
+		theta = -theta
+	}
+	return float32(theta)
 }
 
 // wpCreateConnection is ServerWaypointManager.createConnection.
@@ -532,14 +564,17 @@ func (s *Server) wpSend(r *Session, body []byte) {
 	_ = r.write(r.ids().PlayWaypoint, body)
 }
 
-// wpEncodeOp builds the packet body. op 1 (UNTRACK) is the bare
-// identifier; ops 0/2 append the icon and the kind's contents.
+// All operations carry the identifier, icon and location type. The
+// removal packet clears the icon even for a colored transmitter.
 func wpEncodeOp(op int32, conn *wpConn) []byte {
 	b := &protocol.Buffer{}
 	b.VarInt(op)
 	b.Bool(true) // identifier Either: left = UUID
 	b.UUID(conn.uuid)
 	if op == 1 {
+		b.String("minecraft:default")
+		b.Bool(false)
+		b.VarInt(wpKindEmpty)
 		return b.Bytes()
 	}
 	b.String(conn.style)
@@ -565,9 +600,22 @@ func wpEncodeOp(op int32, conn *wpConn) []byte {
 	return b.Bytes()
 }
 
-// wpDropAll disconnects every waypoint connection of a leaving receiver
-// (removePlayer) — the receiver is gone so nothing is emitted; the
-// transmitter's other receivers drop it via wpResolve's dead-source path.
+// Player withdrawal clears any waypoint after the tracked body and
+// before the global roster entry. This also reaches distant receivers.
+func (s *Server) wpRetireSource(id int32) {
+	s.sessions.Range(func(_, v any) bool {
+		r := v.(*Session)
+		r.wpMu.Lock()
+		if conn := r.wpConns[id]; conn != nil {
+			delete(r.wpConns, id)
+			s.wpSend(r, wpEncodeOp(1, conn))
+		}
+		r.wpMu.Unlock()
+		return true
+	})
+}
+
+// wpDropAll forgets a receiver that has left Play.
 func (s *Server) wpDropAll(r *Session) {
 	r.wpMu.Lock()
 	r.wpConns = nil

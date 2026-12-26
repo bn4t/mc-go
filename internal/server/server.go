@@ -747,9 +747,8 @@ func (s *Server) untrack(sess *Session) {
 }
 
 func (s *Server) releasePlayerWorldLinksOwned(sess *Session) {
-	// ServerWaypointManager.removePlayer: the leaver's receiver row is
-	// dropped; its transmitter conns unwind via the dead-source path
-	// next tick (UNTRACK to every remaining receiver).
+	// The receiver is going away. The body withdrawal handles the
+	// other players' connections to this transmitter.
 	s.wpDropAll(sess)
 	// Retire crafting, cursor, and open-menu inputs exactly once.
 	s.removePlayerMenus(sess)
