@@ -58,7 +58,22 @@ func TestChangeGameModeAudienceParity(t *testing.T) {
 			}
 			add := func(value string) { events[i] = append(events[i], value) }
 			switch f.ID {
-			case server.IDPlayAbilitiesCB, server.IDPlayPlayerInfoUpdate, server.IDPlayGameEvent, 0x8a:
+			case server.IDPlayPlayerInfoUpdate:
+				// A slow run can cross the periodic list-wide latency update.
+				// Validate it separately. Any other action mix stays in the trace.
+				if action, rows := readTabListRows(t, protocol.Packet{ID: f.ID, Data: f.Data}); action == tabListUpdateLatency {
+					if len(rows) != len(names) {
+						t.Fatalf("unexpected latency batch %+v", rows)
+					}
+					for n, row := range rows {
+						if row.uuid != server.OfflineUUID(names[n]) || row.latency < 0 {
+							t.Fatalf("invalid latency row %d: %+v", n, row)
+						}
+					}
+					return
+				}
+				fallthrough
+			case server.IDPlayAbilitiesCB, server.IDPlayGameEvent, 0x8a:
 				add(fmt.Sprintf("%02x:%x", f.ID, f.Data))
 			case server.IDPlayEntityMetadata, server.IDPlayUpdateAttributes:
 				r := protocol.NewPacketReader(f.Data)

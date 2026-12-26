@@ -77,7 +77,9 @@ before the profile disappears, including while the world is frozen.
 On a dimension change, the traveler loses the old bodies and markers
 after the respawn packet. The first nearby marker in the destination
 shows a chunk. It gains a precise position after the position sync.
-The traveler sees nearby players spawn on the first accepted movement.
+Go shows the traveler nearby players on the first accepted movement.
+On the official server a nearby Nether player can also appear between
+the position sync and the more precise marker.
 After teleporting into a Nether portal, the player receives the dimension
 change one player frame after the configured delay, even in a frozen world.
 For a default Survival entry that is frame 81. Both the Nether and story

@@ -3,6 +3,7 @@
 package blackbox
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"slices"
@@ -37,66 +38,8 @@ func TestWaypointDimensionParity(t *testing.T) {
 		}
 		w.command("waypoint modify WayBuddy color gold", "commands.waypoint.modify.color")
 		w.command("waypoint modify LocatorBase style set cave:exit", "commands.waypoint.modify.style")
-		ids := []int32{0x8a, server.IDPlayRespawn, server.IDPlaySyncPos, server.IDPlaySpawnEntity, server.IDPlayRemoveEntity}
-		w.extra = ids
-		var events [2][]string
-		see := func(i int, f conformance.Packet) {
-			other := players[1-i].EntityID
-			add := func(s string) { events[i] = append(events[i], s) }
-			switch f.ID {
-			case server.IDPlaySpawnEntity:
-				a, ok := fwDecodeSpawn(fwPkt{id: f.ID, data: f.Data})
-				if !ok {
-					t.Fatal("short spawn")
-				}
-				if a.typ == server.EntityTypePlayer {
-					if a.eid != other {
-						t.Fatalf("spawn %d want %d", a.eid, other)
-					}
-					add("spawn")
-				}
-			case server.IDPlayRemoveEntity:
-				r := protocol.NewPacketReader(f.Data)
-				n, err := r.VarInt()
-				if err != nil || n <= 0 || int(n) > r.Remaining() {
-					t.Fatal("bad removal list")
-				}
-				for range n {
-					id, err := r.VarInt()
-					if err != nil {
-						t.Fatal(err)
-					}
-					if id == other {
-						if n != 1 {
-							t.Fatal("batched player removal")
-						}
-						add("remove")
-					}
-				}
-				if r.Remaining() != 0 {
-					t.Fatal("trailing removal fields")
-				}
-			case server.IDPlayRespawn:
-				add("respawn")
-			case server.IDPlaySyncPos:
-				add("sync")
-			case 0x8a:
-				add(fmt.Sprintf("%x", f.Data))
-			case server.IDPlaySystemChatCB:
-				if key := chatKey(f.Data); i == 0 && (key == tp || key == task) {
-					add(key)
-				}
-			}
-		}
-		w.observe = func(f conformance.Packet) { see(0, f) }
-		flush := func() {
-			w.waitPlayerFrames("locTime", 3)
-			for _, f := range capturePlayCommandWithin(t, w.buddy, "help", w.receiptBudget(), ids...) {
-				see(1, f)
-			}
-			w.now()
-		}
-		flush()
+		dest := waypointArrival{actor: -1}
+		see := w.watchBodies(t, &dest)
 		marker := func(name string, kind int32, fields ...int32) string {
 			var b protocol.Buffer
 			b.VarInt(0)
@@ -160,27 +103,164 @@ func TestWaypointDimensionParity(t *testing.T) {
 				target = "@s"
 			}
 			cmd := fmt.Sprintf("execute in minecraft:%s run tp %s %.1f %d 8.5", tc.dim, target, tc.x, y)
-			events = [2][]string{}
+			w.events = [2][]string{}
+			dest = waypointArrival{actor: tc.actor, x: int32(math.Floor(tc.x)) >> 4, z: 0}
 			w.command(cmd, tp)
-			flush()
+			w.flush()
 			p := players[tc.actor]
-			sendChatWirePacket(t, p, server.IDPlayPlayerLoadedSB, nil)
-			flush()
-			if !slices.Equal(events[0], tc.issuer) || !slices.Equal(events[1], tc.guest) {
-				t.Fatalf("%s before move got %v and %v, want %v and %v", cmd, events[0], events[1], tc.issuer, tc.guest)
+			if !dest.done {
+				ctx, cancel := context.WithTimeout(t.Context(), w.receiptBudget())
+				_, err := p.WaitPacket(ctx, func(f conformance.Packet) bool {
+					see(tc.actor, f)
+					return dest.done
+				})
+				cancel()
+				if err != nil || !dest.done {
+					t.Fatalf("%s missing destination batch %+v: %v", cmd, dest, err)
+				}
 			}
-			events = [2][]string{}
+			sendChatWirePacket(t, p, server.IDPlayPlayerLoadedSB, nil)
+			w.flush()
+			// On a Nether arrival the official server can pair the
+			// resident just after Sync Position, before refining the marker.
+			// Require the same single spawn across the two windows.
+			early := tc.pair && tc.dim == nether && slices.Contains(w.events[1], "spawn")
+			if early {
+				tc.guest = slices.Insert(slices.Clone(tc.guest), 3, "spawn")
+				t.Logf("%s paired during arrival", cmd)
+			}
+			if !slices.Equal(w.events[0], tc.issuer) || !slices.Equal(w.events[1], tc.guest) {
+				t.Fatalf("%s before move got %v and %v, want %v and %v", cmd, w.events[0], w.events[1], tc.issuer, tc.guest)
+			}
+			w.events = [2][]string{}
 			if err := p.Move(tc.x, float64(y), 8.5, 0, 0, true); err != nil {
 				t.Fatal(err)
 			}
-			flush()
+			w.flush()
 			var want []string
-			if tc.pair {
+			if tc.pair && !early {
 				want = []string{"spawn"}
 			}
-			if !slices.Equal(events[tc.actor], want) || len(events[1-tc.actor]) != 0 {
-				t.Fatalf("%s on first move got %v, want traveler %v only", cmd, events, want)
+			if !slices.Equal(w.events[tc.actor], want) || len(w.events[1-tc.actor]) != 0 {
+				t.Fatalf("%s on first move got %v, want traveler %v only", cmd, w.events, want)
 			}
 		}
 	})
+}
+
+// A column counts only after Respawn, the position sync and completion
+// of the chunk batch that actually carried it.
+type waypointArrival struct {
+	actor                       int
+	x, z                        int32
+	respawn, sync, column, done bool
+}
+
+func (d *waypointArrival) observe(t *testing.T, f conformance.Packet) {
+	t.Helper()
+	switch f.ID {
+	case server.IDPlayRespawn:
+		if d.respawn {
+			t.Fatal("duplicate Respawn")
+		}
+		d.respawn = true
+	case server.IDPlaySyncPos:
+		if !d.respawn || d.sync {
+			t.Fatal("unexpected position sync")
+		}
+		d.sync = true
+	case server.IDPlayChunkData:
+		if !d.sync {
+			return
+		}
+		r := protocol.NewPacketReader(f.Data)
+		x, a := r.Int()
+		z, b := r.Int()
+		if a != nil || b != nil {
+			t.Fatal("short chunk header")
+		}
+		if x == d.x && z == d.z {
+			d.column = true
+		}
+	case server.IDPlayChunkBatchDone:
+		if d.column {
+			d.done = true
+		}
+	}
+}
+
+// Keep tracking both players while reading through chunk responses and
+// command receipts. Other entities in generated chunks are out of scope.
+func (w *waypointPair) watchBodies(t *testing.T, dest *waypointArrival) func(int, conformance.Packet) {
+	t.Helper()
+	players := [2]*conformance.PlayClient{w.peer, w.buddy}
+	ids := []int32{0x8a, server.IDPlayRespawn, server.IDPlaySyncPos, server.IDPlaySpawnEntity, server.IDPlayRemoveEntity}
+	if dest != nil {
+		ids = append(ids, server.IDPlayChunkData, server.IDPlayChunkBatchDone)
+	}
+	w.extra = ids
+
+	see := func(i int, f conformance.Packet) {
+		other := players[1-i].EntityID
+		add := func(s string) { w.events[i] = append(w.events[i], s) }
+		if dest != nil && i == dest.actor {
+			dest.observe(t, f)
+		}
+		switch f.ID {
+		case server.IDPlayDisconnect:
+			t.Fatal("disconnected during tracking")
+		case server.IDPlaySpawnEntity:
+			a, ok := fwDecodeSpawn(fwPkt{id: f.ID, data: f.Data})
+			if !ok {
+				t.Fatal("short spawn")
+			}
+			if a.typ == server.EntityTypePlayer {
+				if a.eid != other {
+					t.Fatalf("spawn %d want %d", a.eid, other)
+				}
+				add("spawn")
+			}
+		case server.IDPlayRemoveEntity:
+			r := protocol.NewPacketReader(f.Data)
+			n, err := r.VarInt()
+			if err != nil || n <= 0 || int(n) > r.Remaining() {
+				t.Fatal("bad removal list")
+			}
+			for range n {
+				id, err := r.VarInt()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if id == other {
+					if n != 1 {
+						t.Fatal("batched player removal")
+					}
+					add("remove")
+				}
+			}
+			if r.Remaining() != 0 {
+				t.Fatal("trailing removal fields")
+			}
+		case server.IDPlayRespawn:
+			add("respawn")
+		case server.IDPlaySyncPos:
+			add("sync")
+		case 0x8a:
+			add(fmt.Sprintf("%x", f.Data))
+		case server.IDPlaySystemChatCB:
+			if key := chatKey(f.Data); i == 0 && (key == "commands.teleport.success.location.single" || key == "chat.type.advancement.task") {
+				add(key)
+			}
+		}
+	}
+	w.observe = func(f conformance.Packet) { see(0, f) }
+	w.flush = func() {
+		w.waitPlayerFrames("locTime", 3)
+		for _, f := range capturePlayCommandWithin(t, w.buddy, "help", w.receiptBudget(), ids...) {
+			see(1, f)
+		}
+		w.now()
+	}
+	w.flush()
+	return see
 }

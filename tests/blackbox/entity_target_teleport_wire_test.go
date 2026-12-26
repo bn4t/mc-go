@@ -136,13 +136,16 @@ func TestCrossDimensionTeleportCommandParity(t *testing.T) {
 	var reference []respawnFields
 	for _, endpoint := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(endpoint.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
 			defer cancel()
 			actor := compactSaveOpen(t, ctx, endpoint.addr, 776, actorName)
 			anchor := compactSaveOpen(t, ctx, endpoint.addr, 776, anchorName)
 			travel := func(client *conformance.PlayClient, command, reply string, want arrival, wirePose endCreditsPose) respawnFields {
 				t.Helper()
 				var respawn respawnFields
+				arrivalCtx, done := context.WithTimeout(ctx, 75*time.Second)
+				defer done()
+				columns, batches := 0, 0
 				seenRespawn, seenSync, seenColumn, seenBatch := false, false, false, false
 				inspect := func(packet conformance.Packet) bool {
 					switch packet.ID {
@@ -175,26 +178,30 @@ func TestCrossDimensionTeleportCommandParity(t *testing.T) {
 						if xErr != nil || zErr != nil {
 							t.Fatal("malformed destination chunk header")
 						}
+						columns++
 						seenColumn = seenColumn || [2]int32{x, z} == want.column
 					case server.IDPlayChunkBatchDone:
+						if seenSync {
+							batches++
+						}
 						seenBatch = seenBatch || seenColumn
 					}
 					return seenBatch
 				}
-				packets := capturePlayCommand(t, client, command, server.IDPlayRespawn, server.IDPlaySyncPos, server.IDPlayChunkData, server.IDPlayChunkBatchDone)
+				packets := capturePlayCommandWithin(t, client, command, time.Minute, server.IDPlayRespawn, server.IDPlaySyncPos, server.IDPlayChunkData, server.IDPlayChunkBatchDone)
 				movingBorderReply(t, packets, reply)
 				for _, p := range packets {
 					inspect(p)
 				}
 				if !seenBatch {
-					if _, err := client.WaitPacket(ctx, inspect); err != nil {
-						t.Fatalf("%s destination column %v: %v", command, want.column, err)
+					if _, err := client.WaitPacket(arrivalCtx, inspect); err != nil {
+						t.Fatalf("%s destination column %v after Respawn=%t sync=%t columns=%d batches=%d in batch=%t: %v", command, want.column, seenRespawn, seenSync, columns, batches, seenColumn, err)
 					}
 				}
 				if err := client.SendPacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
 					t.Fatal(err)
 				}
-				t.Logf("%s => respawn=%+v destination column=%v", command, respawn, want.column)
+				t.Logf("%s => respawn=%+v destination column=%v after %d columns and %d batches", command, respawn, want.column, columns, batches)
 				return respawn
 			}
 			check := func(client *conformance.PlayClient, want arrival) {

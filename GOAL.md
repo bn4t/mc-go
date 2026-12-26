@@ -925,6 +925,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       column delivery and the absolute or relative sync used by command
       transfers between the Overworld and Nether. It also pins detachment
       from a Nether boat when the player is teleported to the Overworld.
+      `TestWaypointDimensionParity` observes the actual destination column
+      and batch before reporting Player Loaded for ten trips.
       The stock-client Nether inventory replay on `20eaf31d` checks a
       settled jump, placement and cold return. `TestForcedNetherArrivalParity`
       checks the first player frame and the platform columns with one and
@@ -36625,3 +36627,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLivingWaypointParity` checks raw frames and command feedback on both connections through 57 windows. It covers unchanged and fractional ranges, modifier changes, block updates, icon overrides and resets, locator toggles, death and reusing the UUID without a transmit range. `TestLivingWaypointRangeFrames` checks coalesced writes and the strict range boundary.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two independent senders affected by one locator rule change can be enumerated in either order. The test requires both markers before feedback and keeps all same-source operations in order. Command listing, unloaded areas and moving AI require separate evidence.
+
+## Slice — destination columns and interleaved profile updates (2026-12-26)
+
+- **Measured** The official server delivered the target column in a first batch of 9 to 33 columns over seven command transfers. One Nether arrival sent the resident's body after the position sync and before the precise marker. A longer mode run on Go also reached the periodic two-player latency batch with action 0x10.
+- **Implemented** Each cross-dimension command has its own deadline for the reply and destination batch. Record the number of columns and batches on failure. Keep observing both streams while waiting for the waypoint traveler's target column and completed batch before sending Player Loaded. Validate latency-only entries in admission order, leaving every other action in the mode sequence.
+- **Pinned** `TestCrossDimensionTeleportCommandParity` retains both rotation checks, the relative sync and mounted detachment. `TestWaypointDimensionParity` requires one nearby spawn across arrival and the first accepted movement, allowing just the observed additional Nether ordering. `TestChangeGameModeAudienceParity` keeps the mode bytes and audience checks for all 42 actions.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test changes only. The timing of early Nether pairing relative to chunk availability remains under investigation. A destination-column receipt does not check the full window.
