@@ -1406,6 +1406,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   empty and occupied cursors, stale state, exact fits and refusals.
   Table controls cover storage and grid swaps, throws, creative clones,
   drag interruption and distribution, collection and bundle edits.
+  Both grids check output and ingredient transfers into bundles,
+  including partial capacity, stale revisions and crafted counts.
   Furnace, smoker and blast furnace placements cover previews, repeated
   and maximum counts, displaced stacks, competing materials, elapsed
   time, rapid requests and independent viewer updates.
@@ -37834,3 +37836,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestTableInputControlsParity` and `TestTableInputEdgesParity` compare 118 and 86 snapshots, respectively, including exact packets, inventory, offhand and dropped stacks. A single intermediate drag preview admits only the three measured bodies. `TestTableInputMapping` exercises every non-result slot and `TestTableInputRevisionWrap` covers rollover and refused actions. `TestCraftRecipeParity` retains its ingredient, result and cursor comparisons.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The controls cover the specified actions and grid layouts. Component handling and other kinds of menus have independent evidence.
+
+## Slice — whole crafting results in carried bundles (2026-12-26)
+
+- **Measured** With a bundle on the cursor, the official server kept a four-plank result in place when the bundle had space for zero through three items. Space for four or five accepted one craft. Space for eight accepted two successive crafts. Each handled attempt published a result preview, including on refusal. Transferring ingredients into the same bundle could move a partial stack.
+- **Implemented** The player menu handles bundle overrides on the output and all four ingredients. It checks the complete output before consuming the recipe, updates the held bundle and crafted count, and sends intermediate and final previews before correcting predicted slots or replacing a stale view.
+- **Pinned** `TestTableBundleResultParity` and `TestGridBundleResultParity` check 46 and 47 snapshots against vanilla, including inventory data, menu and cursor bytes, and each crafted-statistic receipt through 20 credited planks. `TestBundlePlayerCraftResult` checks zero through eight free units with current and stale clicks across revision rollover.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Capacity tests here use quartz, logs and planks. Other item components have separate evidence.

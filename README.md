@@ -636,6 +636,10 @@ to collect items, swap with the hotbar or offhand, throw ingredients
 and clone stacks in Creative. Removing the last item in a cell sends
 two result previews. A click from an older menu revision acts on the
 current contents and sends a full update.
+In either grid, a bundle on the cursor can take a crafting result only
+when the whole output fits. A bundle with space for three planks leaves
+a four-plank result and its log in place. Individual ingredients can
+still enter the bundle a few at a time.
 A completely full inventory can block a recipe change in survival. If
 only part of a stack merges, excess ingredients can drop at the player.
 Furnaces, blast furnaces and smokers accept single, repeated and maximum

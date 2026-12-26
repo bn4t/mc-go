@@ -25,11 +25,11 @@ func bundleMenuPut(sess *Session, w *openWindow, slot int, it ItemStack) {
 		sess.setMenuStack(slot, it)
 	}
 }
-func bundleMenuSlot(w *openWindow, slot int, tableResult bool) bool {
+func bundleMenuSlot(w *openWindow, slot int, craftResults bool) bool {
 	if w == nil {
-		return slot > 0 && slot < slotCount
+		return slot >= 0 && slot < slotCount && (slot != slotCraftResult || craftResults)
 	}
-	return slot >= 0 && slot < w.menuSize() && (w.craft == nil || slot != 0 || tableResult)
+	return slot >= 0 && slot < w.menuSize() && (w.craft == nil || slot != craftTableResult || craftResults)
 }
 func (s *Server) selectBundleItem(sess *Session, slot, index int32) {
 	sess.windowMu.Lock()
@@ -61,9 +61,36 @@ func (s *Server) selectBundleItem(sess *Session, slot, index int32) {
 	}
 }
 
+// A crafted output is indivisible even if individual ingredients can
+// enter a bundle one at a time. Probe capacity before map processing,
+// then consume exactly one recipe only after storing the entire output.
+func (sess *Session) craftIntoBundle(cur *ItemStack) (playerCraftTake, bool) {
+	sess.invMu.Lock()
+	defer sess.invMu.Unlock()
+	out := sess.inv[slotCraftResult]
+	grid := sess.playerCraftGridLocked()
+	if out.Empty() || !grid.hasPlayerInputs() {
+		return playerCraftTake{}, false
+	}
+	probe, sample := *cur, out
+	if bundleInsert(&probe, &sample) != out.Count {
+		return playerCraftTake{}, false
+	}
+	if out.MapPost != 0 {
+		sess.server.cartographyApplyPost(sess, &out)
+		probe, sample = *cur, out
+		if bundleInsert(&probe, &sample) != out.Count {
+			return playerCraftTake{}, false
+		}
+	}
+	*cur = probe
+	sess.addItemStat(statCrafted, out.ID, out.Count)
+	return sess.consumePlayerRecipeLocked(grid, true), true
+}
+
 // handleBundleClickPacket applies 26.2's bundle item click overrides before
 // ordinary pickup. Typed slots reuse the shared menu filters, capacity,
-// take callbacks and result refresh. A table result can enter a bundle
+// take callbacks and result refresh. A crafting result can enter a bundle
 // only when the entire output fits.
 func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stalePlayer bool) bool {
 	r := protocol.NewPacketReader(p.Data)
@@ -94,19 +121,21 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	if w != nil {
 		current = w.id
 	}
-	table := w != nil && w.craft != nil && sess.ver.Protocol == ProtocolVersion
-	if win != current || !gestureMenuSupported(w) || !bundleMenuSlot(w, int(slot), table) {
+	modern := sess.ver.Protocol == ProtocolVersion
+	table := modern && w != nil && w.craft != nil
+	grid := modern && w == nil && slot >= slotCraftResult && slot < slotArmorStart
+	if win != current || !gestureMenuSupported(w) || !bundleMenuSlot(w, int(slot), modern) {
 		return false
 	}
 	cur := sess.carriedBuffer()
 	target := bundleMenuGet(sess, w, int(slot))
-	if !cur.canEditBundle() && !target.canEditBundle() {
+	carryingBundle := cur.canEditBundle()
+	if !carryingBundle && !target.canEditBundle() {
 		return false
 	}
 	// A bundle can be on either side of the click. Reconcile the
 	// ordinary inventory or chest slot independently of the cursor.
-	predict := sess.ver.Protocol == ProtocolVersion &&
-		(w == nil && slot >= slotMainStart || w != nil && (w.chest != nil || w.mount != nil || table))
+	predict := grid || table || modern && (w == nil && slot >= slotMainStart || w != nil && (w.chest != nil || w.mount != nil))
 	if stalePlayer && !predict {
 		return false
 	}
@@ -134,16 +163,23 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 
 	handled := false
 	sound := ""
-	if cur.canEditBundle() {
+	var take playerCraftTake
+	if carryingBundle {
 		if button == 0 && !target.Empty() {
 			handled = true
-			probe, source := cur, target
-			capacity := bundleInsert(&probe, &source)
-			taken := s.gestureTakeSlot(sess, w, int(slot), target.Count, capacity, &changes)
-			if bundleInsert(&cur, &taken) > 0 {
-				sound = "insert"
+			inserted := false
+			if grid && slot == slotCraftResult {
+				take, inserted = sess.craftIntoBundle(&cur)
+				changes.slots = take.inputs
 			} else {
-				sound = "insert_fail"
+				probe, source := cur, target
+				capacity := bundleInsert(&probe, &source)
+				taken := s.gestureTakeSlot(sess, w, int(slot), target.Count, capacity, &changes)
+				inserted = bundleInsert(&cur, &taken) > 0
+			}
+			sound = "insert_fail"
+			if inserted {
+				sound = "insert"
 			}
 		}
 		if button == 1 && target.Empty() {
@@ -210,7 +246,22 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	}
 	if w == nil && prediction != nil {
 		offhand := slices.Contains(changes.slots, slotOffhand)
-		s.syncPlayerPickup(sess, changes.slots, prediction, stalePlayer, sess.stackAt(slotCraftResult))
+		if grid && slot >= slotCraftStart && len(changes.slots) > 0 {
+			// Taking or placing an ingredient publishes its cell previews.
+			// Editing a bundle already in the cell only changes its contents.
+			sess.invMu.Lock()
+			if carryingBundle {
+				take.previews = sess.playerInputPreviewsLocked(int(slot))
+			} else {
+				sess.refreshPlayerCraftLocked()
+			}
+			sess.invMu.Unlock()
+		}
+		// Every handled bundle override asks for one final preview, even
+		// on a refused take or when a full stale snapshot will follow.
+		previews := append(take.previews, sess.stackAt(slotCraftResult))
+		s.syncPlayerPickup(sess, changes.slots, prediction, stalePlayer, previews...)
+		s.placeCraftLeftovers(sess, take.leftovers)
 		if offhand {
 			s.broadcastEquipment(sess)
 		}

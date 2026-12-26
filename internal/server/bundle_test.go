@@ -152,6 +152,58 @@ func TestBundleSelectionInvalidIndexPreservesEntry(t *testing.T) {
 	}
 }
 
+func TestBundlePlayerCraftResult(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	p := placeSession(t, s, "PackLogs", 2.5, 70, 3.5)
+	p.setMode(GameModeSurvival)
+	logs := ItemStack{ID: world.ItemIDs["oak_log"], Count: 2}
+	planks := ItemStack{ID: world.ItemIDs["oak_planks"], Count: 4}
+	var credit int32
+	for room := int32(0); room <= 8; room++ {
+		for _, stale := range []bool{false, true} {
+			drainAcks(t, p)
+			bundle := ItemStack{ID: world.ItemIDs["bundle"], Count: 1}
+			quartz := ItemStack{ID: world.ItemIDs["quartz"], Count: 64 - room}
+			bundleSetItems(&bundle, []ItemStack{quartz})
+			p.carriedMuSet(bundle)
+			p.setStack(slotCraftStart, logs)
+			s.refreshCraftResult(p)
+			p.invState.Store(32767)
+			if stale {
+				p.invState.Store(32766)
+			}
+			click := clickPacket(t, p, slotCraftResult, 0, 0)
+			p.invState.Store(32767)
+			s.routeClickContainer(p, click)
+			wantLogs := logs
+			state := int32(0)
+			if stale {
+				state = 1
+			}
+			if room < 4 {
+				if p.carriedBuffer() != bundle {
+					t.Fatalf("room %d, stale %t split the output", room, stale)
+				}
+			} else {
+				// The recipe preview and the bundle preview precede the
+				// changed ingredient or the full stale snapshot.
+				state = 2
+				credit += 4
+				wantLogs.Count--
+				items := bundleItemsForEdit(p.carriedBuffer())
+				if len(items) != 2 || items[0] != planks || items[1] != quartz {
+					t.Fatalf("room %d, stale %t has bundle %v", room, stale, items)
+				}
+			}
+			got := p.ensureStats().counts[statKey{statCrafted, planks.ID}]
+			if p.stackAt(slotCraftStart) != wantLogs || p.stackAt(slotCraftResult) != planks || got != credit || p.invState.Load() != state {
+				t.Fatalf("room %d, stale %t, logs %d credit %d state %d", room, stale, p.stackAt(slotCraftStart).Count, got, p.invState.Load())
+			}
+		}
+	}
+}
+
 func TestPlayerBundleClickRevisionWrap(t *testing.T) {
 	for _, stale := range []bool{false, true} {
 		s := New("unused")
