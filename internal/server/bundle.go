@@ -1,10 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math/big"
-	"sort"
 	"strings"
 
 	"mc-go/internal/nbt"
@@ -22,25 +22,116 @@ func isBundle(it ItemStack) bool {
 	name, ok := world.ItemName(it.ID)
 	return !it.Empty() && ok && (name == "bundle" || strings.HasSuffix(name, "_bundle"))
 }
+
+// Keep nested arrays inline. Repeatedly quoting a JSON string for
+// each outer bundle doubles the escapes at every level. The string
+// form remains readable for older snapshots.
+type bundleEntry struct {
+	ItemStack
+	Nested json.RawMessage `json:"bundle,omitempty"`
+}
+
 func bundleItems(it ItemStack) []ItemStack {
-	if it.Bundle == "" {
+	if it.Bundle == "" || len(it.Bundle) > 1<<20 {
 		return nil
 	}
-	var out []ItemStack
-	if len(it.Bundle) > 1<<20 || json.Unmarshal([]byte(it.Bundle), &out) != nil || len(out) > 1024 {
+	var entries []bundleEntry
+	if json.Unmarshal([]byte(it.Bundle), &entries) != nil || entries == nil || len(entries) > 1024 {
 		return nil
+	}
+	out := make([]ItemStack, len(entries))
+	for i, entry := range entries {
+		out[i] = entry.ItemStack
+		if len(entry.Nested) == 0 {
+			continue
+		}
+		switch entry.Nested[0] {
+		case '[':
+			out[i].Bundle = string(entry.Nested)
+		case '"':
+			if json.Unmarshal(entry.Nested, &out[i].Bundle) != nil {
+				return nil
+			}
+		default:
+			return nil
+		}
 	}
 	return out
 }
-func bundleSetItems(it *ItemStack, items []ItemStack) {
+
+const bundleComponent = "minecraft:bundle_contents"
+
+// A bundle entry is an item template. Keep empty patches inside another
+// template until the item becomes a live stack.
+func (it *ItemStack) normalizeBundle() {
+	if it.Bundle != "" {
+		it.BundleRemoved = false
+		if it.Bundle == "[]" && defaultItemComponent(it.ID, bundleComponent) {
+			it.Bundle = ""
+			it.bundleWire = ""
+		}
+	} else if it.BundleRemoved && !defaultItemComponent(it.ID, bundleComponent) {
+		it.BundleRemoved = false
+	}
+}
+
+func (it *ItemStack) setBundleTemplates(items []ItemStack) {
+	it.BundleRemoved = false
+	it.bundleWire = ""
 	if len(items) == 0 {
-		it.Bundle = ""
+		it.Bundle = "[]"
 		it.BundleSelected = 0
 		return
 	}
-	raw, _ := json.Marshal(items)
+	entries := make([]bundleEntry, len(items))
+	for i, item := range items {
+		entries[i] = bundleEntry{ItemStack: item, Nested: json.RawMessage(item.Bundle)}
+	}
+	raw, err := json.Marshal(entries)
+	if err != nil {
+		// Keep invalid input visible to slot validation.
+		raw, _ = json.Marshal(items)
+	}
 	it.Bundle = string(raw)
+	// JSON is also the comparable contents snapshot. Preserve only the
+	// exceptional packet order, separately from that value and save data.
+	for _, child := range items {
+		if child.patchOrder == "" && child.customWire == "" && child.stateWire == "" && child.beeWire == "" && child.bundleWire == "" && child.Contents == nil && child.ExtraContents == nil {
+			continue
+		}
+		var ordered, canonical protocol.Buffer
+		writeBundleTemplates(&ordered, items)
+		writeBundleTemplates(&canonical, bundleItems(*it))
+		if !bytes.Equal(ordered.Bytes(), canonical.Bytes()) {
+			it.bundleWire = string(ordered.Bytes())
+		}
+		break
+	}
 }
+
+func bundleSetItems(it *ItemStack, items []ItemStack) {
+	it.setBundleTemplates(items)
+	it.normalizeBundle()
+}
+
+func bundleItemsForEdit(it ItemStack) []ItemStack {
+	if it.bundleWire != "" {
+		r := protocol.NewPacketReader([]byte(it.bundleWire))
+		if items, err := readBundleTemplates(r, 0); err == nil && r.Remaining() == 0 {
+			return items
+		}
+	}
+	return bundleItems(it)
+}
+
+func (it *ItemStack) normalizeStorageComponents() {
+	it.normalizeContainer()
+	it.normalizePotSides()
+	it.normalizeBees()
+	it.normalizeBlockState()
+	it.normalizeBundle()
+}
+
 func bundleToggle(it *ItemStack, index int32) {
 	if !isBundle(*it) && it.Bundle == "" {
 		return
@@ -51,8 +142,9 @@ func bundleToggle(it *ItemStack, index int32) {
 		it.BundleSelected = index + 1
 	}
 }
+
 func bundleRemove(it *ItemStack) ItemStack {
-	items := bundleItems(*it)
+	items := bundleItemsForEdit(*it)
 	if len(items) == 0 {
 		return ItemStack{}
 	}
@@ -61,11 +153,13 @@ func bundleRemove(it *ItemStack) ItemStack {
 		index = 0
 	}
 	out := items[index]
+	out.normalizeStorageComponents()
 	items = append(items[:index], items[index+1:]...)
 	bundleSetItems(it, items)
 	it.BundleSelected = 0
 	return out
 }
+
 func bundleWeight(it ItemStack, depth int) *big.Rat {
 	if depth > 16 {
 		return big.NewRat(1<<30, 1)
@@ -82,6 +176,7 @@ func bundleWeight(it ItemStack, depth int) *big.Rat {
 	}
 	return big.NewRat(1, int64(maxStackOfID(it.ID)))
 }
+
 func bundleInsert(bundle *ItemStack, source *ItemStack) int32 {
 	if source.Empty() {
 		return 0
@@ -90,7 +185,7 @@ func bundleInsert(bundle *ItemStack, source *ItemStack) int32 {
 	if name == "shulker_box" || strings.HasSuffix(name, "_shulker_box") {
 		return 0
 	}
-	items := bundleItems(*bundle)
+	items := bundleItemsForEdit(*bundle)
 	remaining := big.NewRat(1, 1)
 	for _, child := range items {
 		remaining.Sub(remaining, new(big.Rat).Mul(bundleWeight(child, 0), big.NewRat(int64(child.Count), 1)))
@@ -124,8 +219,16 @@ func bundleInsert(bundle *ItemStack, source *ItemStack) int32 {
 	}
 	return n
 }
+
 func writeBundleContents(b *protocol.Buffer, it ItemStack) {
-	items := bundleItems(it)
+	if it.bundleWire != "" {
+		b.Raw([]byte(it.bundleWire))
+		return
+	}
+	writeBundleTemplates(b, bundleItems(it))
+}
+
+func writeBundleTemplates(b *protocol.Buffer, items []ItemStack) {
 	b.VarInt(int32(len(items)))
 	for _, child := range items {
 		b.VarInt(child.ID)
@@ -133,80 +236,77 @@ func writeBundleContents(b *protocol.Buffer, it ItemStack) {
 		writeSlotPatch(b, child)
 	}
 }
-func readBundleContents(r *protocol.PacketReader, depth int) (string, error) {
+
+func readBundleContents(r *protocol.PacketReader, it *ItemStack, depth int) error {
+	items, err := readBundleTemplates(r, depth)
+	if err == nil {
+		it.setBundleTemplates(items)
+	}
+	return err
+}
+
+func readBundleTemplates(r *protocol.PacketReader, depth int) ([]ItemStack, error) {
 	n, err := slotWireCount(r, 1024)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	items := make([]ItemStack, 0, n)
 	for range n {
 		id, err := r.VarInt()
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		count, err := slotWireCount(r, 127)
 		if err != nil || count == 0 {
-			return "", fmt.Errorf("bundle: invalid item count")
+			return nil, fmt.Errorf("bundle: invalid item count")
 		}
-		child, err := readCanonicalStackTail(r, ItemStack{ID: id, Count: count}, depth+1, false)
+		child, err := readCanonicalStackTail(r, ItemStack{ID: id, Count: count}, depth+1, true)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		items = append(items, child)
 	}
-	var out ItemStack
-	bundleSetItems(&out, items)
-	return out.Bundle, nil
+	return items, nil
 }
+
 func bundleContentsNBT(it ItemStack) nbt.List {
-	items := bundleItems(it)
-	out := nbt.List{Elem: nbt.TagCompound, Items: make([]any, 0, len(items))}
-	for _, child := range items {
-		out.Items = append(out.Items, itemNBT(child))
+	var out nbt.List
+	for _, child := range bundleItems(it) {
+		out.Elem = nbt.TagCompound
+		out.Items = append(out.Items, itemNBTInner(child))
 	}
 	return out
 }
-func bundleContentsFromNBT(v any) (string, error) {
+
+func (it ItemStack) addBundleComponent(comps map[string]any) {
+	if it.BundleRemoved {
+		comps["!"+bundleComponent] = map[string]any{}
+	} else if it.Bundle != "" {
+		comps[bundleComponent] = bundleContentsNBT(it)
+	}
+}
+
+func (it *ItemStack) loadBundleTemplates(v any) {
 	list, ok := v.(nbt.List)
 	if !ok || len(list.Items) > 1024 {
-		return "", fmt.Errorf("bundle: expected item list")
+		return
 	}
 	items := make([]ItemStack, 0, len(list.Items))
-	for _, value := range list.Items {
-		m, ok := value.(map[string]any)
-		if !ok {
-			return "", fmt.Errorf("bundle: expected item")
+	for _, v := range list.Items {
+		var m map[string]any
+		switch t := v.(type) {
+		case map[string]any:
+			m = t
+		case string:
+			m = map[string]any{"id": t}
+		default:
+			return
 		}
-		name, _ := m["id"].(string)
-		id, ok := world.ItemID(strings.TrimPrefix(name, "minecraft:"))
-		if !ok {
-			return "", fmt.Errorf("bundle: unknown item")
-		}
-		child := ItemStack{ID: id, Count: nbtNumberOr(m["count"], 1)}
-		if child.Count < 1 || child.Count > maxStackOfID(id) {
-			return "", fmt.Errorf("bundle: invalid count")
-		}
-		if components, ok := m["components"].(map[string]any); ok {
-			keys := make([]string, 0, len(components))
-			for key := range components {
-				keys = append(keys, key)
-			}
-			sort.Strings(keys)
-			parts := make([]string, 0, len(keys))
-			for _, key := range keys {
-				parts = append(parts, key+"="+componentSNBT(components[key]))
-			}
-			patch, _, ok := parseItemPatch(strings.Join(parts, ","), 0)
-			if !ok {
-				return "", fmt.Errorf("bundle: unmodeled component")
-			}
-			patch.ID, patch.Count = id, child.Count
-			patch.normalizeLimits()
-			child = patch
+		child := itemTemplateFromNBT(m)
+		if child.Empty() || child.Count > 99 {
+			return
 		}
 		items = append(items, child)
 	}
-	var out ItemStack
-	bundleSetItems(&out, items)
-	return out.Bundle, nil
+	it.setBundleTemplates(items)
 }

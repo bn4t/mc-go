@@ -13,7 +13,7 @@ import (
 // records and the packet key order together before removing the hive.
 type hiveLoot struct {
 	occupants nbt.List
-	keys      beeKeyOrders
+	keys      compoundKeyOrders
 }
 
 func captureHiveLoot(d *dimension, pos world.Pos) hiveLoot {
@@ -22,7 +22,7 @@ func captureHiveLoot(d *dimension, pos world.Pos) hiveLoot {
 		return hiveLoot{}
 	}
 	var fields map[string]any
-	var keys beeKeyOrders
+	var keys compoundKeyOrders
 	if g := d.genericBE[pos]; g != nil && g.id == hiveBlockID {
 		fields, keys = g.fields, g.hiveKeys
 	}

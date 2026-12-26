@@ -9,9 +9,10 @@ func (s *Server) spillDestroyedBundle(source *Entity) {
 	if source == nil || !isBundle(source.Item) {
 		return
 	}
-	items := bundleItems(source.Item)
+	items := bundleItemsForEdit(source.Item)
 	bundleSetItems(&source.Item, nil)
 	for _, item := range items {
+		item.normalizeStorageComponents()
 		if item.Empty() {
 			continue
 		}

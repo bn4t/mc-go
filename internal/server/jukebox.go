@@ -327,6 +327,8 @@ func jukeboxSameDisc(a, b ItemStack) bool {
 func jukeboxComparableDisc(disc ItemStack) ItemStack {
 	disc.Count, disc.BundleSelected = 1, 0
 	disc.beeWire = ""
+	disc.bundleWire = ""
+	disc.customWire = ""
 	disc.stateWire = ""
 	name, _ := world.ItemName(disc.ID)
 	if name == "goat_horn" {
@@ -341,6 +343,7 @@ func jukeboxComparableDisc(disc ItemStack) ItemStack {
 		disc.Fireworks = "1"
 	}
 	disc.normalizeContainer()
+	disc.normalizeBundle()
 	return disc
 }
 

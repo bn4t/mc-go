@@ -147,7 +147,7 @@ func (g *genericBlockEntity) rememberHiveKeys(root *snbtTag) {
 	if g == nil || g.id != hiveBlockID || root == nil {
 		return
 	}
-	orders := beeKeyOrders{}
+	orders := compoundKeyOrders{}
 	if components := root.vals["components"]; components != nil {
 		c, _ := g.fields["components"].(map[string]any)
 		for key, value := range components.vals {
@@ -165,7 +165,7 @@ func (g *genericBlockEntity) rememberHiveKeys(root *snbtTag) {
 	}
 }
 
-func (g *genericBlockEntity) rememberBeeKeys(orders beeKeyOrders, tag *snbtTag) {
+func (g *genericBlockEntity) rememberBeeKeys(orders compoundKeyOrders, tag *snbtTag) {
 	list, _ := g.fields["bees"].(nbt.List)
 	index := 0
 	for _, entry := range tag.items {
@@ -200,7 +200,7 @@ func (s *Server) placeHive(d *dimension, pos world.Pos, held ItemStack) {
 		// Retain per-compound ordering independently of the current timers.
 		if held.beeWire != "" {
 			r := protocol.NewPacketReader([]byte(held.beeWire))
-			keys := beeKeyOrders{}
+			keys := compoundKeyOrders{}
 			if list, err := readOccupantList(r, keys); err == nil && r.Remaining() == 0 && int32(len(list.Items)) == held.Bees {
 				g.fields["bees"], g.hiveKeys = list, keys
 			}

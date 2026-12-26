@@ -1976,6 +1976,15 @@ one property by default. A matching map uses that default. An
 empty map and a removed default are distinct. Container templates
 keep explicit patches until the item is taken out. Commas and
 equals signs in a string never create extra placement properties.
+
+Use `bundle_contents` to put items in a bundle. For example,
+`/give @s bundle[bundle_contents=["stone",{id:"paper",count:3}]]`
+puts one stone and three sheets of paper in the bundle. A template
+can carry its own components, including a nested bundle. Command
+tooltips show the contents and custom data. An empty bundle has
+its default contents, while `bundle[!bundle_contents]` removes
+the component. Outgoing item slots support up to 64 nested templates.
+
 On item commands the `container` component accepts a nested item name
 or a stack with components. Counts must be in 1–99 and respect each
 item's own stack limit. Invalid counts leave the held stack unchanged.

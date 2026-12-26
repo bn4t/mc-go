@@ -206,6 +206,7 @@ func matchDecoratedPot(r *data.Recipe, names []string, filled []bool, boxH, boxW
 	out.normalizePotSides()
 	out.normalizeBees()
 	out.normalizeBlockState()
+	out.normalizeBundle()
 	return out, true
 }
 

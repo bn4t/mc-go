@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -33,7 +32,7 @@ func defaultBeeRecord() map[string]any {
 
 // Keep old count-only stacks and ordinary 0/600 occupants identical.
 // Other records use a comparable snapshot, including a present empty list.
-func (it *ItemStack) setBeeRecords(list nbt.List, orders beeKeyOrders) error {
+func (it *ItemStack) setBeeRecords(list nbt.List, orders compoundKeyOrders) error {
 	plain := len(list.Items) > 0
 	for _, v := range list.Items {
 		record := v.(map[string]any)
@@ -97,7 +96,7 @@ func parseBeeRecords(it *ItemStack, tag *snbtTag) string {
 		return "Not a list: " + snbtCanon(tag)
 	}
 	var list nbt.List
-	orders := beeKeyOrders{}
+	orders := compoundKeyOrders{}
 	var problems []string
 	for _, v := range tag.items {
 		record, problem := decodeBeeRecord(v)
@@ -175,67 +174,6 @@ func normalizeOccupantData(data map[string]any) string {
 	return ""
 }
 
-// Keep only the exceptional packet order. The comparable record snapshot
-// remains independent of key order, including on native and JSON reloads.
-type beeKeyOrders map[reflect.Value][]string
-
-func (orders beeKeyOrders) remember(fields map[string]any, keys []string) {
-	if len(keys) > 1 {
-		orders[reflect.ValueOf(fields)] = keys
-	}
-}
-
-// Stop retaining exited occupants without disturbing the order of stored
-// components or the records that stay inside the hive.
-func (orders beeKeyOrders) forget(value any) {
-	if len(orders) == 0 {
-		return
-	}
-	switch v := value.(type) {
-	case map[string]any:
-		delete(orders, reflect.ValueOf(v))
-		for _, child := range v {
-			orders.forget(child)
-		}
-	case nbt.List:
-		for _, child := range v.Items {
-			orders.forget(child)
-		}
-	}
-}
-
-func (orders beeKeyOrders) fromTag(value any, tag *snbtTag) {
-	if tag == nil {
-		return
-	}
-	if tag.kind == snbtString {
-		if _, ok := value.(map[string]any); !ok {
-			return
-		}
-		parsed, _, err := parseSNBTTag(tag.str, 0)
-		if err != nil || parsed.kind != snbtCompound {
-			return
-		}
-		tag = parsed
-	}
-	switch v := value.(type) {
-	case map[string]any:
-		keys := make([]string, 0, len(tag.vals))
-		for key, child := range tag.vals {
-			keys = append(keys, key)
-			orders.fromTag(v[key], child)
-		}
-		slices.SortFunc(keys, func(a, b string) int { return tag.vals[a].keyPos - tag.vals[b].keyPos })
-		orders.remember(v, keys)
-	case nbt.List:
-		for i, child := range tag.items {
-			if i < len(v.Items) {
-				orders.fromTag(v.Items[i], child)
-			}
-		}
-	}
-}
-
 func (it ItemStack) writeBeeRecords(b *protocol.Buffer) {
 	if it.beeWire != "" {
 		b.Raw([]byte(it.beeWire))
@@ -245,8 +183,7 @@ func (it ItemStack) writeBeeRecords(b *protocol.Buffer) {
 }
 
 // The type travels outside each anonymous compound on the wire.
-func writeOccupants(b *protocol.Buffer, list nbt.List, orders beeKeyOrders) {
-	keys := func(m map[string]any) []string { return orders[reflect.ValueOf(m)] }
+func writeOccupants(b *protocol.Buffer, list nbt.List, orders compoundKeyOrders) {
 	b.VarInt(int32(len(list.Items)))
 	for _, v := range list.Items {
 		record := v.(map[string]any)
@@ -255,7 +192,7 @@ func writeOccupants(b *protocol.Buffer, list nbt.List, orders beeKeyOrders) {
 		id, _ := EntityTypeID(strings.TrimPrefix(name, "minecraft:"))
 		b.VarInt(id)
 		delete(entity, "id")
-		_ = nbt.WriteUnnamedWithOrder(b, entity, keys)
+		_ = nbt.WriteUnnamedWithOrder(b, entity, orders.keys)
 		entity["id"] = name
 		b.VarInt(record["ticks_in_hive"].(int32))
 		b.VarInt(record["min_ticks_in_hive"].(int32))
@@ -263,7 +200,7 @@ func writeOccupants(b *protocol.Buffer, list nbt.List, orders beeKeyOrders) {
 }
 
 func readBeeRecords(r *protocol.PacketReader, it *ItemStack) error {
-	orders := beeKeyOrders{}
+	orders := compoundKeyOrders{}
 	list, err := readOccupantList(r, orders)
 	if err != nil {
 		return err
@@ -271,7 +208,7 @@ func readBeeRecords(r *protocol.PacketReader, it *ItemStack) error {
 	return it.setBeeRecords(list, orders)
 }
 
-func readOccupantList(r *protocol.PacketReader, orders beeKeyOrders) (nbt.List, error) {
+func readOccupantList(r *protocol.PacketReader, orders compoundKeyOrders) (nbt.List, error) {
 	count, err := slotWireCount(r, 1024)
 	if err != nil {
 		return nbt.List{}, err

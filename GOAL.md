@@ -1121,8 +1121,10 @@ four moving players, and cold four-client joins with exact terrain readback.
   correct component predictions for wear, names, enchantments, colors,
   variants and selected removals suppress redundant slot and cursor packets;
   double chests share synchronized 54-slot views and
-  trapped chests emit per-viewer redstone power; bundles preserve contents, support selection/clicks and
-  continuous held use; nonempty cursor drag and double-click
+  trapped chests emit per-viewer redstone power. Bundles preserve contents
+  and support selection, clicks and continuous held use. Bundle template tests cover
+  92 accepted commands, 62 rejections, 84 creative edits and a four-barrel
+  native handoff. Other checks cover nonempty cursor drag and double-click
   collection for player/storage/crafting menus, offhand swaps for player/chest/
   generic storage; specialized action-menu drag/collect gestures, armor restrictions,
   result callbacks and transient-menu cursor returns; furnace/hopper/brewing gestures, bottle/fuel caps and
@@ -37573,3 +37575,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGeneratedHiveParity` observes block and section changes on 23 placements across nine features. It checks the support, exit, honey, typed occupant list and one-step timer change. `TestTreeHiveClearance` isolates each available side and blocks all three. `TestTreeHiveReload` checks restoration and resumed ticking.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The tree probes check placement constraints. Shared seeded layouts, leaf litter variants and complete natural world generation remain open.
+
+## Slice — Bundle item templates, component errors and custom data order (2026-12-26)
+
+- **Measured** Vanilla accepts item names and stack compounds in `bundle_contents`. It preserves explicit patches inside templates, omits a count of one when saving an entry and reports failed fields in reverse decode order. The 20 measured nesting depths span 1–64. Custom compounds with colliding keys can have equal values and different packet bytes.
+- **Implemented** Item commands, slots, hover events and native storage share the modeled template values. Stack comparisons ignore packet order. Nested arrays keep their JSON shape without repeated string escaping, and older quoted snapshots remain readable. Outgoing slots allow 64 levels of item templates. Incoming packet budgets are unchanged.
+- **Pinned** `TestBundleTemplatesParity`, `TestBundleValuesParity` and `TestCustomDataOrderParity` check 72 command replies, held slots and inventories. `TestNestedBundleTemplatesParity` adds 20 nested slots. Three rejection comparisons cover 62 failures and `TestCreativeBundleTemplatesParity` covers 84 edits. `TestBundleTemplatesNativeHandoff` checks four barrels, including two first written by vanilla. Unit tests cover both protocol profiles, native reload, extraction and stack identity.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The 64-level bound is the deepest successful case tested. Deeper nesting, arbitrary components and all menu interactions remain unverified.

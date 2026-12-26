@@ -78,14 +78,23 @@ func (s *slotDialect) projectSynced(target *slotDialect, domain int, wire int32)
 	return slotMapID(s.synced[domain].to776, target.synced[domain].from776, wire)
 }
 
+// The server can send deeply nested command-created bundles. Client
+// input retains its separate depth budget, including component NBT.
+const maxItemTemplateDepth = 64
+
 type slotProjector struct {
+	outbound       bool
 	source, target *slotDialect
 	nodes          int
 }
 
 func (t *slotProjector) enter(depth int) error {
 	t.nodes++
-	if depth > 16 || t.nodes > 4096 {
+	limit := 16
+	if t.outbound {
+		limit += maxItemTemplateDepth
+	}
+	if depth > limit || t.nodes > 4096 {
 		return fmt.Errorf("slot: nesting or node budget exceeded")
 	}
 	return nil
@@ -298,7 +307,7 @@ func (p *javaProfile) projectSlotFrom776(r *protocol.PacketReader, b *protocol.B
 	if err != nil {
 		return err
 	}
-	t := slotProjector{source: source, target: target}
+	t := slotProjector{source: source, target: target, outbound: true}
 	return t.slot(r, b, 0, false)
 }
 func (p *javaProfile) projectParticleItemFrom776(r *protocol.PacketReader, b *protocol.Buffer) error {
@@ -311,7 +320,7 @@ func (p *javaProfile) projectParticleItemFrom776(r *protocol.PacketReader, b *pr
 	if err != nil {
 		return err
 	}
-	t := slotProjector{source: source, target: target}
+	t := slotProjector{source: source, target: target, outbound: true}
 	return t.template(r, b, 0)
 }
 
@@ -617,13 +626,17 @@ func validateSlotName(it ItemStack) error {
 
 func validateSlotContents(it ItemStack, depth int, nodes *int, path map[*[shulkerSlots]ItemStack]bool) error {
 	*nodes++
-	if depth > 16 || *nodes > 4096 {
+	if depth > maxItemTemplateDepth || *nodes > 4096 {
 		return fmt.Errorf("slot: content nesting budget exceeded")
 	}
 	if err := validateSlotName(it); err != nil {
 		return err
 	}
-	for _, child := range bundleItems(it) {
+	children := bundleItems(it)
+	if it.Bundle != "" && (it.BundleRemoved || children == nil) {
+		return fmt.Errorf("slot: invalid bundle contents")
+	}
+	for _, child := range children {
 		if err := validateSlotContents(child, depth+1, nodes, path); err != nil {
 			return err
 		}

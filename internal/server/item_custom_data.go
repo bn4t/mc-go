@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 
 	"mc-go/internal/nbt"
+	"mc-go/internal/protocol"
 )
 
 const itemCustomDataComponent = "minecraft:custom_data"
@@ -54,6 +57,104 @@ func (data itemCustomData) compound() map[string]any {
 	}
 	compound, _ := value.(map[string]any)
 	return compound
+}
+
+// Keep only the exceptional packet order. The comparable record snapshot
+// remains independent of key order, including on native and JSON reloads.
+type compoundKeyOrders map[reflect.Value][]string
+
+func (orders compoundKeyOrders) remember(fields map[string]any, keys []string) {
+	if len(keys) > 1 {
+		orders[reflect.ValueOf(fields)] = keys
+	}
+}
+
+// Stop retaining exited occupants without disturbing the order of stored
+// components or the records that stay inside the hive.
+func (orders compoundKeyOrders) forget(value any) {
+	if len(orders) == 0 {
+		return
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		delete(orders, reflect.ValueOf(v))
+		for _, child := range v {
+			orders.forget(child)
+		}
+	case nbt.List:
+		for _, child := range v.Items {
+			orders.forget(child)
+		}
+	}
+}
+
+func (orders compoundKeyOrders) fromTag(value any, tag *snbtTag) {
+	if tag == nil {
+		return
+	}
+	if tag.kind == snbtString {
+		if _, ok := value.(map[string]any); !ok {
+			return
+		}
+		parsed, _, err := parseSNBTTag(tag.str, 0)
+		if err != nil || parsed.kind != snbtCompound {
+			return
+		}
+		tag = parsed
+	}
+	switch v := value.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(tag.vals))
+		for key, child := range tag.vals {
+			keys = append(keys, key)
+			orders.fromTag(v[key], child)
+		}
+		slices.SortFunc(keys, func(a, b string) int { return tag.vals[a].keyPos - tag.vals[b].keyPos })
+		orders.remember(v, keys)
+	case nbt.List:
+		for i, child := range tag.items {
+			if i < len(v.Items) {
+				orders.fromTag(v.Items[i], child)
+			}
+		}
+	}
+}
+
+func (orders compoundKeyOrders) keys(m map[string]any) []string { return orders[reflect.ValueOf(m)] }
+
+func (it *ItemStack) setCustomData(data map[string]any, orders compoundKeyOrders) error {
+	value, err := newItemCustomData(data)
+	if err != nil {
+		return err
+	}
+	it.CustomData, it.customWire = value, ""
+	if len(orders) > 0 {
+		var ordered bytes.Buffer
+		if err := nbt.WriteUnnamedWithOrder(&ordered, data, orders.keys); err != nil {
+			return err
+		}
+		if !bytes.Equal(ordered.Bytes(), value.wire()) {
+			it.customWire = ordered.String()
+		}
+	}
+	return nil
+}
+
+func (it *ItemStack) readCustomData(r *protocol.PacketReader) error {
+	var raw protocol.Buffer
+	if err := (&slotProjector{}).nbt(r, &raw, false, 0); err != nil {
+		return err
+	}
+	orders := compoundKeyOrders{}
+	value, err := nbt.ReadUnnamedWithOrder(bytes.NewReader(raw.Bytes()), orders.remember)
+	if err != nil {
+		return err
+	}
+	fields, ok := value.(map[string]any)
+	if !ok {
+		return fmt.Errorf("slot: custom data is not a compound")
+	}
+	return it.setCustomData(fields, orders)
 }
 
 // itemCustomDataValue accepts either a compound or a string containing SNBT.

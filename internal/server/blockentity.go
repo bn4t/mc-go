@@ -610,10 +610,7 @@ func itemNBTSlotted(it ItemStack, slot int8) map[string]any {
 // left out entirely when the stack carries none, so a plain diamond in
 // a chest is three fields and not four.
 func itemNBT(it ItemStack) map[string]any {
-	it.normalizeContainer()
-	it.normalizePotSides()
-	it.normalizeBees()
-	it.normalizeBlockState()
+	it.normalizeStorageComponents()
 	m := itemNBTInner(it)
 	m["count"] = it.Count
 	return m
@@ -623,10 +620,7 @@ func itemNBT(it ItemStack) map[string]any {
 // stores them: damage, enchantments, and the items inside a shulker
 // box, which travel with the item and are what a dropped box holds.
 func itemComponentsNBT(it ItemStack) map[string]any {
-	it.normalizeContainer()
-	it.normalizePotSides()
-	it.normalizeBees()
-	it.normalizeBlockState()
+	it.normalizeStorageComponents()
 	return itemTemplateComponentsNBT(it)
 }
 
@@ -657,9 +651,7 @@ func itemTemplateComponentsNBT(it ItemStack) map[string]any {
 		data["id"] = it.BlockEntityData.Type
 		comps["minecraft:block_entity_data"] = data
 	}
-	if it.Bundle != "" {
-		comps["minecraft:bundle_contents"] = bundleContentsNBT(it)
-	}
+	it.addBundleComponent(comps)
 	// Vanilla serializes the durability and enchantment components
 	// into the stack's NBT as minecraft:damage (int) and
 	// minecraft:enchantments (flat name->level map).
@@ -1041,10 +1033,7 @@ func itemsInto(v any, dst []ItemStack) {
 // itemFromNBT reads one saved stack, components included.
 func itemFromNBT(m map[string]any) ItemStack {
 	it := itemTemplateFromNBT(m)
-	it.normalizeContainer()
-	it.normalizePotSides()
-	it.normalizeBees()
-	it.normalizeBlockState()
+	it.normalizeStorageComponents()
 	return it
 }
 
@@ -1066,8 +1055,10 @@ func itemTemplateFromNBT(m map[string]any) ItemStack {
 			_ = setPotionContents(&it, v)
 		}
 		it.loadContainerItems(comps)
-		if v, ok := comps["minecraft:bundle_contents"]; ok {
-			it.Bundle, _ = bundleContentsFromNBT(v)
+		if v, ok := comps[bundleComponent]; ok {
+			it.loadBundleTemplates(v)
+		} else if _, ok := comps["!"+bundleComponent]; ok {
+			it.BundleRemoved = true
 		}
 		it.BookWritable, it.BookWritten = bookContentFromNBT(comps)
 		if tr, ok := comps["minecraft:trim"].(map[string]any); ok {
@@ -1077,7 +1068,7 @@ func itemTemplateFromNBT(m map[string]any) ItemStack {
 				it.Trim = strings.TrimPrefix(mat, "minecraft:") + "/" + strings.TrimPrefix(pat, "minecraft:")
 			}
 		}
-		decoded := modeledItemComponents(it, comps)
+		decoded := decodeItemComponents(it, comps, true)
 		if decoded.BucketEntity == "" {
 			decoded.BucketEntity = it.BucketEntity
 		}
@@ -1087,6 +1078,7 @@ func itemTemplateFromNBT(m map[string]any) ItemStack {
 		// as item commands and direct setblock inventory tags.
 		decoded.Contents, decoded.ExtraContents, decoded.Bundle = it.Contents, it.ExtraContents, it.Bundle
 		decoded.ContainerRemoved = it.ContainerRemoved
+		decoded.BundleRemoved, decoded.bundleWire = it.BundleRemoved, it.bundleWire
 		if lock, ok := comps["minecraft:lock"].(map[string]any); ok {
 			decoded.ContainerLock, _ = newContainerLockData(lock)
 		}

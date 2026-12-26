@@ -30,6 +30,7 @@ func errUnknownComponent(typ, id int32) error {
 type ItemStack struct {
 	ID         int32
 	Count      int32
+	customWire string // optional order for custom_data compounds
 	stateWire  string // a property map with noncanonical key order
 	beeWire    string // optional typed records with noncanonical NBT tie order
 	patchOrder string // canonical component IDs for ordered additions and removals
@@ -66,7 +67,9 @@ type ItemStack struct {
 	// Bundle holds a canonical JSON list of nested stacks; selection is transient
 	// and absent from both the vanilla wire component and persistent NBT.
 	Bundle         string `json:"bundle,omitempty"`
-	BundleSelected int32  `json:"-"`
+	BundleRemoved  bool   `json:"bundle_removed,omitempty"`
+	bundleWire     string
+	BundleSelected int32 `json:"-"`
 
 	// Ench is the minecraft:enchantments component as a canonical
 	// "name:level,name:level" string sorted by name, names stripped of
@@ -247,7 +250,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		// components by value, ignoring the order used for serialization.
 		return samePickItem(it, other)
 	}
-	return it.Bundle == other.Bundle &&
+	return it.Bundle == other.Bundle && it.BundleRemoved == other.BundleRemoved &&
 		it.Limits == other.Limits && it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
 		it.RepairCostRemoved == other.RepairCostRemoved && it.ContainerRemoved == other.ContainerRemoved &&
 		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
@@ -621,6 +624,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.Limits.DamageRemoved {
 		removed++
 	}
+	if it.BundleRemoved {
+		removed++
+	}
 	if it.BlockStateRemoved {
 		removed++
 	}
@@ -660,7 +666,11 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	b.VarInt(removed)
 	if customData != nil {
 		b.VarInt(compCustomData)
-		b.Raw(customData)
+		if it.customWire != "" {
+			b.Raw([]byte(it.customWire))
+		} else {
+			b.Raw(customData)
+		}
 	}
 	if it.Bundle != "" {
 		b.VarInt(compBundleContents)
@@ -993,6 +1003,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.SwingRemoved {
 		b.VarInt(compSwingAnimation)
 	}
+	if it.BundleRemoved {
+		b.VarInt(compBundleContents)
+	}
 	if it.BlockStateRemoved {
 		b.VarInt(compBlockState)
 	}
@@ -1127,16 +1140,7 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 		}
 		return nil
 	case compCustomData:
-		value, err := r.UnnamedTag()
-		if err != nil {
-			return err
-		}
-		data, ok := value.(map[string]any)
-		if !ok {
-			return fmt.Errorf("slot: custom data is not a compound")
-		}
-		it.CustomData, err = newItemCustomData(data)
-		return err
+		return it.readCustomData(r)
 	case compGlider:
 		it.Glider = gliderAdded
 		return nil
@@ -1383,9 +1387,7 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 			it.TropicalPatternColor = tropicalColorName(v)
 		}
 	case compBundleContents:
-		var err error
-		it.Bundle, err = readBundleContents(r, 0)
-		return err
+		return readBundleContents(r, it, 0)
 	case compContainer: // minecraft:container, optional-template list
 		n, err := r.VarInt()
 		if err != nil || n < 0 || n > itemContainerSize {

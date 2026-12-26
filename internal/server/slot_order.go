@@ -110,7 +110,7 @@ func reorderSlotPatch(b *protocol.Buffer, patch []byte, order string) bool {
 	if err != nil {
 		return false
 	}
-	projector := slotProjector{source: dialect, target: dialect}
+	projector := slotProjector{source: dialect, target: dialect, outbound: true}
 	var scratch, out protocol.Buffer
 	out.Raw(patch[:len(patch)-r.Remaining()])
 	for group, count := range [...]int32{added, removed} {

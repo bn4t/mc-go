@@ -47,7 +47,7 @@ type genericBlockEntity struct {
 	// Live placement retains the relative order of item components for
 	// a subsequent pick. A native components compound has no such field.
 	componentOrder string
-	hiveKeys       beeKeyOrders // transient NBT order within live occupants
+	hiveKeys       compoundKeyOrders // transient NBT order within live occupants
 	// testTriggered is transient TestBlockEntity activation, never native data.
 	testTriggered bool
 }

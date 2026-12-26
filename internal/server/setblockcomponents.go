@@ -10,9 +10,20 @@ import (
 // commands. Unknown component models retain the loader's existing fallback;
 // they do not prevent an independently modeled component from being restored.
 func modeledItemComponents(base ItemStack, components map[string]any) ItemStack {
+	item := decodeItemComponents(base, components, false)
+	item.normalizeStorageComponents()
+	return item
+}
+
+func decodeItemComponents(base ItemStack, components map[string]any, templatesLoaded bool) ItemStack {
 	keys := nbt.OrderedKeys(components)
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
+		// Native loading already decoded the nested templates. Repeating
+		// that work through SNBT at every parent is costly for deep lists.
+		if templatesLoaded && (key == containerComponent || key == bundleComponent) {
+			continue
+		}
 		if strings.TrimPrefix(key, "minecraft:") == "custom_data" {
 			var compound map[string]any
 			switch tag := components[key].(type) {
@@ -47,7 +58,6 @@ func modeledItemComponents(base ItemStack, components map[string]any) ItemStack 
 	patch.CustomData = base.CustomData
 	patch.normalizeWritableBook()
 	patch.normalizeSwingAnimation()
-	patch.normalizeContainer()
 	patch.normalizeLimits()
 	patch.normalizeWeapon()
 	patch.normalizeUseCooldown()

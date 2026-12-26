@@ -409,88 +409,13 @@ func rarityColor(r string) string {
 	return "white"
 }
 
-// stackHoverComponents is the show_item hover's components map — the
-// item's non-default component values in codec form, which is what the
-// client's tooltip renders. Only the components mc-go models appear:
-// enchantments flatten to {name: level} ints, custom_name and potion
-// contents to their value fields, damage/repair_cost to ints.
+// A show_item hover uses the same non-default components as the saved
+// stack. Share the codec so nested templates and removals survive too.
 func stackHoverComponents(st ItemStack) map[string]any {
-	m := map[string]any{}
-	st.addHiveAndBlockStateComponents(m)
-	if st.Name != "" {
-		m["minecraft:custom_name"] = componentNBTValue(st.Name, st.NameComp)
+	if comps := itemComponentsNBT(st); len(comps) != 0 {
+		return comps
 	}
-	if data := st.BlockEntityData.compound(); data != nil {
-		data["id"] = st.BlockEntityData.Type
-		m[blockEntityComponent] = data
-	}
-	if st.BucketEntity != "" {
-		m["minecraft:bucket_entity_data"] = bucketEntityDataNBT(st.BucketEntity)
-	}
-	if st.SalmonSize != "" {
-		m["minecraft:salmon/size"] = st.SalmonSize
-	}
-	if st.AxolotlVariant != "" {
-		m["minecraft:axolotl/variant"] = st.AxolotlVariant
-	}
-	if st.TropicalPattern != "" {
-		m["minecraft:tropical_fish/pattern"] = st.TropicalPattern
-	}
-	if st.TropicalBaseColor != "" {
-		m["minecraft:tropical_fish/base_color"] = st.TropicalBaseColor
-	}
-	if st.TropicalPatternColor != "" {
-		m["minecraft:tropical_fish/pattern_color"] = st.TropicalPatternColor
-	}
-	if st.Ench != "" {
-		ench := map[string]any{}
-		for _, pair := range strings.Split(st.Ench, ",") {
-			name, level, _ := strings.Cut(pair, ":")
-			if n, err := strconv.Atoi(level); err == nil {
-				ench["minecraft:"+name] = int32(n)
-			}
-		}
-		if len(ench) > 0 {
-			m["minecraft:enchantments"] = ench
-		}
-	}
-	st.addLimitsTo(m)
-	st.Glider.addToComponents(m)
-	st.Weapon.addToComponents(m)
-	st.UseCooldown.addToComponents(m)
-	if st.RepairCostRemoved {
-		m["!minecraft:repair_cost"] = map[string]any{}
-	} else if st.RepairCost != 0 {
-		m["minecraft:repair_cost"] = st.RepairCost
-	}
-	if st.Bundle != "" {
-		m["minecraft:bundle_contents"] = bundleContentsNBT(st)
-	}
-	if st.PotionScaleSet {
-		m["minecraft:potion_duration_scale"] = st.PotionScale
-	}
-	if st.Potion != "" || st.PotionExtra != "" {
-		m["minecraft:potion_contents"] = potionContentsValue(st)
-	}
-	if st.BookWritableRemoved {
-		m["!minecraft:writable_book_content"] = map[string]any{}
-	}
-	if v := bookContentNBT(st, false); v != nil {
-		m["minecraft:writable_book_content"] = v
-	}
-	if v := bookContentNBT(st, true); v != nil {
-		m["minecraft:written_book_content"] = v
-	}
-	if st.Profile != "" {
-		m[itemProfileComponent] = st.Profile.compound()
-	}
-	if st.NoteBlockSound != "" {
-		m[noteBlockSoundComponent] = st.NoteBlockSound
-	}
-	if len(m) == 0 {
-		return nil
-	}
-	return m
+	return nil
 }
 
 // mustItemName maps an item id back to its short name; id 0 is air.
@@ -1162,10 +1087,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 		patch = st
 	}
 	patch.ID = id
-	patch.normalizeContainer()
-	patch.normalizePotSides()
-	patch.normalizeBees()
-	patch.normalizeBlockState()
+	patch.normalizeStorageComponents()
 	patch.normalizeLimits()
 	if patch.damageLimit() > 0 && patch.stackLimit() > 1 {
 		return ItemStack{}, componentReply(commandError("arguments.item.malformed", "Item cannot be both damageable and stackable")), false
@@ -1275,7 +1197,7 @@ func parseItemPatchValues(s *Server, patch string, tokNum int, fields map[string
 			seenBlockEntity = true
 		}
 		switch component {
-		case "max_stack_size", "max_damage", "damage", "unbreakable", "container", "container_loot", "lock", "block_state":
+		case "max_stack_size", "max_damage", "damage", "unbreakable", "container", "container_loot", "lock", "block_state", "bundle_contents":
 			if seenSingleton[component] {
 				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:"+component)), false
 			}
@@ -1316,7 +1238,7 @@ func parseItemPatchValues(s *Server, patch string, tokNum int, fields map[string
 			case "custom_name":
 				it.Name, it.NameComp = "", false
 			case "custom_data":
-				it.CustomData = ""
+				it.CustomData, it.customWire = "", ""
 			case "enchantments":
 				it.Ench = ""
 			case "stored_enchantments":
@@ -1347,8 +1269,7 @@ func parseItemPatchValues(s *Server, patch string, tokNum int, fields map[string
 				it.Contents, it.ExtraContents = nil, nil
 				it.ContainerRemoved = true
 			case "bundle_contents":
-				it.Bundle = ""
-				it.BundleSelected = 0
+				it.Bundle, it.bundleWire, it.BundleRemoved, it.BundleSelected = "", "", true, 0
 			case "potion_duration_scale":
 				it.PotionScaleSet, it.PotionScale = false, 0
 			case "potion_contents":
@@ -1465,11 +1386,11 @@ func parseItemPatchValues(s *Server, patch string, tokNum int, fields map[string
 			if problem != "" {
 				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, itemCustomDataComponent, problem), false
 			}
-			data, err := newItemCustomData(compound)
-			if err != nil {
+			orders := compoundKeyOrders{}
+			orders.fromTag(compound, vtag)
+			if err := it.setCustomData(compound, orders); err != nil {
 				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, itemCustomDataComponent, err.Error()), false
 			}
-			it.CustomData = data
 		case "block_entity_data":
 			data, problem := parseItemBlockEntityData(vtag)
 			if problem != "" {
@@ -1676,11 +1597,14 @@ func parseItemPatchValues(s *Server, patch string, tokNum int, fields map[string
 				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, blockStateComponent, problem), false
 			}
 		case "bundle_contents":
-			var err error
-			it.Bundle, err = bundleContentsFromNBT(snbtToValue(vtag))
-			if err != nil {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			items, malformed, invalid := parseBundleTemplates(s, vtag)
+			if malformed != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, bundleComponent, malformed), false
 			}
+			if fields == nil && invalid != "" {
+				return ItemStack{}, componentReply(commandError("arguments.item.malformed", invalid)), false
+			}
+			it.setBundleTemplates(items)
 		case "container":
 			malformed := func(detail string) (ItemStack, reply, bool) {
 				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:container", detail), false
