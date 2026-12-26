@@ -296,6 +296,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       38 rejected commands and 23 direct creative edits.
       Skulls include both flags on 60 standing and wall records, 13
       placements, 18 update pairs and a six-block native handoff.
+      Item occupants include 50 accepted commands, 31 rejections
+      and 46 creative edits covering typed NBT, timer values, nested
+      templates and packet order within individual records.
       `TestContainerMergeParity` checks 57 grants involving explicit
       removals, sparse and nested contents and stack size overrides.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
@@ -37498,3 +37501,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** The six `TestPickSkull*` comparisons, `TestPlaceAndPickSkullParity`, `TestSkullUpdatesParity` and `TestSkullNativeHandoff`. The 36 packet bodies and IDs in order give SHA-256 `7b64736695d7d5627bc13275659ce1bcd51a66742ac8aedcaa5405078a25cfcf` under the storage update fixture. Go wrote three records, vanilla read those and wrote three more, and fresh Go checked all six. Unit cases check precedence, copy isolation, restoration and replacement.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These probes use offline identities. Remote profile resolution, arbitrary component combinations and a rendered client check for these heads remain open.
+
+## Slice — typed hive occupants in item components (2026-12-26)
+
+- **Measured** Vanilla 26.2 preserved typed entity compounds, signed timers and lists of more than three occupants. It required both timers and a registered entity ID for each record. Keys that shared a hash bucket followed input order within each compound, even for different occupants of one stack. Hive items and nested templates treated empty additions and removals differently.
+- **Implemented** Item components now keep complete typed records, with the existing count representation for default bees. Commands and slots preserve individual key order for live packet writes while stack identity compares the record values. NBT supports per-compound order on reads and writes. Slot validation covers the root and nested records.
+- **Pinned** Three pairs of accepted and rejected command tests check 81 cases, including quoted entity compounds and nested key collisions. `TestCreativeOccupantsParity` checks 46 edits. Unit tests cover 775 and 776 framed and unframed slots, template defaults, record identity, JSON and native item round trips, invalid inputs and preflight rejection.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks concern items. Hive block interactions and ticking require separate probes. Arbitrary NBT key tie order after native reload remains unverified.

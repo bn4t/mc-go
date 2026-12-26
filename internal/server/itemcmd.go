@@ -1163,6 +1163,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	patch.ID = id
 	patch.normalizeContainer()
 	patch.normalizePotSides()
+	patch.normalizeBees()
 	patch.normalizeLimits()
 	if patch.damageLimit() > 0 && patch.stackLimit() > 1 {
 		return ItemStack{}, componentReply(commandError("arguments.item.malformed", "Item cannot be both damageable and stackable")), false
@@ -1313,7 +1314,7 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 			case "stored_enchantments":
 				it.StoredEnch = ""
 			case "bees":
-				it.Bees = 0
+				it.Bees, it.BeeData, it.BeesRemoved, it.beeWire = 0, "", true, ""
 			case "block_entity_data":
 				it.BlockEntityData = itemBlockEntityData{}
 			case "bucket_entity_data":
@@ -1649,12 +1650,9 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 			}
 			it.Fireworks = b.String()
 		case "bees":
-			// The component is a list of occupant compounds; only the
-			// count survives our stack model.
-			if vtag.kind != snbtList {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+			if problem := parseBeeRecords(&it, vtag); problem != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, beesComponent, problem), false
 			}
-			it.Bees = int32(len(vtag.items))
 		case "block_state":
 			// The component is the flat property map — string keys
 			// to string values — canonicalized "k=v" sorted.

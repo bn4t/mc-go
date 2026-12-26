@@ -30,6 +30,7 @@ func errUnknownComponent(typ, id int32) error {
 type ItemStack struct {
 	ID         int32
 	Count      int32
+	beeWire    string // optional typed records with noncanonical NBT tie order
 	patchOrder string // canonical component IDs for ordered additions and removals
 	// Damage and RepairCost are plain values so stacks stay comparable.
 	// Limits distinguishes inherited damage, explicit zero and removal.
@@ -78,11 +79,10 @@ type ItemStack struct {
 	// bare registry names (a lapis bolt trim reads "lapis/bolt"),
 	// absent when empty. One plain string keeps ItemStack comparable.
 	Trim string `json:"trim,omitempty"`
-	// Bees is the minecraft:bees component's occupant count — a
-	// bee_nest/beehive item remembers how many bees it carries into
-	// placement. Only the count matters for the triggers we model;
-	// the entity payloads are never inspected.
-	Bees int32 `json:"bees,omitempty"`
+	// Count-only stacks use the standard bee and its default timers.
+	Bees        int32          `json:"bees,omitempty"`
+	BeeData     itemCustomData `json:"bee_data,omitempty"`
+	BeesRemoved bool           `json:"bees_removed,omitempty"`
 	// BucketEntity is the minecraft:bucket_entity_data component as the
 	// canonical "Key=value" string bucketEntityDataString renders. A
 	// plain string keeps ItemStack comparable with ==.
@@ -258,6 +258,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.UseCooldown == other.UseCooldown &&
 		it.Name == other.Name && it.NameComp == other.NameComp && it.BlockEntityData == other.BlockEntityData && it.CustomData == other.CustomData && it.Ench == other.Ench &&
 		it.StoredEnch == other.StoredEnch && it.Bees == other.Bees &&
+		it.BeeData == other.BeeData && it.BeesRemoved == other.BeesRemoved &&
 		it.BucketEntity == other.BucketEntity && it.SalmonSize == other.SalmonSize && it.AxolotlVariant == other.AxolotlVariant &&
 		it.TropicalPattern == other.TropicalPattern && it.TropicalBaseColor == other.TropicalBaseColor && it.TropicalPatternColor == other.TropicalPatternColor &&
 		it.BlockState == other.BlockState &&
@@ -524,7 +525,7 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.BlockState != "" {
 		add++
 	}
-	if it.Bees > 0 {
+	if it.hasBeeRecords() {
 		add++
 	}
 	if it.BucketEntity != "" {
@@ -619,6 +620,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		removed++
 	}
 	if it.Limits.DamageRemoved {
+		removed++
+	}
+	if it.BeesRemoved {
 		removed++
 	}
 	if it.PotDecoRemoved {
@@ -869,22 +873,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 			b.String(v)
 		}
 	}
-	if it.Bees > 0 {
+	if it.hasBeeRecords() {
 		b.VarInt(compBees)
-		b.VarInt(it.Bees)
-		for i := int32(0); i < it.Bees; i++ {
-			// TypedEntityData: raw entity_type registry id, then
-			// anonymous occupant compound with id stripped — the
-			// count-only model ships an empty tag.
-			if bid, ok := EntityTypeID("bee"); ok {
-				b.VarInt(bid)
-			} else {
-				b.VarInt(0)
-			}
-			_ = nbt.WriteUnnamed(b, map[string]any{})
-			b.VarInt(0)   // ticks_in_hive
-			b.VarInt(600) // min_ticks_in_hive
-		}
+		it.writeBeeRecords(b)
 	}
 	if it.BucketEntity != "" {
 		b.VarInt(compBucketEntityData)
@@ -1005,6 +996,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	if it.SwingRemoved {
 		b.VarInt(compSwingAnimation)
+	}
+	if it.BeesRemoved {
+		b.VarInt(compBees)
 	}
 	if it.PotDecoRemoved {
 		b.VarInt(compPotDeco)
@@ -1373,26 +1367,8 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 			return fmt.Errorf("server: trim material/pattern ids %d/%d unknown", mid, pid)
 		}
 		it.Trim = mat + "/" + pat
-	case compBees: // minecraft:bees, occupant list — count only
-		n, err := r.VarInt()
-		if err != nil {
-			return err
-		}
-		for ; n > 0; n-- {
-			if _, err := r.VarInt(); err != nil { // entity-type holder
-				return err
-			}
-			if _, err := (&slotProjector{}).readNBT(r, false, 0); err != nil { // bounded anonymous entity compound
-				return err
-			}
-			if _, err := r.VarInt(); err != nil { // ticks_in_hive
-				return err
-			}
-			if _, err := r.VarInt(); err != nil { // min_ticks_in_hive
-				return err
-			}
-			it.Bees++
-		}
+	case compBees:
+		return readBeeRecords(r, it)
 	case compBucketEntityData: // minecraft:bucket_entity_data, compound
 		v, err := (&slotProjector{}).readNBT(r, false, 0)
 		if err != nil {

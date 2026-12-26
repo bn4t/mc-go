@@ -156,6 +156,7 @@ func equipMatch(a, b ItemStack) bool {
 		b = ItemStack{}
 	}
 	a.patchOrder, b.patchOrder = "", ""
+	a.beeWire, b.beeWire = "", ""
 	if a.ExtraContents != nil && b.ExtraContents != nil {
 		if !maps.Equal(*a.ExtraContents, *b.ExtraContents) {
 			return false

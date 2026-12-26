@@ -71,38 +71,6 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int, c
 			if err := readPotionContents(r, &it); err != nil {
 				return ItemStack{}, err
 			}
-		case compBees:
-			n, err := slotWireCount(r, 1024)
-			if err != nil {
-				return ItemStack{}, err
-			}
-			beeID, _ := EntityTypeID("bee")
-			for j := int32(0); j < n; j++ {
-				holder, err := r.VarInt()
-				if err != nil || holder != beeID {
-					return ItemStack{}, fmt.Errorf("slot: hive occupant type unmodeled")
-				}
-				value, err := (&slotProjector{}).readNBT(r, false, 0)
-				if err != nil {
-					return ItemStack{}, err
-				}
-				compound, ok := value.(map[string]any)
-				if !ok || len(compound) != 0 {
-					return ItemStack{}, fmt.Errorf("slot: custom hive entity data unmodeled")
-				}
-				ticks, err := r.VarInt()
-				if err != nil {
-					return ItemStack{}, err
-				}
-				minimum, err := r.VarInt()
-				if err != nil {
-					return ItemStack{}, err
-				}
-				if ticks != 0 || minimum != 600 {
-					return ItemStack{}, fmt.Errorf("slot: custom hive timers unmodeled")
-				}
-			}
-			it.Bees = n
 		case compBundleContents:
 			var err error
 			it.Bundle, err = readBundleContents(r, depth)
@@ -283,6 +251,8 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int, c
 			it.Limits.DamageRemoved = true
 		case compUnbreakable:
 			it.Limits.Unbreakable = false
+		case compBees:
+			it.BeesRemoved = true
 		case compPotDeco:
 			it.PotDecoRemoved = true
 		case compContainer:
@@ -327,6 +297,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int, c
 	if !containerTemplate {
 		it.normalizeContainer()
 		it.normalizePotSides()
+		it.normalizeBees()
 	}
 	it.normalizeWritableBook()
 	it.normalizeSwingAnimation()

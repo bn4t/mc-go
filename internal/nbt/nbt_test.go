@@ -154,3 +154,32 @@ func TestWriteRejectsInvalidListElements(t *testing.T) {
 		})
 	}
 }
+
+func TestIndependentCompoundSequences(t *testing.T) {
+	first := map[string]any{"a": int32(1), "q": int32(2)}
+	second := map[string]any{"a": int32(1), "q": int32(2)}
+	original := List{Elem: TagCompound, Items: []any{first, second}}
+	var raw bytes.Buffer
+	if err := WriteUnnamedWithOrder(&raw, original, func(m map[string]any) []string {
+		if reflect.ValueOf(m) == reflect.ValueOf(first) {
+			return []string{"q", "a"}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var keys [][]string
+	decoded, err := ReadUnnamedWithOrder(bytes.NewReader(raw.Bytes()), func(m map[string]any, seq []string) {
+		keys = append(keys, seq)
+	})
+	if err != nil || !reflect.DeepEqual(original, decoded) || !reflect.DeepEqual(keys, [][]string{{"q", "a"}, {"a", "q"}}) {
+		t.Fatalf("got %v %v %v", decoded, keys, err)
+	}
+	// A duplicate overwrites the value without moving the key.
+	data := []byte{TagCompound, TagByte, 0, 1, 'q', 1, TagByte, 0, 1, 'a', 2, TagByte, 0, 1, 'q', 3, TagEnd}
+	keys = nil
+	value, err := ReadUnnamedWithOrder(bytes.NewReader(data), func(_ map[string]any, seq []string) { keys = append(keys, seq) })
+	if err != nil || !reflect.DeepEqual(value, map[string]any{"q": int8(3), "a": int8(2)}) || !reflect.DeepEqual(keys, [][]string{{"q", "a"}}) {
+		t.Fatalf("duplicate %v %v %v", value, keys, err)
+	}
+}

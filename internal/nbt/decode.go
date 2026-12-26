@@ -26,14 +26,14 @@ func (b *readBudget) take(size uint64) bool {
 }
 
 func readPayload(r io.Reader, tag byte) (any, error) {
-	return decodePayload(r, tag, nil, 0)
+	return decodePayload(r, tag, nil, 0, nil)
 }
 
 var scalarPayloadCost = [...]uint64{
 	TagByte: 9, TagShort: 10, TagInt: 12, TagLong: 16, TagFloat: 12, TagDouble: 16,
 }
 
-func decodePayload(r io.Reader, tag byte, budget *readBudget, depth int) (any, error) {
+func decodePayload(r io.Reader, tag byte, budget *readBudget, depth int, remember func(map[string]any, []string)) (any, error) {
 	if tag >= TagByte && tag <= TagDouble && !budget.take(scalarPayloadCost[tag]) {
 		return nil, errReadBudget
 	}
@@ -96,7 +96,7 @@ func decodePayload(r io.Reader, tag byte, budget *readBudget, depth int) (any, e
 		}
 		items := make([]any, 0, n)
 		for i := uint64(0); i < n; i++ {
-			it, err := decodePayload(r, elem, budget, depth+1)
+			it, err := decodePayload(r, elem, budget, depth+1, remember)
 			if err != nil {
 				return nil, err
 			}
@@ -108,12 +108,16 @@ func decodePayload(r io.Reader, tag byte, budget *readBudget, depth int) (any, e
 			return nil, errReadBudget
 		}
 		m := make(map[string]any)
+		var keys []string
 		for {
 			t, err := readByte(r)
 			if err != nil {
 				return nil, err
 			}
 			if t == TagEnd {
+				if remember != nil {
+					remember(m, keys)
+				}
 				return m, nil
 			}
 			if !validTag(t) {
@@ -123,13 +127,18 @@ func decodePayload(r io.Reader, tag byte, budget *readBudget, depth int) (any, e
 			if err != nil {
 				return nil, err
 			}
-			v, err := decodePayload(r, t, budget, depth+1)
+			v, err := decodePayload(r, t, budget, depth+1, remember)
 			if err != nil {
 				return nil, err
 			}
 			if budget != nil {
 				if _, exists := m[name]; !exists && !budget.take(36) {
 					return nil, errReadBudget
+				}
+			}
+			if remember != nil {
+				if _, found := m[name]; !found {
+					keys = append(keys, name)
 				}
 			}
 			m[name] = v

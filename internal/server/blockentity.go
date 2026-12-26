@@ -612,6 +612,7 @@ func itemNBTSlotted(it ItemStack, slot int8) map[string]any {
 func itemNBT(it ItemStack) map[string]any {
 	it.normalizeContainer()
 	it.normalizePotSides()
+	it.normalizeBees()
 	m := itemNBTInner(it)
 	m["count"] = it.Count
 	return m
@@ -623,6 +624,7 @@ func itemNBT(it ItemStack) map[string]any {
 func itemComponentsNBT(it ItemStack) map[string]any {
 	it.normalizeContainer()
 	it.normalizePotSides()
+	it.normalizeBees()
 	return itemTemplateComponentsNBT(it)
 }
 
@@ -750,19 +752,10 @@ func itemTemplateComponentsNBT(it ItemStack) map[string]any {
 			"pattern":  "minecraft:" + pat,
 		}
 	}
-	if it.Bees > 0 {
-		// Bees serializes as a list of Occupant records: the
-		// TypedEntityData's type field folds back into entity_data
-		// as the id key; the count-only model ships default ticks.
-		list := nbt.List{Elem: nbt.TagCompound}
-		for i := int32(0); i < it.Bees; i++ {
-			list.Items = append(list.Items, map[string]any{
-				"entity_data":       map[string]any{"id": "minecraft:bee"},
-				"ticks_in_hive":     int32(0),
-				"min_ticks_in_hive": int32(600),
-			})
-		}
-		comps["minecraft:bees"] = list
+	if it.BeesRemoved {
+		comps["!"+beesComponent] = map[string]any{}
+	} else if it.hasBeeRecords() {
+		comps[beesComponent] = it.beeRecords()
 	}
 	if it.BlockState != "" {
 		// BlockItemStateProperties is the flat property map —
@@ -1066,6 +1059,7 @@ func itemFromNBT(m map[string]any) ItemStack {
 	it := itemTemplateFromNBT(m)
 	it.normalizeContainer()
 	it.normalizePotSides()
+	it.normalizeBees()
 	return it
 }
 

@@ -1946,6 +1946,11 @@ right and front order. Missing sides use bricks. Four bricks give a
 plain decorated pot, including at the crafting table. Other items keep
 that list as an explicit component. `!pot_decorations` removes the
 built-in sides of a decorated pot.
+The `bees` component keeps each occupant's registered entity type,
+additional entity data, `ticks_in_hive` and `min_ticks_in_hive`.
+Both timers are required. Hives and nests supply an empty list by
+default. An empty addition on another item remains an explicit patch.
+Old stacks with only a positive bee count use bees with timers 0 and 600.
 On item commands the `container` component accepts a nested item name
 or a stack with components. Counts must be in 1–99 and respect each
 item's own stack limit. Invalid counts leave the held stack unchanged.

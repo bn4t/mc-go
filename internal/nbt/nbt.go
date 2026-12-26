@@ -81,6 +81,15 @@ func WriteUnnamed(w io.Writer, v any) error { return WriteUnnamedSeq(w, v, nil) 
 // keys that occupy the same bucket, including nested compounds and
 // list members. A nil order keeps the regular alphabetical tie break.
 func WriteUnnamedSeq(w io.Writer, v any, seq []string) error {
+	if seq == nil {
+		return WriteUnnamedWithOrder(w, v, nil)
+	}
+	return WriteUnnamedWithOrder(w, v, func(map[string]any) []string { return seq })
+}
+
+// WriteUnnamedWithOrder gets each compound's insertion order separately.
+// It breaks ties within a bucket. A nil result uses the regular key order.
+func WriteUnnamedWithOrder(w io.Writer, v any, order func(map[string]any) []string) error {
 	tag, err := tagOf(v)
 	if err != nil {
 		return err
@@ -88,11 +97,15 @@ func WriteUnnamedSeq(w io.Writer, v any, seq []string) error {
 	if err := writeByte(w, tag); err != nil {
 		return err
 	}
-	return writePayload(w, tag, v, seq)
+	return writePayload(w, tag, v, order)
 }
 
 // ReadUnnamed reads a packet-style NBT value.
-func ReadUnnamed(r io.Reader) (any, error) {
+func ReadUnnamed(r io.Reader) (any, error) { return ReadUnnamedWithOrder(r, nil) }
+
+// ReadUnnamedWithOrder reports the original key sequence of each decoded
+// compound to remember. Repeated keys keep their first position.
+func ReadUnnamedWithOrder(r io.Reader, remember func(map[string]any, []string)) (any, error) {
 	tag, err := readByte(r)
 	if err != nil {
 		return nil, err
@@ -100,7 +113,7 @@ func ReadUnnamed(r io.Reader) (any, error) {
 	if !validTag(tag) {
 		return nil, ErrUnknownTag
 	}
-	return readPayload(r, tag)
+	return decodePayload(r, tag, nil, 0, remember)
 }
 
 // ValidateOptionalUnnamed checks an unnamed NBT value against the Java
@@ -112,7 +125,7 @@ func ValidateOptionalUnnamed(r io.Reader, byteBudget uint64, maxDepth int) error
 		return err
 	}
 	budget := readBudget{remaining: byteBudget, maxDepth: maxDepth}
-	_, err = decodePayload(r, tag, &budget, 0)
+	_, err = decodePayload(r, tag, &budget, 0, nil)
 	return err
 }
 
@@ -238,7 +251,7 @@ func tagOf(v any) (byte, error) {
 	return 0, ErrUnknownTag
 }
 
-func writePayload(w io.Writer, tag byte, v any, seq []string) error {
+func writePayload(w io.Writer, tag byte, v any, order func(map[string]any) []string) error {
 	switch tag {
 	case TagByte:
 		return writeByte(w, byte(v.(int8)))
@@ -282,7 +295,7 @@ func writePayload(w io.Writer, tag byte, v any, seq []string) error {
 			return err
 		}
 		for _, it := range l.Items {
-			if err := writePayload(w, l.Elem, it, seq); err != nil {
+			if err := writePayload(w, l.Elem, it, order); err != nil {
 				return err
 			}
 		}
@@ -290,6 +303,10 @@ func writePayload(w io.Writer, tag byte, v any, seq []string) error {
 	case TagCompound:
 		m := v.(map[string]any)
 		var keys []string
+		var seq []string
+		if order != nil {
+			seq = order(m)
+		}
 		if seq == nil {
 			keys = compoundKeyOrder(m)
 		} else {
@@ -307,7 +324,7 @@ func writePayload(w io.Writer, tag byte, v any, seq []string) error {
 			if err := writeString(w, name); err != nil {
 				return err
 			}
-			if err := writePayload(w, t, item, seq); err != nil {
+			if err := writePayload(w, t, item, order); err != nil {
 				return err
 			}
 		}
