@@ -63,7 +63,7 @@ func (sess *Session) pickStack(target ItemStack) {
 			break
 		}
 	}
-	changed := map[int16]ItemStack{}
+	before := map[int16]ItemStack{}
 	if found >= slotHotbarStart {
 		selected = int32(found - slotHotbarStart)
 	} else if found >= 0 || sess.mode() == GameModeCreative {
@@ -90,31 +90,82 @@ func (sess *Session) pickStack(target ItemStack) {
 		dest := int16(slotHotbarStart + selected)
 		old := sess.inv[dest]
 		if found >= 0 {
+			before[found] = sess.inv[found]
 			sess.inv[dest], sess.inv[found] = sess.inv[found], old
-			changed[found] = old
 		} else {
 			if !old.Empty() {
 				for i := int16(slotMainStart); i < slotHotbarStart; i++ {
 					if sess.inv[i].Empty() {
 						sess.inv[i] = old
-						changed[i] = old
+						before[i] = ItemStack{}
 						break
 					}
 				}
 			}
 			sess.inv[dest] = target
 		}
-		changed[dest] = sess.inv[dest]
+		before[dest] = old
 	}
 	sess.invMu.Unlock()
 	sess.selectHotbar(selected)
-	// Stable player-window order keeps the updates deterministic.
-	for slot := int16(slotMainStart); slot < slotOffhand; slot++ {
-		if it, ok := changed[slot]; ok {
-			if sess.ver.Protocol == ProtocolVersion {
-				sess.invState.Add(1)
-			}
-			_ = sess.server.sendContainerSlot(sess, slot, it)
+	sess.publishPickSlots(before)
+}
+
+// While a screen is open, the player inventory and screen each retain
+// their own last sent values. A pick always refreshes window zero, even
+// when it only selects a slot. The screen catches up on the player tick.
+func (sess *Session) playerSlotSnapshot() map[int16]ItemStack {
+	sess.invMu.RLock()
+	defer sess.invMu.RUnlock()
+	slots := make(map[int16]ItemStack)
+	for slot := int16(0); slot < slotCount; slot++ {
+		if !sess.inv[slot].Empty() {
+			slots[slot] = sess.inv[slot]
 		}
+	}
+	return slots
+}
+
+func (sess *Session) publishPickSlots(before map[int16]ItemStack) {
+	var current map[int16]ItemStack
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.windowMu.Lock()
+		if w := sess.window; w != nil {
+			var pending uint64
+			for slot, old := range before {
+				if i := menuSlotForInventory(w, slot); i >= 0 && i < w.menuSize() {
+					if w.pendingPicks == nil {
+						w.pendingPicks = make(map[int16]ItemStack)
+					}
+					if _, seen := w.pendingPicks[slot]; !seen {
+						w.pendingPicks[slot] = old
+					}
+					pending |= 1 << slot
+				}
+			}
+			sess.pendingInventoryChanges.Or(pending)
+			current = sess.playerSlotSnapshot()
+			before, w.playerView = w.playerView, current
+			// Hidden command writes are now visible in the player window.
+			w.hiddenInventory = nil
+		}
+		sess.windowMu.Unlock()
+	}
+	for slot := int16(0); slot < slotCount; slot++ {
+		old, changed := before[slot]
+		if !changed && current == nil {
+			continue
+		}
+		it := current[slot]
+		if current == nil {
+			it = sess.stackAt(slot)
+		}
+		if menuRemoteStackEqual(old, it) {
+			continue
+		}
+		if sess.ver.Protocol == ProtocolVersion {
+			sess.invState.Store((sess.invState.Load() + 1) & 32767)
+		}
+		_ = sess.server.sendContainerSlot(sess, slot, it)
 	}
 }

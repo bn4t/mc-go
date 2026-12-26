@@ -127,6 +127,8 @@ type openWindow struct {
 	smithingErrorSent bool
 	commandUpdates    *menuCommandUpdates
 	hiddenInventory   map[int16]ItemStack
+	playerView        map[int16]ItemStack // occupied window-zero slots at open or last pick
+	pendingPicks      map[int16]ItemStack // first values before the active window catches up
 	crafterPreview    *crafterMenuPreview
 	lecternView       *lecternMenuState
 	// Snapshot sent to this viewer. A nil value requests all three

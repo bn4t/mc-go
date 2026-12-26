@@ -48,6 +48,10 @@ func (s *Server) flushInventoryChanges(sess *Session) {
 	pending := sess.pendingInventoryChanges.Swap(0)
 	sess.windowMu.Lock()
 	w := sess.window
+	var picks map[int16]ItemStack
+	if w != nil {
+		picks, w.pendingPicks = w.pendingPicks, nil
+	}
 	sess.windowMu.Unlock()
 	cursor := pending&inventoryCursorChange != 0
 	pending &^= inventoryCursorChange
@@ -55,6 +59,9 @@ func (s *Server) flushInventoryChanges(sess *Session) {
 	for ; pending != 0; pending &= pending - 1 {
 		slot := int16(bits.TrailingZeros64(pending))
 		if w != nil {
+			if old, picked := picks[slot]; picked && menuRemoteStackEqual(old, sess.stackAt(slot)) {
+				continue
+			}
 			if i := menuSlotForInventory(w, slot); i >= 0 && i < w.menuSize() {
 				touched = append(touched, i)
 			}

@@ -258,6 +258,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       with explicit states, including each light level.
       `TestPickBlockComponentParity` covers all test modes, statue
       poses and finishes, and honey levels with both data choices.
+      `TestPickInventoryMenuParity` and `TestPickMenuChangesParity`
+      cover 40 picks in all four modes and with an open chest.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
       including NaN payloads. `TestStructurePacketActionsParity` covers
       all action and mode pairs, placement and corner scans.
@@ -37264,3 +37266,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickBlockComponentParity` checks exact selection, slot data and queried components for 62 requests. `TestPickBlockStateMappings` checks both data choices for each state yielding an item across all 32,366 registry states.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the state component is covered here. Inventory behavior with open menus and additional block entity fields remain partial.
+
+## Slice — Block picks with an open inventory screen (2026-12-26)
+
+- **Measured** A 26.2 pick sends the held slot and refreshes window zero even while a chest is open. A changed player slot then appears at the corresponding chest index on a player tick. The initial Go comparison missed four of 29 inventory traces. A second sequence showed that the refresh includes previously edited armor, offhand, main storage and hotbar slots, once each.
+- **Implemented** An open window retains the last player slot values. Picking publishes changed player slots in order and queues the screen changes for the inventory flush. Two opposite swaps can cancel for the screen. The two state counters wrap independently at 32768.
+- **Pinned** `TestPickInventoryMenuParity` and `TestPickMenuChangesParity` check 40 picks, inventory contents before and after, both revisions and the complete inventory stream through two observed player ticks. `TestPickMenuDeferredRevisions` checks wraparound, net cancellation and close before publication.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire checks use a single chest and plain picked items. Other screen types and additional saved item data still need separate checks.

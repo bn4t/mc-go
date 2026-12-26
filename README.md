@@ -494,6 +494,10 @@ block modes and copper golem statue poses. A creative player can copy
 the honey level from a hive or nest by requesting stored block data.
 Coverage of other stored components varies by block entity.
 
+With a chest open, picking an item refreshes the player inventory
+first. The chest screen then receives any changes to its player rows
+on the player tick. Each window advances its own slot revisions.
+
 Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions
 with native templates, jigsaw editor/generation, test-block editors and

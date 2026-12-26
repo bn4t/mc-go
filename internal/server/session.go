@@ -694,6 +694,7 @@ func (sess *Session) initializeWindowLocked(window *openWindow, legacyState int3
 	sess.windowState = legacyState
 	if sess.ver.Protocol == ProtocolVersion {
 		sess.windowState = 1
+		window.playerView = sess.playerSlotSnapshot()
 	}
 }
 
