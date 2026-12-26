@@ -368,7 +368,7 @@ func testMessageObject(v, out map[string]any) bool {
 	if explicit && kind != "player" {
 		return false
 	}
-	profile, ok := testMessageProfile(v["player"])
+	profile, ok := playerProfileFields(v["player"])
 	if !ok {
 		return false
 	}
@@ -387,7 +387,7 @@ func testMessageObject(v, out map[string]any) bool {
 
 // Player head names follow the network name character range, independent
 // of file-based admin lookups. The profile ID uses four numeric words.
-func testMessageProfile(value any) (map[string]any, bool) {
+func playerProfileFields(value any) (map[string]any, bool) {
 	p, ok := value.(map[string]any)
 	if name, short := value.(string); short {
 		p = map[string]any{"name": name}
@@ -579,7 +579,7 @@ func testHoverValue(key string, value any) (any, bool) {
 			return nil, false
 		}
 	case "minecraft:profile":
-		return testMessageProfile(value)
+		return playerProfileFields(value)
 	case "minecraft:damage", "minecraft:repair_cost", "minecraft:max_damage", "minecraft:max_stack_size":
 		n, ok := nbtCodecInt(value)
 		if !ok || n < 0 {

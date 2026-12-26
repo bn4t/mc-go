@@ -1932,6 +1932,10 @@ anonymously when selected.
 
 Commands such as `/give` and `/tp` resolve live player targets after Play
 admission. The `/give` limit is 100 stacks at the item's effective stack size.
+The `profile` component accepts a player name or a record with a name,
+UUID, properties and optional texture, cape, elytra and model settings.
+Commands and creative inventory edits retain empty profiles and signed
+properties. A blank `note_block_sound` identifier becomes `minecraft:`.
 For `pot_decorations`, list up to four registered items in back, left,
 right and front order. Missing sides use bricks. Four bricks give a
 plain decorated pot, including at the crafting table. Other items keep

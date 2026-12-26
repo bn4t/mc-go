@@ -292,6 +292,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       defaults and list length checks include 39 live slot copies.
       Pot decoration coverage includes 30 accepted commands, 13 rejected
       edits, 16 creative slots and the four-brick crafting result.
+      Profiles and note sound identifiers cover 51 accepted commands,
+      38 rejected commands and 23 direct creative edits.
       `TestContainerMergeParity` checks 57 grants involving explicit
       removals, sparse and nested contents and stack size overrides.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
@@ -37478,3 +37480,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPotAndBannerUpdatesParity` keeps the 22-packet SHA-256 `a1d7cac846c72c548f8bead66d4a9577bcf10c43ba72629c09b6b762b0dfc461` measured before the fixture change. `TestBlockEntityPiggybackParity` provides an independent sign, chest and furnace comparison.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This controls a source of unrelated section traffic in the test. It does not establish grass decay timing or cross-block scheduling parity.
+
+## Slice — Item profiles, signed properties and note sound identifiers (2026-12-26)
+
+- **Measured** The official server sent the UUID before the name in a complete profile. A partial profile carried independent optional name and UUID fields. Repeated property names stayed grouped with duplicate entries intact. The previous Go server left all 23 creative edit slots empty.
+- **Implemented** Use the profile validation shared with text components. Keep the normalized record on the stack through native NBT, slot transfer, hover text and merge checks. Encode complete and partial forms, optional signatures, texture identifiers and the wide or slim model. Report invalid command fields at the component value.
+- **Pinned** `TestProfileCommandsParity`, `TestProfilePropertiesParity`, `TestProfilePropertyLimitsParity` and their rejection tests compare 51 accepted and 38 rejected commands. `TestCreativeProfilesParity` checks 23 framed edits and inventory reads. Unit coverage includes exact 776 bytes, both Java slot profiles, truncation, native round trips and identity.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover item transfer and explicit property values. They do not establish remote profile resolution, skin rendering or placed head behavior.

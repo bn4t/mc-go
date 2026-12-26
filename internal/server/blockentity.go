@@ -736,6 +736,9 @@ func itemTemplateComponentsNBT(it ItemStack) map[string]any {
 		delete(comps, "minecraft:instrument")
 		comps["!minecraft:instrument"] = map[string]any{}
 	}
+	if it.Profile != "" {
+		comps[itemProfileComponent] = it.Profile.compound()
+	}
 	if it.NoteBlockSound != "" {
 		comps[noteBlockSoundComponent] = it.NoteBlockSound
 	}

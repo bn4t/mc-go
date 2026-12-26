@@ -145,6 +145,9 @@ type ItemStack struct {
 	// Writable books usually inherit an empty page list. An explicit
 	// removal suppresses that default and disables editing.
 	BookWritableRemoved bool `json:"book_writable_removed,omitempty"`
+	// Profile holds normalized player identity, signed properties and
+	// optional appearance overrides. An empty profile is still present.
+	Profile itemCustomData `json:"profile,omitempty"`
 	// NoteBlockSound is a namespaced Identifier. Empty denotes absence.
 	NoteBlockSound string `json:"note_block_sound,omitempty"`
 	// A lock is an item predicate. The unrolled loot reference stays
@@ -263,7 +266,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.BannerPatterns == other.BannerPatterns &&
 		it.BottleAmpSet == other.BottleAmpSet && it.BottleAmp == other.BottleAmp &&
 		it.Instrument == other.Instrument && it.InstrumentRemoved == other.InstrumentRemoved &&
-		it.NoteBlockSound == other.NoteBlockSound &&
+		it.Profile == other.Profile && it.NoteBlockSound == other.NoteBlockSound &&
 		it.ContainerLock == other.ContainerLock && it.LootTable == other.LootTable && it.LootSeed == other.LootSeed &&
 		it.BookWritableRemoved == other.BookWritableRemoved &&
 		it.BookWritable == other.BookWritable && it.BookWritten == other.BookWritten &&
@@ -398,6 +401,7 @@ const (
 
 	compFireworkExp = 68
 	compFireworks   = 69
+	compProfile     = 70
 	// note_block_sound uses Identifier.STREAM_CODEC, a namespaced string.
 	compNoteBlockSound = 71
 	// block_state is BlockItemStateProperties' flat map — VarInt
@@ -503,6 +507,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		add++
 	}
 	if it.Instrument != "" {
+		add++
+	}
+	if it.Profile != "" {
 		add++
 	}
 	if it.NoteBlockSound != "" {
@@ -728,6 +735,11 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 			b.VarInt(compInstrument)
 			b.VarInt(iid + 1)
 		}
+	}
+	if it.Profile != "" {
+		b.VarInt(compProfile)
+		fields, _ := itemProfileFields(it.Profile.compound())
+		writeItemProfile(b, fields)
 	}
 	if it.NoteBlockSound != "" {
 		b.VarInt(compNoteBlockSound)
@@ -1287,13 +1299,20 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 		}
 		it.Instrument = instrumentNames[iid-1]
 		it.InstrumentRemoved = false
+	case compProfile:
+		fields, err := readItemProfile(r)
+		if err != nil {
+			return err
+		}
+		it.Profile, err = newItemCustomData(fields)
+		return err
 	case compNoteBlockSound:
 		raw, err := r.String()
 		if err != nil {
 			return err
 		}
-		name := structureName(raw)
-		if name == "" {
+		name, ok := jigsawIdentifier(raw)
+		if !ok {
 			return fmt.Errorf("slot: invalid note block sound %q", raw)
 		}
 		it.NoteBlockSound = name

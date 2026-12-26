@@ -592,9 +592,15 @@ func (p *javaProfile) projectEquipment776(body []byte) ([]byte, error) {
 	return nil, fmt.Errorf("slot: equipment continuation limit exceeded")
 }
 
-// validateSlotName rejects malformed or oversized Java NBT names before
+// validateSlotName rejects malformed profiles and Java NBT names before
 // the canonical writer, whose historical signature cannot return an error.
 func validateSlotName(it ItemStack) error {
+	if it.Profile != "" {
+		raw := it.Profile.compound()
+		if _, valid := itemProfileFields(raw); raw == nil || !valid {
+			return fmt.Errorf("slot: invalid profile component")
+		}
+	}
 	if !it.Empty() && it.Name != "" {
 		if it.NameComp {
 			tag, end, err := parseSNBTTag(it.Name, 0)

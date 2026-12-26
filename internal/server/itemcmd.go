@@ -480,6 +480,9 @@ func stackHoverComponents(st ItemStack) map[string]any {
 	if v := bookContentNBT(st, true); v != nil {
 		m["minecraft:written_book_content"] = v
 	}
+	if st.Profile != "" {
+		m[itemProfileComponent] = st.Profile.compound()
+	}
 	if st.NoteBlockSound != "" {
 		m[noteBlockSoundComponent] = st.NoteBlockSound
 	}
@@ -1371,6 +1374,10 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 				it.DyedColorZero = false
 			case "suspicious_stew_effects":
 				it.StewEffects = ""
+			case "profile":
+				it.Profile = ""
+			case noteBlockSoundField:
+				it.NoteBlockSound = ""
 			case "instrument":
 				it.Instrument = ""
 				it.InstrumentRemoved = true
@@ -1731,12 +1738,21 @@ func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, b
 			if err := setPotionContents(&it, snbtToValue(vtag)); err != nil {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 			}
-		case noteBlockSoundField:
-			name := structureName(vtag.str)
-			if vtag.kind != snbtString || name == "" {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+		case "profile":
+			fields, ok := itemProfileFields(snbtToValue(vtag))
+			if !ok {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, itemProfileComponent, itemProfileProblem(vtag)), false
 			}
-			it.NoteBlockSound = name
+			data, err := newItemCustomData(fields)
+			if err != nil {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, itemProfileComponent, err.Error()), false
+			}
+			it.Profile = data
+		case noteBlockSoundField:
+			if detail := componentIdentifierFailure(snbtToValue(vtag)); detail != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, noteBlockSoundComponent, detail), false
+			}
+			it.NoteBlockSound = componentResourceID(vtag.str)
 		case "instrument":
 			// Bare instrument name — the component wraps a Holder.
 			if vtag.kind != snbtString {

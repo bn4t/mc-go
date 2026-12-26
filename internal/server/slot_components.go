@@ -212,6 +212,13 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 			}
 			return integer()
 		})
+	case compProfile:
+		fields, err := readItemProfile(r)
+		if err != nil {
+			return err
+		}
+		writeItemProfile(b, fields)
+		return nil
 	case compNoteBlockSound:
 		return text()
 	case compInstrument:
