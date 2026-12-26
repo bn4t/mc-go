@@ -47,6 +47,7 @@ type genericBlockEntity struct {
 	// Live placement retains the relative order of item components for
 	// a subsequent pick. A native components compound has no such field.
 	componentOrder string
+	hiveKeys       beeKeyOrders // transient NBT order within live occupants
 	// testTriggered is transient TestBlockEntity activation, never native data.
 	testTriggered bool
 }
@@ -251,7 +252,9 @@ func (s *Server) restoreGenericBlockEntity(d *dimension, pos world.Pos, id strin
 	if d.genericBE == nil {
 		d.genericBE = map[world.Pos]*genericBlockEntity{}
 	}
-	if id == skullBlockEntityID {
+	if id == hiveBlockID {
+		fields = hiveFields(fields)
+	} else if id == skullBlockEntityID {
 		fields = skullFields(fields)
 	} else if id == potBlockID {
 		fields = decoratedPotFields(fields)
@@ -292,7 +295,7 @@ func (s *Server) restoreGenericBlockEntity(d *dimension, pos world.Pos, id strin
 		}
 	}
 	d.genericBE[pos] = &genericBlockEntity{id: id, fields: fields}
-	if id == "minecraft:beehive" {
+	if id == hiveBlockID {
 		if l, ok := fields["bees"].(nbt.List); ok && len(l.Items) > 0 {
 			if d.bees == nil {
 				d.bees = map[world.Pos]int32{}
@@ -342,24 +345,8 @@ func genericSaveFields(d *dimension, pos world.Pos, g *genericBlockEntity) map[s
 	if g.id == potBlockID && out["LootTable"] != nil {
 		delete(out, "item")
 	}
-	if g.id == "minecraft:beehive" {
-		l, _ := out["bees"].(nbt.List)
-		n := int(d.bees[pos])
-		if len(l.Items) > n {
-			l.Items = l.Items[:n]
-		}
-		for len(l.Items) < n {
-			l.Elem = nbt.TagCompound
-			l.Items = append(l.Items, map[string]any{
-				"entity_data":       map[string]any{"id": "minecraft:bee"},
-				"ticks_in_hive":     int32(0),
-				"min_ticks_in_hive": int32(600),
-			})
-		}
-		if len(l.Items) == 0 {
-			l = nbt.List{Elem: nbt.TagEnd}
-		}
-		out["bees"] = l
+	if g.id == hiveBlockID {
+		out["bees"] = hiveRecords(out, d.bees[pos])
 	}
 	return out
 }
@@ -459,7 +446,7 @@ func encodeBlockEntityUpdateTag(typ string, f map[string]any) ([]byte, error) {
 
 // These records have their own field decoders for creation and setblock.
 func hasStorageFields(id string) bool {
-	return shelfOrCampfireSlots(id) > 0 || id == "minecraft:banner" || id == potBlockID || id == skullBlockEntityID
+	return shelfOrCampfireSlots(id) > 0 || id == "minecraft:banner" || id == potBlockID || id == skullBlockEntityID || id == hiveBlockID
 }
 
 // genericBEOnWrite is LevelChunk.setBlockState's block entity rule for
@@ -482,12 +469,7 @@ func (s *Server) genericBEOnWrite(d *dimension, pos world.Pos, blk, old world.Bl
 			return
 		}
 	}
-	if g == nil && isBeeNestBlock(blk) {
-		if d.genericBE == nil {
-			d.genericBE = make(map[world.Pos]*genericBlockEntity)
-		}
-		d.genericBE[pos] = &genericBlockEntity{id: "minecraft:beehive", fields: genBlockEntityDefaults("beehive")}
-	}
+
 }
 
 // DimensionWorld returns a dimension's world by id

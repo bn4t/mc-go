@@ -709,7 +709,7 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 	// A bee nest placed from a stack carrying a bees component keeps the
 	// occupants on the block (vanilla applies the item's implicit
 	// components on placement).
-	if isBeeNestBlock(blk) {
+	if !native && isBeeNestBlock(blk) {
 		held, _ := sess.stackForHand(hand)
 		if d.bees == nil {
 			d.bees = map[world.Pos]int32{}

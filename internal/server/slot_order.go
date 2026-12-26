@@ -13,6 +13,10 @@ func (it *ItemStack) rememberComponentKeys(keys []string) {
 	if len(keys) < 2 && !it.keepOrderForWear() {
 		return
 	}
+	it.rememberPatchOrder(componentKeyOrder(keys))
+}
+
+func componentKeyOrder(keys []string) string {
 	domain := builtinDomain(ProtocolVersion, "minecraft:data_component_type")
 	order := make([]byte, 0, len(keys))
 	for _, key := range keys {
@@ -25,7 +29,7 @@ func (it *ItemStack) rememberComponentKeys(keys []string) {
 			order = append(order, byte(id))
 		}
 	}
-	it.rememberPatchOrder(string(order))
+	return string(order)
 }
 
 // A first hit or flight appends damage after the existing additions.

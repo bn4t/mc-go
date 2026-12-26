@@ -340,14 +340,8 @@ func (s *Server) runSetblock(player string, args []string) reply {
 			}
 		}
 	}
-	if isBeeNestBlock(blk) {
-		fields := genBlockEntityDefaults("beehive")
-		if tag != nil {
-			if bees, ok := tag.vals["bees"]; ok && bees.kind == snbtList {
-				fields["bees"] = snbtToValue(bees)
-			}
-		}
-		s.restoreGenericBlockEntity(d, pos, "minecraft:beehive", fields)
+	if tag != nil && isBeeNestBlock(blk) {
+		d.genericBE[pos].rememberHiveKeys(tag)
 	}
 	// Success is the real server's component, three plain ints - which
 	// is what /item's own fixture setup compares.

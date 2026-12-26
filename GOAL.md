@@ -296,6 +296,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       38 rejected commands and 23 direct creative edits.
       Skulls include both flags on 60 standing and wall records, 13
       placements, 18 update pairs and a six-block native handoff.
+      Hives cover both flags and repeated picks on 98 records,
+      19 placements and a six-block native handoff.
       Item occupants include 50 accepted commands, 31 rejections
       and 46 creative edits covering typed NBT, timer values, nested
       templates and packet order within individual records.
@@ -37530,3 +37532,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** 94 accepted and 25 rejected commands in the block state defaults, values, keys and mixed component comparisons. The creative test checks 95 edits. Internal tests cover 775 and 776 slots, native and JSON round trips, merge identity, placement boundaries and every item prototype.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Bundle contents have their own template codec. They still lose some explicit defaults and removals. This slice does not establish behavior for every property value during placement or preserve arbitrary packet order across restarts. Three additional empty-key errors differ for binary and leading-zero literals.
+
+## Slice — hive occupants and flower positions across pick, placement and save (2026-12-26)
+
+- **Measured** In the frozen 26.2 world, a plain pick returned the base item. Operator data picks copied honey level, typed occupants, flower position and retained components. The live list overrides duplicate stored bees. A retained block state map can override even a full hive with its default value. A stored block entity component can replace the flower data.
+- **Implemented** Hive placement, block commands, native loads and picks share the same record decoder. It drops malformed occupants individually, preserves per-record key order for live picks and saves timers with each occupant. Position lists and arrays use their first three numeric coordinates. Picks do not consume or rewrite the hive.
+- **Pinned** The eight `TestPickHive*` comparisons cover both flags and repeated picks across 98 states and field sets. `TestPlaceAndPickHiveParity` checks 19 held items. In `TestHiveNativeHandoff` Go wrote three records, vanilla loaded them and wrote three more, and fresh Go checked all six. Unit tests exercise replacement, copy isolation, changing timers and the legacy count path.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons freeze time. Natural releases, detailed Silk Touch drops, pollination and exact random sequences need separate checks.

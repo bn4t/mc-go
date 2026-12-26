@@ -230,46 +230,54 @@ func writeOccupants(b *protocol.Buffer, list nbt.List, orders beeKeyOrders) {
 }
 
 func readBeeRecords(r *protocol.PacketReader, it *ItemStack) error {
-	count, err := slotWireCount(r, 1024)
+	orders := beeKeyOrders{}
+	list, err := readOccupantList(r, orders)
 	if err != nil {
 		return err
 	}
+	return it.setBeeRecords(list, orders)
+}
+
+func readOccupantList(r *protocol.PacketReader, orders beeKeyOrders) (nbt.List, error) {
+	count, err := slotWireCount(r, 1024)
+	if err != nil {
+		return nbt.List{}, err
+	}
 	var list nbt.List
-	orders := beeKeyOrders{}
 	for range count {
 		holder, err := r.VarInt()
 		if err != nil {
-			return err
+			return nbt.List{}, err
 		}
 		name, ok := EntityTypeName(holder)
 		if !ok {
-			return fmt.Errorf("slot: invalid occupant type %d", holder)
+			return nbt.List{}, fmt.Errorf("slot: invalid occupant type %d", holder)
 		}
 		var encoded protocol.Buffer
 		if err := (&slotProjector{}).nbt(r, &encoded, false, 0); err != nil {
-			return err
+			return nbt.List{}, err
 		}
 		value, err := nbt.ReadUnnamedWithOrder(bytes.NewReader(encoded.Bytes()), orders.remember)
 		if err != nil {
-			return err
+			return nbt.List{}, err
 		}
 		data, ok := value.(map[string]any)
 		if !ok {
-			return fmt.Errorf("slot: invalid occupant data")
+			return nbt.List{}, fmt.Errorf("slot: invalid occupant data")
 		}
 		data["id"] = "minecraft:" + name
 		ticks, err := r.VarInt()
 		if err != nil {
-			return err
+			return nbt.List{}, err
 		}
 		minimum, err := r.VarInt()
 		if err != nil {
-			return err
+			return nbt.List{}, err
 		}
 		list.Elem = nbt.TagCompound
 		list.Items = append(list.Items, map[string]any{"entity_data": data, "ticks_in_hive": ticks, "min_ticks_in_hive": minimum})
 	}
-	return it.setBeeRecords(list, orders)
+	return list, nil
 }
 
 func (it ItemStack) validBeeRecords() bool {

@@ -1336,6 +1336,8 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 		pickDecoratedPot(g, &stack, includeData)
 	case includeData && g != nil && g.id == skullBlockEntityID:
 		pickSkull(g, &stack)
+	case includeData && g != nil && g.id == hiveBlockID:
+		pickHive(g, sess.dimension().bees[pos], &stack)
 	case includeData:
 		s.addPickedBlockData(sess.dimension(), pos, blk, &stack)
 	}

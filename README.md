@@ -625,6 +625,12 @@ profile, display name and note sound. A plain pick gives the base item.
 Held components determine those fields on placement, including on mob
 heads. Stored profiles keep valid appearance overrides when another
 override is malformed. Profile lookup from remote services is untested.
+A plain pick on a nest or hive returns its base item. Operator data
+picks also copy honey, individual occupants, the saved flower position
+and retained components. A placed item's occupant list takes precedence
+over any list inside its block entity data. Malformed saved occupants
+are skipped individually. Flower positions use the first three numeric
+coordinates. Both block types survive a native world handoff.
 Either empty hand can extinguish a lit candle while preserving the stack's
 candle count. An occupied hand retains its usual item interaction.
 A candle cake can be extinguished with an upper empty-hand hit. A hungry
