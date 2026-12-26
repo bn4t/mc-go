@@ -96,6 +96,38 @@ func TestLateLivingPairKeepsPendingMove(t *testing.T) {
 		})
 	}
 }
+
+// A client can acknowledge a command teleport without sending movement.
+// Re-check the viewer on a section change even after initial pairing.
+func TestFrozenViewerSectionChange(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	s.ViewDistance = 3
+	s.SetFrozen(true)
+	v := entityViewer(t, s, 776, "CrossSection")
+	v.setPos(9.5, -60, 8.5, 0, 0, true)
+	v.info.ViewDistance = 3
+	v.sent = map[[2]int]bool{{0, 0}: true}
+	v.lastTrackSect = sectOf(9.5, -60, 8.5)
+	e := s.entities.Spawn(&Entity{Type: mustEntityType("cow"), UUID: offlineUUID("MarkerCow"), Dim: dimOverworld, X: 8.5, Y: -60, Z: 8.5, Living: true, Health: 10, MaxHealth: 10, NoAI: true})
+	s.evalPair(v, e)
+	if !v.tracksEntity(e.ID) {
+		t.Fatal("missing initial cow")
+	}
+	for _, tc := range []struct {
+		x    float64
+		want bool
+	}{
+		{56.5, true}, {56.501, true}, {9.5, true}, {56.501, false}, {56.5, false}, {9.5, true}, {-39.51, false}, {-39.5, false}, {9.5, true},
+	} {
+		v.setPos(tc.x, -60, 8.5, 0, 0, true)
+		s.playerHeadTrackingTick(v)
+		if v.tracksEntity(e.ID) != tc.want {
+			t.Fatalf("at X %g wanted tracked=%v", tc.x, tc.want)
+		}
+	}
+}
+
 func TestFrozenLivingTeleportPairAndRemove(t *testing.T) {
 	s := New("unused")
 	t.Cleanup(s.Stop)

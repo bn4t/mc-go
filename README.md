@@ -2198,8 +2198,10 @@ updates. A value outside that range in `server.properties` defaults to 10.
 The server limits the effective view distance to 2–32 and honors a smaller
 client request down to 2. Until a client sends its settings, the terrain
 radius defaults to 2 and the entity tracking cap is 32 blocks. Receiving a
-column does not by itself bring all its entities into view. The measured
-windows contain 49 columns at distance 2, 733 at 13 and 3,725 at 32. The
+column does not by itself bring all its entities into view. In a frozen world,
+a teleport across a section boundary refreshes which entities the player
+can see. A teleport inside one section can leave that list unchanged until
+the next movement packet. The measured windows contain 49 columns at distance 2, 733 at 13 and 3,725 at 32. The
 unmodified client also verified
 1,873 columns at distance 22 before and after two teleports. Individual packet
 order, cold resends and simulation at unusual settings remain under test.

@@ -45,9 +45,10 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 			s.broadcastAttributeBody(e, updateRangeAttributes(e.ID, GameModeCreative, e.AttrBase))
 		}
 	}
-	// The world tracker normally notices a changed viewer section.
-	// A frozen player can cross one by teleport without sending a move.
-	if sess.deferChunkPairing && s.clock.isFrozen() {
+	// In a frozen world a command can move the viewer to another
+	// section with no movement packet. This can also happen after
+	// the first client movement has ended deferred chunk pairing.
+	if (sess.ver.Protocol == ProtocolVersion || sess.deferChunkPairing) && s.clock.isFrozen() {
 		x, y, z, _, _, _ := sess.Pos()
 		if section := sectOf(x, y, z); section != sess.lastTrackSect {
 			sess.lastTrackSect = section
