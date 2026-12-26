@@ -87,6 +87,11 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 	move = decision.move
 	if passenger {
 		s.commitPlayerPoseOwned(p, move)
+		// A passenger keeps its seat but an accepted movement still
+		// refreshes tracking, including after a mounted dimension change.
+		if p.java.ver.Protocol == ProtocolVersion {
+			s.refreshMovementTracking(p.java)
+		}
 		return true
 	}
 	trackJavaMovement := p.java != nil && p.java.ver.Protocol == ProtocolVersion && !decision.correct

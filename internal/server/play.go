@@ -455,8 +455,7 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	s.playerInsideBlocksAlong(sess, start, end)
 	// ChunkMap.updatePlayerPos re-evaluates the entity map on accepted
 	// movement, including rotation alone after a late death return.
-	sess.deferChunkPairing = false
-	s.retrackSession(sess)
+	s.refreshMovementTracking(sess)
 	// location_changed fires on a real position change — a same-pos
 	// resend does not retrigger frost walker (measured).
 	if x != ox || y != oy || z != oz {

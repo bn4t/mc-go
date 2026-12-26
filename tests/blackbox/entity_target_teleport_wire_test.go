@@ -297,7 +297,7 @@ func TestMountedVehicleCrossDimensionCommandParity(t *testing.T) {
 			movingBorderReply(t, sourcePackets, "commands.teleport.success.location.single")
 
 			boatType := mustEType(t, "oak_boat")
-			var respawn, loadedColumn, loadedBatch bool
+			var respawn, loadedColumn, loadedBatch, requested, moved bool
 			var destinationID int32
 			var paired []int32
 			wantSyncs := []endCreditsPose{
@@ -334,11 +334,16 @@ func TestMountedVehicleCrossDimensionCommandParity(t *testing.T) {
 						loadedColumn = loadedColumn || x == 1 && z == 2
 					}
 				case server.IDPlayChunkBatchDone:
-					if loadedColumn && !loadedBatch {
-						loadedBatch = true
-						if err := rider.SendPacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+					loadedBatch = loadedBatch || loadedColumn
+				case server.IDPlaySystemChatCB:
+					if requested && !moved && chatKey(p.Data) == "commands.list.players" {
+						// The last sync sets all three coordinates absolutely. Terrain
+						// readiness and a command round trip alone did not pair the boat.
+						pos := wantSyncs[len(wantSyncs)-1].pos
+						if err := rider.Move(pos[0], pos[1], pos[2], 0, 0, false); err != nil {
 							t.Fatal(err)
 						}
+						moved = true
 					}
 				case server.IDPlaySpawnEntity:
 					if respawn {
@@ -350,6 +355,9 @@ func TestMountedVehicleCrossDimensionCommandParity(t *testing.T) {
 							t.Fatal("malformed destination entity spawn")
 						}
 						if kind == boatType {
+							if !moved || destinationID != 0 {
+								t.Fatalf("unexpected boat %d before move or repeated after %d", id, destinationID)
+							}
 							destinationID = id
 						}
 					}
@@ -360,9 +368,18 @@ func TestMountedVehicleCrossDimensionCommandParity(t *testing.T) {
 						}
 					}
 				}
-				return respawn && syncs == len(wantSyncs) && loadedBatch && destinationID != 0
+				if respawn && syncs == len(wantSyncs) && loadedBatch && !requested {
+					if err := rider.SendPacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+						t.Fatal(err)
+					}
+					if err := rider.Command("list"); err != nil {
+						t.Fatal(err)
+					}
+					requested = true
+				}
+				return moved && destinationID != 0
 			}); err != nil {
-				t.Fatalf("mounted rider arrival Respawn=%t syncs=%d batch=%t boat=%d: %v", respawn, syncs, loadedBatch, destinationID, err)
+				t.Fatalf("mounted rider arrival Respawn=%t syncs=%d batch=%t moved=%t boat=%d: %v", respawn, syncs, loadedBatch, moved, destinationID, err)
 			}
 			if !slices.Equal(paired, mounted) {
 				waitTeleportPassengers(t, ctx, rider, destinationID, mounted, nil)

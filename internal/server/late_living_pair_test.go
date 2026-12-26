@@ -128,6 +128,46 @@ func TestFrozenViewerSectionChange(t *testing.T) {
 	}
 }
 
+func TestMovingPassengerRefreshesView(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	rider := entityViewer(t, s, 776, "BoatGuest")
+	rider.playerRecord.java = rider
+	rider.active.Store(true)
+	rider.sent = map[[2]int]bool{{0, 0}: true}
+	rider.deferChunkPairing = true
+	boat := s.entities.Spawn(&Entity{Type: mustEntityType("oak_boat"), Dim: dimOverworld, X: .5, Y: -60, Z: .5, Passengers: []int32{rider.entityID.Load()}})
+	rider.riding.Store(boat.ID)
+	s.evalChunkPairs(rider, [][2]int{{0, 0}})
+	if rider.tracksEntity(boat.ID) {
+		t.Fatal("vehicle paired during column delivery")
+	}
+	before := rider.position()
+	move := before
+	move.X, move.Y, move.Z, move.Yaw = 200, 70, -32, 55
+	if !s.applyPlayerMoveOwned(rider, move) {
+		t.Fatal("movement rejected")
+	}
+	got := rider.position()
+	if got.X != before.X || got.Y != before.Y || got.Z != before.Z || got.Yaw != 55 {
+		t.Fatalf("ride pose %+v, started at %+v", got, before)
+	}
+	if rider.deferChunkPairing || !rider.tracksEntity(boat.ID) {
+		t.Fatal("accepted movement left the boat unpaired")
+	}
+	frames := entityPackets(t, rider)
+	entityPacketOf(t, frames, rider.ids().PlaySpawnEntity)
+	entityPacketOf(t, frames, rider.ids().PlaySetPassengers)
+	if !s.applyPlayerMoveOwned(rider, move) {
+		t.Fatal("repeat rejected")
+	}
+	for _, packet := range entityPackets(t, rider) {
+		if packet.id == rider.ids().PlaySpawnEntity || packet.id == rider.ids().PlaySetPassengers {
+			t.Fatalf("duplicate pairing %#x", packet.id)
+		}
+	}
+}
+
 func TestFrozenLivingTeleportPairAndRemove(t *testing.T) {
 	s := New("unused")
 	t.Cleanup(s.Stop)

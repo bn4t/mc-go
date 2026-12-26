@@ -478,6 +478,13 @@ func (s *Server) entityTrackStep() {
 	}
 }
 
+// After arrival the viewer can first see entities in the delivered
+// columns when the server accepts a movement, even from a passenger.
+func (s *Server) refreshMovementTracking(sess *Session) {
+	sess.deferChunkPairing = false
+	s.retrackSession(sess)
+}
+
 // retrackSession re-evaluates every entity against one session — the
 // updatePlayerPos path vanilla runs on each client position packet.
 func (s *Server) retrackSession(sess *Session) {

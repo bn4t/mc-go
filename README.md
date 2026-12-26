@@ -1048,6 +1048,9 @@ across a section boundary also starts tracking. Newly summoned entities
 can appear immediately in a delivered chunk. Player spawn bundles carry
 only occupied equipment slots. The same timing applies after reconnecting
 at a saved position or returning to Play from Configuration.
+After a mounted boat transfer to the Nether, the rider sees the boat and
+its passenger list on the first accepted movement after terrain loading.
+The server keeps the rider in the assigned seat.
 
 On a clear floor, pressing Shift changes the sneaking flag one player
 frame before the crouching pose. Shift and sprint changes within
