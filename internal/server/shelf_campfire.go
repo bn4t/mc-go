@@ -1,8 +1,6 @@
 package server
 
 import (
-	"strings"
-
 	"mc-go/internal/nbt"
 	"mc-go/internal/world"
 )
@@ -68,16 +66,9 @@ func (s *Server) placeShelfOrCampfire(d *dimension, pos world.Pos, id string, he
 	}
 	// The block consumes the typed data, properties and inventory. Other
 	// explicit values stay attached to the placed block for the next pick.
-	held.BlockEntityData = itemBlockEntityData{}
-	held.BlockState = ""
 	held.Contents, held.ExtraContents = nil, nil
 	held.ContainerWidth = 0
-	components := itemComponentsNBT(held)
-	for key := range components {
-		if strings.HasPrefix(key, "!") {
-			delete(components, key)
-		}
-	}
+	components := placedBlockComponents(held)
 	delete(data, "components")
 	if len(components) > 0 {
 		data["components"] = components

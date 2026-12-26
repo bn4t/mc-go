@@ -280,6 +280,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       saved blocks to vanilla and six back to a fresh Go server.
       `TestPickPlacedShelfComponentsParity` covers 26 placements,
       inventory reads, tagged picks and repeated selection.
+      Five banner tests cover both pick flags on 34 standing and wall
+      records, plus ten placements, including styled names.
       Six storage command tests cover 93 valid and 56 rejected edits
       involving locks, item predicates, component removals and pending loot.
       `TestItemContainerDefaultsParity` and `TestContainerPatchOrderParity`
@@ -37439,3 +37441,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickPlacedShelfComponentsParity` checks the inventory before use, the block query, selected slot, revision and entire returned stack after clearing the hand. A repeated pick selects the existing stack and leaves the source intact. Unit tests distinguish component equality from order and check replacement with a plain shelf.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The order check covers live placement. Native persistence of the original insertion order and additional component codecs remain open.
+
+## Slice — Picking and placing standing and wall banners (2026-12-26)
+
+- **Measured** Vanilla returned the same inventory slot with either pick flag for 34 records. It kept valid layers around malformed ones. The block's name and layers displaced duplicate components, including when the top-level values were absent. Two styled slots encoded the text before bold within the same NBT hash bucket.
+- **Implemented** Normalize named patterns and dye colors on load. Apply appearance from the held item during placement, retain other components, and reconstruct the standing item on either pick path. Write item name content before style for nested and root text.
+- **Pinned** `TestPickBannerParity`, `TestPickBannerWithDataParity`, `TestPickBannerFieldsParity` and `TestPickBannerFieldsWithDataParity` check source records, complete inventory slots and repeat picks. `TestPlaceAndPickBannerParity` covers ten held items including conflicting block data and unrelated components. Unit tests exercise replace, restore, update contents and both styled slot byte sequences.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The cases cover registered banner patterns. Custom registries, all text component forms, client rendering and native insertion order after reload remain open.

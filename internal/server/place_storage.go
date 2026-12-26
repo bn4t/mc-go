@@ -1,6 +1,24 @@
 package server
 
-import "mc-go/internal/world"
+import (
+	"strings"
+
+	"mc-go/internal/world"
+)
+
+// A placement consumes block data and properties. The block entity
+// stores any remaining additions after extracting its own fields.
+func placedBlockComponents(held ItemStack) map[string]any {
+	held.BlockEntityData = itemBlockEntityData{}
+	held.BlockState = ""
+	components := itemComponentsNBT(held)
+	for k := range components {
+		if strings.HasPrefix(k, "!") {
+			delete(components, k)
+		}
+	}
+	return components
+}
 
 // The item can supply saved machine settings only for the type that
 // actually landed. Item components then replace the implicit fields,
@@ -9,6 +27,10 @@ func (s *Server) applyPlacedStorage(d *dimension, pos world.Pos, state world.Blo
 	spec, ok := blockEntityOf(state)
 	if !ok {
 		return false
+	}
+	if spec.name == "minecraft:banner" {
+		s.placeBannerBlock(d, pos, held)
+		return true
 	}
 	if shelfOrCampfireSlots(spec.name) > 0 {
 		s.placeShelfOrCampfire(d, pos, spec.name, held)

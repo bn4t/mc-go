@@ -492,6 +492,9 @@ For example, wheat gives seeds, a potted plant gives the plant and a
 candle cake gives the cake. Picks preserve light levels, test
 block modes and copper golem statue poses. A creative player can copy
 the honey level from a hive or nest by requesting stored block data.
+Standing and wall banners return their base color, name and ordered
+layers with either pick mode. Placing a banner uses the held item's
+name and patterns even when the block data includes its own copies.
 The stored data request also copies machine timers, sensor records,
 sign text and editor fields. An empty copper chest carries an explicit
 empty container. Filled storage and processing blocks keep their item

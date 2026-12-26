@@ -668,7 +668,9 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		// Component NBT uses the shared modified-UTF8 codec, including
 		// the UTF-16 surrogate form of supplementary characters.
 		b.VarInt(compCustomName)
-		_ = nbt.WriteUnnamed(b, componentNBTValue(it.Name, it.NameComp))
+		// Text and bold share a compound bucket. The content is written
+		// before the style, including on siblings nested under extra.
+		_ = nbt.WriteUnnamedSeq(b, componentNBTValue(it.Name, it.NameComp), nameComponentSeq)
 	}
 	if it.Ench != "" {
 		// enchantments' payload is a VarInt-counted map of VarInt

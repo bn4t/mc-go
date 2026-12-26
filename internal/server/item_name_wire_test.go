@@ -319,3 +319,26 @@ func TestNamedTadpoleBucketAgeLockSlotAndNativeNBT(t *testing.T) {
 		}
 	}
 }
+
+func TestItemCustomNameSequence(t *testing.T) {
+	// Full 26.2 pick slots with a style on the root and a nested sibling.
+	for _, tc := range []struct {
+		block, pattern string
+		name           any
+		slot           string
+	}{
+		{"pink_banner", "base:green", map[string]any{"text": "Label", "italic": int8(0), "bold": int8(1)}, "01960a02004801010d060a0800047465787400054c6162656c010004626f6c64010100066974616c69630000"},
+		{"purple_banner", "globe:gray", map[string]any{"text": "Flag", "extra": nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{"text": " two", "bold": int8(1)}}}}, "019a0a020048010e07060a09000565787472610a000000010800047465787400042074776f010004626f6c640100080004746578740004466c616700"},
+	} {
+		it := ItemStack{ID: world.ItemIDs[tc.block], Count: 1, BannerPatterns: tc.pattern}
+		if !setItemCustomName(&it, tc.name) {
+			t.Fatal("name rejected")
+		}
+		it.rememberComponentKeys([]string{"banner_patterns", "custom_name"})
+		var b protocol.Buffer
+		writeSlot(&b, it)
+		if got := hex.EncodeToString(b.Bytes()); got != tc.slot {
+			t.Fatalf("%s got %s want %s", tc.block, got, tc.slot)
+		}
+	}
+}
