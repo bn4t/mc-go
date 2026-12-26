@@ -512,6 +512,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestMobLandingParticlesParity` checks 45 bodies, including particles
       before damage, floor edges, effect modifiers and immune landings.
       `TestEquineMetaParity` pins metadata order and movement speed.
+      `TestEquineFlagsParity` checks sound, standing and mouth flags, the
+      exact 20 and 30 tick resets and Temper 3 and 6 after feeding.
       `TestRideEntityInLavaParity` checks advancement progress just below
       and at 50 blocks with a confirmed strider passenger.
       `TestEquinePassiveRecoveryParity` checks all nine horse relatives
@@ -36734,3 +36736,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSummonUUIDParity` compares the spawn ID, UUID and type with saved UUIDs and exact match counts on 20 kinds, plus collisions across types and with an online player and ten input forms. `TestSummonUUIDLifetimeParity` verifies typed stores, absence of rejected entities, all-zero and server-only marker identities and reuse after death. `TestSummonUUIDAdmission` checks typed and malformed inputs, same-dimension admission and registration removal.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the command's root collision check is covered here. Nested passenger identities, native reload and unrelated spawn payload fields remain separate work.
+
+## Slice — Observe horse interaction flags on the world clock (2026-12-26)
+
+- **Measured** A fixed 550 ms window missed the vanilla glass fill receipt and assigned it to the next summon. The unchanged build passed on retry. The frozen probe observed sound 852 and metadata index 18 value 32 on a stick interaction, sound 860 and value 64 on feeding wheat. The flags cleared at steps 20 and 30. From a freeze, sprints of 25 and 35 advanced the measured clock by 26 and 36 through their reports.
+- **Implemented** The test waits for the glass enclosure's columns, the acknowledged player position, the horse's spawn ID and command replies. It tracks both interaction sounds and the horse metadata across clock queries. Keep the sprint report, full horse-data comparison and random pitch and seed exclusions. Repeat both interactions with single-step checks immediately before, at and after each reset.
+- **Pinned** `TestEquineFlagsParity` checks the original two sprints, both resets, matching packet order, Temper 3 and 6 and no extra flag pulse in the next frame. The player clock advances between checks with the world frozen.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test changes only. This comparison covers an untamed NoAI horse on glass and the measured survival interactions. Random grazing, ambient voice selection and other horse-family variants need separate controls.

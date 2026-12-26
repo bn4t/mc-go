@@ -306,6 +306,10 @@ and their relatives also read these forms. Their `Owner` and `Tame`
 fields can be edited independently. Removing `Owner` clears the
 reference. An explicit all-zero UUID remains in the data.
 
+A stick interaction makes an untamed horse rear for 20 world ticks.
+Feeding it wheat opens its mouth for 30 ticks and adds three temper points
+in the tested survival interaction. These timers pause with the world.
+
 The driver of a saddled mount can trigger a jump. Horses, donkeys and
 mules rear for 20 ticks. Camels and camel husks dash after standing up.
 Their ready sound plays on tick 55. A nautilus or zombie nautilus ends
