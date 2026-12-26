@@ -1496,6 +1496,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       through owner, nearby and distant player streams.
       `TestGlideWaterContactParity` compares the edges of the player's
       fluid volume, same-frame water edits and the ladder stop.
+      `TestDamageTypeHurtSoundParity` checks both listeners on 14
+      accepted hits, including the two ordered thorns sounds.
       `TestFireworkBoostParity` checks 21 rocket inputs in both hands,
       including cooldowns, item use, tracker data and explosion damage.
       `TestRocketFaceContactParity` checks 18 flight paths and
@@ -36441,3 +36443,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDamageCommandResultParity` checks both score stores per command, health of four targets, command keys and ordered damage payloads. `TestDamageEventAudienceParity` also requires silence for all three clients on a weaker repeat. The function runs in one command so live player frames cannot expire a cooldown between its hits.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Damage Event is checked for the measured protocol 776 packet behavior. The inventory now has 172 checked and 84 partial rows. The function announcement precedes the damage packets on vanilla and follows them on Go. The test checks each stream separately. Full combat, function scheduling and special entity behavior remain open.
+
+## Slice — player clock readiness in rocket and hurt sound probes (2026-12-26)
+
+- **Measured** A fast Go run queried the new rocket clock before its first score existed. A separate timed sound run missed the drowning voice. Measuring accepted hits at least 12 player frames apart gave the same sounds for all 14 sources. Thorns gave the victim sound ID 1622 and the observer IDs 1312 then 1622.
+- **Implemented** Wait for a positive play-time score on each client used as a clock, preserving the configured packet observers during that wait. Replace short socket reads and a fixed 700 ms interval with full command replies, an accepted damage command and a receipt on each client.
+- **Pinned** `TestDamageTypeHurtSoundParity` checks the complete filtered voice list on each listener. `TestFireworkBoostParity` and `TestFireworkRocketHitParity` retain their action, packet and state expectations after the clock handshake.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the blackbox harness changes. The missing original voice had no hit receipt, so its cause is undetermined. Sound checks cover packet IDs and order. Audio playback remains unverified.

@@ -219,6 +219,7 @@ func TestFireworkBoostParity(t *testing.T) {
 			command("scoreboard objectives add rUsed minecraft.used:minecraft.firework_rocket", "commands.scoreboard.objectives.add.success")
 			command("scoreboard players set @s rUsed 0", "commands.scoreboard.players.set.success.single")
 			command("scoreboard objectives add rClock minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
+			clock.waitForPlayerClock("rClock")
 			command("fill 4 -61 4 13 -61 13 stone", "commands.fill.success")
 			command("tp @s 8.5 -60 8.5 0 0", "commands.teleport.success.location.single")
 			command("item replace entity @s armor.chest with minecraft:elytra", "commands.item.entity.set.success.single")
@@ -533,6 +534,8 @@ func TestFireworkRocketHitParity(t *testing.T) {
 			pl := &combatClock{t: t, peer: p, age: d.age}
 			pl.command("gamerule minecraft:natural_health_regeneration false", "commands.gamerule.set")
 			pl.command("scoreboard objectives add rTime minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
+			pl.waitForPlayerClock("rTime")
+			d.waitForPlayerClock("rTime")
 			pl.command("fill 14 -61 7 31 -61 31 minecraft:stone", "commands.fill.success")
 			pl.command("tp @s 30 -60 30 0 0", "commands.teleport.success.location.single")
 			var tx, target int32

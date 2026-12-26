@@ -166,15 +166,41 @@ func (c *combatClock) waitPlayerFrames(objective string, n int64) {
 	}
 }
 
+func (c *combatClock) capture(command string) []conformance.Packet {
+	c.t.Helper()
+	ids := []int32{server.IDPlaySpawnEntity, server.IDPlayEntityMetadata, server.IDPlayEntityEvent, server.IDPlayRemoveEntity, server.IDPlayLevelEvent, server.IDPlaySetEquipment, server.IDPlayTakeItem, server.LatestVersion().IDs.PlaySound}
+
+	frames := capturePlayCommand(c.t, c.peer, command, append(ids, c.extra...)...)
+	if c.observe != nil {
+		for _, f := range frames {
+			c.observe(f)
+		}
+	}
+	return frames
+}
+
+// Creating the objective doesn't assign the first play_time score.
+// Wait for the server to witness a player tick before querying its value.
+func (c *combatClock) waitForPlayerClock(objective string) {
+	c.t.Helper()
+	marker := "clock-started-" + objective
+	cmd := fmt.Sprintf(`execute if score @s %s matches 1.. run tellraw @s "%s"`, objective, marker)
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, f := range c.capture(cmd) {
+			if compactSaveLiteralToken(f, marker) {
+				return
+			}
+		}
+	}
+	c.t.Fatalf("player clock %s did not start", objective)
+}
+
 func (c *combatClock) command(command, key string) []any {
 	c.t.Helper()
 	var result []any
 	found := false
-	ids := []int32{server.IDPlaySpawnEntity, server.IDPlayEntityMetadata, server.IDPlayEntityEvent, server.IDPlayRemoveEntity, server.IDPlayLevelEvent, server.IDPlaySetEquipment, server.IDPlayTakeItem, server.LatestVersion().IDs.PlaySound}
-	for _, f := range capturePlayCommand(c.t, c.peer, command, append(ids, c.extra...)...) {
-		if c.observe != nil {
-			c.observe(f)
-		}
+	for _, f := range c.capture(command) {
 		if f.ID == server.IDPlaySystemChatCB && key != "" {
 			k, args, ok := componentArgs(fmt.Sprintf("%#x:%s", f.ID, f.Data))
 			if ok && k == key {

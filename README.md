@@ -2067,6 +2067,11 @@ For example, `TestBlockEntityPiggybackParity` observes each chest, sign and
 furnace update before placing the next block. It checks the exact bytes and
 requires the sign data immediately after the sign's block update.
 
+The firework and player hurt sound probes wait for a positive
+`minecraft.custom:minecraft.play_time` score before using it as a clock.
+They can run with the level frozen because player frames still advance.
+The sound probe checks both listeners and the result of each hit.
+
 Differential blackbox tests boot mc-go and the vanilla jar and compare wire
 behavior using scripted protocol clients. The suite also exercises mc-go
 directly in tests that need a single runtime. Oracle comparisons skip with

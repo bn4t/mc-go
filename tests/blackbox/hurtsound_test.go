@@ -1,9 +1,12 @@
 package blackbox
 
 import (
+	"context"
+	"slices"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -11,12 +14,12 @@ import (
 // TestDamageTypeHurtSoundParity pins Player.getHurtSound's dispatch
 // through the damage_type's `effects` field: burning types all play
 // entity.player.hurt_on_fire regardless of name, and thorns shares
-// the plain hurt sound. The victim never receives the packet — its
-// client synthesizes the sound off the damage event — so a second
-// session stands by as the observer and collects `sound` packets.
+// the plain hurt sound. The victim synthesizes the voice
+// from the damage event, but receives the thorns secondary sound.
+// Check the victim and the nearby listener separately.
 func TestDamageTypeHurtSoundParity(t *testing.T) {
 	targets := requireBlackboxFiles(t, nil,
-		map[string]string{"ops.json": opsJSONFor("P")}, nil)
+		map[string]string{"ops.json": opsJSONFor("P", "Q")}, nil)
 	defer targets.cleanup()
 	t.Cleanup(func() { vanillaLogTail(t) })
 
@@ -51,91 +54,57 @@ func TestDamageTypeHurtSoundParity(t *testing.T) {
 		1315: true, 1316: true, 1622: true,
 	}
 
-	run := func(addr string) map[string]int32 {
-		cv, prv, pwv := joinPlayBlackbox(t, addr, "P")
-		defer cv.Close()
-		cq, prq, pwq := joinPlayBlackbox(t, addr, "Q")
-		defer cq.Close()
-
-		var heard []int32
-		// drainP keeps the victim's session alive through keepalives;
-		// its stream carries nothing the test reads (the hurt sound
-		// skips the victim) — and it shares no writer with sendCommand
-		// because drainP only runs between command sends.
-		drainP := func(d time.Duration) {
-			end := time.Now().Add(d)
-			for time.Now().Before(end) {
-				_ = cv.SetReadDeadline(time.Now().Add(10 * time.Millisecond))
-				p, err := prv.ReadPacket()
-				if err != nil {
-					return
-				}
-				if p.ID == server.IDPlayKeepAliveCB {
-					_ = pwv.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-				}
-				if p.ID == server.IDPlaySyncPos {
-					confirmMovePos(p.Data, pwv)
-				}
-			}
-		}
-		pump := func(d time.Duration) {
-			end := time.Now().Add(d)
-			for time.Now().Before(end) {
-				_ = cq.SetReadDeadline(time.Now().Add(30 * time.Millisecond))
-				p, err := prq.ReadPacket()
-				if err == nil {
-					switch p.ID {
-					case server.IDPlayKeepAliveCB:
-						_ = pwq.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-					case server.IDPlaySyncPos:
-						confirmMovePos(p.Data, pwq)
-					case 0x75: // sound — holder id is one-based registry id
-						rd := protocol.NewPacketReader(p.Data)
-						id, err := rd.VarInt()
-						// Only the hurt-family ids count — ambient world
-						// sounds (footsteps, weather) share the stream.
-						if err == nil && hurtSoundSet[id-1] {
-							heard = append(heard, id-1)
-						}
+	run := func(addr string) {
+		ctx, cancel := context.WithTimeout(t.Context(), 120*time.Second)
+		defer cancel()
+		p := compactSaveOpen(t, ctx, addr, 776, "P")
+		defer p.Close()
+		victim := &combatClock{t: t, peer: p}
+		victim.freeze()
+		q := compactSaveOpen(t, ctx, addr, 776, "Q")
+		defer q.Close()
+		observer := &combatClock{t: t, peer: q, age: victim.age}
+		victim.command("gamemode survival P", "")
+		victim.command("tp P 0 -60 0 0 0", "commands.teleport.success.location.single")
+		observer.command("tp Q 1 -60 0 0 0", "commands.teleport.success.location.single")
+		victim.command("scoreboard objectives add hurtTick minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
+		victim.waitForPlayerClock("hurtTick")
+		observer.now()
+		var heard [2][]int32
+		for i, peer := range []*combatClock{victim, observer} {
+			peer.observe = func(p conformance.Packet) {
+				if p.ID == server.LatestVersion().IDs.PlaySound {
+					id, err := protocol.NewPacketReader(p.Data).VarInt()
+					if err != nil {
+						t.Fatal(err)
+					}
+					if hurtSoundSet[id-1] {
+						heard[i] = append(heard[i], id-1)
 					}
 				}
-				drainP(10 * time.Millisecond)
 			}
 		}
-
-		// The hurt sound reaches listeners within 16 blocks — spawn
-		// scatter can exceed that, so pin both players together.
-		sendCommand(t, pwv, "gamemode survival P")
-		sendCommand(t, pwv, "tp P 0 -60 0 0 0")
-		sendCommand(t, pwv, "tp Q 0 -60 0 0 0")
-		pump(1500 * time.Millisecond)
-
-		got := map[string]int32{}
-		for _, c := range cases {
-			base := len(heard)
-			sendCommand(t, pwv, "damage P 1 minecraft:"+c.typ)
-			// hurtServer's half-second invulnerability window rejects
-			// same-size follow-ups, so the cadence is wider than that.
-			pump(700 * time.Millisecond)
-			for _, id := range heard[base:] {
-				got[c.typ] = id
+		for _, tc := range cases {
+			// A loaded server can tick too slowly for a wall-clock delay.
+			// Use the recipient's actual combat clock to separate hits.
+			victim.waitPlayerFrames("hurtTick", 12)
+			victim.command("damage P 1 minecraft:"+tc.typ, "commands.damage.success")
+			victim.now()
+			observer.now()
+			var self []int32
+			other := []int32{tc.snd}
+			if tc.typ == "thorns" {
+				self = []int32{tc.snd}
+				other = []int32{1312, tc.snd}
 			}
-		}
-		return got
-	}
-
-	van := run(targets.vanilla)
-	mc := run(targets.mcgo)
-	t.Logf("vanilla %v", van)
-	t.Logf("mc-go   %v", mc)
-	for _, c := range cases {
-		if van[c.typ] != c.snd {
-			t.Errorf("vanilla: /damage %s sound = %d, want %d", c.typ, van[c.typ], c.snd)
-		}
-		if mc[c.typ] != c.snd {
-			t.Errorf("mc-go: /damage %s sound = %d, want %d", c.typ, mc[c.typ], c.snd)
+			if !slices.Equal(heard[0], self) || !slices.Equal(heard[1], other) {
+				t.Errorf("%s /damage %s victim %v, observer %v, want %v and %v", addr, tc.typ, heard[0], heard[1], self, other)
+			}
+			heard = [2][]int32{}
 		}
 	}
+	run(targets.vanilla)
+	run(targets.mcgo)
 }
 
 // confirmMovePos answers a SyncPos packet the way a real client does —
