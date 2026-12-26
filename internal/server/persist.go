@@ -19,6 +19,8 @@ import (
 // suffix and empty disables data persistence.
 
 type playerPersist struct {
+	LocatorIcon waypointIcon `json:"locator_bar_icon,omitzero"`
+
 	WalkSpeed  *playerAttributeJSONNumber `json:"walk_speed,omitempty"`
 	FlySpeed   *playerAttributeJSONNumber `json:"fly_speed,omitempty"`
 	Effects    []playerEffectPersist      `json:"effects,omitempty"`
@@ -187,6 +189,7 @@ func snapshotPlayer(sess *Session) playerPersist {
 	flySpeed := playerAttributeJSONNumber(sess.playerFlyingSpeed())
 	p.FlySpeed = &flySpeed
 	p.Attributes = snapshotPlayerAttributes(sess)
+	p.LocatorIcon = sess.wpIcon
 	p.Effects = snapshotPlayerEffects(sess)
 	p.XPTotal = sess.xpTotal
 	p.XPLevel = sess.xpLevel
@@ -518,6 +521,7 @@ func (s *Server) applySavedPlayer(sess *Session) (restoredPosition bool, ticksFr
 		sess.flyingSpeed, sess.flyingSpeedSet = p.savedFlyingSpeed(), true
 	}
 	s.restoreSavedPlayerEffects(sess, p.Effects)
+	sess.wpIcon = p.LocatorIcon
 	sess.seenCredits = p.SeenCredits
 	sess.xpTotal = p.XPTotal
 	sess.xpLevel = p.XPLevel

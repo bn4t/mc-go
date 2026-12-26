@@ -78,6 +78,10 @@ before the profile disappears, including while the world is frozen.
 accept three or six digits. Resetting the color restores the team color
 when present. Switching `locator_bar` off clears the markers, and switching
 it back on shows each player's current position and icon.
+Explicit player and living mob icons survive native world saves. A named
+color and a hex color can look identical on the bar but store different
+integers in `locator_bar_icon`. Resetting both overrides omits the field.
+A world already saved without an override cannot recover it from that save.
 Walking and teleporting also update the marker while the world is frozen.
 A small move can keep the previous marker type for another block or
 chunk. For an airborne player, the bar can show the downward movement

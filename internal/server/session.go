@@ -110,6 +110,7 @@ type Session struct {
 	// receiver).
 	wpMu    sync.Mutex
 	wpConns map[int32]*wpConn
+	wpIcon  waypointIcon
 	// The player frame restores the accepted position after the stat updates.
 	wpRestoreSource bool // simulation owner
 	// Range edits are applied once on the affected player's frame.

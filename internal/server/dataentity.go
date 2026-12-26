@@ -1151,6 +1151,7 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 			m["Brain"] = map[string]any{"memories": map[string]any{}}
 		}
 		m["attributes"] = mobAttrPack(e, typeName)
+		e.wpIcon.saveTo(m)
 		// LivingEntity.save adds active_effects after attributes; it
 		// is absent entirely when the effect map is empty.
 		if len(e.Effects) > 0 {
@@ -1521,6 +1522,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 	}
 	applyPackedAttrs(e, save["attributes"])
+	if e.Living {
+		e.wpIcon = readWaypointIcon(save["locator_bar_icon"])
+	}
 	if e.Living {
 		frozen, _ := numericNBTElement[int32](save["TicksFrozen"])
 		if frozen != e.TicksFrozen {
@@ -2034,7 +2038,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		"acceleration_power": true,
 		"UUID":               true, "current_impulse_context_reset_grace_time": true,
 		"fall_distance": true, "id": true, "equipment": true,
-		"attributes": true, "home_radius": true, "home_pos": true,
+		"attributes": true, "locator_bar_icon": e.Living, "home_radius": true, "home_pos": true,
 		"NoGravity": true, "Silent": true, "Wave": true,
 		"CanJoinRaid": true, "RaidId": true,
 		"Sheared": true, "Color": true, "Pumpkin": true,
@@ -2266,43 +2270,52 @@ func projectilePower(value any) float64 {
 // Item motion is a numeric triple. Ignore trailing entries and reset
 // missing or malformed vectors. The speed limit applies per axis.
 func (e *Entity) loadItemMotion(raw any) {
-	e.MotionX, e.MotionY, e.MotionZ = 0, 0, 0
+	v, _ := nbtNumericTriple(raw)
+	for i, n := range v {
+		if math.IsNaN(n) || math.Abs(n) > 10 {
+			v[i] = 0
+		}
+	}
+	e.MotionX, e.MotionY, e.MotionZ = v[0], v[1], v[2]
+}
+
+// A numeric vector accepts lists and all three primitive array types.
+// Missing and nonnumeric elements invalidate the entire vector.
+func nbtNumericTriple(raw any) ([3]float64, bool) {
 	var v [3]float64
 	for i := range v {
 		var n float64
 		switch a := raw.(type) {
 		case nbt.List:
 			if len(a.Items) < 3 {
-				return
+				return [3]float64{}, false
 			}
 			x, ok := nbtDouble(nbtListItem(a.Items[i]))
 			if !ok {
-				return
+				return [3]float64{}, false
 			}
 			n = x
 		case []byte:
 			if len(a) < 3 {
-				return
+				return [3]float64{}, false
 			}
 			n = float64(int8(a[i]))
 		case []int32:
 			if len(a) < 3 {
-				return
+				return [3]float64{}, false
 			}
 			n = float64(a[i])
 		case []int64:
 			if len(a) < 3 {
-				return
+				return [3]float64{}, false
 			}
 			n = float64(a[i])
 		default:
-			return
+			return [3]float64{}, false
 		}
-		if math.Abs(n) <= 10 {
-			v[i] = n
-		}
+		v[i] = n
 	}
-	e.MotionX, e.MotionY, e.MotionZ = v[0], v[1], v[2]
+	return v, true
 }
 
 // nbtVec3 reads a double list of at least three elements (Pos,
@@ -2562,6 +2575,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	// supplier set — with base overrides and transient modifiers
 	// folded in from the record (powder_snow frost, /attribute sets).
 	m["attributes"] = playerAttrPack(sess, ents)
+	sess.wpIcon.saveTo(m)
 	// Equipment: the vanilla save compound carries the worn slots by
 	// name — mainhand excepted, it serializes as SelectedItem — with
 	// empty slots left out.

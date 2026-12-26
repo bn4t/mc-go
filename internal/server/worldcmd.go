@@ -899,9 +899,9 @@ func (s *Server) editWaypoint(target *dataEntity, style bool, value string) {
 		e.javaPlayer.wpSourceWithdrawn = false
 	}
 	if style {
-		e.WaypointStyle = value
+		e.waypointIcon().setStyle(value)
 	} else {
-		e.WaypointColor = value
+		e.waypointIcon().setColor(value)
 	}
 	s.wpRemakeConnections(e)
 }
@@ -922,8 +922,8 @@ func waypointMobComponent(e *Entity, dim string) component {
 		name = typeName
 	}
 	c := waypointComponent(name, name, int(math.Floor(e.X)), int(math.Floor(e.Y)), int(math.Floor(e.Z)), dim)
-	if e.WaypointColor != "" {
-		c.color = e.WaypointColor
+	if icon := e.waypointIcon(); icon.HasColor {
+		c.color = fmt.Sprintf("#%06X", icon.Color&0xffffff)
 	}
 	return c
 }

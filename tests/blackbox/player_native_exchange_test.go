@@ -11,7 +11,15 @@ import (
 
 type playerFilePassBB struct {
 	play  func(*combatClock)
+	watch func(*combatClock, string)
 	saved func(world string)
+}
+
+func (p playerFilePassBB) visit(c *combatClock, addr string) {
+	p.play(c)
+	if p.watch != nil {
+		p.watch(c, addr)
+	}
 }
 
 // Pass the exact saved world between two official processes and one
@@ -46,7 +54,7 @@ func exchangePlayerFileBB(t *testing.T, name string, passes [3]playerFilePassBB)
 	source := t.TempDir()
 	addr, finish := java(source)
 	writer := join(addr)
-	passes[0].play(writer)
+	passes[0].visit(writer, addr)
 	finish()
 	_ = writer.peer.Close()
 	original := filepath.Join(source, "world")
@@ -62,7 +70,7 @@ func exchangePlayerFileBB(t *testing.T, name string, passes [3]playerFilePassBB)
 		runtime = s
 	})
 	g := join(goAddr)
-	passes[1].play(g)
+	passes[1].visit(g, goAddr)
 	if err := runtime.SaveWorld(); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +83,7 @@ func exchangePlayerFileBB(t *testing.T, name string, passes [3]playerFilePassBB)
 	passes[1].saved(world)
 	addr, finish = java(dest)
 	last := join(addr)
-	passes[2].play(last)
+	passes[2].visit(last, addr)
 	finish()
 	_ = last.peer.Close()
 	passes[2].saved(out)

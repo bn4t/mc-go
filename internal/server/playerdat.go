@@ -190,6 +190,7 @@ func playerDatCompound(p playerPersist) map[string]any {
 	}
 	m["abilities"] = playerAbilitiesNBT(p.GameMode, p.Flying, p.savedFlyingSpeed(), p.savedWalkingSpeed())
 	m["attributes"] = playerAttributeSaveList(p.Attributes)
+	p.LocatorIcon.saveTo(m)
 	if len(p.Effects) > 0 {
 		m["active_effects"] = playerEffectsSaveList(p.Effects)
 	}
@@ -328,6 +329,7 @@ func playerFromDat(root map[string]any) playerPersist {
 	var p playerPersist
 	p.Tags = playerTagsFromNBT(root["Tags"])
 	p.Attributes = playerAttributesFromSave(root["attributes"])
+	p.LocatorIcon = readWaypointIcon(root["locator_bar_icon"])
 	p.Effects = playerEffectsFromSave(root["active_effects"])
 	p.Respawn = playerRespawnFromNBT(root["respawn"])
 	p.RootVehicle, _ = root["RootVehicle"].(map[string]any)

@@ -816,12 +816,9 @@ type Entity struct {
 	KnotCheckTicks int32
 	// Living mobs carry health and take damage from attacks.
 	Living bool
-	// Waypoint marks an entity that broadcasts a locator-bar waypoint;
-	// WaypointColor / WaypointStyle are the /waypoint-modify overrides
-	// (empty = the vanilla defaults).
-	Waypoint      bool
-	WaypointColor string
-	WaypointStyle string
+	// Waypoint marks an entity that broadcasts a locator-bar waypoint.
+	Waypoint bool
+	wpIcon   waypointIcon
 	// firstTick is Entity.firstTick — set at Spawn, cleared at the end
 	// of the next level tick; waypoint transmitters emit nothing to
 	// receivers while it holds (makeWaypointConnectionWith's gate).

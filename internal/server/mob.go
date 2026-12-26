@@ -589,6 +589,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		}
 		if tag != nil {
 			loadedAttributes := applyRawLivingSummonAttributes(e, tag)
+			if value := tag.vals["locator_bar_icon"]; e.Living && value != nil {
+				e.wpIcon = readWaypointIcon(snbtToValue(value))
+			}
 			// Rotation:[yaw,pitch] overrides create's random snapTo yaw.
 			if rot, ok := tag.vals["Rotation"]; ok && len(rot.items) >= 2 {
 				e.Yaw = float32(snbtNum(rot.items[0]))
@@ -1959,6 +1962,9 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 			continue
 		}
 		loadedAttributes := applyRawLivingSummonAttributes(g, sub)
+		if value := sub.vals["locator_bar_icon"]; g.Living && value != nil {
+			g.wpIcon = readWaypointIcon(snbtToValue(value))
+		}
 		g.TicksFrozen, _ = numericNBTElement[int32](sub.fieldValue("TicksFrozen"))
 		if overworldZombifyTypes[pname] {
 			loadZombificationFields(g, sub.fieldValue("IsImmuneToZombification"), sub.fieldValue("TimeInOverworld"))

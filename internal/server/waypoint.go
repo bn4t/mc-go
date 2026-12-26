@@ -455,12 +455,10 @@ func (s *Server) refreshWaypointRanges(p *Session) {
 // color wins, else the holder's team color applies — vanilla lifts
 // black to 0x303030 so the icon stays readable on the dark bar.
 func (s *Server) wpIconFor(e *Entity) (style string, hasColor bool, color int32) {
-	style = "minecraft:default"
-	if e.WaypointStyle != "" {
-		style = e.WaypointStyle
-	}
-	if e.WaypointColor != "" {
-		return style, true, wpColorValue(e.WaypointColor)
+	icon := e.waypointIcon()
+	style = icon.style()
+	if icon.HasColor {
+		return style, true, icon.Color & 0xffffff
 	}
 	if t := s.teamOf(s.wpScoreboardName(e)); t != nil && t.color >= 0 {
 		if name := chatFormattingID[t.color]; name == "black" {
@@ -486,8 +484,7 @@ func (s *Server) wpScoreboardName(e *Entity) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", u[0:4], u[4:6], u[6:8], u[8:10], u[10:16])
 }
 
-// wpColorValue maps a waypoint color override to its RGB int: named chat
-// colors carry the same RGB table as text colors; "#rrggbb" parses hex.
+// Named waypoint colors use the same RGB values as chat colors.
 var wpNamedColors = map[string]int32{
 	"black": 0x000000, "dark_blue": 0x0000AA, "dark_green": 0x00AA00,
 	"dark_aqua": 0x00AAAA, "dark_red": 0xAA0000, "dark_purple": 0xAA00AA,
@@ -495,29 +492,6 @@ var wpNamedColors = map[string]int32{
 	"blue": 0x5555FF, "green": 0x55FF55, "aqua": 0x55FFFF,
 	"red": 0xFF5555, "light_purple": 0xFF55FF, "yellow": 0xFFFF55,
 	"white": 0xFFFFFF,
-}
-
-func wpColorValue(c string) int32 {
-	if len(c) == 7 && c[0] == '#' {
-		var v int32
-		for i := 1; i < 7; i++ {
-			d := c[i]
-			var n int32
-			switch {
-			case d >= '0' && d <= '9':
-				n = int32(d - '0')
-			case d >= 'a' && d <= 'f':
-				n = int32(d-'a') + 10
-			case d >= 'A' && d <= 'F':
-				n = int32(d-'A') + 10
-			default:
-				return 0
-			}
-			v = v*16 + n
-		}
-		return v
-	}
-	return wpNamedColors[c]
 }
 
 // wpMakeConnection is LivingEntity.makeWaypointConnectionWith: empty on
