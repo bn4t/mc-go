@@ -36274,3 +36274,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSectionChangeOrderParity` checks every state, coordinate, count and complete body digest from two entries to 4,096. `TestMixedSectionChangesParity` groups writes in four functions and checks owner, nearby and distant streams. Unit tests cover all local positions, a wrapping collision cluster, duplicate writes and selective removal.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Section Blocks Update is checked for protocol 776. The inventory now has 171 checked entries and 85 partial. Different columns may be delivered in either order.
+
+## Slice — movement receipts for glide water controls (2026-12-26)
+
+- **Measured** On one vanilla run both player queries had score 379, yet the second still had the old X 9.5 before a teleport to 8.5. The command and the input stream can reach the server in a different order even at a common play-time score.
+- **Implemented** Added a position query between the move or teleport and deployment. Require the final destination on every attempt. For a teleport whose intermediate receipt is still at the source, retry the setup within the existing bound. A received movement packet must already have set its destination.
+- **Pinned** `TestGlideWaterContactParity` now checks the pre-deployment glide bit and destination for all nine movement and teleport controls. A stale position, missed destination or incorrect result after a valid receipt fails the comparison.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the fixture changed. The comparison targets deployments following a confirmed move within the same player frame.

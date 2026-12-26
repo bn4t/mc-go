@@ -195,10 +195,12 @@ func TestGlideWaterContactParity(t *testing.T) {
 					b.Bool(false)
 					sendChatWirePacket(t, c, server.IDPlayMovePosSB, b.Bytes())
 				}
+				arrival := p.requestQuery(c.EntityID)
 				sendRidingJumpBB(p, 0, 6, 0)
 				last := p.requestQuery(c.EntityID)
 				pre := p.queryReply(first, watch)
 				left := score
+				moved := p.queryReply(arrival, watch)
 				start := p.queryReply(last, watch)
 				right := score
 				wait()
@@ -207,9 +209,19 @@ func TestGlideWaterContactParity(t *testing.T) {
 					sendRidingJumpBB(p, 0, 6, 0)
 					wait()
 				}
-				if left != right {
+				wantPos := []any{row.dst, float64(-51), float64(.5)}
+				arrived, _ := moved["Pos"].(nbt.List)
+				final, _ := end["Pos"].(nbt.List)
+				if !slices.Equal(final.Items, wantPos) {
+					t.Fatalf("move %v never reached the destination, ended at %v", row, final)
+				}
+				// A teleport command can execute after the player query even on
+				// the same play-time score. Only measure an action preceded by
+				// a receipt at the destination. Movement packets run in order.
+				old := []any{row.src, float64(-51), float64(.5)}
+				if left != right || row.tp && slices.Equal(arrived.Items, old) {
 					if attempt == 4 {
-						t.Fatalf("move %v never fit in one player frame", row)
+						t.Fatalf("move %v never preceded deployment in one player frame, receipt %v at %d..%d", row, arrived, left, right)
 					}
 					continue
 				}
@@ -218,7 +230,7 @@ func TestGlideWaterContactParity(t *testing.T) {
 				if row.tp {
 					ground = 1
 				}
-				if !slices.Equal(pos.Items, []any{row.dst, float64(-51), float64(.5)}) || start["OnGround"] != ground || pre["FallFlying"] != int8(0) || start["FallFlying"] != row.want || end["FallFlying"] != row.want {
+				if !slices.Equal(arrived.Items, wantPos) || moved["FallFlying"] != int8(0) || !slices.Equal(pos.Items, wantPos) || start["OnGround"] != ground || pre["FallFlying"] != int8(0) || start["FallFlying"] != row.want || end["FallFlying"] != row.want {
 					t.Fatalf("move %v on frame %d position %v ground %v glide %v/%v/%v", row, left, pos.Items, start["OnGround"], pre["FallFlying"], start["FallFlying"], end["FallFlying"])
 				}
 				break
