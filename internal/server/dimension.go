@@ -366,6 +366,7 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 		s.teleportWithin(sess, x, y, z)
 		return
 	}
+	sess.portalCharge = portalCharge{}
 	entry := sess.netherEntry
 	if old.name == dimOverworld && dst.name == dimNether {
 		sx, sy, sz, _, _, _ := sess.Pos()

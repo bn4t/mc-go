@@ -44,6 +44,29 @@ func (s *Server) gameRuleBool(name string) bool {
 	return s.gameRules[name] == "true"
 }
 
+// A portal contact is recorded before it contributes to the charge.
+// The first eligible player frame after contact can transfer with zero
+// delay. Each point of configured delay costs one more player frame.
+type portalCharge struct {
+	entry   world.Pos
+	pending bool
+	elapsed int
+}
+
+func (p *portalCharge) advance(cell world.Pos, inside bool, delay int) (world.Pos, bool) {
+	if !p.pending {
+		p.elapsed = max(0, p.elapsed-4)
+	} else if p.elapsed >= delay {
+		entry := p.entry
+		*p = portalCharge{}
+		return entry, true
+	} else {
+		p.elapsed++
+	}
+	p.entry, p.pending = cell, inside
+	return world.Pos{}, false
+}
+
 // portalTickStep handles contact and cooldown on the player frame.
 func (s *Server) portalTickStep() {
 	s.sessions.Range(func(_, v any) bool {
@@ -80,24 +103,15 @@ func (s *Server) portalTickStep() {
 		} else if sess.portalCooldownTicks > 0 && !sess.changingDimension {
 			sess.portalCooldownTicks--
 		}
-		if !insidePortal || sess.portalCooldownTicks > 0 {
-			if sess.portalTicks > 4 {
-				sess.portalTicks -= 4
-			} else {
-				sess.portalTicks = 0
-			}
+		if !insidePortal && !sess.portalCharge.pending && sess.portalCharge.elapsed == 0 {
 			return true
 		}
-		// In a portal off cooldown: check the game rule and the
-		// dimension pair (nether portals bridge overworld and nether
-		// only).
-		if !s.gameRuleBool("minecraft:allow_entering_nether_using_portals") {
-			return true
+		if sess.portalCooldownTicks > 0 || !s.gameRuleBool("minecraft:allow_entering_nether_using_portals") {
+			sess.portalCharge.pending = false
+			insidePortal = false
 		}
-		sess.portalTicks++
-		if sess.portalTicks >= s.portalDelay(sess) {
-			sess.portalTicks = 0
-			s.travelNetherPortal(sess, feet)
+		if entry, ready := sess.portalCharge.advance(feet, insidePortal && !insideEnd, s.portalDelay(sess)); ready {
+			s.travelNetherPortal(sess, entry)
 		}
 		return true
 	})

@@ -1462,6 +1462,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	sess.extraFallParticles = false
 	sess.impulseGraceTicks = 0
 	sess.impulseImpact = nil
+	sess.portalCharge = portalCharge{}
 	sess.portalCooldownTicks = 0
 	hadScore := sess.personalScore != 0
 	if sess.mode() != GameModeSpectator && !s.gameRuleBool("minecraft:keep_inventory") {

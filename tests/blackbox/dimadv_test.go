@@ -35,7 +35,8 @@ func TestChangedDimensionParity(t *testing.T) {
 		const story = "minecraft:story/enter_the_nether"
 		f := &advFlush{defs: map[string][]byte{}, prog: map[string]map[string]bool{}, removed: map[string]bool{}}
 		reset := false
-		frame, arrival, grant := int32(-1), int32(-1), int32(-1)
+		frame, arrival := int32(-1), int32(-1)
+		grant, storyGrant := int32(-1), int32(-1)
 		dimension := ""
 		entrySync := int32(-1)
 		awaiting := false
@@ -50,6 +51,9 @@ func TestChangedDimensionParity(t *testing.T) {
 				decodeUpdateAdv(t, p.Data, f)
 				if f.prog[root]["entered_nether"] && grant < 0 {
 					grant = frame
+				}
+				if f.prog[story]["entered_nether"] && storyGrant < 0 {
+					storyGrant = frame
 				}
 			case server.IDPlayUpdateScore:
 				r := protocol.NewPacketReader(p.Data)
@@ -100,7 +104,7 @@ func TestChangedDimensionParity(t *testing.T) {
 		c.command("tp @s 4.5 -60 2.5 0 0", "commands.teleport.success.location.single")
 		c.command("execute positioned 4.5 -60 2.5 if entity @s[distance=..0.015625,gamemode=survival]", "commands.execute.conditional.pass_count")
 		entry := frame
-		if entrySync < before || entrySync > entry || arrival >= 0 || grant >= 0 {
+		if entrySync < before || entrySync > entry || arrival >= 0 || grant >= 0 || storyGrant >= 0 {
 			t.Fatalf("entry not established before travel: frames %d..%d..%d, respawn=%d grant=%d", before, entrySync, entry, arrival, grant)
 		}
 		deadline, stop := context.WithTimeout(ctx, 45*time.Second)
@@ -110,8 +114,8 @@ func TestChangedDimensionParity(t *testing.T) {
 			return p.ID == server.IDPlayDisconnect || frame > entry+135 || grant >= 0 && arrival >= 0 && frame >= arrival+4
 		})
 		t.Logf("portal %s at frame %d, %d frames after the teleport, grant %d", dimension, arrival, arrival-entrySync, grant)
-		if err != nil || last.ID == server.IDPlayDisconnect || arrival < entry || grant != arrival+1 || frame < arrival+4 || !f.prog[root]["entered_nether"] || !f.prog[story]["entered_nether"] {
-			t.Fatalf("portal transfer: frame=%d respawn=%d grant=%d criteria %v and %v: %v", frame, arrival, grant, f.prog[root], f.prog[story], err)
+		if err != nil || last.ID == server.IDPlayDisconnect || arrival != entrySync+81 || grant != arrival+1 || storyGrant != grant || frame < arrival+4 || !f.prog[root]["entered_nether"] || !f.prog[story]["entered_nether"] {
+			t.Fatalf("portal transfer: frame=%d respawn=%d grant=%d story=%d criteria %v and %v: %v", frame, arrival, grant, storyGrant, f.prog[root], f.prog[story], err)
 		}
 		return f
 	}

@@ -454,9 +454,8 @@ type Session struct {
 	// chunk-ticketing checks (dimHasLiveSession) read the real one.
 	dimSwapPrev  atomic.Pointer[dimension]
 	dimSwapDepth atomic.Int32
-	// Portal state: consecutive ticks standing in a nether portal and
-	// the post-travel re-entry cooldown.
-	portalTicks         int
+	// Portal contact and charge are local to a body and dimension.
+	portalCharge        portalCharge
 	portalCooldownTicks int
 	wardenWarning       wardenWarningTracker
 	// changingDimension holds the cooldown until the transfer is confirmed.
