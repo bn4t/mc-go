@@ -590,6 +590,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestArmorStandBurnWireParity` and `TestArmorStandBurnLootParity`
       check the visibility and health bytes, direct fire damage, immediate
       removal, break sound and the eight ordered equipment drops.
+      `TestArmorStandDamageSourcesParity`, `TestArmorStandHitWindowParity`
+      and `TestArmorStandDamageFlagsParity` cover all 51 command damage
+      sources, event 32, breaks, game rules and attacker restrictions.
       `TestAnimalFeedingParity` and `TestAnimalFeedingLimitsParity` check
       73 hand interactions with a second viewer, including growth,
       server swings, flower effects and stack-dependent eating sounds.
@@ -37000,3 +37003,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestVehicleNamesParity` checks 72 metadata packets and 136 complete replies. `TestVehicleNameStylesParity` checks eight names, 16 metadata packets and 16 replies. `TestVehicleNamePairParity` captures the initial and later bundles for five vehicles, including name and visibility removal. It verifies the late viewer's position and completed column batch. `TestVehicleNameSnapshots` checks repeated pairing, delivery and resets. `TestUnnamedCompoundSequence` checks both ordered and default nested writes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The name comparison covers the measured literal, translated and styled inputs. Arbitrary component codecs and combined edits during motion remain open.
+
+## Slice — Armor stand damage sources, hit window and drops (2026-12-26)
+
+- **Measured** On 26.2, 34 of 51 damage types left a fresh stand unchanged. Five projectile types broke it on the first hit, three melee types sent status 32 and three fire sources affected the fire timer or health. Two bypasses removed it silently. Four explosions removed it with a sound while returning a failed damage result. A zero-damage second melee strike broke a stand at delays 0, 1, 4 and 5 but only shook it at 6 and 7.
+- **Implemented** Handle stand hits separately from health loss, hurt immunity and the living death timer. Remember the last wobble on the active stand. Check the responsible entity, build permission, visibility, marker, saved invulnerability and game rules. Share item scatter and particle encoding with existing block drops and landing effects. The recoverable item carries the custom name. Surviving gear drops one cell higher.
+- **Pinned** `TestArmorStandDamageSourcesParity`, `TestArmorStandHitWindowParity` and `TestArmorStandDamageFlagsParity` compare replies, health, fire, status, absence of hurt feedback, removals, sound fields, complete normal and small wood particle payloads, item positions within the scatter volume and both copies of each item stack. Include crossed direct and responsible entities, a cursed sword, helmet, silent and named stands. `TestArmorStandFireFloorParity` checks eleven starting health and fire source combinations around 0.5, 0.65 and 4.5. `TestStandStrikeWindow` checks stale snapshots and `TestStandDropLayers` checks negative coordinates.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests inject damage by command. Attacks from play clients, ordering of simultaneous tracker repeats and free projectile collisions need separate checks. Random item positions and sound seeds vary.

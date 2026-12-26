@@ -50,9 +50,8 @@ func (s *Server) runKill(player string, args []string) reply {
 			continue
 		}
 		if e.Living {
-			// die() marks the mob Dying; the corpse lingers twenty
-			// ticks and flushes the dying pack before removal, like
-			// any combat death.
+			// Most living entities leave a dying body. Armor stands
+			// disappear on the command frame.
 			s.damageMob(e, math.MaxFloat32, "generic_kill", nil,
 				&damageInfo{typeName: "generic_kill"})
 		} else {

@@ -4224,9 +4224,8 @@ func (s *Server) applyMobHit(e *Entity, amount float32, typeName string, killer 
 	if s.mobInvulnerableTo(e, typeName, info) {
 		return mobHurtResult{graced: true}
 	}
-	if armorStandFireSource(e, typeName) {
-		// This path never counts as a landed hit, even when it removes the stand.
-		return mobHurtResult{graced: true, died: s.burnArmorStand(e.ID, typeName)}
+	if e.Type == mustEntityType("armor_stand") {
+		return s.hurtArmorStand(e.ID, typeName, info)
 	}
 	switch kind, _ := EntityTypeName(e.Type); kind {
 	case "bat":

@@ -687,6 +687,7 @@ type Entity struct {
 	// (equipMainHand..equipHelmet) — armor stands read/write it in
 	// interact; other mobs still use the named fields.
 	ArmorStandMarker bool
+	standLastHit     int64 // world tick of the first strike, transient
 	NoBasePlate      bool
 	standPose        *standPose
 	Small            bool

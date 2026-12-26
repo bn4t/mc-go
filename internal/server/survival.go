@@ -602,6 +602,19 @@ func (s *Server) iceMeltOnDestroy(sess *Session, d *dimension, pos world.Pos, br
 // out of the y), tossed on a (rand·0.2−0.1, 0.2, rand·0.2−0.1)
 // delta — the drift is what lets neighbour merges chain.
 func (s *Server) spawnItemDrop(dim string, pos world.Pos, stack ItemStack) *Entity {
+	e := newBlockItemDrop(dim, pos, stack)
+	if e == nil {
+		return nil
+	}
+	s.entities.Spawn(e)
+	s.broadcastEntitySpawn(nil, *e)
+	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(e.Item))
+	return e
+}
+
+// Block drops and the items from a broken stand share a scatter
+// volume. Their first tracker updates are scheduled separately.
+func newBlockItemDrop(dim string, pos world.Pos, stack ItemStack) *Entity {
 	if stack.Empty() {
 		return nil
 	}
@@ -609,7 +622,7 @@ func (s *Server) spawnItemDrop(dim string, pos world.Pos, stack ItemStack) *Enti
 	if !ok {
 		return nil
 	}
-	e := s.entities.Spawn(&Entity{
+	return &Entity{
 		Type:        itemType,
 		Dim:         dim,
 		X:           float64(pos.X) + 0.5 + rand.Float64()*0.5 - 0.25,
@@ -621,10 +634,7 @@ func (s *Server) spawnItemDrop(dim string, pos world.Pos, stack ItemStack) *Enti
 		MotionZ:     rand.Float64()*0.2 - 0.1,
 		Item:        stack,
 		PickupDelay: 10,
-	})
-	s.broadcastEntitySpawn(nil, *e)
-	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(e.Item))
-	return e
+	}
 }
 
 // encodeItemMetadata builds the Set Entity Data body for an item
@@ -1340,7 +1350,7 @@ func (s *Server) dropInventory(sess *Session) {
 	for _, stack := range stacks {
 		item := s.newPlayerDrop(sess, stack, true)
 		item.Yaw = float32(s.rng.next()>>40) * (360.0 / (1 << 24))
-		s.spawnPlayerToss(item)
+		s.spawnTrackedItem(item)
 	}
 }
 
@@ -1611,6 +1621,10 @@ func (s *Server) emitExtraFallParticles(sess *Session, x, y, z float64) {
 }
 
 func (s *Server) sendFallParticles(dim *dimension, state world.Block, pos [3]float64, spread float32, count int32) {
+	s.sendBlockParticles(dim, state, pos, [3]float32{spread, spread, spread}, .15, count)
+}
+
+func (s *Server) sendBlockParticles(dim *dimension, state world.Block, pos [3]float64, spread [3]float32, speed float32, count int32) {
 	particle, _ := ParticleTypeID("block")
 	var b protocol.Buffer
 	b.Byte(0)
@@ -1618,10 +1632,10 @@ func (s *Server) sendFallParticles(dim *dimension, state world.Block, pos [3]flo
 	for _, coordinate := range pos {
 		b.Double(coordinate)
 	}
-	for range 3 {
-		b.Float(spread)
+	for _, v := range spread {
+		b.Float(v)
 	}
-	b.Float(0.15)
+	b.Float(speed)
 	b.Int(count)
 	b.VarInt(particle)
 	b.VarInt(int32(state))

@@ -1021,9 +1021,18 @@ Numeric stand flags use the low byte after rounding down. For example,
 `DisabledSlots` mask retains all 32 bits. Poses, flags and masks were
 checked through a vanilla → Go → vanilla world transfer.
 
-Armor stands that catch fire lose four health at each 20-tick burn
-boundary. A stand with half a point of health or less after the burn
-breaks immediately. Its equipment drops above it when `block_drops` is
+With `/damage`, a first `player_attack`, `spear` or `mace_smash` makes
+an armor stand wobble. A second hit within five game ticks breaks it.
+An arrow can break it in one hit. The recovered stand keeps its name.
+Equipment drops one block higher, except for items with Curse of
+Vanishing. Creative breaks drop nothing. Explosions can break the
+stand and release equipment even when the command reports failure.
+`/kill` removes the stand immediately without dropping anything.
+
+A burning armor stand loses four health every 20 ticks if it starts
+above half a point. If that leaves at most half a point, it breaks.
+Direct contact with a flame can still break an already burning stand
+at half a point. Its equipment drops above it when `block_drops` is
 enabled. Marker, invisible and invulnerable stands survive ordinary burns.
 On grass, armor stands make landing sounds without losing health. Horses
 can make a landing sound on a short drop. Llamas have a separate six-block

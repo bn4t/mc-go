@@ -1480,7 +1480,7 @@ func (s *Server) placeBackInInventory(sess *Session, it ItemStack) uint64 {
 func (s *Server) tossMenuRemainder(sess *Session, stack ItemStack) {
 	drop := s.newPlayerToss(sess, stack)
 	drop.Yaw = float32(s.rng.next()>>40) * (360.0 / (1 << 24))
-	s.spawnPlayerToss(drop)
+	s.spawnTrackedItem(drop)
 }
 
 // sendContainerSlot syncs one inventory slot to the client.
@@ -2160,11 +2160,11 @@ func (sess *Session) recordStackDrop(it ItemStack) {
 }
 
 func (s *Server) throwPlayerStack(sess *Session, it ItemStack) {
-	s.spawnPlayerToss(s.newPlayerThrownItem(sess, it))
+	s.spawnTrackedItem(s.newPlayerThrownItem(sess, it))
 	sess.recordStackDrop(it)
 }
 
-func (s *Server) spawnPlayerToss(e *Entity) {
+func (s *Server) spawnTrackedItem(e *Entity) {
 	s.entities.Spawn(e)
 	s.broadcastEntitySpawn(nil, *e)
 	// Pairing already sent the initial stack. The tracker publishes
