@@ -25,11 +25,11 @@ func bundleMenuPut(sess *Session, w *openWindow, slot int, it ItemStack) {
 		sess.setMenuStack(slot, it)
 	}
 }
-func bundleMenuSlot(w *openWindow, slot int) bool {
+func bundleMenuSlot(w *openWindow, slot int, tableResult bool) bool {
 	if w == nil {
 		return slot > 0 && slot < slotCount
 	}
-	return slot >= 0 && slot < w.menuSize() && (w.craft == nil || slot != 0)
+	return slot >= 0 && slot < w.menuSize() && (w.craft == nil || slot != 0 || tableResult)
 }
 func (s *Server) selectBundleItem(sess *Session, slot, index int32) {
 	sess.windowMu.Lock()
@@ -63,7 +63,8 @@ func (s *Server) selectBundleItem(sess *Session, slot, index int32) {
 
 // handleBundleClickPacket applies 26.2's bundle item click overrides before
 // ordinary pickup. Typed slots reuse the shared menu filters, capacity,
-// take callbacks and result refresh; crafting results retain their recipe path.
+// take callbacks and result refresh. A table result can enter a bundle
+// only when the entire output fits.
 func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stalePlayer bool) bool {
 	r := protocol.NewPacketReader(p.Data)
 	win, err := r.VarInt()
@@ -93,7 +94,8 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	if w != nil {
 		current = w.id
 	}
-	if win != current || !gestureMenuSupported(w) || !bundleMenuSlot(w, int(slot)) {
+	table := w != nil && w.craft != nil && sess.ver.Protocol == ProtocolVersion
+	if win != current || !gestureMenuSupported(w) || !bundleMenuSlot(w, int(slot), table) {
 		return false
 	}
 	cur := sess.carriedBuffer()
@@ -104,7 +106,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	// A bundle can be on either side of the click. Reconcile the
 	// ordinary inventory or chest slot independently of the cursor.
 	predict := sess.ver.Protocol == ProtocolVersion &&
-		(w == nil && slot >= slotMainStart || w != nil && (w.chest != nil || w.mount != nil))
+		(w == nil && slot >= slotMainStart || w != nil && (w.chest != nil || w.mount != nil || table))
 	if stalePlayer && !predict {
 		return false
 	}
@@ -116,7 +118,12 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	if predict {
 		prediction = &decoded
 	}
-	if w == nil {
+	var changes menuGestureChanges
+	if table {
+		sess.windowMu.Lock()
+		changes.staleTable = state != sess.windowState
+		sess.windowMu.Unlock()
+	} else if w == nil {
 		if state != sess.invState.Load() {
 			_ = s.sendContainerContent(sess)
 			return true
@@ -127,7 +134,6 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 
 	handled := false
 	sound := ""
-	var changes menuGestureChanges
 	if cur.canEditBundle() {
 		if button == 0 && !target.Empty() {
 			handled = true
@@ -157,12 +163,22 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 		}
 	}
 	if !handled && target.canEditBundle() {
+		// Updating a bundle's contents edits the stack in place. In the
+		// table this generates only the override's final result preview.
+		update := func() {
+			if table {
+				sess.setCraftMenuStack(w.craft, int(slot), target)
+				changes.slots = append(changes.slots, int(slot))
+			} else {
+				s.gestureSetSlot(sess, w, int(slot), target, &changes)
+			}
+		}
 		modifiable := gestureSlotMayPickup(sess, w, int(slot)) && gestureSlotMayPlace(sess, w, int(slot), target)
 		if button == 0 && !cur.Empty() {
 			handled = true
 			if modifiable && bundleInsert(&target, &cur) > 0 {
 				sound = "insert"
-				s.gestureSetSlot(sess, w, int(slot), target, &changes)
+				update()
 			} else {
 				sound = "insert_fail"
 			}
@@ -173,7 +189,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 				cur = bundleRemove(&target)
 				if !cur.Empty() {
 					sound = "remove_one"
-					s.gestureSetSlot(sess, w, int(slot), target, &changes)
+					update()
 				}
 			}
 		}
@@ -189,6 +205,9 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 		return false
 	}
 	s.setCarriedLocked(sess, cur)
+	if table {
+		s.publishTablePreview(sess, w)
+	}
 	if w == nil && prediction != nil {
 		offhand := slices.Contains(changes.slots, slotOffhand)
 		s.syncPlayerPickup(sess, changes.slots, prediction, stalePlayer, sess.stackAt(slotCraftResult))

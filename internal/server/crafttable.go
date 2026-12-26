@@ -448,24 +448,10 @@ func (s *Server) handleCraftTableClickPacket(sess *Session, p protocol.Packet) {
 		s.clickCraftingMove(sess, w, st, int(slot), button, mode, &prediction)
 		return
 	}
-	if reconcilePickup && (s.handleStaleInputPickup(sess, w, st, slot, button, mode) || !s.checkClickState(sess, w, st)) {
+	if reconcilePickup && !s.checkClickState(sess, w, st) {
 		return
 	}
 	if s.handleOutsidePickup(sess, slot, button, mode, &prediction.cursor) {
-		return
-	}
-	if reconcilePickup && mode == 0 && slot > craftTableResult && int(slot) < craftTableSlots {
-		var touched []int
-		if s.pickupCraftTableSlot(sess, w.craft, int(slot), button) {
-			if slot < craftTableGridOff+craftTableGrid {
-				// The table publishes its result as the grid changes,
-				// before reconciling the client's slot predictions.
-				s.refreshTableResult(sess, w.craft)
-				s.sendContainerMenuSlots(sess, w, []int{craftTableResult})
-			}
-			touched = []int{int(slot)}
-		}
-		s.reconcileContainerClick(sess, w, touched, &prediction)
 		return
 	}
 	s.handleCraftTableClick(sess, w, w.craft, slot, button, mode)

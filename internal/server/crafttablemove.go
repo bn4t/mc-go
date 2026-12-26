@@ -5,10 +5,7 @@ const tableStorageStart = craftTableGridOff + craftTableGrid
 const tableSlotOffset = tableStorageStart - slotMainStart
 
 func tableMove(slot int, mode int32) bool {
-	if slot < 0 || slot >= craftTableSlots {
-		return false
-	}
-	return mode == 1 || slot == craftTableResult && (mode == 0 || mode == 2 || mode == 4)
+	return slot >= 0 && slot < craftTableSlots && mode >= 0 && mode <= 4
 }
 
 func (s *Server) publishTablePreview(sess *Session, w *openWindow) {
@@ -26,11 +23,24 @@ func (s *Server) clickCraftingMove(sess *Session, w *openWindow, st int32, slot 
 	stale := st != sess.windowState
 	sess.windowMu.Unlock()
 	var touched []int
-	if slot == craftTableResult {
+	switch {
+	case mode == 3:
+		if clone, ok := creativeClone(sess, sess.carriedBuffer(), sess.craftMenuStack(w.craft, slot), button); ok {
+			s.setCarriedLocked(sess, clone)
+		}
+	case (mode == 0 || mode == 1) && button > 1:
+		// A rejected click can still carry predictions.
+	case slot == craftTableResult:
 		s.moveTableResult(sess, w, button, mode, &touched)
-	} else {
+	case mode == 1:
 		s.shiftTableInput(sess, w, slot, &touched)
+	default:
+		touched = s.moveTableCell(sess, w, slot, button, mode)
 	}
+	s.finishTableClick(sess, w, touched, prediction, stale)
+}
+
+func (s *Server) finishTableClick(sess *Session, w *openWindow, touched []int, prediction *containerClickPrediction, stale bool) {
 	if stale {
 		sess.windowMu.Lock()
 		state := sess.windowState
@@ -39,6 +49,58 @@ func (s *Server) clickCraftingMove(sess *Session, w *openWindow, st int32, slot 
 		return
 	}
 	s.reconcileContainerClick(sess, w, touched, prediction)
+}
+
+// The grid publishes a preview on assignment, including a swap of
+// equal ingredients. Removing a last item publishes a second preview.
+func (s *Server) moveTableCell(sess *Session, w *openWindow, slot int, button byte, mode int32) []int {
+	old := sess.craftMenuStack(w.craft, slot)
+	cur := sess.carriedBuffer()
+	var changes menuGestureChanges
+	switch mode {
+	case 0:
+		cursor, placed := sess.pickupInventoryCell(w, slot, button, cur, old)
+		if menuRemoteStackEqual(placed, old) {
+			return nil
+		}
+		s.setCarriedLocked(sess, cursor)
+		s.gestureSetSlot(sess, w, slot, placed, &changes)
+		if slot < tableStorageStart && placed.Empty() {
+			s.publishTablePreview(sess, w)
+		}
+	case 2:
+		hand, ok := inventorySwapSlot(button)
+		if !ok || slot == int(hand)+tableSlotOffset {
+			return nil
+		}
+		incoming := sess.stackAt(hand)
+		if incoming.Empty() && old.Empty() {
+			return nil
+		}
+		sess.setStack(hand, old)
+		sess.setCraftMenuStack(w.craft, slot, incoming)
+		if slot < tableStorageStart {
+			s.publishTablePreview(sess, w)
+		}
+		if !menuRemoteStackEqual(old, incoming) {
+			changes.slots = append(changes.slots, slot)
+			if hand != slotOffhand {
+				changes.slots = append(changes.slots, int(hand)+tableSlotOffset)
+			}
+		}
+	case 4:
+		if !cur.Empty() || old.Empty() {
+			return nil
+		}
+		count := old.Count
+		if button == 0 {
+			count = 1
+		}
+		if out := s.gestureTakeSlot(sess, w, slot, count, count, &changes); !out.Empty() {
+			s.throwPlayerStack(sess, out)
+		}
+	}
+	return changes.slots
 }
 
 // The output scans the hotbar and main inventory in reverse. Returning

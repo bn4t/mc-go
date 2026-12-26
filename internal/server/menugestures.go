@@ -7,6 +7,7 @@ type menuGestureChanges struct {
 	slots        []int
 	anvilCost    bool
 	anvilDegrade bool
+	staleTable   bool
 }
 
 func gestureMenuSupported(w *openWindow) bool {
@@ -137,6 +138,9 @@ func (s *Server) gestureRawSetSlot(sess *Session, w *openWindow, slot int, it It
 		sess.setStack(int16(slot), it)
 	} else if w.craft != nil {
 		sess.setCraftMenuStack(w.craft, slot, it)
+		if sess.ver.Protocol == ProtocolVersion && slot > 0 && slot < tableStorageStart {
+			s.publishTablePreview(sess, w)
+		}
 	} else {
 		sess.setMenuStack(slot, it)
 	}
@@ -160,8 +164,16 @@ func (s *Server) gestureTakeSlot(sess *Session, w *openWindow, slot int, request
 		return ItemStack{}
 	}
 	if slot == 0 && (w == nil || w.craft != nil) {
-		return ItemStack{}
-	} // crafting results use their existing recipe adapter
+		// Double-click skips result slots. A bundle can request an
+		// entire craft after the capacity check above.
+		if w == nil || sess.ver.Protocol != ProtocolVersion || requested < old.Count {
+			return ItemStack{}
+		}
+		s.cartographyApplyPost(sess, &old)
+		sess.addItemStat(statCrafted, old.ID, old.Count)
+		s.consumeTableRecipe(sess, w, &changes.slots)
+		return old
+	}
 	amount := min(old.Count, min(requested, capacity))
 	if amount <= 0 {
 		return ItemStack{}
@@ -172,6 +184,9 @@ func (s *Server) gestureTakeSlot(sess *Session, w *openWindow, slot int, request
 		rest = ItemStack{}
 	}
 	s.gestureRawSetSlot(sess, w, slot, rest, changes)
+	if w != nil && w.craft != nil && slot < tableStorageStart && sess.ver.Protocol == ProtocolVersion && rest.Empty() {
+		s.publishTablePreview(sess, w)
+	}
 	if w != nil && w.furnace != nil && slot == furnaceOutput {
 		s.furnaceOutputTaken(sess, w, taken)
 	}
@@ -271,6 +286,10 @@ func (s *Server) gestureSync(sess *Session, w *openWindow, changes *menuGestureC
 		return
 	}
 	if w.craft != nil {
+		if prediction != nil && sess.ver.Protocol == ProtocolVersion {
+			s.finishTableClick(sess, w, changes.slots, prediction, changes.staleTable)
+			return
+		}
 		if s.refreshTableResult(sess, w.craft) {
 			changes.slots = append(changes.slots, 0)
 		}

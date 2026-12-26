@@ -64,6 +64,75 @@ func TestTableResultRevisionWrap(t *testing.T) {
 		}
 	}
 }
+
+// The table and player storage coordinates differ by one. Exercise both
+// ends of each range and verify no swap aliases the adjacent menu cell.
+func TestTableInputMapping(t *testing.T) {
+	s, p, w := openShelfTable(t)
+	for slot := 1; slot < craftTableSlots; slot++ {
+		drainAcks(t, p)
+		before := w.craft.slots
+		for i := slotMainStart; i < slotOffhand; i++ {
+			p.inv[i] = ItemStack{ID: world.ItemIDs["oak_log"], Count: int32(i)}
+		}
+		p.inv[slotOffhand] = ItemStack{ID: world.ItemIDs["stick"], Count: 7}
+		saved := p.inv
+		click := func() { s.routeClickContainer(p, clickWindowPacket(t, p, w.id, int16(slot), 40, 2)) }
+		click()
+		expected, inv := before, saved
+		if slot <= 9 {
+			expected[slot], inv[slotOffhand] = saved[slotOffhand], before[slot]
+			expected[0] = ItemStack{}
+		} else {
+			inv[slot-1], inv[slotOffhand] = saved[slotOffhand], saved[slot-1]
+		}
+		if p.inv != inv || w.craft.slots != expected {
+			t.Fatalf("wrong swap at table slot %d", slot)
+		}
+		click()
+		if p.inv != saved || w.craft.slots != before {
+			t.Fatalf("return swap at table slot %d changed other slots", slot)
+		}
+	}
+}
+
+func TestTableInputRevisionWrap(t *testing.T) {
+	s, p, w := openShelfTable(t)
+	p.setMode(GameModeSurvival)
+	original := w.craft.slots
+	p.windowState = 32767
+	s.routeClickContainer(p, clickWindowPacket(t, p, w.id, 1, 0, 0))
+	// Removing the final log publishes two previews and a cell correction.
+	if p.windowState != 2 || !w.craft.slots[0].Empty() || !w.craft.slots[1].Empty() || p.carriedBuffer() != original[1] {
+		t.Fatalf("take at wrap, revision %d", p.windowState)
+	}
+	put := clickWindowPacket(t, p, w.id, 1, 0, 0)
+	p.windowState = 32767
+	s.routeClickContainer(p, put)
+	// Stale placement publishes its preview before the full menu.
+	if p.windowState != 1 || w.craft.slots != original || !p.carriedBuffer().Empty() {
+		t.Fatalf("stale return at wrap, revision %d", p.windowState)
+	}
+	before := p.inv
+	for _, bad := range []struct {
+		slot   int16
+		button byte
+		mode   int32
+	}{
+		{1, 2, 0}, {1, 2, 1}, {1, 9, 2}, {1, 39, 2}, {1, 41, 2}, {1, 0, 3}, {46, 0, 0},
+	} {
+		s.routeClickContainer(p, clickWindowPacket(t, p, w.id, bad.slot, bad.button, bad.mode))
+		if p.inv != before || w.craft.slots != original || !p.carriedBuffer().Empty() {
+			t.Fatalf("rejected action %+v changed inventory", bad)
+		}
+	}
+	p.setMode(GameModeCreative)
+	s.routeClickContainer(p, clickWindowPacket(t, p, w.id, 1, 0, 3))
+	if p.carriedBuffer() != original[1].withCount(64) || w.craft.slots != original || p.inv != before {
+		t.Fatal("creative clone failed to fill only the cursor")
+	}
+}
+
 func TestTableResultRefusal(t *testing.T) {
 	s, p, w := openShelfTable(t)
 	shelf := w.craft.slots[0]

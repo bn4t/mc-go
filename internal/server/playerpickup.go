@@ -78,17 +78,22 @@ func (sess *Session) playerInputPreviewsLocked(slot int) []ItemStack {
 // Either button exchanges unlike stacks only when the entire cursor
 // fits. An empty armor slot can instead take one from a larger stack.
 func (sess *Session) pickupPlayerSlotLocked(slot int, button byte) (cursor, placed ItemStack) {
-	cur, old := sess.carried, sess.inv[slot]
+	return sess.pickupInventoryCell(nil, slot, button, sess.carried, sess.inv[slot])
+}
+
+// Share button, capacity and equipment checks across the player menu
+// and the table. The caller owns the slot and carried-stack updates.
+func (sess *Session) pickupInventoryCell(w *openWindow, slot int, button byte, cur, old ItemStack) (cursor, placed ItemStack) {
 	if cur.Empty() {
 		if button == 1 {
 			return clickRight(cur, old, &containerSpec{}, slot)
 		}
 		return old, ItemStack{}
 	}
-	if !gestureSlotMayPlace(sess, nil, slot, cur) {
+	if !gestureSlotMayPlace(sess, w, slot, cur) {
 		return cur, old
 	}
-	limit := gestureSlotMax(nil, slot, cur)
+	limit := gestureSlotMax(w, slot, cur)
 	if !old.Empty() && !old.Stackable(cur) {
 		if cur.Count > limit {
 			return cur, old

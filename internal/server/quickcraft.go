@@ -15,7 +15,7 @@ type quickCraft struct {
 // handleQuickCraftPacket intercepts drag gestures before ordinary click
 // handlers reject the outside-slot start/end markers. Storage and crafting
 // menus share distribution; other action menus retain their own click paths.
-func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, stalePlayer bool) bool {
+func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, stale bool) bool {
 	r := protocol.NewPacketReader(p.Data)
 	win, e := r.VarInt()
 	if e != nil {
@@ -51,6 +51,13 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 	if mode != 5 {
 		if q.active {
 			*q = quickCraft{}
+			// Interrupting a drag cancels it without applying the new
+			// gesture. The cursor can still need a correction.
+			if w != nil && w.craft != nil && win == current && sess.ver.Protocol == ProtocolVersion {
+				if prediction, ok := sess.readClickPrediction(r, true); ok {
+					s.reconcileContainerClick(sess, w, nil, &prediction)
+				}
+			}
 			return true
 		}
 		return false
@@ -59,7 +66,7 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 		return true
 	}
 	merchant := w != nil && w.merchant != nil && sess.ver.Protocol == ProtocolVersion
-	prediction, ok := sess.readClickPrediction(r, w == nil || w.crafterPreview != nil || w.mount != nil || merchant)
+	prediction, ok := sess.readClickPrediction(r, w == nil || w.craft != nil || w.crafterPreview != nil || w.mount != nil || merchant)
 	if !ok {
 		return true
 	}
@@ -77,14 +84,14 @@ func (s *Server) handleQuickCraftPacket(sess *Session, p protocol.Packet, staleP
 		*q = quickCraft{}
 		return true
 	}
-	var changes menuGestureChanges
+	changes := menuGestureChanges{staleTable: stale && w != nil && w.craft != nil}
 	var previews []ItemStack
 	player := w == nil && sess.ver.Protocol == ProtocolVersion
 	if player {
 		// Every phase carries a cursor prediction. Only the final
 		// distribution can publish intermediate crafting previews.
 		defer func() {
-			s.syncPlayerPickup(sess, changes.slots, &prediction, stalePlayer, previews...)
+			s.syncPlayerPickup(sess, changes.slots, &prediction, stale, previews...)
 		}()
 	} else if prediction.slots != nil {
 		// Drag start and slot selection can predict changes too.

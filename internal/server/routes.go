@@ -342,14 +342,13 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 	// The table emits result previews before reconciling even a stale
 	// click. Preserve the original revision so the table sends the final
 	// snapshot after those state changes.
-	if window != nil && window.craft != nil && !sess.quickCraft.active {
-		slot, _ := r.Short()
-		_, _ = r.Byte()
-		mode, _ := r.VarInt()
-		if tableMove(int(slot), mode) {
-			s.handleClickContainer(sess, p)
-			return
-		}
+	slot, _ := r.Short()
+	button, _ := r.Byte()
+	mode, _ := r.VarInt()
+	table := window != nil && window.craft != nil
+	if table && !sess.quickCraft.active && tableMove(int(slot), mode) {
+		s.handleClickContainer(sess, p)
+		return
 	}
 
 	// Apply the click against the current menu, then send its authoritative
@@ -365,19 +364,20 @@ func (s *Server) handleContainerClick776(sess *Session, p protocol.Packet) {
 	if window == nil && !sess.quickCraft.active && s.handleBundleClickPacket(sess, p, true) {
 		return
 	}
-	if window == nil {
-		slot, _ := r.Short()
-		button, _ := r.Byte()
-		mode, _ := r.VarInt()
+	if window == nil || table {
+		slots := slotCount
+		if table {
+			slots = craftTableSlots
+		}
 		if mode == 5 {
 			s.handleQuickCraftPacket(sess, p, true)
 			return
 		}
-		if mode == 6 && slot >= 0 && slot < slotCount && !sess.quickCraft.active {
+		if mode == 6 && slot >= 0 && int(slot) < slots && !sess.quickCraft.active {
 			s.handlePickupAllPacket(sess, p, true)
 			return
 		}
-		if !sess.quickCraft.active && s.handlePlayerPickup776(sess, slot, button, mode, r, true) {
+		if window == nil && !sess.quickCraft.active && s.handlePlayerPickup776(sess, slot, button, mode, r, true) {
 			return
 		}
 	}

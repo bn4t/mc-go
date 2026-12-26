@@ -7,10 +7,51 @@ package blackbox
 // carries result 0, grid 1-4, main 9-35, hotbar 36-44.
 
 import (
+	"fmt"
+	"strconv"
+	"strings"
+	"testing"
+
 	"mc-go/internal/server"
 	"mc-go/internal/world"
-	"testing"
 )
+
+// Read the full initial table, including all empty cells. These recipes
+// set contiguous hotbar slots with item IDs, optional components and counts.
+func checkRecipeOpening(t *testing.T, d *clickDriver, gives [][2]string) {
+	t.Helper()
+	d.awaitSnapshot("opening table", func(s clickSnap) bool { return len(s.menu) == 46 })
+	if d.snap.carried != "-" {
+		t.Fatalf("%s unexpected opening cursor %s", d.name, d.snap.carried)
+	}
+	for slot := 0; slot < 46; slot++ {
+		got, _, _ := strings.Cut(d.snap.menu[int32(slot)], "[")
+		want := "-"
+		if idx := slot - 37; idx >= 0 && idx < len(gives) {
+			arg := gives[idx][1]
+			if sep := strings.IndexByte(arg, '['); sep >= 0 {
+				arg = arg[:sep] + arg[strings.LastIndexByte(arg, ']')+1:]
+			}
+			name, n, sized := strings.Cut(arg, " ")
+			id, ok := world.ItemIDs[strings.TrimPrefix(name, "minecraft:")]
+			if !ok || gives[idx][0] != fmt.Sprintf("hotbar.%d", idx) {
+				t.Fatalf("unsupported recipe input %v", gives[idx])
+			}
+			count := 1
+			if sized {
+				var err error
+				count, err = strconv.Atoi(n)
+				if err != nil || count < 1 {
+					t.Fatalf("invalid recipe count in %s", arg)
+				}
+			}
+			want = fmt.Sprintf("%d#%d", id, count)
+		}
+		if got != want {
+			t.Fatalf("%s opening slot %d got %s want %s", d.name, slot, got, want)
+		}
+	}
+}
 
 func TestCraftRecipeParity(t *testing.T) {
 	tg := requireBlackboxFiles(t, nil, map[string]string{
@@ -202,8 +243,8 @@ func TestCraftRecipeParity(t *testing.T) {
 			},
 		},
 		{
-			// Window-0 2x2: a log in the player grid crafts planks,
-			// and the take consumes through the window-0 path.
+			// A log in the top-left cell of the crafting table makes
+			// planks. Player-window pickups have separate wire tests.
 			name: "p2x2", suf: "8", block: "minecraft:crafting_table", menu: 12,
 			gives: [][2]string{{"hotbar.0", "minecraft:oak_log 16"}},
 			steps: []step{
@@ -1080,10 +1121,19 @@ func TestCraftRecipeParity(t *testing.T) {
 		},
 	}
 
-	for _, c := range cases {
+	for station, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			run := func(addr, name string) []clickSnap {
-				d := newClickDriverOn(t, addr, name, c.block, c.menu, c.gives, nil)
+				// Give each case a station away from spawn and from every other
+				// case. Dropped ingredients from a prior disconnect can otherwise
+				// enter the next player's inventory before the first click.
+				x := int32(38 + 32*station)
+				d := newClickDriverStation(t, addr, name, c.block, c.menu, c.gives, nil, true, x)
+				checkRecipeOpening(t, d, c.gives)
+				// A quiet window can end before a delayed pickup, shifting
+				// that correction into the following step. Read through a
+				// numbered gameplay response after every click instead.
+				d.clickQuery = 1
 				snaps := make([]clickSnap, 0, len(c.steps))
 				for _, s := range c.steps {
 					d.click(s.tag, s.slot, s.button, s.mode, s.w0, false)

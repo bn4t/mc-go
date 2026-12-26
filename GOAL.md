@@ -1404,6 +1404,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   counts, inventory order and returned containers.
   Player grid result pickups check crafted statistics with both buttons,
   empty and occupied cursors, stale state, exact fits and refusals.
+  Table controls cover storage and grid swaps, throws, creative clones,
+  drag interruption and distribution, collection and bundle edits.
   Furnace, smoker and blast furnace placements cover previews, repeated
   and maximum counts, displaced stacks, competing materials, elapsed
   time, rapid requests and independent viewer updates.
@@ -37824,3 +37826,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPlayerResultCreditParity` checks the inventory, slot revisions, result previews, cursor and crafted statistic across 23 actions including a stale retry and a malformed button. `TestPlayerResultPickupCredit` checks credit and inventory transitions directly.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measured click sequence ends at 26 credited planks. Bundle interactions have separate rules.
+
+## Slice — crafting table input and storage controls (2026-12-26)
+
+- **Measured** On the official server an assignment into a grid cell produced a preview even when exchanging identical ingredients. Removing its last item with a normal pickup produced two previews. Stale moves retained the previews before the full menu. A cancelled drag could still correct the cursor. Two of the first four plank assignments in a square could be diagonal, horizontal or vertical.
+- **Implemented** The 776 table routes ordinary pickups, swaps, throws, clones and Shift-clicks through the same revision and prediction handling. Player and table pickups share placement and stack limits. Dragging, double-clicking and bundle interactions retain the table's preview sequence. The recipe comparison reads a numbered response after each click to keep delayed corrections in the step that produced them. Each of its 52 cases now starts at an isolated station, checking all 46 menu slots and the cursor before any click.
+- **Pinned** `TestTableInputControlsParity` and `TestTableInputEdgesParity` compare 118 and 86 snapshots, respectively, including exact packets, inventory, offhand and dropped stacks. A single intermediate drag preview admits only the three measured bodies. `TestTableInputMapping` exercises every non-result slot and `TestTableInputRevisionWrap` covers rollover and refused actions. `TestCraftRecipeParity` retains its ingredient, result and cursor comparisons.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The controls cover the specified actions and grid layouts. Component handling and other kinds of menus have independent evidence.

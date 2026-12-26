@@ -7,7 +7,7 @@ import "mc-go/internal/protocol"
 // starts only on an empty cell, visits partial stacks before full stacks,
 // and reverses each scan for any nonzero button. Crafting result containers
 // explicitly opt out. The wire differential pins both scan directions.
-func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet, stalePlayer bool) bool {
+func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet, stale bool) bool {
 	r := protocol.NewPacketReader(p.Data)
 	win, e := r.VarInt()
 	if e != nil {
@@ -44,7 +44,7 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet, stalePl
 	if !gestureMenuSupported(w) {
 		return false
 	}
-	prediction, ok := sess.readClickPrediction(r, w == nil || w.crafterPreview != nil || w.mount != nil)
+	prediction, ok := sess.readClickPrediction(r, w == nil || w.craft != nil || w.crafterPreview != nil || w.mount != nil)
 	if !ok {
 		return true
 	}
@@ -70,12 +70,12 @@ func (s *Server) handlePickupAllPacket(sess *Session, p protocol.Packet, stalePl
 	if !validSlot {
 		return true
 	}
-	var changes menuGestureChanges
+	changes := menuGestureChanges{staleTable: stale && w != nil && w.craft != nil}
 	var previews []ItemStack
 	player := w == nil && sess.ver.Protocol == ProtocolVersion
 	if player {
 		defer func() {
-			s.syncPlayerPickup(sess, changes.slots, &prediction, stalePlayer, previews...)
+			s.syncPlayerPickup(sess, changes.slots, &prediction, stale, previews...)
 		}()
 	} else if prediction.slots != nil {
 		defer s.gestureSync(sess, w, &changes, &prediction)

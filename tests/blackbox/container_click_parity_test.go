@@ -193,6 +193,17 @@ func newClickDriverOn(t *testing.T, addr, name, block string, wantMenu int32, gi
 
 func newClickDriverAt(t *testing.T, addr, name, block string, wantMenu int32, gives, prefill [][2]string, keepLoaded bool) *clickDriver {
 	t.Helper()
+	// Spread ordinary drivers around the world. Suites with multiple
+	// stations can select distinct sites explicitly.
+	off := 0
+	for _, c := range []byte(name) {
+		off = (off*31 + int(c)) & 15
+	}
+	return newClickDriverStation(t, addr, name, block, wantMenu, gives, prefill, keepLoaded, int32(6+32*off))
+}
+
+func newClickDriverStation(t *testing.T, addr, name, block string, wantMenu int32, gives, prefill [][2]string, keepLoaded bool, x0 int32) *clickDriver {
+	t.Helper()
 	c, pr, pw := joinPlayBlackbox(t, addr, name)
 	t.Cleanup(func() { c.Close() })
 	_ = c.SetDeadline(time.Time{})
@@ -211,16 +222,6 @@ func newClickDriverAt(t *testing.T, addr, name, block string, wantMenu int32, gi
 	if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
 		t.Fatal(err)
 	}
-	// Each driver gets its own station: cases share one world and
-	// every tp lands a player on the same spot, so crafted leftovers
-	// dropped at the feet by earlier players would be vacuumed into
-	// the next joiner's inventory. Hash the name to a 32-block
-	// offset so drops can never mix between cases.
-	off := 0
-	for _, c := range []byte(name) {
-		off = (off*31 + int(c)) & 15
-	}
-	x0 := int32(6 + 32*off)
 	d.stationX = x0 + 2
 	if keepLoaded {
 		// A remote station may lose its backing block between opening
