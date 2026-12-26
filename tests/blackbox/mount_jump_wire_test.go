@@ -122,43 +122,99 @@ func jumpEventBB(t *testing.T, id int32, q conformance.Packet) string {
 	return ""
 }
 
+// Keep every event through the recovery window. A scoreboard query can
+// take longer than the seven-frame dash and return both transitions
+// together. Read the consecutive sidebar frames as the events arrive.
+func jumpTimelineBB(p *mobAirProbe, id, actor, charge, frames int32) []string {
+	t, c := p.t, p.client
+	t.Helper()
+	var frame int32
+	var got []string
+	watch := func(q conformance.Packet) bool {
+		if q.ID == server.IDPlayUpdateScore {
+			r := protocol.NewPacketReader(q.Data)
+			who, a := r.String()
+			obj, b := r.String()
+			n, d := r.VarInt()
+			if a != nil || b != nil || d != nil {
+				t.Fatal("bad clock", q)
+			}
+			if who == c.Username() && obj == "ShopClock" {
+				if frame != 0 && frame+1 != n {
+					t.Fatalf("clock gap %d to %d", frame, n)
+				}
+				frame = n
+			}
+		}
+		return frame > 0
+	}
+	waitNoteUsePacket(t, p.ctx, c, "mount clock", watch)
+	sendRidingJumpBB(p, actor, 3, charge)
+	var origin int32
+	record := func(q conformance.Packet) {
+		watch(q)
+		if event := jumpEventBB(t, id, q); event != "" {
+			if len(got) == 0 {
+				origin = frame
+			}
+			got = append(got, fmt.Sprintf("%d %s", frame-origin, event))
+		}
+	}
+	// The mount data reply fences silent requests. Keep observing through
+	// the reply, which can itself land after a short dash has ended.
+	p.query(id, record)
+	receipt := frame
+	waitNoteUsePacket(t, p.ctx, c, "jump recovery", func(q conformance.Packet) bool {
+		record(q)
+		if len(got) == 0 {
+			return frame >= receipt+12
+		}
+		return frame >= origin+frames
+	})
+
+	return got
+}
+
 func TestRidingJumpWireParity(t *testing.T) {
 	runRidingJumpBB(t, func(p *mobAirProbe) {
 		t := p.t
+		movingBorderReply(t, p.command("scoreboard objectives setdisplay sidebar ShopClock"), "commands.scoreboard.objectives.display.set")
 		const normal = riderAdultBB + riderSaddleBB
 		const silent = normal + ",Silent:1b"
 		const stone = riderAdultBB + `,equipment:{saddle:{id:"minecraft:stone",count:1}}`
-		const rear = "120022ff"
-		const camel = "130801ff"
-		const jet = "140801ff"
+		const rear = "0 120022ff"
+		const down = "20 120002ff"
+		const camel = "0 130801ff"
+		const jet = "0 140801ff"
+		const reset = "7 140800ff"
 		for i, tc := range []struct {
 			kind, tag string
 			want      []string
 		}{
-			{"horse", normal, []string{"sound865", rear}},
-			{"donkey", normal, []string{"sound536", rear}},
-			{"mule", normal, []string{"sound1027", rear}},
-			{"zombie_horse", normal, []string{"sound865", rear}},
-			{"skeleton_horse", normal, []string{"sound865", rear}},
+			{"horse", normal, []string{"0 sound865", rear, down}},
+			{"donkey", normal, []string{"0 sound536", rear, down}},
+			{"mule", normal, []string{"0 sound1027", rear, down}},
+			{"zombie_horse", normal, []string{"0 sound865", rear, down}},
+			{"skeleton_horse", normal, []string{"0 sound865", rear, down}},
 			{"llama", normal, nil},
 			{"trader_llama", normal, nil},
-			{"camel", normal, []string{"sound262", camel}},
-			{"camel_husk", normal, []string{"sound251", camel}},
-			{"nautilus", normal, []string{"sound1085", jet}},
-			{"zombie_nautilus", normal, []string{"sound1887", jet}},
+			{"camel", normal, []string{"0 sound262", camel}},
+			{"camel_husk", normal, []string{"0 sound251", camel}},
+			{"nautilus", normal, []string{"0 sound1085", jet, reset}},
+			{"zombie_nautilus", normal, []string{"0 sound1887", jet, reset}},
 			{"pig", normal, nil},
 			{"strider", normal, nil},
-			{"horse", silent, []string{rear}},
+			{"horse", silent, []string{rear, down}},
 			{"camel", silent, []string{camel}},
-			{"nautilus", silent, []string{jet}},
+			{"nautilus", silent, []string{jet, reset}},
 			{"horse", riderAdultBB, nil},
 			{"camel", riderAdultBB, nil},
 			{"nautilus", riderAdultBB, nil},
 			{"horse", stone, nil},
 			{"camel", stone, nil},
 			{"nautilus", stone, nil},
-			{"horse", riderSaddleBB, []string{"sound865", "120020ff"}},
-			{"horse", normal + ",Age:-700", []string{"sound865", rear}},
+			{"horse", riderSaddleBB, []string{"0 sound865", "0 120020ff", "20 120000ff"}},
+			{"horse", normal + ",Age:-700", []string{"0 sound865", rear, down}},
 			{"nautilus", riderSaddleBB, nil},
 			{"nautilus", normal + ",Age:-700", nil},
 			{"camel", riderSaddleBB + ",LastPoseTick:-1L", nil},
@@ -177,14 +233,14 @@ func TestRidingJumpWireParity(t *testing.T) {
 				sendRidingJumpBB(p, -3, 3, -1)
 				sendRidingJumpBB(p, -3, 3, 0)
 				sendRidingJumpBB(p, -3, 4, 87)
+				p.query(id, watch)
 				waitInventoryFrames(p.entityReachProbe, watch)
 				if len(seen) != 0 {
 					t.Fatalf("%s jumped on stop or nonpositive charge: %v", tc.kind, seen)
 				}
-				sendRidingJumpBB(p, -3, 3, 1)
-				waitInventoryFrames(p.entityReachProbe, watch)
-				if !slices.Equal(seen, tc.want) {
-					t.Errorf("mount %d %s: %v, want %v", i, tc.kind, seen, tc.want)
+				got := jumpTimelineBB(p, id, -3, 1, 23)
+				if !slices.Equal(got, tc.want) {
+					t.Errorf("%d %s got %v want %v", i, tc.kind, got, tc.want)
 				}
 			})
 		}
@@ -218,40 +274,7 @@ func TestRidingJumpClockParity(t *testing.T) {
 				movingBorderReply(t, p.command(fmt.Sprintf("fill 9 -60 -1 12 %d 2 water strict", -61+tc.depth)), "commands.fill.success")
 			}
 			withJumpMountBB(p, i, tc.kind, riderAdultBB+riderSaddleBB, func(id int32) {
-				var frame int32
-				var got []string
-				watch := func(q conformance.Packet) bool {
-					if q.ID == server.IDPlayUpdateScore {
-						r := protocol.NewPacketReader(q.Data)
-						who, a := r.String()
-						obj, b := r.String()
-						n, d := r.VarInt()
-						if a != nil || b != nil || d != nil {
-							t.Fatal("bad clock", q)
-						}
-						if who == c.Username() && obj == "ShopClock" {
-							if frame != 0 && frame+1 != n {
-								t.Fatalf("clock gap %d to %d", frame, n)
-							}
-							frame = n
-						}
-					}
-					return frame > 0
-				}
-				waitNoteUsePacket(t, p.ctx, c, "mount clock", watch)
-				start := frame
-				sendRidingJumpBB(p, c.EntityID, 3, 82)
-				var origin int32
-				waitNoteUsePacket(t, p.ctx, c, "jump recovery", func(q conformance.Packet) bool {
-					watch(q)
-					if event := jumpEventBB(t, id, q); event != "" {
-						if len(got) == 0 {
-							origin = frame
-						}
-						got = append(got, fmt.Sprintf("%d %s", frame-origin, event))
-					}
-					return frame >= start+12 && (len(got) == 0 || frame >= origin+60)
-				})
+				got := jumpTimelineBB(p, id, c.EntityID, 82, 60)
 				if !slices.Equal(got, tc.want) {
 					t.Errorf("%s depth %d: %v, want %v", tc.kind, tc.depth, got, tc.want)
 				}

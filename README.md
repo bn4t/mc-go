@@ -317,8 +317,9 @@ in the tested survival interaction. These timers pause with the world.
 The driver of a saddled mount can trigger a jump. Horses, donkeys and
 mules rear for 20 ticks. Camels and camel husks dash after standing up.
 Their ready sound plays on tick 55. A nautilus or zombie nautilus ends
-its visible dash after seven ticks and sounds ready on tick 40. The jump
-and recovery sounds change underwater. These timers keep running while
+its visible dash after seven ticks and sounds ready on tick 40. A silent
+mount still sends the same dash or rear flag changes. The jump and
+recovery sounds change underwater. These timers keep running while
 a player rides the animal in a frozen world. A custom saddle works for
 jumps when its `equippable` component names the saddle slot and permits
 the animal. Removing that component disables the saddle.
