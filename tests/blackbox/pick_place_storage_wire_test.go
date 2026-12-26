@@ -127,6 +127,8 @@ func TestStoragePlacementOverridesParity(t *testing.T) {
 		{`comparator[block_entity_data={id:"comparator",OutputSignal:4}]`, `map[OutputSignal:4 components:map[]]`},
 		{`barrel[custom_name="Nick",block_entity_data={id:"barrel",CustomName:"Inner",lock:{items:"minecraft:stone"}}]`, `map[CustomName:Nick components:map[]]`},
 		{`barrel[block_entity_data={id:"barrel",LootTable:"demo:table",LootTableSeed:1L}]`, `map[LootTable:demo:table LootTableSeed:1 components:map[]]`},
+		{`barrel[container=[{slot:1,item:{id:"minecraft:paper",count:3}},{slot:27,item:{id:"minecraft:apple",count:1}}]]`, `map[Items:{10 [map[Slot:1 count:3 id:minecraft:paper]]} components:map[]]`},
+		{`barrel[lock={items:"minecraft:stick"},container_loot={loot_table:"demo:table",seed:-123L}]`, `map[LootTable:demo:table LootTableSeed:-123 components:map[] lock:map[items:minecraft:stick]]`},
 	}
 	runEntityReach(t, "PlaceSettings", func(m *entityReachProbe) {
 		t := m.t
@@ -158,7 +160,7 @@ func TestStoragePlacementOverridesParity(t *testing.T) {
 				t.Fatalf("%s changed creative inventory", x.input)
 			}
 		}
-		if got := fmt.Sprintf("%x", h.Sum(nil)); got != "4c50b0bbfbdeeb9e005c2081d788eddcb053f5ba6eb43c17d82f004053b11e3d" {
+		if got := fmt.Sprintf("%x", h.Sum(nil)); got != "b749d92465146214a7dd5ad053f417b5189a1dfb4d9808ebc3629b538984f065" {
 			t.Errorf("held input digest %s", got)
 		}
 	})

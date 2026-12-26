@@ -42,7 +42,7 @@ func decodeNativeBorder(root any) (border, bool) {
 	z, zOK := nbtDouble(data["center_z"])
 	size, sizeOK := nbtDouble(data["size"])
 	target, targetOK := nbtDouble(data["lerp_target"])
-	ticks, ticksOK := savedFunctionAge(data["lerp_time"])
+	ticks, ticksOK := nbtCodecLong(data["lerp_time"])
 	warnBlocks, warnBlocksOK := nbtInt32(data["warning_blocks"])
 	warnTicks, warnTicksOK := nbtInt32(data["warning_time"])
 	damagePerBlock, damageOK := nbtDouble(data["damage_per_block"])

@@ -2416,6 +2416,38 @@ func nbtFloat(v any) (float32, bool) {
 	return 0, false
 }
 
+// Long codecs preserve integral NBT values. Floating point inputs truncate
+// toward zero and saturate at the signed long limits.
+func nbtCodecLong(value any) (int64, bool) {
+	var f float64
+	switch n := value.(type) {
+	case int8:
+		return int64(n), true
+	case int16:
+		return int64(n), true
+	case int32:
+		return int64(n), true
+	case int64:
+		return n, true
+	case float32:
+		f = float64(n)
+	case float64:
+		f = n
+	default:
+		return 0, false
+	}
+	if math.IsNaN(f) {
+		return 0, true
+	}
+	if f >= float64(math.MaxInt64) {
+		return math.MaxInt64, true
+	}
+	if f <= float64(math.MinInt64) {
+		return math.MinInt64, true
+	}
+	return int64(f), true
+}
+
 // NBT numeric codecs narrow long values and truncate floating point
 // numbers toward zero with Java's saturated int conversion.
 func nbtCodecInt(value any) (int32, bool) {

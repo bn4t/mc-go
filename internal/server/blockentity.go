@@ -1098,7 +1098,7 @@ func itemFromNBT(m map[string]any) ItemStack {
 		// as item commands and direct setblock inventory tags.
 		decoded.Contents, decoded.ExtraContents, decoded.Bundle = it.Contents, it.ExtraContents, it.Bundle
 		if lock, ok := comps["minecraft:lock"].(map[string]any); ok {
-			decoded.ContainerLock, _ = newItemCustomData(lock)
+			decoded.ContainerLock, _ = newContainerLockData(lock)
 		}
 		decoded.Trim = it.Trim
 		decoded.BookWritable, decoded.BookWritten = it.BookWritable, it.BookWritten

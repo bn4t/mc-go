@@ -14,7 +14,7 @@ import (
 
 // Compare the exact item bytes independently of the window revision.
 // A successful command must also produce a saved, selected held item.
-func runStorageCommandCases(t *testing.T, player string, inputs []string, digest string) {
+func runStorageCommandCases(t *testing.T, player string, inputs []string, digest string, orders ...storageWireOrder) {
 	var first []string
 	runEntityReach(t, player, func(m *entityReachProbe) {
 		t := m.t
@@ -58,7 +58,13 @@ func runStorageCommandCases(t *testing.T, player string, inputs []string, digest
 			if !ok || len(inv.Items) != 1 || after["SelectedItemSlot"] != int32(0) || body == nil || success != 1 {
 				t.Fatalf("%s got %v, slot %x, successes %d", input, inv, body, success)
 			}
-			row := fmt.Sprintf("%s\t%x\t%v\n", input, body, inv)
+			wire := fmt.Sprintf("%x", body)
+			for _, order := range orders {
+				if input == order.input && wire == order.other {
+					wire = order.first
+				}
+			}
+			row := fmt.Sprintf("%s\t%s\t%v\n", input, wire, inv)
 			if first != nil && row != first[i] {
 				t.Errorf("got %s, first server sent %s", row, first[i])
 			}
@@ -118,4 +124,125 @@ func TestWideItemContainersParity(t *testing.T) {
 		`copper_chest[container=[]]`,
 	}
 	runStorageCommandCases(t, "LongBoxSlots", inputs, "b91112d3518c539b3decd9698248dbfbb5e65df471e373f5efa6c73ba0ff6142")
+}
+
+func TestStorageLockAndLootCommandsParity(t *testing.T) {
+	inputs := []string{
+		`barrel[lock={items:"minecraft:stick"},container_loot={loot_table:"demo:table",seed:-123L}]`,
+		`barrel[lock={}]`,
+		`barrel[lock={items:"stick"}]`,
+		`barrel[lock={items:"minecraft:stick"}]`,
+		`barrel[lock={items:["stone","dirt","stone"]}]`,
+		`barrel[lock={items:[]}]`,
+		`barrel[lock={items:"#minecraft:planks"}]`,
+		`barrel[lock={count:{min:1,max:7}}]`,
+		`barrel[lock={count:2}]`,
+		`barrel[lock={items:"paper",components:{"minecraft:custom_name":"Pass"}}]`,
+		`barrel[lock={count:0,bogus:"xyz"}]`,
+		`barrel[lock={components:{damage:0}}]`,
+		`barrel[lock={components:{"minecraft:custom_name":{text:"Key",color:"red",bold:true}}}]`,
+		`barrel[container_loot={loot_table:"foo"}]`,
+		`barrel[container_loot={loot_table:"foo",seed:0}]`,
+		`barrel[container_loot={loot_table:"demo:test",seed:9223372036854775807L}]`,
+		`barrel[container_loot={loot_table:"foo",seed:7,other:1}]`,
+		`barrel[lock={items:["minecraft:stick"]}]`,
+		`barrel[lock={items:"#minecraft:logs",count:1}]`,
+		`barrel[lock={count:-5}]`,
+		`barrel[lock={items:"air"}]`,
+		`barrel[lock={x:1}]`,
+		`barrel[lock={predicates:{}}]`,
+		`barrel[container_loot={loot_table:"a",seed:7.2f}]`,
+		`barrel[container_loot={loot_table:"minecraft:foo"},lock={items:"stick"}]`,
+		`barrel[!lock]`,
+		`barrel[!container_loot]`,
+	}
+	runStorageCommandCases(t, "LockInput", inputs, "6a185ac33695d2cbd83db6d2beed3684b9c91cd4fa119cadee96b4d9972aebc1")
+}
+
+func TestStoragePredicateBoundsParity(t *testing.T) {
+	inputs := []string{
+		`barrel[lock={count:{}}]`,
+		`barrel[lock={count:{min:2,max:2}}]`,
+		`barrel[lock={count:{min:1}}]`,
+		`barrel[lock={count:{max:0}}]`,
+		`barrel[lock={count:7.2f}]`,
+		`barrel[lock={count:2147483647L}]`,
+		`barrel[lock={count:-2147483648L}]`,
+		`barrel[lock={items:"#planks"}]`,
+		`barrel[lock={components:{custom_name:"K",damage:0}}]`,
+		`barrel[lock={predicates:{damage:{damage:{min:4},durability:200}}}]`,
+		`barrel[lock={predicates:{custom_data:{a:1}}}]`,
+		`barrel[lock={items:"stick",count:{min:1,max:2},components:{custom_name:"Key"},predicates:{custom_data:{one:1}}}]`,
+		`barrel[lock={}]`,
+		`barrel[lock={components:{custom_data:{int:1}}}]`,
+		`barrel[lock={components:{custom_name:{color:"blue",text:"Key"}}}]`,
+		`barrel[container_loot={loot_table:"",seed:-1.6d}]`,
+		`barrel[container_loot={loot_table:"good",seed:1e30f}]`,
+		`barrel[container_loot={loot_table:"foo",seed:-1e30d}]`,
+		`barrel[container=[{slot:3,item:{id:"chest",components:{lock:{items:"stick"}}}}]]`,
+	}
+	runStorageCommandCases(t, "LockRanges", inputs, "a96a560c7951304d33c065daf55b90f1ef3e1ef3f4df980562804f6fbe893e53")
+}
+
+type storageWireOrder struct{ input, first, other string }
+
+func TestLockComponentValuesParity(t *testing.T) {
+	inputs := []string{
+		`barrel[lock={predicates:{custom_name:{text:"K"}}}]`,
+		`barrel[lock={predicates:{custom_data:"{k:1}"}}]`,
+		`barrel[lock={predicates:{damage:{}}}]`,
+		`barrel[lock={predicates:{damage:{durability:{}}}}]`,
+		`barrel[lock={components:{custom_data:"{k:2}"}}]`,
+		`barrel[lock={components:{unbreakable:{}}}]`,
+		`barrel[lock={items:["stone","air"]}]`,
+		`barrel[lock={items:":stick"}]`,
+		`barrel[lock={items:["stick","minecraft:stick"]}]`,
+		`barrel[lock={items:"#logs",count:0}]`,
+		`barrel[lock={count:1e30f}]`,
+		`barrel[lock={count:{min:-1e30f,max:1e30f}}]`,
+		`barrel[lock={count:{max:-1e30f}}]`,
+		`barrel[lock={count:{min:0,max:0}}]`,
+		`barrel[lock={components:{"minecraft:custom_name":{text:"Key",italic:1b},"minecraft:damage":0}}]`,
+		`barrel[lock={components:{"minecraft:custom_data":{k:1}},predicates:{"minecraft:custom_data":{b:2}}}]`,
+		`barrel[lock={predicates:{damage:{durability:0,damage:0}}}]`,
+		`barrel[lock={components:{custom_name:"Name",max_stack_size:32}}]`,
+		`barrel[lock={components:{custom_data:{k:1b}},items:"paper"}]`,
+		`barrel[lock={predicates:{custom_name:{}}}]`,
+		`barrel[lock={predicates:{custom_name:{exists:true}}}]`,
+		`barrel[lock={predicates:{custom_name:{exists:false}}}]`,
+		`barrel[lock={predicates:{custom_name:{value:"Key"}}}]`,
+		`barrel[lock={predicates:{custom_name:{value:"Key",exists:false}}}]`,
+		`barrel[lock={predicates:{custom_name:{absent:true}}}]`,
+		`barrel[lock={predicates:{custom_name:{absent:false}}}]`,
+		`barrel[lock={predicates:{custom_name:{matches:"K"}}}]`,
+		`barrel[lock={predicates:{custom_name:{equals:"K"}}}]`,
+		`barrel[lock={predicates:{custom_name:{present:true}}}]`,
+		`barrel[lock={predicates:{custom_name:{present:false}}}]`,
+		`barrel[lock={predicates:{custom_name:{min:2,max:9}}}]`,
+		`barrel[lock={predicates:{custom_name:{components:{}}}}]`,
+		`barrel[lock={predicates:{custom_name:{exact:"K"}}}]`,
+		`barrel[lock={predicates:{custom_name:{min:"1",pattern:"X"}}}]`,
+		`barrel[lock={predicates:{max_stack_size:{}}}]`,
+		`barrel[lock={predicates:{max_stack_size:{value:32}}}]`,
+		`barrel[lock={predicates:{max_stack_size:{min:1,max:99}}}]`,
+		`barrel[lock={predicates:{max_stack_size:{absent:true}}}]`,
+		`barrel[lock={components:{unbreakable:{hidden:true}}}]`,
+		`barrel[lock={predicates:{damage:{}}}]`,
+		`barrel[lock={count:1,items:"stick",predicates:{custom_name:{}}}]`,
+		`barrel[lock={predicates:{custom_data:{test:2}},components:{custom_name:"Key"}}]`,
+		`barrel[lock={components:{custom_name:"Key"},predicates:{custom_name:{}}}]`,
+		`barrel[lock={predicates:{custom_name:{},max_stack_size:{}}}]`,
+		`barrel[lock={items:"#minecraft:logs",predicates:{custom_data:{foo:1}}}]`,
+		`barrel[lock={components:{unbreakable:{},damage:0}}]`,
+		`barrel[lock={components:{custom_name:"K",damage:0},count:3,items:"stick"}]`,
+	}
+	// Both keys occupy the same NBT hash bucket. Separate vanilla JVMs
+	// produced these two permutations. Admit only the measured full slot
+	// bodies for this input and keep the owner query in the digest.
+	order := storageWireOrder{
+		input: `barrel[lock={components:{unbreakable:{},damage:0}}]`,
+		first: "01e90a01004f0a0a000a636f6d706f6e656e74730a00156d696e6563726166743a756e627265616b61626c65000300106d696e6563726166743a64616d616765000000000000",
+		other: "01e90a01004f0a0a000a636f6d706f6e656e74730300106d696e6563726166743a64616d616765000000000a00156d696e6563726166743a756e627265616b61626c65000000",
+	}
+	runStorageCommandCases(t, "KeyDetails", inputs, "5b6b2e2aa3d801fba4fef6133ec8bba0b39560bd36a05e2851b98579f432a9b9", order)
 }

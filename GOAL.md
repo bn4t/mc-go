@@ -273,7 +273,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestCrafterWireParity` verifies the opening acknowledgment and
       all ten initial settings before toggling a slot.
       `TestPickPlaceStorageParity` follows 38 picks through hand placement.
-      `TestStoragePlacementOverridesParity` checks 13 further item inputs.
+      `TestStoragePlacementOverridesParity` checks 15 further item inputs.
+      Six storage command tests cover 93 valid and 56 rejected edits
+      involving locks, item predicates, component removals and pending loot.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
       five pending hopper records through repeated picks and hand use.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
@@ -37386,3 +37388,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestStoragePresenceLocksParity` and `TestStorageKeyLimitsParity` exercise ten locks with an empty hand and 27 held items. They check the menu or denial, the second client's sound and each use acknowledgment. `TestItemDefaultMembership` pins 19,356 assignments across 1,537 items and 59 component types. `TestContainerLockComponentPresence` checks explicit removals.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The generated ranges describe presence. They do not supply default component payloads. Other specialized predicate types remain partial.
+
+## Slice — Lock and pending loot components on item commands (2026-12-26)
+
+- **Measured** 26.2 accepted item tags, singleton and repeated item IDs, styled key names, count ranges, empty predicates and signed loot seeds. Invalid references, malformed field values and duplicate components returned distinct diagnostics. Two vanilla runs emitted the two possible orders of damage and unbreakable in a single lock compound.
+- **Implemented** Command parsing validates lock and loot inputs before changing inventory. Nested items see the same pack tags. Text keys retain their measured order. Loot seeds share the saved clock and scheduled function conversion for truncation and overflow. Block data loading retains its separate partial recovery behavior.
+- **Pinned** `TestStorageLockAndLootCommandsParity`, `TestStoragePredicateBoundsParity` and `TestLockComponentValuesParity` check 93 successful inputs. Only the one compound with the measured ordering variation allows two exact slot bodies. `TestStoragePredicateRejectionParity`, `TestStorageLockFieldRejectionParity` and `TestLockComponentErrorsParity` compare the feedback, cursors and unchanged hand for 56 failures. Two further placements cover a high slot and a locked barrel with a negative seed.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Specialized predicates, combinations of malformed fields and command hover contents remain partial.

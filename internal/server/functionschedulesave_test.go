@@ -80,12 +80,12 @@ func TestSavedFunctionAgeUsesNativeLongConversion(t *testing.T) {
 		input any
 		want  int64
 	}{{int64(math.MaxInt64), math.MaxInt64}, {float64(1.9), 1}, {float64(-1.9), -1}, {math.Inf(1), math.MaxInt64}, {math.Inf(-1), math.MinInt64}, {math.NaN(), 0}} {
-		got, ok := savedFunctionAge(c.input)
+		got, ok := nbtCodecLong(c.input)
 		if !ok || got != c.want {
 			t.Errorf("%v =>%d,%v want%d", c.input, got, ok, c.want)
 		}
 	}
-	if _, ok := savedFunctionAge("12"); ok {
+	if _, ok := nbtCodecLong("12"); ok {
 		t.Fatal("string accepted as number")
 	}
 }

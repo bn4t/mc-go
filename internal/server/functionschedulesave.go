@@ -1,7 +1,6 @@
 package server
 
 import (
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -77,7 +76,7 @@ func (s *Server) restoreFunctionSchedule(root any) {
 		if !ok {
 			continue
 		}
-		age, ok := savedFunctionAge(m["trigger_time"])
+		age, ok := nbtCodecLong(m["trigger_time"])
 		if !ok {
 			continue
 		}
@@ -114,34 +113,4 @@ func (s *Server) restoreFunctionSchedule(root any) {
 		s.functionScheduleSerial++
 		s.functionSchedule = append(s.functionSchedule, scheduledFunction{name: name, target: target, callbackType: kind, age: age, serial: s.functionScheduleSerial})
 	}
-}
-
-func savedFunctionAge(value any) (int64, bool) {
-	var f float64
-	switch n := value.(type) {
-	case int8:
-		return int64(n), true
-	case int16:
-		return int64(n), true
-	case int32:
-		return int64(n), true
-	case int64:
-		return n, true
-	case float32:
-		f = float64(n)
-	case float64:
-		f = n
-	default:
-		return 0, false
-	}
-	if math.IsNaN(f) {
-		return 0, true
-	}
-	if f >= float64(math.MaxInt64) {
-		return math.MaxInt64, true
-	}
-	if f <= float64(math.MinInt64) {
-		return math.MinInt64, true
-	}
-	return int64(f), true
 }

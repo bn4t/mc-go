@@ -10,7 +10,7 @@ import (
 
 // The item template codec bounds count first. Its effective stack
 // limit is checked separately after decoding the component patch.
-func parseContainerItem(tag *snbtTag) (ItemStack, string) {
+func parseContainerItem(s *Server, tag *snbtTag) (ItemStack, string) {
 	var child ItemStack
 	var fields map[string]any
 	var name string
@@ -48,7 +48,7 @@ func parseContainerItem(tag *snbtTag) (ItemStack, string) {
 			}
 			parts = append(parts, part)
 		}
-		patch, _, valid := parseItemPatch(strings.Join(parts, ","), 0)
+		patch, _, valid := parseItemPatchFor(s, strings.Join(parts, ","), 0)
 		if !valid {
 			return child, "Invalid item components"
 		}

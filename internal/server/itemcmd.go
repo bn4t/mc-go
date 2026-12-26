@@ -1147,7 +1147,7 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 	}
 	var patch ItemStack
 	if hasPatch {
-		st, r, ok := parseItemPatch(patchTok, itemTok)
+		st, r, ok := parseItemPatchFor(s, patchTok, itemTok)
 		if !ok {
 			// A patch-relative cursor follows the item ID and opening '['.
 			if r.fail != nil && r.fail.off > 0 {
@@ -1233,9 +1233,15 @@ func itemEnchantmentMap(tag *snbtTag) (string, bool) {
 // unknown-component error does rather than dropping the component and
 // silently shipping a plainer item.
 func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
+	return parseItemPatchFor(nil, patch, tokNum)
+}
+
+// Item commands resolve tag predicates against the active packs. Decoders
+// without a running server use the built-in registry and item tags.
+func parseItemPatchFor(s *Server, patch string, tokNum int) (ItemStack, reply, bool) {
 	var it ItemStack
 	seenBlockEntity, seenRepairCost := false, false
-	seenLimits := make(map[string]bool)
+	seenSingleton := make(map[string]bool)
 	entryOffset := 0
 	entries := splitComponents(patch)
 	for _, entry := range entries {
@@ -1258,11 +1264,11 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			seenBlockEntity = true
 		}
 		switch component {
-		case "max_stack_size", "max_damage", "damage", "unbreakable":
-			if seenLimits[component] {
+		case "max_stack_size", "max_damage", "damage", "unbreakable", "container", "container_loot", "lock":
+			if seenSingleton[component] {
 				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:"+component)), false
 			}
-			seenLimits[component] = true
+			seenSingleton[component] = true
 		}
 		if component == "repair_cost" {
 			if seenRepairCost {
@@ -1322,6 +1328,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				it.TropicalPatternColor = ""
 			case "block_state":
 				it.BlockState = ""
+			case "lock":
+				it.ContainerLock = ""
 			case "container_loot":
 				it.LootTable, it.LootSeed = "", 0
 			case "container":
@@ -1679,7 +1687,7 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				if slot < 0 || slot >= itemContainerSize {
 					return malformed("Value " + strconv.Itoa(int(slot)) + " outside of range [0:255]")
 				}
-				child, problem := parseContainerItem(entry.vals["item"])
+				child, problem := parseContainerItem(s, entry.vals["item"])
 				if problem != "" {
 					return malformed(problem)
 				}
@@ -1689,27 +1697,18 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				}
 				it.putContained(int(slot), child)
 			}
-		case "container_loot":
-			// SeededContainerLoot{loot_table, seed}: the table id is
-			// required, the seed optional (defaults to 0).
-			if vtag.kind != snbtCompound {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-			}
-			lt, ok := vtag.vals["loot_table"]
-			if !ok || lt.kind != snbtString {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-			}
-			it.LootTable = lt.str
-			it.LootSeed = 0
-			if sd, ok := vtag.vals["seed"]; ok {
-				if sd.kind != snbtNumber {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+		case "lock", "container_loot":
+			var problem string
+			if component == "lock" {
+				if s == nil {
+					s = new(Server)
 				}
-				n, err := strconv.ParseInt(strings.TrimRight(sd.num, "bBsSiIlLfFdD"), 10, 64)
-				if err != nil {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-				}
-				it.LootSeed = n
+				it.ContainerLock, problem = s.commandContainerLock(vtag)
+			} else {
+				it.LootTable, it.LootSeed, problem = commandContainerLoot(vtag)
+			}
+			if problem != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:"+component, problem), false
 			}
 		case "ominous_bottle_amplifier":
 			// A bare int 0-4 (the codec bounds it — out of range is a

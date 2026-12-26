@@ -1085,7 +1085,7 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 			return fmt.Errorf("slot: invalid storage compound")
 		}
 		if typ == compLock {
-			it.ContainerLock, err = newItemCustomData(fields)
+			it.ContainerLock, err = newContainerLockData(fields)
 			return err
 		}
 		table, ok := fields["loot_table"].(string)
@@ -1095,7 +1095,7 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 		}
 		it.LootTable = id
 		if raw, present := fields["seed"]; present {
-			seed, ok := nbtNumber(raw)
+			seed, ok := nbtCodecLong(raw)
 			if !ok {
 				return fmt.Errorf("slot: invalid loot seed")
 			}

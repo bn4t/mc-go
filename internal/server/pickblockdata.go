@@ -35,7 +35,7 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, state world.Blo
 		fields = defaultPickFields(kind, state)
 	}
 	if lock, ok := fields["lock"].(map[string]any); ok {
-		stack.ContainerLock, _ = newItemCustomData(lock)
+		stack.ContainerLock, _ = newContainerLockData(lock)
 	}
 	if table, ok := fields["LootTable"].(string); ok && table != "" {
 		stack.LootTable, _ = jigsawIdentifier(table)

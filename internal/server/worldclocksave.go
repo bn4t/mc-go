@@ -41,7 +41,7 @@ func readWorldClock(value any) (int64, worldClockState, bool) {
 		return 0, worldClockState{}, false
 	}
 	// DFU's LONG narrowing is shared with the scheduled-event codec.
-	total, ok := savedFunctionAge(fields["total_ticks"])
+	total, ok := nbtCodecLong(fields["total_ticks"])
 	if !ok {
 		return 0, worldClockState{}, false
 	}

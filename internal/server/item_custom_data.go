@@ -16,8 +16,17 @@ const itemCustomDataComponent = "minecraft:custom_data"
 type itemCustomData string
 
 func newItemCustomData(compound map[string]any) (itemCustomData, error) {
+	return orderedItemCustomData(compound, nil)
+}
+
+// Component text precedes style flags when their NBT keys collide.
+func newContainerLockData(fields map[string]any) (itemCustomData, error) {
+	return orderedItemCustomData(fields, nameComponentSeq)
+}
+
+func orderedItemCustomData(compound map[string]any, order []string) (itemCustomData, error) {
 	var body bytes.Buffer
-	if err := nbt.WriteUnnamed(&body, compound); err != nil {
+	if err := nbt.WriteUnnamedSeq(&body, compound, order); err != nil {
 		return "", err
 	}
 	return itemCustomData(base64.StdEncoding.EncodeToString(body.Bytes())), nil
