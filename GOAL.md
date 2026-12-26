@@ -269,6 +269,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       lock and loot compounds, including signed long seeds.
       `TestPickMachineFieldsParity` covers 30 tagged machine edits
       and repeated picks, including replacement at the same position.
+      `TestPickPlaceStorageParity` follows 38 picks through hand placement.
+      `TestStoragePlacementOverridesParity` checks 13 further item inputs.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
       including NaN payloads. `TestStructurePacketActionsParity` covers
       all action and mode pairs, placement and corner scans.
@@ -37315,3 +37317,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickMachineFieldsParity` checks 30 edits with first and repeated picks, including an occupied slot, out-of-range indices, mixed numeric widths and pending loot. `TestMachineTagReplacement` compares a restored record. `TestMachineBrewResumesAfterRestore` runs an in-progress brew through completion.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The paired tests freeze world time for the command and pick observations. They do not establish full running-machine or power timing parity.
+
+## Slice — Hand placement of copied storage blocks and machine settings (2026-12-26)
+
+- **Measured** With identical source and picked item digests on both servers, 34 of 38 Go placements lost fields. 26.2 first loaded a matching block entity, then replaced its inventory, name and lock from item components. It ignored smoker data on a furnace and preserved a crafter’s disabled bit when an item component later filled that slot.
+- **Implemented** Hand placement limits typed data to the matching storage or machine, uses the actual coordinates, and applies the item components in order. Occupied slots above the receiving inventory’s capacity are discarded. Pending loot stays sealed.
+- **Pinned** `TestPickPlaceStorageParity` checks 38 source records and pick bytes, removes each source, places the item with a numbered acknowledgment and compares the new block and creative inventory. The source and pick digest is `e6f852e0515b50b4de1f756ef0e6074aa18f32dcbd558d2107f7fa1f180caf3f`. `TestStoragePlacementOverridesParity` checks 13 additional held stacks and expected fields. `TestStoragePlacementBoundToDestination` rejects a forged target and an unrelated type.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The placement probes use a frozen world. Direct command inputs for lock and slot 27 failed during setup on Go and remain separate component parser gaps. Pending hopper loot and special block entities require separate coverage.

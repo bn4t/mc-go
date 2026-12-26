@@ -626,6 +626,7 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		s.setBlockAndBroadcast(sess.getName(), above, repl)
 	}
 	s.setBlockAndBroadcast(sess.getName(), target, blk)
+	placedStorage := false
 	if bstate(d.w.GetBlock(target)) == bstate(blk) {
 		// updateBlockStateFromTag: the stack's block_state component
 		// rewrites the placed state (flag 2).
@@ -633,6 +634,9 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 			s.setBlockAndBroadcast(sess.getName(), target, nb)
 		}
 		blk = d.w.GetBlock(target)
+		if native {
+			placedStorage = s.applyPlacedStorage(d, target, blk, held)
+		}
 		if isBlockNamed(blk, "player_head") {
 			s.storePlayerHeadSound(d, target, held.NoteBlockSound, held.NoteBlockSound != "")
 		}
@@ -718,14 +722,14 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 	}
 	// BlockItem.place → Nameable.setCustomName: a stack with
 	// minecraft:custom_name names the block entity it creates.
-	if held, _ := sess.stackForHand(hand); held.Name != "" {
+	if !placedStorage && held.Name != "" {
 		restoreContainerName(d, target, componentNBTValue(held.Name, held.NameComp))
 	}
 	// A shulker box placed out of a stack that came with contents (it
 	// was broken with items inside) restores them, so the box keeps its
 	// contents across a move. container_loot re-arms the same way.
-	if isShulkerBoxBlock(blk) {
-		if held, _ := sess.stackForHand(hand); held.Contents != nil || held.LootTable != "" {
+	if !native && isShulkerBoxBlock(blk) {
+		if held.Contents != nil || held.LootTable != "" {
 			if c := s.containerAt(sess.dimension(), target); c != nil {
 				sess.dimension().containers.mu.Lock()
 				if held.Contents != nil {

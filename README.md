@@ -501,8 +501,10 @@ Selected blocks also copy lock predicates and pending loot without
 opening the container. The creative slot packet accepts both components.
 Tagged brewing stands, crafters and comparators keep their settings
 when picked. A tagged replacement clears omitted settings, including
-slot locks and timers. Hopper loot, special block records and placing
-copied data still have partial coverage.
+slot locks and timers. Hand placement restores copied inventories,
+lock predicates, pending loot and supported machine settings. The
+inventory is limited to the destination size. Hopper loot and special
+block records still have partial coverage.
 
 With a chest open, picking an item refreshes the player inventory
 first. The chest screen then receives any changes to its player rows
