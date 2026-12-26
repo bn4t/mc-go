@@ -89,6 +89,7 @@ func (s *Server) beginJavaReconfiguration(name string, automatic, resetChat bool
 		sess.sentMu.Unlock()
 		sess.trackMu.Lock()
 		sess.trackedEnts = nil
+		sess.trackedBars = nil
 		sess.lastTrackSect = [3]int{}
 		sess.trackMu.Unlock()
 		s.savedPlayersMu.Lock()

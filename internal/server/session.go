@@ -96,6 +96,7 @@ type Session struct {
 	// last-evaluated 16-block section (vanilla's movedPlayers branch).
 	trackMu       sync.Mutex
 	trackedEnts   map[int32]struct{}
+	trackedBars   map[int32][16]byte
 	lastTrackSect [3]int
 	// Simulation-owned entity ID and exact last position sent by the body tracker.
 	// An entity ID of zero disables relative player movement.

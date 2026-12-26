@@ -5108,6 +5108,9 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 		if ambName == "wandering_trader" && s.traderDespawn(e) {
 			continue
 		}
+		if e.witherBar != nil {
+			s.tickWitherBar(e)
+		}
 		// Zombification is an AI timer even when the rider cannot
 		// navigate independently. NoAI pauses both the increment and reset.
 		if !e.NoAI && s.overworldZombificationTick(e, ambName) {

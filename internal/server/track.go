@@ -296,17 +296,24 @@ func (sess *Session) tracksEntity(id int32) bool {
 	return ok
 }
 
-// setTracked writes one entity id's pairing state.
+// Removing a pairing retires the associated boss bar before the body.
+// The entity itself may already be gone. Enqueue outside trackMu.
 func (sess *Session) setTracked(id int32, on bool) {
 	sess.trackMu.Lock()
-	defer sess.trackMu.Unlock()
-	if sess.trackedEnts == nil {
-		sess.trackedEnts = make(map[int32]struct{})
-	}
 	if on {
+		if sess.trackedEnts == nil {
+			sess.trackedEnts = make(map[int32]struct{})
+		}
 		sess.trackedEnts[id] = struct{}{}
-	} else {
-		delete(sess.trackedEnts, id)
+		sess.trackMu.Unlock()
+		return
+	}
+	delete(sess.trackedEnts, id)
+	bar, drop := sess.trackedBars[id]
+	delete(sess.trackedBars, id)
+	sess.trackMu.Unlock()
+	if drop {
+		_ = sess.write(sess.ids().PlayBossEvent, bossbarEvent(bar, 1, nil))
 	}
 }
 

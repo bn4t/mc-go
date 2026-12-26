@@ -503,9 +503,9 @@ func (s *Server) bossbarSetPlayers(b *bossBar, want map[[16]byte]bool) {
 			uuid := sess.getUUID()
 			switch {
 			case b.players[uuid] && !want[uuid]:
-				_ = sess.write(sess.ids().PlayBossEvent, bossbarEvent(b, 1, nil))
+				_ = sess.write(sess.ids().PlayBossEvent, bossbarEvent(b.uuid, 1, nil))
 			case !b.players[uuid] && want[uuid]:
-				_ = sess.write(sess.ids().PlayBossEvent, bossbarEvent(b, 0, s.bossbarAddPayload(b)))
+				_ = sess.write(sess.ids().PlayBossEvent, bossbarEvent(b.uuid, 0, s.bossbarAddPayload(b)))
 			}
 		}
 	}
@@ -515,7 +515,7 @@ func (s *Server) bossbarSetPlayers(b *bossBar, want map[[16]byte]bool) {
 // bossbarSend emits a boss_event with the given op to each online member.
 func (s *Server) bossbarSend(b *bossBar, op int32, payload []byte) {
 	for _, sess := range s.bossbarOnlinePlayers(b) {
-		_ = sess.write(sess.ids().PlayBossEvent, bossbarEvent(b, op, payload))
+		_ = sess.write(sess.ids().PlayBossEvent, bossbarEvent(b.uuid, op, payload))
 	}
 }
 
@@ -523,7 +523,7 @@ func (s *Server) sendBossbarSnapshot(sess *Session) error {
 	for _, id := range s.bossbarOrder {
 		b := s.bossbars[id]
 		if b.visible && b.players[sess.getUUID()] {
-			if err := sess.write(sess.ids().PlayBossEvent, bossbarEvent(b, 0, s.bossbarAddPayload(b))); err != nil {
+			if err := sess.write(sess.ids().PlayBossEvent, bossbarEvent(b.uuid, 0, s.bossbarAddPayload(b))); err != nil {
 				return err
 			}
 		}
@@ -532,9 +532,9 @@ func (s *Server) sendBossbarSnapshot(sess *Session) error {
 }
 
 // bossbarEvent writes [uuid][op][payload].
-func bossbarEvent(b *bossBar, op int32, payload []byte) []byte {
+func bossbarEvent(uuid [16]byte, op int32, payload []byte) []byte {
 	var p protocol.Buffer
-	p.UUID(b.uuid)
+	p.UUID(uuid)
 	p.VarInt(op)
 	p.Raw(payload)
 	return p.Bytes()
@@ -543,12 +543,16 @@ func bossbarEvent(b *bossBar, op int32, payload []byte) []byte {
 // bossbarAddPayload is the op-0 body: name, progress, color, style,
 // property flags.
 func (s *Server) bossbarAddPayload(b *bossBar) []byte {
+	return bossbarAppearance(componentBytes(b.name), b.progress(), bossBarColors[b.color].idx, bossBarStyles[b.style], b.flags)
+}
+
+func bossbarAppearance(title []byte, progress float32, color, style int32, flags byte) []byte {
 	var p protocol.Buffer
-	p.Raw(componentBytes(b.name))
-	p.Float(b.progress())
-	p.VarInt(bossBarColors[b.color].idx)
-	p.VarInt(bossBarStyles[b.style])
-	p.Byte(b.flags)
+	p.Raw(title)
+	p.Float(progress)
+	p.VarInt(color)
+	p.VarInt(style)
+	p.Byte(flags)
 	return p.Bytes()
 }
 

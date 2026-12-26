@@ -2166,6 +2166,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.metaSent.asFlags = encodeArmorStandFlags(e)
 	}
 	if prevName != e.CustomName {
+		if e.witherBar != nil {
+			s.sendWitherBar(e, 3, entityDisplayName(e).content())
+		}
 		b.Byte(2)
 		b.Byte(6) // optional component serializer
 		if e.CustomName == "" {

@@ -1562,6 +1562,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 	s.entities.Update(sess.entityID.Load(), x, y, z, yaw, pitch, false)
 	sess.trackMu.Lock()
 	sess.trackedEnts = nil
+	sess.trackedBars = nil
 	sess.trackMu.Unlock()
 	sendArrival()
 	sendInventoryAndAnchorSound()

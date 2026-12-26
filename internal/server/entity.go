@@ -1197,9 +1197,10 @@ type Entity struct {
 	fishing *fishBobber
 	// crystal is non-nil on an end_crystal (endcrystal.go), dragon on
 	// an ender_dragon (enderdragon.go).
-	crystal  *endCrystal
-	dragon   *enderDragon
-	Grounded bool
+	crystal   *endCrystal
+	dragon    *enderDragon
+	witherBar *witherBossBar
+	Grounded  bool
 	// FallDist is Entity.fallDistance for mobs: the accumulated
 	// downward travel since the last landing, consumed by
 	// mobFallDamage.
@@ -1248,6 +1249,9 @@ func (m *Manager) Spawn(e *Entity) *Entity {
 	e.ID = m.nextID.Add(1) - 1
 	if e.UUID == ([16]byte{}) {
 		e.UUID = randomUUID()
+	}
+	if e.Type == mustEntityType("wither") {
+		e.witherBar = &witherBossBar{id: randomUUID(), progress: 1}
 	}
 	if name, _ := EntityTypeName(e.Type); name == "item" && e.ItemHP == 0 {
 		e.ItemHP = 5
@@ -2427,6 +2431,9 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 	}
 	if err := sess.write(sess.ids().PlayBundleDelimiter, nil); err != nil && first == nil {
 		first = err
+	}
+	if e.witherBar != nil && first == nil {
+		return sess.trackWitherBar(e)
 	}
 	return first
 }

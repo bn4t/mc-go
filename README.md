@@ -96,6 +96,9 @@ it. A zero receive range also withdraws the player's own marker.
 The team display name, prefix and suffix accept styled chat components. Command
 storage also survives native world saves and restarts by namespace. Custom
 bossbars retain their settings and assigned players across native restarts.
+A Wither's purple bar follows each viewer's tracking range and dimension.
+Its title reflects name changes immediately. With AI enabled its progress
+follows health on the next entity tick.
 A native world starts with a saved random sequence file. Named `/random`
 draws mark it for saving. A reset changes the live generator or defaults
 immediately. A save includes the reset only if a draw from any named
