@@ -286,7 +286,10 @@ inactive fire counters and stationary fire/soul-fire warmup have native
 comparisons. Fixed-position powder freezing distinguishes supported contact from
 travel into a new powder row; mixed hazards and swept paths remain partial. Creeper ignition, signed fuse/radius values and live fuse
 edits preserve measured packet and countdown behavior. An observer placed
-within five blocks checks both ignition sounds. Creeper restart checks
+within five blocks checks both ignition sounds.
+`TestCreeperSwellParity` checks the stop during the fuse and then a
+separate escape from an armed creeper. It starts each countdown on the
+observed swell flag. Creeper restart checks
 cover saved flags and transient swell, including native readback of Go entity
 exports. Nonplayer scale changes
 refresh physical bounds on living frames, with measured collision adjustment and

@@ -507,6 +507,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       covers pairing, changes, resets and late observers. Creeper ignition now
       has selected-hand cost, a nearby observer’s sound receipts and independent
       metadata-flag controls.
+      `TestCreeperSwellParity` checks a six-block approach and blast,
+      then arming and defusing on an 18-block escape.
       `TestMobFallAttributesParity` checks suspended zombies before release
       and their health after landing on stone, hay and honey.
       `TestMobLandingParticlesParity` checks 45 bodies, including particles
@@ -36902,3 +36904,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSummonedVehiclePassengerParity` binds 39 adds and 78 list packets to IDs, types and UUIDs. It compares all 13 complete passenger replies and walks each pair of links in both directions. `TestVehicleAsSummonedPassenger` checks duplicate rejection and pending lists. `TestVehicleRiderNativeHandoff` verifies a cow carrying a chest minecart carrying a sheep in both native regions and live queries. Go changed seven emeralds to eleven, changed the sheep's color from six to twelve, added a second group and returned both to vanilla.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The first copy contained 37 files and the return contained 38. The fixtures set a deterministic egg timer on chickens. A separate probe found that Go retains an irrelevant egg timer on vehicles. Other special riders, invalid fields and motion after admission remain open.
+
+## Slice — A measured fuse window for the creeper chase (2026-12-26)
+
+- **Measured** The earlier test sampled a distance of 4.10 blocks on vanilla, then missed the stop during the fuse. A retry on Go missed the player's position. A stepped comparison showed the official server still chasing after 24 ticks and the creeper still alive at tick 66. Arming was visible at tick 51 on that run. The Go arm arrived by tick 30.
+- **Implemented** Wait for the destination columns and a ticking item. Start the fuse checks from metadata index 16 on the tracked creeper. Read its position twice during the fuse and decode the explosion position and power. For the second approach, teleport the player after 15 further ticks and follow the tracker for another 42. No gameplay changes.
+- **Pinned** `TestCreeperSwellParity` retains the 2.0 to 3.4 block stop interval, health strictly between zero and four after the blast and full health after the escape. It also requires one explosion, an absent first target and a surviving second target with a positive then negative swell direction.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The first stepped test observed health 1.100596 on vanilla and 3.108793 on Go, with stationary distances about 2.70 and 2.98. Both satisfy the original bounds. Exact approach trajectories and resulting damage remain open.
