@@ -468,6 +468,12 @@ text, when tracking begins or the data changes. If a command exceeds
 with a short preview. A region save writes an empty string for that
 field. An operator can still replace the live command.
 
+Jigsaw edits send a block update and the new fields even for a repeated
+value. Operator queries preserve the field order seen by a tracking
+client. Generation uses the controller's facing and the selected pool
+and anchor. The single-block template comparison covers all six
+directions, retained jigsaws and their final blocks.
+
 Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions
 with native templates, jigsaw editor/generation, test-block editors and

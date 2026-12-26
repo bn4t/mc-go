@@ -245,6 +245,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       fields and verifies that shorter edits restore tag queries.
       `TestIdentifierNamespaceParity` checks the two-dot namespace
       across nine fields in seven Play packets.
+      `TestJigsawPacketParity` verifies exact query and update bytes.
+      `TestJigsawGeneratePacketParity` checks all six fronts, retained
+      anchors and final blocks in a single-cell template.
       Structure, jigsaw, test-block
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
@@ -37208,3 +37211,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestIdentifierNamespaceParity` checks 41 cases per server with nine typed disconnects and 32 following gameplay receipts. `TestJavaIdentifierNamespaces` checks validation and canonicalization. `TestJigsawEditorDecodeAndDefaults` now requires a decode error for the two-dot namespace. Its old assertion expected a successful decode with an empty value.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire comparison covers Play. Filesystem containment, native record fallback, Login and Configuration keep separate tests.
+
+## Slice — jigsaw editor updates and generation controls (2026-12-26)
+
+- **Measured** The 26.2 server sends a state update followed by block entity type 31, even for a repeated edit. Both the update tag and the operator query give four colliding keys in the order `name`, `pool`, `final_state`, `placement_priority`. Go returned the same values with a different order. An unparsed final state of 65,535 modified UTF-8 bytes works. One further byte produces an encoding disconnect after the state change. A one-cell template generated state 2338 with keep off and 21732 for nonzero keep bytes. An upward-facing controller can occupy the generated cell itself.
+- **Implemented** Preserve the measured field order in both jigsaw writers. Share position-filtered state and block entity capture and the terminal encoding check with the test-block comparison. Install a one-cell native template and a single-entry folder pool on both targets for deterministic generation.
+- **Pinned** `TestJigsawPacketFieldOrder` compares the two serialized tags with a captured blank edit. `TestJigsawPacketParity` checks ten edits, including a 163,989-byte update. `TestJigsawPermissionParity` checks eleven requests. `TestJigsawFinalStateLimitParity` crosses the NBT boundary on a tracked block. The two framing comparisons check 42 editor and ten generation bodies. `TestJigsawGeneratePacketParity` checks 26 requests covering six directions, signed depth limits, distinct keep bytes, all game modes, operator levels, missing targets and the final positive control. It verifies the controller after each non-overlapping placement.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Set Jigsaw Block and Jigsaw Generate are checked for protocol 776. The inventory records 180 checked and 76 partial rows. Larger recursive pools, terrain processors and arbitrary imported templates need separate coverage.

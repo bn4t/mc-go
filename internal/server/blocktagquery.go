@@ -23,7 +23,11 @@ func (s *Server) blockQueryTag(d *dimension, pos world.Pos) ([]byte, error) {
 		fields[key] = value
 	}
 	var encoded bytes.Buffer
-	if err := nbt.WriteUnnamed(&encoded, fields); err != nil {
+	var order []string
+	if saved["id"] == jigsawEntityID {
+		order = jigsawFieldOrder
+	}
+	if err := nbt.WriteUnnamedSeq(&encoded, fields, order); err != nil {
 		return nil, err
 	}
 	return encoded.Bytes(), nil

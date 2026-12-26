@@ -3,6 +3,7 @@
 package blackbox
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"mc-go/conformance"
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -91,6 +93,11 @@ type editorActor struct {
 
 func runEditorPermissions(t *testing.T, run func(*entityReachProbe, []editorActor)) {
 	t.Helper()
+	runEditorWorld(t, nil, "", run)
+}
+
+func runEditorWorld(t *testing.T, files map[string]string, worldDir string, run func(*entityReachProbe, []editorActor)) {
+	t.Helper()
 	levels := []struct {
 		name  string
 		level int
@@ -101,7 +108,14 @@ func runEditorPermissions(t *testing.T, run func(*entityReachProbe, []editorActo
 			ops = append(ops, fmt.Sprintf(`{"uuid":"%s","name":"%s","level":%d,"bypassesPlayerLimit":false}`, server.DashUUID(server.OfflineUUID(v.name)), v.name, v.level))
 		}
 	}
-	targets := requireBlackboxFiles(t, map[string]string{"gamemode": "creative", "view-distance": "2", "simulation-distance": "2"}, map[string]string{"ops.json": "[" + strings.Join(ops, ",") + "]"}, func(s *server.Server) {
+	if files == nil {
+		files = make(map[string]string)
+	}
+	files["ops.json"] = "[" + strings.Join(ops, ",") + "]"
+	targets := requireBlackboxFiles(t, map[string]string{"gamemode": "creative", "view-distance": "2", "simulation-distance": "2"}, files, func(s *server.Server) {
+		if worldDir != "" {
+			s.WorldDir = worldDir
+		}
 		s.GameMode = server.GameModeCreative
 		s.OpsRequired = true
 		for _, v := range levels {
@@ -134,4 +148,85 @@ func runEditorPermissions(t *testing.T, run func(*entityReachProbe, []editorActo
 			d.expectAge(age)
 		})
 	}
+}
+
+// A committed edit emits both packets even for a duplicate value. Keep
+// all gameplay observations active through the subsequent player frames.
+type editorBlockOutput struct {
+	pos     [3]int32
+	packets []conformance.Packet
+}
+
+func (o *editorBlockOutput) observer(t *testing.T) func(conformance.Packet) {
+	return func(p conformance.Packet) {
+		switch p.ID {
+		case server.IDPlayBlockEntityData:
+			x, y, z, err := protocol.NewPacketReader(p.Data).Position()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if [3]int32{x, y, z} != o.pos {
+				return
+			}
+		case server.IDPlayBlockUpdateCB, server.LatestVersion().IDs.PlaySectionBlocksUpdate:
+			if len(appendNoteUseUpdate(t, nil, p, o.pos)) == 0 {
+				return
+			}
+		default:
+			return
+		}
+		o.packets = append(o.packets, p)
+	}
+}
+
+func (o *editorBlockOutput) checkPair(t *testing.T, kind string, stateID, entityID int32, fields map[string]any, order []string, changed bool) {
+	t.Helper()
+	pkts := o.packets
+	o.packets = nil
+	if !changed {
+		if len(pkts) != 0 {
+			t.Fatalf("silent edit produced %d packets", len(pkts))
+		}
+		return
+	}
+	if len(pkts) != 2 || pkts[0].ID != server.IDPlayBlockUpdateCB || pkts[1].ID != server.IDPlayBlockEntityData {
+		t.Fatalf("%s edit produced %d packets without the expected state and data pair", kind, len(pkts))
+	}
+	var state, data protocol.Buffer
+	state.Position(o.pos[0], o.pos[1], o.pos[2])
+	state.VarInt(stateID)
+	data.Position(o.pos[0], o.pos[1], o.pos[2])
+	data.VarInt(entityID)
+	var value bytes.Buffer
+	if err := nbt.WriteUnnamedSeq(&value, fields, order); err != nil {
+		t.Fatal(err)
+	}
+	data.Raw(value.Bytes())
+	if !bytes.Equal(pkts[0].Data, state.Bytes()) || !bytes.Equal(pkts[1].Data, data.Bytes()) {
+		t.Fatalf("%s state %x want %x, data %d bytes want %d", kind, pkts[0].Data, state.Bytes(), len(pkts[1].Data), len(data.Bytes()))
+	}
+}
+
+func (o *editorBlockOutput) checkEncodingDisconnect(a *entityReachProbe, stateID int32) {
+	t := a.t
+
+	const packet = "block_entity_data"
+	t.Helper()
+	watch := o.observer(t)
+	p, err := a.client.WaitPacket(a.ctx, func(p conformance.Packet) bool {
+		watch(p)
+		return p.ID == server.IDPlayDisconnect || p.ID == server.IDPlayTagQueryCB || p.ID == server.IDPlayBlockEntityData && len(o.packets) > 0
+	})
+	if err != nil || p.ID != server.IDPlayDisconnect {
+		t.Fatalf("%s disconnect got %#x, %v", packet, p.ID, err)
+	}
+	assertPlayDecodeDetail(t, a.ctx, a.client, p, "Internal Exception: io.netty.handler.codec.EncoderException: Failed to encode packet 'clientbound/minecraft:"+packet+"'")
+	var state protocol.Buffer
+	state.Position(o.pos[0], o.pos[1], o.pos[2])
+	state.VarInt(stateID)
+	if len(o.packets) != 1 || o.packets[0].ID != server.IDPlayBlockUpdateCB || !bytes.Equal(o.packets[0].Data, state.Bytes()) {
+		t.Fatalf("expected only the updated state, got %d packets", len(o.packets))
+	}
+	o.packets = nil
+
 }

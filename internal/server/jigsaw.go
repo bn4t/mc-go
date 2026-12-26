@@ -10,6 +10,10 @@ import (
 
 const jigsawEntityID = "minecraft:jigsaw"
 
+// These fields share a Java compound bucket. Their insertion order
+// affects both Block Entity Data and the operator's Tag Query reply.
+var jigsawFieldOrder = []string{"name", "pool", "final_state", "placement_priority"}
+
 func jigsawDefaults() map[string]any {
 	return map[string]any{"name": "minecraft:empty", "target": "minecraft:empty", "pool": "minecraft:empty", "final_state": "minecraft:air", "joint": "rollable", "selection_priority": int32(0), "placement_priority": int32(0)}
 }

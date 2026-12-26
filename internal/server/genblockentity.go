@@ -420,7 +420,11 @@ func encodeBlockEntityUpdateTag(typ string, f map[string]any) ([]byte, error) {
 		return nil, nil
 	}
 	var buf bytes.Buffer
-	if err := nbt.WriteUnnamed(&buf, tag); err != nil {
+	var order []string
+	if typ == "jigsaw" {
+		order = jigsawFieldOrder
+	}
+	if err := nbt.WriteUnnamedSeq(&buf, tag, order); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

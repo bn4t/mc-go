@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"mc-go/conformance"
-	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -56,36 +55,7 @@ func TestTestBlockFramingParity(t *testing.T) {
 	})
 }
 
-// A committed edit emits both packets even for a duplicate value. Keep
-// all gameplay observations active through the subsequent player frames.
-type testBlockOutput struct {
-	pos     [3]int32
-	packets []conformance.Packet
-}
-
-func (o *testBlockOutput) observer(t *testing.T) func(conformance.Packet) {
-	return func(p conformance.Packet) {
-		switch p.ID {
-		case server.IDPlayBlockEntityData:
-			x, y, z, err := protocol.NewPacketReader(p.Data).Position()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if [3]int32{x, y, z} != o.pos {
-				return
-			}
-		case server.IDPlayBlockUpdateCB, server.LatestVersion().IDs.PlaySectionBlocksUpdate:
-			if len(appendNoteUseUpdate(t, nil, p, o.pos)) == 0 {
-				return
-			}
-		default:
-			return
-		}
-		o.packets = append(o.packets, p)
-	}
-}
-
-func (o *testBlockOutput) check(m *entityReachProbe, mode, message string, changed bool) {
+func (o *editorBlockOutput) checkTestBlock(m *entityReachProbe, mode, message string, changed bool) {
 	t := m.t
 	t.Helper()
 	watch := o.observer(t)
@@ -98,33 +68,11 @@ func (o *testBlockOutput) check(m *entityReachProbe, mode, message string, chang
 		delete(tag, "message")
 		t.Fatalf("tag %v and %d message bytes, want %s and %d bytes", tag, len(msg), mode, len(message))
 	}
-	pkts := o.packets
-	o.packets = nil
-	if !changed {
-		if len(pkts) != 0 {
-			t.Fatalf("silent edit produced %d packets", len(pkts))
-		}
-		return
-	}
-	if len(pkts) != 2 || pkts[0].ID != server.IDPlayBlockUpdateCB || pkts[1].ID != server.IDPlayBlockEntityData {
-		t.Fatalf("%s edit produced %d packets without the expected state and data pair", mode, len(pkts))
-	}
-	var state, data protocol.Buffer
-	state.Position(o.pos[0], o.pos[1], o.pos[2])
-	state.VarInt(map[string]int32{"start": 21738, "log": 21739, "fail": 21740, "accept": 21741}[mode])
-	data.Position(o.pos[0], o.pos[1], o.pos[2])
-	data.VarInt(45)
-	var value bytes.Buffer
-	if err := nbt.WriteUnnamed(&value, fields); err != nil {
-		t.Fatal(err)
-	}
-	data.Raw(value.Bytes())
-	if !bytes.Equal(pkts[0].Data, state.Bytes()) || !bytes.Equal(pkts[1].Data, data.Bytes()) {
-		t.Fatalf("%s state %x want %x, data %d bytes want %d", mode, pkts[0].Data, state.Bytes(), len(pkts[1].Data), len(data.Bytes()))
-	}
+	state := map[string]int32{"start": 21738, "log": 21739, "fail": 21740, "accept": 21741}[mode]
+	o.checkPair(t, mode, state, 45, fields, nil, changed)
 }
 
-func (o *testBlockOutput) place(m *entityReachProbe) {
+func (o *editorBlockOutput) placeTestBlock(m *entityReachProbe) {
 	t := m.t
 	t.Helper()
 	if err := m.client.Command(fmt.Sprintf(`setblock %d %d %d test_block[mode=log]{mode:"log",message:"seed",powered:1b}`, o.pos[0], o.pos[1], o.pos[2])); err != nil {
@@ -133,15 +81,15 @@ func (o *testBlockOutput) place(m *entityReachProbe) {
 	if err := compactSaveFence(m.ctx, m.client, "test-block-installed", o.observer(t)); err != nil {
 		t.Fatal(err)
 	}
-	o.check(m, "log", "seed", true)
+	o.checkTestBlock(m, "log", "seed", true)
 }
 
 func TestTestBlockPacketParity(t *testing.T) {
 	runEntityReach(t, "TBWire", func(m *entityReachProbe) {
 		enableInventoryClock(m)
 		// Same tracked column, well beyond creative interaction range.
-		o := testBlockOutput{pos: [3]int32{14, -60, 13}}
-		o.place(m)
+		o := editorBlockOutput{pos: [3]int32{14, -60, 13}}
+		o.placeTestBlock(m)
 		for _, x := range []struct {
 			mode          int32
 			message, want string
@@ -164,18 +112,18 @@ func TestTestBlockPacketParity(t *testing.T) {
 			{2, strings.Repeat("漢", 21845), "fail"},
 		} {
 			sendChatWirePacket(m.t, m.client, server.IDPlaySetTestBlockSB, editTestBody(o.pos, x.mode, x.message))
-			o.check(m, x.want, x.message, true)
+			o.checkTestBlock(m, x.want, x.message, true)
 		}
 		sendChatWirePacket(m.t, m.client, server.IDPlaySetTestBlockSB, editTestBody(o.pos, 3, "\xff\xed\xa0\x80X"))
-		o.check(m, "accept", "��X", true)
+		o.checkTestBlock(m, "accept", "��X", true)
 	})
 }
 
 func TestTestBlockPermissionParity(t *testing.T) {
 	runEditorPermissions(t, func(m *entityReachProbe, actors []editorActor) {
 		t := m.t
-		o := testBlockOutput{pos: [3]int32{12, -60, 10}}
-		o.place(m)
+		o := editorBlockOutput{pos: [3]int32{12, -60, 10}}
+		o.placeTestBlock(m)
 		mode, message := "log", "seed"
 		edit := func(a editorActor, gm string, accept bool) {
 			text := a.name + "-" + gm
@@ -190,7 +138,7 @@ func TestTestBlockPermissionParity(t *testing.T) {
 			if accept {
 				mode, message = "accept", text
 			}
-			o.check(m, mode, message, accept)
+			o.checkTestBlock(m, mode, message, accept)
 		}
 		for _, a := range actors {
 			edit(a, "creative", a.level >= 2)
@@ -203,7 +151,7 @@ func TestTestBlockPermissionParity(t *testing.T) {
 		}
 		for _, target := range []string{"air", "stone", "barrel"} {
 			other := [3]int32{7, -60, 4}
-			o2 := testBlockOutput{pos: other}
+			o2 := editorBlockOutput{pos: other}
 			m.command("setblock 7 -60 4 " + target)
 			noteUseCondition(t, m.movingBorderDriver, "if block 7 -60 4 "+target)
 			waitInventoryFrames(m, func(conformance.Packet) {})
@@ -215,7 +163,7 @@ func TestTestBlockPermissionParity(t *testing.T) {
 				t.Fatalf("editing %s emitted %d updates", target, len(o2.packets))
 			}
 			noteUseCondition(t, m.movingBorderDriver, "if block 7 -60 4 "+target)
-			o.check(m, mode, message, false)
+			o.checkTestBlock(m, mode, message, false)
 		}
 	})
 }
@@ -246,34 +194,14 @@ func TestTestBlockEncodingParity(t *testing.T) {
 			movingBorderReply(t, m.command("forceload add 0 0"), "commands.forceload.added.single")
 			viewer := join("Viewer", 1.5)
 			remote := join("Remote", 512.5)
-			o := testBlockOutput{pos: [3]int32{5, -60, 3}}
-			o.place(m)
-			o.check(viewer, "log", "seed", true)
-			o.check(remote, "log", "seed", false)
+			o := editorBlockOutput{pos: [3]int32{5, -60, 3}}
+			o.placeTestBlock(m)
+			o.checkTestBlock(viewer, "log", "seed", true)
+			o.checkTestBlock(remote, "log", "seed", false)
 			// A legal editor string needs 65,536 bytes once encoded in NBT.
 			sendChatWirePacket(t, m.client, server.IDPlaySetTestBlockSB, editTestBody(o.pos, 3, strings.Repeat("漢", 21845)+"A"))
-			reject := func(a *entityReachProbe) {
-				const packet = "block_entity_data"
-				t.Helper()
-				watch := o.observer(t)
-				p, err := a.client.WaitPacket(ctx, func(p conformance.Packet) bool {
-					watch(p)
-					return p.ID == server.IDPlayDisconnect || p.ID == server.IDPlayTagQueryCB || p.ID == server.IDPlayBlockEntityData && len(o.packets) > 0
-				})
-				if err != nil || p.ID != server.IDPlayDisconnect {
-					t.Fatalf("%s disconnect got %#x, %v", packet, p.ID, err)
-				}
-				assertPlayDecodeDetail(t, ctx, a.client, p, "Internal Exception: io.netty.handler.codec.EncoderException: Failed to encode packet 'clientbound/minecraft:"+packet+"'")
-				var state protocol.Buffer
-				state.Position(o.pos[0], o.pos[1], o.pos[2])
-				state.VarInt(21741)
-				if len(o.packets) != 1 || o.packets[0].ID != server.IDPlayBlockUpdateCB || !bytes.Equal(o.packets[0].Data, state.Bytes()) {
-					t.Fatalf("expected only the updated state, got %d packets", len(o.packets))
-				}
-				o.packets = nil
-			}
-			reject(m)
-			reject(viewer)
+			o.checkEncodingDisconnect(m, 21741)
+			o.checkEncodingDisconnect(viewer, 21741)
 			editorReceipt(t, remote.client, o.observer(t))
 			// Tag Query is skippable. The remote player retains a live session and
 			// an absent reply before and after the separate region save.
@@ -307,7 +235,7 @@ func TestTestBlockEncodingParity(t *testing.T) {
 			query(1701)
 			// Repair the live value from outside the tracking radius.
 			sendChatWirePacket(t, remote.client, server.IDPlaySetTestBlockSB, editTestBody(o.pos, 2, "fixed"))
-			o.check(remote, "fail", "fixed", false)
+			o.checkTestBlock(remote, "fail", "fixed", false)
 		})
 	}
 }

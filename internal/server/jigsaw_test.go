@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/hex"
 	"math"
 	"mc-go/internal/protocol"
 	"mc-go/internal/world"
@@ -133,5 +134,33 @@ func TestJigsawNativePersistenceAndFieldOnlyEdit(t *testing.T) {
 	fields, ok = again.blockEntitySaveMap(again.dims[dimOverworld], pos)
 	if !ok || fields["name"] != "example:edited" {
 		t.Fatalf("field-only edit lost%#v", fields)
+	}
+}
+
+// A blank editor update defaults to minecraft: for each identifier.
+// The query has a leading components compound. Both messages then
+// carry the same seven field encodings in their measured order.
+func TestJigsawPacketFieldOrder(t *testing.T) {
+	s := New("unused")
+	d := s.dims[dimOverworld]
+	pos := world.Pos{X: 4, Y: 0, Z: 4}
+	d.w.SetBlock(pos, mkBlockState(t, "jigsaw", map[string]string{"orientation": "up_north"}))
+	p := placeSession(t, s, "Editor", .5, .5, .5)
+	p.setMode(GameModeCreative)
+	var packet protocol.Buffer
+	packet.Position(4, 0, 4)
+	packet.Raw(make([]byte, 7))
+	s.handleSetJigsawBlock(p, protocol.Packet{Data: packet.Bytes()})
+	const fields = "0800056a6f696e740007616c69676e65640800046e616d65000a6d696e6563726166743a08" +
+		"0004706f6f6c000a6d696e6563726166743a08000b66696e616c5f7374617465000003001270" +
+		"6c6163656d656e745f7072696f726974790000000003001273656c656374696f6e5f707269" +
+		"6f7269747900000000080006746172676574000a6d696e6563726166743a00"
+	value, err := encodeBlockEntityUpdateTag("jigsaw", s.jigsawAt(d, pos).fields)
+	if err != nil || hex.EncodeToString(value) != "0a"+fields {
+		t.Fatalf("block data %x, %v", value, err)
+	}
+	tag, err := s.blockQueryTag(d, pos)
+	if err != nil || hex.EncodeToString(tag) != "0a0a000a636f6d706f6e656e747300"+fields {
+		t.Fatalf("query %x, %v", tag, err)
 	}
 }
