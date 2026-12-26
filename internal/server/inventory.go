@@ -233,14 +233,18 @@ func (it ItemStack) hasDyedColor() bool { return it.DyedColor != 0 || it.DyedCol
 // Empty reports whether the slot holds nothing.
 func (it ItemStack) Empty() bool { return it.Count <= 0 || it.ID == 0 }
 
-// Stackable reports whether two stacks merge into one slot: same item
-// and no component difference we model. Vanilla treats any component
-// difference as unstackable, and a box with contents carries one.
+// Stackable compares the item and component values. Callers check
+// available space against the effective stack limit separately.
 func (it ItemStack) Stackable(other ItemStack) bool {
 	if it.Empty() || other.Empty() || it.ID != other.ID {
 		return false
 	}
-	return it.Bundle == other.Bundle && it.Contents == nil && other.Contents == nil &&
+	if it.Contents != nil || other.Contents != nil {
+		// Contents are templates. Compare counts, slot positions and nested
+		// components by value, ignoring the order used for serialization.
+		return samePickItem(it, other)
+	}
+	return it.Bundle == other.Bundle &&
 		it.Limits == other.Limits && it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
 		it.RepairCostRemoved == other.RepairCostRemoved && it.ContainerRemoved == other.ContainerRemoved &&
 		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&

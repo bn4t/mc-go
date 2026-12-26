@@ -269,3 +269,43 @@ func TestNestedContainerPatches(t *testing.T) {
 		}
 	}
 }
+
+func TestContainerStackIdentity(t *testing.T) {
+	makeItem := func(index int, count int32) ItemStack {
+		out := ItemStack{ID: world.ItemIDs["barrel"], Count: 1}
+		box := ItemStack{ID: world.ItemIDs["shulker_box"], Count: 1}
+		box.putContained(index, ItemStack{ID: world.ItemIDs["paper"], Count: count, RepairCost: 2, Name: "Note"})
+		out.putContained(32, box)
+		return out
+	}
+	left, right := makeItem(255, 3), makeItem(255, 3)
+	right.Count = 7
+	child := right.containedAt(32)
+	paper := child.containedAt(255)
+	paper.patchOrder = string([]byte{compRepairCost, compCustomName})
+	child.putContained(255, paper)
+	if !left.Stackable(right) || !right.Stackable(left) {
+		t.Fatal("independent matching containers should stack")
+	}
+	for _, other := range []ItemStack{makeItem(254, 3), makeItem(255, 2), makeItem(1, 3), {ID: left.ID, Count: 1}, {ID: left.ID, Count: 1, ContainerRemoved: true}} {
+		if left.Stackable(other) || other.Stackable(left) {
+			t.Fatal("merged distinct containers")
+		}
+	}
+	wide := makeItem(1, 3)
+	wider := makeItem(1, 3)
+	wider.ContainerWidth = 34
+	if wide.Stackable(wider) {
+		t.Fatal("merged different list lengths")
+	}
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	p := placeSession(t, s, "BoxGrant", 0, 70, 0)
+	p.setMode(GameModeSurvival)
+	p.inv[36] = left
+	p.inv[45] = right
+	s.runGive("BoxGrant", []string{"@s", `barrel[container=[{slot:32,item:{id:"shulker_box",components:{"minecraft:container":[{slot:255,item:{id:"paper",count:3,components:{"minecraft:custom_name":"Note","minecraft:repair_cost":2}}}]}}}]]`, "64"})
+	if p.inv[36].Count != 64 || p.inv[45].Count != 8 || !p.inv[37].Empty() || !p.inv[36].Stackable(left) || !p.inv[45].Stackable(right) {
+		t.Fatalf("selected and offhand counts %d %d, second slot %d", p.inv[36].Count, p.inv[45].Count, p.inv[37].Count)
+	}
+}

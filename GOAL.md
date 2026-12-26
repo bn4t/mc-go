@@ -279,6 +279,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestItemContainerDefaultsParity` and `TestContainerPatchOrderParity`
       cover 110 empty, removed and nested component edits. Creative
       defaults and list length checks include 39 live slot copies.
+      `TestContainerMergeParity` checks 57 grants involving explicit
+      removals, sparse and nested contents and stack size overrides.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
       five pending hopper records through repeated picks and hand use.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
@@ -37407,3 +37409,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestItemContainerDefaultsParity` and `TestContainerPatchOrderParity` check 68 and 42 commands with inventory readback, feedback keys and full slot bytes. `TestCreativeContainerDefaultsParity` covers 36 edits. `TestCreativeContainerWidthParity` compares 39 inventory tags and copied slot bodies, including widths 27, 28, 128 and 256. Unit tests exercise both supported wire profiles, nested patches and invalid lengths.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover the container component. They leave other component defaults, merge behavior and arbitrary nested item codecs open.
+
+## Slice — Matching container stacks during inventory grants (2026-12-26)
+
+- **Measured** For 57 pairs of held and granted items, vanilla combined 32 pairs in the selected slot and kept 25 separate. Changing an inner count, position or component prevented a merge. Reversing the order of two otherwise identical components did not. A shulker box with an explicit limit of four combined where its default limit of one stopped the grant from joining the existing stack.
+- **Implemented** Compare containers recursively by value, using the same item identity as pick-block selection. Keep the outer count out of the comparison and apply available space and the effective stack limit at the inventory operation.
+- **Pinned** `TestContainerMergeParity` checks both inventory snapshots, the successful grant, the target slot, count and entire encoded stack. `TestContainerStackIdentity` covers deep copies, changed positions and counts, different list lengths and distribution across the selected slot and offhand.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Coverage is limited to the exercised inventory grants. Other merge routes and component types remain partial.

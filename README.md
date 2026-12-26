@@ -1933,6 +1933,9 @@ component with `!container` changes the barrel and leaves stone alone.
 Nested item templates keep explicit additions and removals. Creative
 inventory copies also keep trailing empty slots. Native item saves
 record only occupied positions.
+Stacks with matching contents can merge up to the item's stack
+limit. The slots, counts and components of the stored items must
+match, even inside another container.
 For example, `/give @s stick[max_stack_size=4] 9` grants two stacks of
 four and one extra stick in an empty inventory. Its feedback shows nine
 items and a single stick in the hover. Air grants report the quantity
