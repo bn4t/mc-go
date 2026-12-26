@@ -1648,6 +1648,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       values, slot bytes, query text and rejected mutations.
       `TestGiveComponentLimitsParity` checks 46 grants with counts,
       hovers, tosses, sounds, slot bytes and the resulting inventories.
+      `TestContainerItemCommandsParity` and `TestContainerItemRejectionParity`
+      cover valid item templates and rejected counts, slots and air.
       `TestDurabilityComponentParity` checks item commands and slot bytes.
       `TestDurabilityOrderParity` checks four paths for 48 patches.
       `TestDurabilityCostParity` compares 28 hits and break events.
@@ -37337,3 +37339,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestHopperLootAccessParity` observes the armed record, enabled state, measured ticks and exact slots. `TestHopperLootLockParity` covers denied and authorized openings. `TestPickHopperLootParity` and `TestPlaceHopperLootParity` share the five-case SHA-256 `8d864f3e1e47a1b518cae0c83c8b53c33817292d96a0278ca58b44a29a8dde28`. `TestPendingHopperLootNativePersistence` restarts before and after generation.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two restarts use Go native region files. Comparator polling, all loot tables and arbitrary hopper networks remain outside these checks.
+
+## Slice — Container template validation in item commands (2026-12-26)
+
+- **Measured** 26.2 rejected a contained count outside 1–99 at the component value. A count inside that range but above the item limit produced an item error without a cursor. On the old Go build the client connection closed at count 128. The server also omitted a nested custom name and rejected a simple item identifier.
+- **Implemented** The command path reads nested components and simple item identifiers and validates template counts before any hand mutation. Slot indices outside 0–255 return the measured component error.
+- **Pinned** `TestContainerItemRejectionParity` compares error and cursor components for eight rejected commands. Each is followed by a live inventory read of the unchanged hand. `TestContainerItemCommandsParity` checks eight successful edits, server slot bytes and the saved item. `TestContainerItemTemplateLimits` checks parsing and native item round trips.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These positive cases use slots within a 27-slot container. Larger component indices, additional component predicates and unsupported nested fields require separate work.

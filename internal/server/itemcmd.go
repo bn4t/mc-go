@@ -1658,43 +1658,36 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 			}
 		case "container":
-			// ItemContainerContents is a list of {item:{id,count},slot}
-			// records — the box's stored stacks by slot index.
+			malformed := func(detail string) (ItemStack, reply, bool) {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:container", detail), false
+			}
 			if vtag.kind != snbtList {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+				return malformed("Not a list: " + snbtCompact(snbtToValue(vtag)))
 			}
 			box := new([shulkerSlots]ItemStack)
-			for _, e := range vtag.items {
-				if e.kind != snbtCompound {
+			for _, entry := range vtag.items {
+				if entry.kind != snbtCompound || entry.vals["slot"] == nil || entry.vals["item"] == nil {
 					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 				}
-				sv, ok := e.vals["slot"]
-				if !ok || sv.kind != snbtNumber {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-				}
-				slot, err := strconv.Atoi(strings.TrimRight(sv.num, "bBsSiIlLfFdD"))
-				if err != nil || slot < 0 || slot >= shulkerSlots {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-				}
-				im, ok := e.vals["item"]
-				if !ok || im.kind != snbtCompound {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-				}
-				iv, ok := im.vals["id"]
-				if !ok || iv.kind != snbtString {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-				}
-				id, ok := world.ItemID(strings.TrimPrefix(iv.str, "minecraft:"))
+				slot, ok := nbtCodecInt(snbtToValue(entry.vals["slot"]))
 				if !ok {
+					return malformed("Not a number")
+				}
+				if slot < 0 || slot >= 256 {
+					return malformed("Value " + strconv.Itoa(int(slot)) + " outside of range [0:255]")
+				}
+				if slot >= shulkerSlots {
 					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 				}
-				count := int32(1)
-				if cv, ok := im.vals["count"]; ok && cv.kind == snbtNumber {
-					if n, cerr := strconv.Atoi(strings.TrimRight(cv.num, "bBsSiIlLfFdD")); cerr == nil {
-						count = int32(n)
-					}
+				child, problem := parseContainerItem(entry.vals["item"])
+				if problem != "" {
+					return malformed(problem)
 				}
-				box[slot] = ItemStack{ID: id, Count: count}
+				if limit := child.stackLimit(); child.Count > limit {
+					detail := "Item stack with count of " + strconv.Itoa(int(child.Count)) + " was larger than maximum: " + strconv.Itoa(int(limit))
+					return ItemStack{}, componentReply(commandError("arguments.item.malformed", detail)), false
+				}
+				box[slot] = child
 			}
 			it.Contents = box
 		case "container_loot":

@@ -1906,6 +1906,9 @@ anonymously when selected.
 
 Commands such as `/give` and `/tp` resolve live player targets after Play
 admission. The `/give` limit is 100 stacks at the item's effective stack size.
+On item commands the `container` component accepts a nested item name
+or a stack with components. Counts must be in 1–99 and respect each
+item's own stack limit. Invalid counts leave the held stack unchanged.
 For example, `/give @s stick[max_stack_size=4] 9` grants two stacks of
 four and one extra stick in an empty inventory. Its feedback shows nine
 items and a single stick in the hover. Air grants report the quantity
