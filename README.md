@@ -242,6 +242,10 @@ For `/summon` and `/data`, `Rotation` takes the first two numbers of
 a list or primitive array. Both angles wrap at 360 degrees before pitch
 is limited to −90 through 90. Removing the field or loading a short or
 nonnumeric pair resets the angles.
+`/data get` uses each NBT number's own precision. Nonzero floats and
+doubles below 0.001 in magnitude or at least ten million in magnitude
+use scientific notation, such as `1.0E-4f` or `1.0E7d`. The same
+digits appear when `/data modify` converts a number to text.
 Boats, rafts and ordinary minecarts can be riders inside a summoned
 `Passengers` tree. A nested storage cart keeps its cargo and its own
 rider on save. Command block minecarts still use a separate loader.

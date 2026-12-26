@@ -1174,26 +1174,37 @@ func nbtUnquotedKey(k string) bool {
 	return true
 }
 
-// javaFloatStr formats like Float/Double.toString: the shortest
-// round-trip digits, always carrying a decimal point (3.0, not 3).
-func javaFloatStr(f float64) string {
-	s := strconv.FormatFloat(f, 'g', -1, 64)
-	if strings.IndexAny(s, ".eENnI") < 0 {
-		s += ".0"
-	}
-	return s
-}
+// Format at the width of the NBT tag. Widening a float before choosing
+// the shortest digits would expose its binary rounding error.
+func javaFloatStr(f float64) string   { return javaDecimal(f, 64) }
+func javaFloatStr32(f float32) string { return javaDecimal(float64(f), 32) }
 
-// javaFloatStr32 mirrors Java's Float.toString: the shortest decimal
-// that parses back to the same float32. Formatting the float64
-// widening instead would print the long tail (94.88f ->
-// 94.87999725341797).
-func javaFloatStr32(f float32) string {
-	s := strconv.FormatFloat(float64(f), 'g', -1, 32)
-	if strings.IndexAny(s, ".eENnI") < 0 {
-		s += ".0"
+func javaDecimal(f float64, bits int) string {
+	switch {
+	case math.IsNaN(f):
+		return "NaN"
+	case math.IsInf(f, 1):
+		return "Infinity"
+	case math.IsInf(f, -1):
+		return "-Infinity"
 	}
-	return s
+	if a := math.Abs(f); a == 0 || a >= 1e-3 && a < 1e7 {
+		text := strconv.FormatFloat(f, 'f', -1, bits)
+		if !strings.Contains(text, ".") {
+			text += ".0"
+		}
+		return text
+	}
+	// The exponent has neither a plus sign nor zero padding. Scientific
+	// notation needs at least two significant digits. For the smallest
+	// subnormal values rounding again can also change the exponent.
+	text := strconv.FormatFloat(f, 'E', -1, bits)
+	if !strings.Contains(text, ".") {
+		text = strconv.FormatFloat(f, 'E', 1, bits)
+	}
+	mantissa, exponent, _ := strings.Cut(text, "E")
+	power, _ := strconv.Atoi(exponent)
+	return mantissa + "E" + strconv.Itoa(power)
 }
 
 // nbtNumPretty renders a number: the digits in gold, then the suffix

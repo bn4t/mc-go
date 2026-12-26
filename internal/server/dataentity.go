@@ -339,7 +339,7 @@ func writeSNBTCompact(sb *strings.Builder, v any) {
 	case int64:
 		sb.WriteString(strconv.FormatInt(t, 10) + "L")
 	case float32:
-		sb.WriteString(javaFloatStr(float64(t)) + "f")
+		sb.WriteString(javaFloatStr32(t) + "f")
 	case float64:
 		sb.WriteString(javaFloatStr(t) + "d")
 	default:

@@ -1536,6 +1536,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDedicatedDataGetResultsParity` checks scaled replies, NBT result
       counts and scoreboard stores for the three `/data get` scopes,
       including isolated surrogate units and complete supplementary characters.
+      `TestNBTDecimalParity` checks full text components for 22 floats,
+      28 doubles, six string conversions and two invalid list conversions.
       `TestDedicatedDataGetPathsParity` checks query filters, negative indices,
       empty path prefixes and multiple-result errors on RCON.
       `TestDedicatedDataMergeParity` checks unchanged and changed NBT merges,
@@ -36925,3 +36927,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBatFlagsParity` compares 18 complete data components, both initial metadata lists, replacements, resets and a bare summon. `TestBatRestDamageParity` checks position, velocity, flags, health and the damage update on six live bats. `TestBatFlagsByte` covers all 256 bit patterns. `TestBatRestAndDamage` checks a protected and a successful hit. `TestFrozenMobDeathMetadataParity` checks the exact event and metadata sequence over four frozen player frames, two world ticks and two further player frames on a cow, pig, zombie, creeper, bat and sheep.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These motion cases use NoAI. Active flight decisions and natural ceiling selection remain open.
+
+## Slice — NBT decimal notation at float and double precision (2026-12-26)
+
+- **Measured** At a tiny sideways speed the official server printed `3.271693870221347E-6d`. It rendered 9,999,999 as `9999999.0`, ten million as `1.0E7` and 0.0001 as `1.0E-4`. The smallest positive float and double printed as `1.4E-45f` and `4.9E-324d` respectively. A second double subnormal rounded to `9.9E-324d`.
+- **Implemented** Choose the decimal form by magnitude, format at the tag's original width and normalize the exponent. Round single-digit mantissas to two significant digits. Use float precision for compact SNBT diagnostics as well as styled replies.
+- **Pinned** `TestNBTDecimalParity` compares all arguments of 20 replies, including both typed lists, the containing compound, six conversions to text and compact list errors. `TestNBTDecimalBoundaries` checks 14 literals. `TestNBTDecimalRoundTrip` parses adjacent finite values of both signs for each decimal exponent from −324 through 308.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases cover finite numbers. Nonfinite inputs and other text formats remain separate.
