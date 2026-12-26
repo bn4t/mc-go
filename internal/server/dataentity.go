@@ -1570,6 +1570,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		// non-living entities carry no health semantic at all.
 		e.Health = float32(attrValue(mobAttrBase(e, "max_health"), e.AttrMods["max_health"]))
 	}
+	if name == "wolf" || name == "cat" {
+		e.loadCollar(save["CollarColor"])
+	}
 	if hasTamableOwner(name) {
 		owner, present := s.tamableOwner(save["Owner"])
 		s.assignTamableOwner(e, owner, present)

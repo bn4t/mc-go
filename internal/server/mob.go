@@ -1860,10 +1860,7 @@ func (s *Server) loadTaggedMob(d *dimension, e *Entity, name string, tag *snbtTa
 	// Ghast ExplosionPower / Phantom size (ghast.go).
 	s.flyerSummonNBT(e, name, tag)
 	if name == "cat" || name == "wolf" {
-		if v, ok := tag.vals["CollarColor"]; ok {
-			e.CollarColor = int32(snbtNum(v))
-			e.CollarColorSet = true
-		}
+		e.loadCollar(tag.fieldValue("CollarColor"))
 	}
 	// NeutralMob's persistent anger: anger_end_time long,
 	// angry_at entity-reference uuid, plus the legacy
@@ -3846,6 +3843,20 @@ func salmonVariantName(id int32) string {
 		return "large"
 	}
 	return "medium"
+}
+
+// An absent or malformed color falls back to red. Numeric values
+// outside the dye palette select white, including negative indices.
+func (e *Entity) loadCollar(value any) {
+	previous := collarColorValue(e)
+	color, ok := nbtCodecInt(value)
+	if color < 0 || color > 15 {
+		color = 0
+	}
+	e.CollarColor, e.CollarColorSet = color, ok
+	if previous != collarColorValue(e) {
+		e.MetaDirty = true
+	}
 }
 
 // collarColorValue is the effective dye legacy id for Cat's/Wolf's

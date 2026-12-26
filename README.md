@@ -227,6 +227,12 @@ order inside passenger lists and on indexed riders, including nested
 vehicles. Cold restore of these collisions and nonliving passenger
 loading still need coverage.
 
+Cat and wolf collars keep their dye color across command edits and
+reloads. A missing or nonnumeric value selects red. Numeric IDs outside
+0 through 15 select white. A vanilla → Go → vanilla transfer checks
+two boats with llama, cat and sheep passengers, including the cat's
+owner and collar, the llama's temper and the sheep's wool color.
+
 Tagged living passengers now use the same field loader as standalone
 summons. This preserves owner links across seat levels, chicken timers,
 llama strength and cargo, pet poses, custom names, rotation, motion and
