@@ -543,6 +543,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestWolfSavedAttributesParity`, `TestWolfMalformedOwnerHealthParity`
       and `TestOwnedWolfPassengerParity` check attribute creation, the order
       of the wild health reset, and three full nested rider records.
+      `TestWolfTameHealthWireParity` checks five successful bone tames,
+      with health and attributes before and after stepping and editing.
+      `TestTamedWolfNativeHandoff` checks two tamed wolves across
+      official and Go world saves, including a permanent health penalty.
       `TestCollarValueParity` checks 30 summons and 26 edits, with both
       pairing packets and the exact metadata changes on two pet types.
       `TestNautilusNativeHandoff` checks aquatic mount menus across
@@ -36838,3 +36842,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestArmorStandFlagValuesParity` checks 20 summons and 20 edits, with 40 full records per server. `TestArmorStandFlagNumbers` exercises the mask and flag encoding. `TestArmorStandNativeHandoff` checks six live limb paths on each read, the preserved IDs, storage column, exact saved float lists, marker omission and other typed values in vanilla, both active and stopped Go saves, and the returning vanilla world. The first measured transfer verified 37 files into Go and 38 back.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover stationary stands with gravity disabled. Arbitrary interactions, moving stands and translated clients still have separate coverage limits.
+
+## Slice — Wolf health after successful taming (2026-12-26)
+
+- **Measured** The broader armor test caught a regression after materializing the wild base. Go set health to 40 on a successful tame but the next world tick restored the old limit of 8. Five frozen bone interactions on the official server produced a saved base of 40. A +6 modifier kept current health at 40 and a −4 modifier limited it to 36. The owner and health metadata preceded the new maximum attribute.
+- **Implemented** Use the same base update for the wild reset and successful taming. Replace the instance base, notify trackers, recompute the effective maximum with all existing modifiers, and set health to the lesser of 40 and that maximum. A supplied owner still loads its own saved attributes.
+- **Pinned** `TestWolfTameHealthWireParity` waits for a smoke or hearts event for each roll. It checks both complete success packets, UUID and sitting state, three world ticks, an unrelated edit, owner removal and the following health clamp. `TestWolfTameHealthTransition` checks the instance, reload and clamp directly. `TestTamedWolfNativeHandoff` tames one wolf on vanilla and another on Go, then checks both on vanilla. It verifies live owner links, saved UUIDs, collars, ordered sitting, health bases, modifier and native region positions, including active and stopped Go saves. The measured transfer verified 38 files in each direction.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the successful interaction and its saved state. The number of random failures before success can differ. Wild behavior, movement and other species still require separate evidence.

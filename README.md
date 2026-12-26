@@ -331,6 +331,9 @@ An owned wolf with no saved attributes starts at eight health points
 and keeps its attribute list empty. A wild wolf records its maximum
 health of eight. Removing an owner, or loading an invalid owner, sets
 that base after the wolf reads its health from the supplied attributes.
+Taming a wolf with a bone sets the saved base to 40. The wolf gains
+up to 40 health, capped by its modified maximum. A wolf with a
+permanent −4 modifier starts at 36 and keeps the modifier on reload.
 
 A stick interaction makes an untamed horse rear for 20 world ticks.
 Feeding it wheat opens its mouth for 30 ticks and adds three temper points

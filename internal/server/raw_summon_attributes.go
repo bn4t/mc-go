@@ -43,13 +43,22 @@ func (e *Entity) finishTamableHealthLoad(name string) {
 	if !ok {
 		return
 	}
-	if !e.tamed {
-		if e.AttrBase == nil {
-			e.AttrBase = map[string]float64{}
-		}
-		e.AttrBase["max_health"] = wild
-		e.markAttrDirty("max_health")
+	if e.tamed {
+		e.MaxHealth = effectiveMobAttributeMaxHealth(e)
+		return
 	}
+	e.setTamableHealthBase(wild)
+}
+
+// An owner tag alone never grants a health increase. A successful
+// taming interaction replaces the wild base and preserves modifiers.
+// Keep the instance used by the next world tick and save in sync.
+func (e *Entity) setTamableHealthBase(base float64) {
+	if e.AttrBase == nil {
+		e.AttrBase = map[string]float64{}
+	}
+	e.AttrBase["max_health"] = base
+	e.markAttrDirty("max_health")
 	e.MaxHealth = effectiveMobAttributeMaxHealth(e)
 }
 

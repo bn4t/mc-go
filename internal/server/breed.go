@@ -479,11 +479,11 @@ func (s *Server) tameAnimal(sess *Session, eid int32, hand int32) bool {
 	if name == "wolf" || name == "cat" {
 		e.Sitting = true
 	}
-	// Wolf.applyTamingSideEffects: taming resets max_health's base
-	// to 40 and fills it (the wild base is 8).
+	// Taming requests exactly 40 health even when a modifier
+	// increases the effective maximum beyond 40.
 	if name == "wolf" {
-		e.MaxHealth = 40
-		e.Health = 40
+		e.setTamableHealthBase(40)
+		e.Health = min(float32(40), e.MaxHealth)
 	}
 	e.MetaDirty = true
 	s.broadcastEntityEventTo(nil, e.Dim, e.ID, 7) // tamed — hearts
