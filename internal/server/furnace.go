@@ -159,16 +159,46 @@ func furnaceAccepts(f *furnaceData, slot int, it ItemStack) bool {
 	return ok
 }
 
-// fuelTicks is the burn duration of the common fuels.
-var fuelTicks = map[string]int32{
-	"coal":             1600,
-	"charcoal":         1600,
-	"oak_planks":       300,
-	"stick":            100,
-	"oak_log":          300,
-	"lava_bucket":      20000,
-	"bamboo":           50,
-	"dried_kelp_block": 4001,
+// The default fuel set is measured across the item registry by
+// TestFurnaceFuelRegistryParity. The wood tags include non-flammable
+// variants, even among the signs, shelves and buttons.
+var fuelTicks = buildFuelTicks()
+
+func buildFuelTicks() map[string]int32 {
+	ticks := map[string]int32{
+		"bamboo": 50, "scaffolding": 50,
+		"stick": 100, "bowl": 100, "dead_bush": 100, "leaf_litter": 100, "short_dry_grass": 100, "tall_dry_grass": 100,
+		"bamboo_mosaic_slab": 150,
+		"wooden_axe":         200, "wooden_hoe": 200, "wooden_pickaxe": 200,
+		"wooden_shovel": 200, "wooden_spear": 200, "wooden_sword": 200,
+		"bamboo_mosaic": 300, "bamboo_mosaic_stairs": 300, "barrel": 300,
+		"bookshelf": 300, "bow": 300, "cartography_table": 300, "chest": 300,
+		"chiseled_bookshelf": 300, "composter": 300, "crafting_table": 300,
+		"crossbow": 300, "daylight_detector": 300, "fishing_rod": 300,
+		"fletching_table": 300, "jukebox": 300, "ladder": 300, "lectern": 300,
+		"loom": 300, "mangrove_roots": 300, "note_block": 300, "smithing_table": 300,
+		"trapped_chest": 300,
+		"blaze_rod":     2400, "dried_kelp_block": 4001, "coal_block": 16000, "lava_bucket": 20000,
+	}
+	add := func(duration int32, tags ...string) {
+		for _, tag := range tags {
+			for _, name := range data.ItemTags[tag] {
+				if !data.HasItemTag("non_flammable_wood", name) {
+					ticks[name] = duration
+				}
+			}
+		}
+	}
+	add(67, "wool_carpets")
+	add(100, "saplings", "wooden_buttons", "wool")
+	add(150, "wooden_slabs")
+	add(200, "signs", "wooden_doors")
+	add(300, "bamboo_blocks", "banners", "fence_gates", "logs_that_burn", "planks",
+		"wooden_fences", "wooden_pressure_plates", "wooden_shelves", "wooden_stairs", "wooden_trapdoors")
+	add(800, "hanging_signs")
+	add(1200, "boats")
+	add(1600, "coals")
+	return ticks
 }
 
 // burnTicks is how long a fuel burns in this block. The smoker and the

@@ -574,7 +574,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestHopperTransferParity` covers transfer, hopper and furnace
       sided rules and the smoker and blast furnace fuel rate.
       `TestFurnaceCycleParity` and `TestFurnaceLimitsParity` cover live heat,
-      cooling, completion, output capacity and container remainders. The furnace
+      cooling, completion, output capacity and container remainders.
+      `TestFurnaceFuelRegistryParity` covers all 1,536 non-air items in
+      each variant, including 280 fuels and the faster blocks' rounding.
+      The furnace
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
       recipe id each counts it under, are compared against the real
@@ -37947,3 +37950,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFurnaceCycleParity` and `TestFurnaceLimitsParity` compare 208 setup and tick rows, including inconsistent lit states, signed timers, custom components, full stacks, bucket changes and recipe counts. `TestFurnaceHeatTransitions` and `TestFurnaceCoolingAndRemainders` verify storage identity, ignition and extinction, and exact inventories.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Wire and live block observations. Fuel registry coverage, viewer deltas and progress changes on slot writes are separate checks.
+
+## Slice — default furnace fuel membership and durations (2026-12-26)
+
+- **Measured** Placed one of each of the 1,536 non-air registry items beside a valid input, queried both slots, stepped exactly one tick and read the resulting stacks and four timers. Vanilla consumed 280 kinds in all three blocks. A furnace gave 67 ticks for carpet and 4,001 for dried kelp blocks. Both faster blocks gave 33 and 2,000. Lava returned an empty bucket.
+- **Implemented** Build the default duration lookup from the bundled item tags plus individual fuels. Exclude non-flammable wood from the shared tags. Burn, quick-move and automated fuel checks use the same membership. Smokers and blast furnaces halve each duration with integer division.
+- **Pinned** `TestFurnaceFuelRegistryParity` compares 4,608 item and station pairs, with independent digests for normal and fast rates. `TestFurnaceFuelSet` checks registry resolution, menu acceptance, representative times and non-fuel controls.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Command setup and typed block entity queries on the wire. This covers default membership and single-item burn behavior. Custom data packs and each route into the fuel slot require separate evidence.
