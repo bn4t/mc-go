@@ -1768,6 +1768,12 @@ Passengers data is rebuilt from live children. Command-cart passenger trees
 and spawner carts remain open, as do complete vehicle movement, cargo access
 and loot generation.
 
+A standalone firework rocket joins the owned records only if its item can
+round-trip through the stack codec. Rockets with unsupported payloads and
+passenger trees containing rockets stay opaque. A restored rocket waits for
+its source column to activate before its first projectile tick. Its owner
+UUID survives independently of the in-memory link to a boosted player.
+
 One direct player rider can save a boat under the player's native `RootVehicle`
 and remount it on admission. Native entity regions load eagerly. To match cold
 admission, the player file can claim a duplicate boat UUID when every live copy

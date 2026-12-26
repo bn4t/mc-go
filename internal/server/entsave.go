@@ -101,7 +101,7 @@ func (s *Server) restoreEntities(d *dimension) error {
 				state.owned[chunk] = true
 				state.boatRoots.record(save, chunk)
 				// Vehicle trees and boss encounters have separate arrival paths.
-				if entity.Riding == 0 && len(entity.Passengers) == 0 && (entity.Living && entity.dragon == nil || entity.Type == mustEntityType("item")) {
+				if entity.Riding == 0 && len(entity.Passengers) == 0 && (entity.Living && entity.dragon == nil || entity.Type == mustEntityType("item") || entity.Type == mustEntityType("firework_rocket")) {
 					if state.pending == nil {
 						state.pending = map[[2]int][]int32{}
 					}
@@ -176,6 +176,12 @@ func (s *Server) restoreEntityRecordOwned(d *dimension, save map[string]any) *En
 func (e *Entity) finishNativeMetadata() {
 	e.dataSync = nil
 	e.MetaDirty = false
+	if e.Type == mustEntityType("firework_rocket") {
+		e.baseSilentDirty = false
+		e.rocketAngleDirty = false
+		e.noGravityDirty = false
+		e.noGravitySent = e.NoGravity
+	}
 	if e.Living {
 		e.metaInited = true
 		e.metaSent = snapLivingMeta(e)

@@ -463,7 +463,7 @@ func (s *Server) arrowTickStep() {
 	s.entities.mu.RLock()
 	arrows := make([]*Entity, 0, 4)
 	for _, e := range s.entities.byID {
-		if e.Dying {
+		if e.Dying || e.Dormant {
 			continue
 		}
 		if name, ok := EntityTypeName(e.Type); ok && projectileTickTypes[name] {

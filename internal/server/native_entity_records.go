@@ -2,6 +2,7 @@ package server
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -246,7 +247,7 @@ func nativeEntityRootSaveable(e *Entity) bool {
 		return false
 	}
 	name, registered := EntityTypeName(e.Type)
-	return registered && (e.Living || name == "item" || name == "end_crystal" || name == "command_block_minecart" || ordinaryVehicle(name))
+	return registered && (e.Living || name == "firework_rocket" || name == "item" || name == "end_crystal" || name == "command_block_minecart" || ordinaryVehicle(name))
 }
 
 func (s *Server) selectNativeEntityRecordsOwned(dim string, live map[[2]int32][]map[string]any) nativeEntitySelection {
@@ -386,5 +387,14 @@ func nativeEntityCompositeRestorable(root map[string]any) bool {
 func nativeEntityRootNameRestorable(save map[string]any) bool {
 	id, _ := save["id"].(string)
 	name := strings.TrimPrefix(id, "minecraft:")
+	if name == "firework_rocket" {
+		// Before taking ownership, verify that the item can survive a
+		// native round trip. Retain unsupported payloads as opaque roots.
+		if raw, present := save["FireworksItem"]; present {
+			stack := savedEntityStack(raw)
+			return !stack.Empty() && reflect.DeepEqual(raw, itemNBT(stack))
+		}
+		return true
+	}
 	return name == "item" || name == "end_crystal" || name == "ender_dragon" || name == "command_block_minecart" || nativePassengerTreeName(name)
 }

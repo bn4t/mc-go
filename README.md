@@ -749,6 +749,10 @@ stays against a wall until its fuse runs out. A rocket with a star
 explodes on impact. During a boost the rocket follows your preferred
 arm, switching sides when only the offhand holds a rocket.
 `/data get` exposes its flight time, fuse, stack and projectile owner.
+A saved rocket resumes its flight when its column becomes active. Its
+owner and remaining fuse survive a restart. A boost ends when the server
+stops because the save has no link to the boosted player. Rocket passenger
+trees and stacks that cannot round-trip stay on disk as opaque records.
 
 While gliding, impact checks use the latest
 reported position and current velocity. A player who sends no movement
