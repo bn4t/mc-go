@@ -1954,6 +1954,7 @@ func (s *Server) readItemBlock(d *dimension, pos world.Pos, id int32) (ItemStack
 		}
 		h := s.hopperAt(d, pos)
 		d.hoppers.mu.Lock()
+		s.unpackHopperLoot(d, pos, h, nil)
 		st := h.slots[id]
 		d.hoppers.mu.Unlock()
 		return st, reply{}, true
@@ -2029,6 +2030,7 @@ func (s *Server) writeItemBlock(d *dimension, pos world.Pos, id int32, st ItemSt
 	case isHopperBlock(blk):
 		h := s.hopperAt(d, pos)
 		d.hoppers.mu.Lock()
+		s.unpackHopperLoot(d, pos, h, nil)
 		old = h.slots[id]
 		h.slots[id] = st
 		d.hoppers.mu.Unlock()

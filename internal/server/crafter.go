@@ -480,6 +480,7 @@ func (s *Server) crafterAddStack(d *dimension, target, from world.Pos, moving *I
 		if dst == nil {
 			return false
 		}
+		s.unpackHopperLoot(d, target, dst, nil)
 		slotsInsert(dst.slots[:], moving)
 		return true
 	case isChestBlock(blk):

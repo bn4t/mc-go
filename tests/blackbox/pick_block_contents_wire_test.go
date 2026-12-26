@@ -214,3 +214,14 @@ func TestPickMachineFieldsParity(t *testing.T) {
 	}
 	runTaggedBlockSequence(t, true, "PickSettings", inputs, 255, "5ecf449bf09fa1ab0461ffe655034aec057d10721e899c96bf9afdb64b758725")
 }
+
+func TestPickHopperLootParity(t *testing.T) {
+	inputs := []string{
+		`hopper{LootTable:"demo:chest",LootTableSeed:7L,TransferCooldown:5,CustomName:"Container"}`,
+		`hopper{LootTable:"demo:chest",LootTableSeed:7L,TransferCooldown:-9,Items:[{Slot:1b,id:"minecraft:paper",count:3}]}`,
+		`hopper{LootTable:"chests/simple_dungeon",LootTableSeed:0L}`,
+		`hopper{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:15L}`,
+		`hopper{CustomName:"Drop",LootTable:"demo:empty",LootTableSeed:-9L,TransferCooldown:1}`,
+	}
+	runTaggedBlockPicks(t, "PickLatent", inputs, 255, "8d864f3e1e47a1b518cae0c83c8b53c33817292d96a0278ca58b44a29a8dde28")
+}

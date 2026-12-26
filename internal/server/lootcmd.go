@@ -382,6 +382,9 @@ func (s *Server) runLoot(player string, args []string) (out reply) {
 				int32(tgt.pos[0]), int32(tgt.pos[1]), int32(tgt.pos[2])))
 		}
 		mu.Lock()
+		if len(drops) > 0 {
+			s.unpackLootCommandHopper(srcDim, pos)
+		}
 		for _, st := range drops {
 			moving := st
 			for i := range slots {
@@ -431,6 +434,9 @@ func (s *Server) runLoot(player string, args []string) (out reply) {
 			count = len(drops)
 		}
 		mu.Lock()
+		if count > 0 {
+			s.unpackLootCommandHopper(srcDim, pos)
+		}
 		for i := 0; i < count; i++ {
 			n := int(tgt.slot) + i
 			if n < 0 || n >= len(slots) {
@@ -549,4 +555,14 @@ func (s *Server) lootBlockSlots(d *dimension, pos world.Pos) ([]ItemStack, *sync
 		return nil, nil, false
 	}
 	return c.slots, &d.containers.mu, true
+}
+
+// The destination lock is held and the command has checked the slot.
+// A failed command that does not write anything leaves sealed loot alone.
+func (s *Server) unpackLootCommandHopper(d *dimension, pos world.Pos) {
+	if isHopperBlock(d.w.GetBlock(pos)) {
+		if h := d.hoppers.hoppers[pos]; h != nil {
+			s.unpackHopperLoot(d, pos, h, nil)
+		}
+	}
 }

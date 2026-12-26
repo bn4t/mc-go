@@ -21,8 +21,10 @@ const (
 // and reads back, and the first tick it takes turns it into the 0 an
 // idle hopper keeps.
 type hopperData struct {
-	slots    [hopperSlots]ItemStack
-	cooldown int32
+	slots     [hopperSlots]ItemStack
+	cooldown  int32
+	lootTable string
+	lootSeed  int64
 }
 
 // hopperStore keeps hopper state by position.
@@ -56,6 +58,12 @@ func (s *Server) hopperAt(d *dimension, pos world.Pos) *hopperData {
 	return d.hoppers.hoppers[pos]
 }
 
+// Opening the menu credits a player. Transfers and command access have
+// no player. An NBT query or a creative pick only reads the sealed table.
+func (s *Server) unpackHopperLoot(d *dimension, pos world.Pos, h *hopperData, player *Session) {
+	s.unpackBlockContainerLoot(d, pos, h.slots[:], &h.lootTable, &h.lootSeed, player)
+}
+
 // removeHopper drops a hopper's contents when its block goes away.
 func (s *Server) removeHopper(d *dimension, pos world.Pos) {
 	d.hoppers.mu.Lock()
@@ -65,6 +73,7 @@ func (s *Server) removeHopper(d *dimension, pos world.Pos) {
 	if !ok {
 		return
 	}
+	s.unpackHopperLoot(d, pos, data, nil)
 	for i := 0; i < hopperSlots; i++ {
 		if data.slots[i].Empty() {
 			continue
@@ -89,9 +98,14 @@ func (s *Server) openHopper(sess *Session, pos world.Pos) {
 	if s.containerLocked(sess, d, "container.hopper", pos) {
 		return
 	}
+	h := s.hopperAt(d, pos)
+	if h.lootTable != "" && s.denySpectatorLoot(sess) {
+		return
+	}
+	s.unpackHopperLoot(d, pos, h, sess)
 	id := sess.beginContainer(false)
 	sess.windowMu.Lock()
-	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, dim: d, hopper: s.hopperAt(d, pos), kind: menuHopper}, 0)
+	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, dim: d, hopper: h, kind: menuHopper}, 0)
 	// Hoppers emit no container_open — no ContainerOpenersCounter.
 	sess.windowMu.Unlock()
 
@@ -473,6 +487,7 @@ func hopperFacing(b world.Block) [3]int {
 func (s *Server) hopperPush(d *dimension, pos, target world.Pos, h *hopperData) bool {
 	d.hoppers.mu.Lock()
 	defer d.hoppers.mu.Unlock()
+	s.unpackHopperLoot(d, pos, h, nil)
 	for i := range h.slots {
 		if h.slots[i].Empty() {
 			continue
@@ -529,6 +544,7 @@ func (s *Server) hopperInsert(d *dimension, target, from world.Pos, one ItemStac
 		if dst == nil {
 			return false
 		}
+		s.unpackHopperLoot(d, target, dst, nil)
 		moving := one
 		return slotsInsert(dst.slots[:], &moving)
 	case isChestBlock(blk):
@@ -591,6 +607,7 @@ func (s *Server) hopperTakeOne(d *dimension, pos world.Pos, accept func(ItemStac
 		if src == nil {
 			return false
 		}
+		s.unpackHopperLoot(d, pos, src, nil)
 		return slotsTakeOne(src.slots[:], accept)
 	case isChestBlock(blk):
 		chest := d.chests.chests[pos]

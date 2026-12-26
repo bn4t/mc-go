@@ -109,12 +109,18 @@ func TestDoubleChestLockParity(t *testing.T) {
 // Inspecting a locked chest as a spectator does not authorize generating
 // its contents. The table and seed remain available to the next opener.
 func TestStorageLootLockParity(t *testing.T) {
+	runStorageLootLock(t, "chest", 2)
+}
+func TestHopperLootLockParity(t *testing.T) {
+	runStorageLootLock(t, "hopper", 16)
+}
+func runStorageLootLock(t *testing.T, block string, kind int32) {
 	withBeaconPairBB(t, "stone", func(p *beaconPairBB) {
 		a := p.a
 		l := newLockProbeBB(p)
-		l.kind, l.title = 2, map[string]any{"translate": "container.chest"}
+		l.kind, l.title = kind, map[string]any{"translate": "container." + block}
 		const table = "minecraft:chests/abandoned_mineshaft"
-		a.command(`setblock 8 -60 8 chest{lock:{items:"stick"},LootTable:"`+table+`",LootTableSeed:7L}`, "commands.setblock.success")
+		a.command(`setblock 8 -60 8 `+block+`{lock:{items:"stick"},LootTable:"`+table+`",LootTableSeed:7L}`, "commands.setblock.success")
 		armed := func(label string) {
 			a.t.Helper()
 			fields := l.query(8)
@@ -139,7 +145,7 @@ func TestStorageLootLockParity(t *testing.T) {
 		fields := l.query(8)
 		items, ok := fields["Items"].(nbt.List)
 		if !ok || len(items.Items) == 0 || fields["LootTable"] != nil || fields["LootTableSeed"] != nil || !reflect.DeepEqual(fields["lock"], map[string]any{"items": "minecraft:stick"}) {
-			a.t.Fatalf("unpacked chest %#v", fields)
+			a.t.Fatalf("unpacked %s %#v", block, fields)
 		}
 		l.key("air")
 		a.command("gamemode spectator @s", "commands.gamemode.success.self")

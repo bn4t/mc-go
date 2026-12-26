@@ -152,7 +152,7 @@ func (s *Server) chunkBlockEntities(d *dimension, cx, cz int) []map[string]any {
 		copy(slots, h.slots[:])
 		cooldown := h.cooldown
 		add(pos, blockEntityNBT(pos, spec, func(extra map[string]any) {
-			extra["Items"] = itemsNBT(slots)
+			blockEntityContainerContents(extra, slots, h.lootTable, h.lootSeed)
 			extra["TransferCooldown"] = cooldown
 			d.writeContainerFields(pos, extra)
 		}))
@@ -340,12 +340,11 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 		}), true
 	case "minecraft:hopper":
 		if h := s.peekHopper(d, pos); h != nil {
-			slots := make([]ItemStack, len(h.slots))
-			copy(slots, h.slots[:])
-			cooldown := h.cooldown
+			d.hoppers.mu.Lock()
+			defer d.hoppers.mu.Unlock()
 			return blockEntityNBT(pos, spec, func(extra map[string]any) {
-				extra["Items"] = itemsNBT(slots)
-				extra["TransferCooldown"] = cooldown
+				blockEntityContainerContents(extra, h.slots[:], h.lootTable, h.lootSeed)
+				extra["TransferCooldown"] = h.cooldown
 				d.writeContainerFields(pos, extra)
 			}), true
 		}
@@ -903,7 +902,14 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 		h := s.hopperAt(d, pos)
 		d.hoppers.mu.Lock()
 		clear(h.slots[:])
-		itemsInto(be["Items"], h.slots[:])
+		h.lootTable, h.lootSeed = "", 0
+		if table, ok := be["LootTable"].(string); ok && table != "" {
+			h.lootTable, _ = jigsawIdentifier(table)
+			h.lootSeed, _ = nbtNumber(be["LootTableSeed"])
+		}
+		if h.lootTable == "" {
+			itemsInto(be["Items"], h.slots[:])
+		}
 		if cd, ok := nbtNumber(be["TransferCooldown"]); ok {
 			h.cooldown = int32(cd)
 		}

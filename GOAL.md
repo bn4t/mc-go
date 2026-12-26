@@ -271,6 +271,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and repeated picks, including replacement at the same position.
       `TestPickPlaceStorageParity` follows 38 picks through hand placement.
       `TestStoragePlacementOverridesParity` checks 13 further item inputs.
+      `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
+      five pending hopper records through repeated picks and hand use.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
       including NaN payloads. `TestStructurePacketActionsParity` covers
       all action and mode pairs, placement and corner scans.
@@ -1127,7 +1129,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   TestBeaconNativeHandoff includes a custom key tag and a stock tag.
   TestStorageLockParity checks 15 storage variants. TestDoubleChestLockParity
   covers both keys, the shared title and sound. TestStorageLootLockParity
-  checks unopened loot and spectator access. TestShulkerLockClearanceParity
+  checks unopened loot and spectator access. TestHopperLootLockParity
+  checks the same access sequence with a hopper. TestHopperLootAccessParity
+  covers cooldown, powered, command and neighboring transfer controls. TestShulkerLockClearanceParity
   checks six lid directions and both slab positions.
   TestBeaconLivePowersParity and TestBeaconDataParity cover formatted
   names, power edits, operator queries and a joining player's chunk.
@@ -37325,3 +37329,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickPlaceStorageParity` checks 38 source records and pick bytes, removes each source, places the item with a numbered acknowledgment and compares the new block and creative inventory. The source and pick digest is `e6f852e0515b50b4de1f756ef0e6074aa18f32dcbd558d2107f7fa1f180caf3f`. `TestStoragePlacementOverridesParity` checks 13 additional held stacks and expected fields. `TestStoragePlacementBoundToDestination` rejects a forged target and an unrelated type.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The placement probes use a frozen world. Direct command inputs for lock and slot 27 failed during setup on Go and remain separate component parser gaps. Pending hopper loot and special block entities require separate coverage.
+
+## Slice — Pending loot in hopper storage (2026-12-26)
+
+- **Measured** 26.2 retained the table instead of any supplied Items. A positive cooldown or a disabled hopper deferred generation until an eligible tick or outside slot access. With seed 92 a full five-slot roll also prevented an incoming stone transfer. A first test using the empty table failed to demonstrate a write on either server. The replacement control uses a dirt table and requires successful command feedback.
+- **Implemented** Hoppers now store the pending identifier and signed seed across save, pick and placement. A menu checks the lock and spectator status before opening the loot. Automatic transfers and item and loot commands access the same inventory without a player credit.
+- **Pinned** `TestHopperLootAccessParity` observes the armed record, enabled state, measured ticks and exact slots. `TestHopperLootLockParity` covers denied and authorized openings. `TestPickHopperLootParity` and `TestPlaceHopperLootParity` share the five-case SHA-256 `8d864f3e1e47a1b518cae0c83c8b53c33817292d96a0278ca58b44a29a8dde28`. `TestPendingHopperLootNativePersistence` restarts before and after generation.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The two restarts use Go native region files. Comparator polling, all loot tables and arbitrary hopper networks remain outside these checks.

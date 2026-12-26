@@ -503,8 +503,11 @@ Tagged brewing stands, crafters and comparators keep their settings
 when picked. A tagged replacement clears omitted settings, including
 slot locks and timers. Hand placement restores copied inventories,
 lock predicates, pending loot and supported machine settings. The
-inventory is limited to the destination size. Hopper loot and special
-block records still have partial coverage.
+inventory is limited to the destination size. Hoppers keep pending loot
+through picks and placement. An eligible transfer tick, direct slot access
+or an authorized opening can generate the contents. Block data queries
+and blocked menu attempts keep the loot sealed. Coverage of special
+block records and other access paths remains partial.
 
 With a chest open, picking an item refreshes the player inventory
 first. The chest screen then receives any changes to its player rows

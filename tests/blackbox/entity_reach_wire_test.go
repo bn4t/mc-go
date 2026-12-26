@@ -23,6 +23,17 @@ type entityReachProbe struct {
 
 func runEntityReach(t *testing.T, name string, run func(*entityReachProbe)) {
 	t.Helper()
+	runInitiallyFrozen(t, name, func(m *entityReachProbe) {
+		age := m.age()
+		run(m)
+		m.expectAge(age)
+	})
+}
+
+// Allow a probe to step world time explicitly while keeping the same
+// initial player position, permission and frozen-world receipt.
+func runInitiallyFrozen(t *testing.T, name string, run func(*entityReachProbe)) {
+	t.Helper()
 	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"}, map[string]string{"ops.json": opsJSONFor(name)}, nil)
 	defer targets.cleanup()
 	for _, host := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
@@ -33,9 +44,7 @@ func runEntityReach(t *testing.T, name string, run func(*entityReachProbe)) {
 			d := &movingBorderDriver{t: t, ctx: ctx, client: c}
 			placeNoteUsePlayer(t, ctx, c, [3]float64{0.5, -60, 0.5})
 			movingBorderReply(t, d.command("tick freeze"), "commands.tick.status.frozen")
-			age := d.age()
 			run(&entityReachProbe{movingBorderDriver: d})
-			d.expectAge(age)
 		})
 	}
 }

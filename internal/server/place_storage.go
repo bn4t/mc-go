@@ -60,6 +60,9 @@ func (s *Server) applyPlacedStorage(d *dimension, pos world.Pos, state world.Blo
 		h := s.hopperAt(d, pos)
 		d.hoppers.mu.Lock()
 		fill(h.slots[:])
+		if held.LootTable != "" {
+			h.lootTable, h.lootSeed = held.LootTable, held.LootSeed
+		}
 		d.hoppers.mu.Unlock()
 	case "minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker":
 		f := s.furnaceAt(d, pos)
