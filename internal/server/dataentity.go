@@ -1688,26 +1688,21 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 	if name == "item" {
 		e.loadItemMotion(save["Motion"])
-		e.NeedsSync = true
 	} else if mot, ok := nbtVec3(save["Motion"]); ok {
 		e.MotionX, e.MotionY, e.MotionZ = mot[0], mot[1], mot[2]
 		e.VX = int16(mot[0] * 8000)
 		e.VY = int16(mot[1] * 8000)
 		e.VZ = int16(mot[2] * 8000)
-		// Loading opens the motion gate. A stationary living entity
-		// still measures its position against the existing tracker.
-		if !e.Living {
-			e.PosDirty = true
-		}
-		e.NeedsSync = true
 	}
-	if rot, ok := nbtVec2f(save["Rotation"]); ok {
-		e.Yaw, e.Pitch = rot[0], rot[1]
-		if !e.Living && name != "item" {
-			e.PosDirty = true
-		}
-		e.NeedsSync = true
+	// Missing and malformed rotation data reset a live entity to zero.
+	rot, _ := loadedEntityRotation(save["Rotation"])
+	e.Yaw, e.Pitch = rot[0], rot[1]
+	if e.Living {
+		e.HeadYaw, e.LookYaw = e.Yaw, e.Yaw
 	}
+	// Recheck movement against the tracker without forcing a
+	// position delta when only the angles changed.
+	e.NeedsSync = true
 	e.Grounded = entityGroundFlag(save["OnGround"])
 	e.FallDist, _ = nbtDouble(save["fall_distance"])
 	silent := nbtTruth(save["Silent"])
@@ -2277,38 +2272,35 @@ func (e *Entity) loadItemMotion(raw any) {
 	e.MotionX, e.MotionY, e.MotionZ = v[0], v[1], v[2]
 }
 
-// A numeric vector accepts lists and all three primitive array types.
-// Missing and nonnumeric elements invalidate the entire vector.
+// A numeric vector accepts lists and the three primitive arrays.
+// Invalid components discard the vector. Ignore trailing elements.
+func nbtVectorItem(raw any, i int) any {
+	switch a := raw.(type) {
+	case nbt.List:
+		if len(a.Items) > i {
+			return nbtListItem(a.Items[i])
+		}
+	case []byte:
+		if len(a) > i {
+			return int8(a[i])
+		}
+	case []int32:
+		if len(a) > i {
+			return a[i]
+		}
+	case []int64:
+		if len(a) > i {
+			return a[i]
+		}
+	}
+	return nil
+}
+
 func nbtNumericTriple(raw any) ([3]float64, bool) {
 	var v [3]float64
 	for i := range v {
-		var n float64
-		switch a := raw.(type) {
-		case nbt.List:
-			if len(a.Items) < 3 {
-				return [3]float64{}, false
-			}
-			x, ok := nbtDouble(nbtListItem(a.Items[i]))
-			if !ok {
-				return [3]float64{}, false
-			}
-			n = x
-		case []byte:
-			if len(a) < 3 {
-				return [3]float64{}, false
-			}
-			n = float64(int8(a[i]))
-		case []int32:
-			if len(a) < 3 {
-				return [3]float64{}, false
-			}
-			n = float64(a[i])
-		case []int64:
-			if len(a) < 3 {
-				return [3]float64{}, false
-			}
-			n = float64(a[i])
-		default:
+		n, ok := nbtDouble(nbtVectorItem(raw, i))
+		if !ok {
 			return [3]float64{}, false
 		}
 		v[i] = n
@@ -2335,21 +2327,44 @@ func nbtVec3(v any) ([3]float64, bool) {
 	return out, true
 }
 
-// nbtVec2f reads a float list of at least two elements (Rotation).
 func nbtVec2f(v any) ([2]float32, bool) {
-	l, ok := v.(nbt.List)
-	if !ok || len(l.Items) < 2 {
+	x, a := nbtFloat(nbtVectorItem(v, 0))
+	y, b := nbtFloat(nbtVectorItem(v, 1))
+	if !a || !b {
 		return [2]float32{}, false
 	}
-	var out [2]float32
-	for i := range out {
-		f, ok := nbtFloat(nbtListItem(l.Items[i]))
-		if !ok {
-			return [2]float32{}, false
-		}
-		out[i] = f
+	return [2]float32{x, y}, true
+}
+
+// Narrow both axes to floats before wrapping them with signed
+// remainder. Only then clamp the vertical angle at the poles.
+func loadedEntityRotation(raw any) ([2]float32, bool) {
+	v, ok := nbtVec2f(raw)
+	if !ok {
+		return [2]float32{}, false
 	}
-	return out, true
+	v[0] = float32(math.Mod(float64(v[0]), 360))
+	v[1] = float32(math.Mod(float64(v[1]), 360))
+	v[1] = max(float32(-90), min(float32(90), v[1]))
+	// The saved float tag uses one representation of zero.
+	for i, x := range v {
+		if x == 0 {
+			v[i] = 0
+		}
+	}
+	return v, true
+}
+
+func (e *Entity) readSummonRotation(tag *snbtTag) {
+	if tag == nil {
+		return
+	}
+	if a, ok := loadedEntityRotation(tag.fieldValue("Rotation")); ok {
+		e.Yaw, e.Pitch = a[0], a[1]
+		if e.Living {
+			e.HeadYaw, e.LookYaw = e.Yaw, e.Yaw
+		}
+	}
 }
 
 // nbtFloat reads an NBT number as a float32.

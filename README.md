@@ -238,6 +238,10 @@ summons. This preserves owner links across seat levels, chicken timers,
 llama strength and cargo, pet poses, custom names, rotation, motion and
 age fields in the tested cases. A fresh horse-family mount sets a rider's
 body yaw to zero and passes on its pitch. Riders keep their head angle.
+For `/summon` and `/data`, `Rotation` takes the first two numbers of
+a list or primitive array. Both angles wrap at 360 degrees before pitch
+is limited to −90 through 90. Removing the field or loading a short or
+nonnumeric pair resets the angles.
 A tagged living summon clamps numeric health to its loaded maximum,
 including when the tag omits the attribute list. Nonnumeric health
 uses the maximum. Zero health removes the entity from ordinary

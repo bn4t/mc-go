@@ -1410,6 +1410,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestSummonedRiderFieldsParity` checks 36 records for twelve setups and
   `TestNestedRiderOwnerParity` follows owners across three seat levels.
   `TestSummonedRiderAnglesParity` checks the body and head angles in 63 adds.
+  `TestSummonRotationWireParity` checks 33 entity types, 32 adds and
+  67 initial and edited tracker packets. `TestEntitySavedRotationParity`
+  checks 320 command replies across ten types.
   `TestSummonEquipmentParity` confirms 188 bare summons on each server
   and counts each group before reading its equipment and flags.
   `TestSummonHealthBoundsParity` checks the initial and edited health
@@ -36880,3 +36883,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestTameAnimalParity` rejects early advancement credit, requires the criterion on success and keeps the full definition, progress, removal and chat comparison after 70 further player frames. `TestShootArrowParity` exercises the same stream capture.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The number of failed rolls is random. The assertion allows up to one full stack on each server.
+
+## Slice — Saved rotations and the first tracker updates (2026-12-26)
+
+- **Measured** On the official server a yaw of −435.25 and pitch of 340 became −75.25 and 90. Replacing those with 739.25 and −100 produced 19.25 and −90. Living entities published independent head turns, arrows included position deltas and a marker stayed invisible. Go loaded several raw angles, missed tags on some projectile and display summons, and forced a position update on stationary vehicles.
+- **Implemented** Read numeric list and primitive array components consistently. Narrow to floats, wrap each angle with signed remainder, clamp pitch and normalize signed zero. Reload living head direction on edits, preserve the previous cart angle at spawn and check the existing position baseline when editing motion or rotation.
+- **Pinned** `TestSummonRotationWireParity` checks 132 replies, all three angle bytes on 32 adds and the exact first and edited movement and head packets. `TestEntitySavedRotationParity` checks ten kinds with 14 replacements and removal each. `TestSavedEntityRotation` and `TestSummonedEntityRotation` cover typed vectors and constructor state.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire tests cover stationary entities. Player movement, world generation and arbitrary native rotation inputs are separate cases.

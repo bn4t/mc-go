@@ -367,8 +367,8 @@ func applyCrystalSave(e *Entity, m map[string]any, summon bool) {
 	if v, ok := m["Invulnerable"]; ok || !summon {
 		e.Invulnerable = nbtTruth(v)
 	}
-	if rot, ok := nbtVec2f(m["Rotation"]); ok {
-		e.Yaw, e.Pitch = float32(math.Mod(float64(rot[0]), 360)), float32(math.Mod(float64(rot[1]), 360))
+	if rot, ok := loadedEntityRotation(m["Rotation"]); ok {
+		e.Yaw, e.Pitch = rot[0], rot[1]
 		// Entity.getYHeadRot is 0 for a non-living entity.
 	}
 	if u, ok := m["UUID"].([]int32); ok && len(u) == 4 {

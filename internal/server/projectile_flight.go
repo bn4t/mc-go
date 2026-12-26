@@ -105,14 +105,3 @@ func (e *Entity) advanceShaft(name string) {
 		}
 	}
 }
-
-// Rotation seeds the previous heading even when the summon has no velocity.
-func (e *Entity) readFlightRotation(tag *snbtTag) {
-	if tag == nil {
-		return
-	}
-	if r := tag.vals["Rotation"]; r != nil && len(r.items) >= 2 {
-		e.Yaw = float32(snbtNum(r.items[0]))
-		e.Pitch = float32(snbtNum(r.items[1]))
-	}
-}

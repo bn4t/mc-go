@@ -675,6 +675,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			if u, ok := snbtUUID(tag, "Thrower"); ok {
 				e.Thrower = s.entityIDByUUID(u)
 			}
+			e.readSummonRotation(tag)
 			e.loadItemMotion(tag.fieldValue("Motion"))
 			if nv, ok := tag.vals["NoGravity"]; ok && (nv.num == "1b" || nv.num == "1" || nv.str == "true") {
 				e.NoGravity = true
@@ -731,9 +732,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			X:    x, Y: y, Z: z,
 		})
 		if tag != nil {
-			if rv, ok := tag.vals["Rotation"]; ok && len(rv.items) >= 2 {
-				e.Yaw = float32(snbtNum(rv.items[0]))
-				e.Pitch = float32(snbtNum(rv.items[1]))
+			if tag.vals["Rotation"] != nil {
+				e.readSummonRotation(tag)
 				// vanilla's setRot latches yRotO too: without it the
 				// off-rail tick's wrap-flip treats a fresh 180-degree
 				// yaw as a 170-plus turn and instantly flips the cart.
@@ -808,7 +808,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				e.NoGravity = true
 			}
 		}
-		e.readFlightRotation(tag)
+		e.readSummonRotation(tag)
 		e.MotionX, e.MotionY, e.MotionZ = mx, my, mz
 		e.VX, e.VY, e.VZ = int16(mx*8000), int16(my*8000), int16(mz*8000)
 		// Owner:[I;a,b,c,d] stores an EntityReference to the shooter —
@@ -881,7 +881,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				e.NoGravity = true
 			}
 		}
-		e.readFlightRotation(tag)
+		e.readSummonRotation(tag)
+		e.readSummonTags(tag)
 		e.MotionX, e.MotionY, e.MotionZ = mx, my, mz
 		e.VX, e.VY, e.VZ = int16(mx*8000), int16(my*8000), int16(mz*8000)
 		s.entities.spawnSummoned(tag, e)
@@ -897,6 +898,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
 		}
+		e.readSummonTags(tag)
+		e.readSummonRotation(tag)
 		switch name {
 		case "evoker_fangs":
 			// Constructor defaults: warmupDelayTicks 0, lifeTicks 22.
@@ -967,6 +970,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			VX: int16(mx * 8000), VY: int16(my * 8000), VZ: int16(mz * 8000),
 		})
 		e.readSummonTags(tag)
+		e.readSummonRotation(tag)
 		e.readSummonPower(tag)
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
@@ -976,18 +980,11 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		mx, my, mz := 0.0, 0.0, 0.0
 		dangerous := false
 		noGrav := false
-		yaw, pitch := float32(0), float32(0)
 		if tag != nil {
 			if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
 				mx = snbtNum(mv.items[0])
 				my = snbtNum(mv.items[1])
 				mz = snbtNum(mv.items[2])
-			}
-			// Entity.load reads Rotation through setRot — each axis
-			// lands as value % 360 (truncated, like Java's frem).
-			if rot, ok := tag.vals["Rotation"]; ok && len(rot.items) >= 2 {
-				yaw = float32(math.Mod(snbtNum(rot.items[0]), 360))
-				pitch = float32(math.Mod(snbtNum(rot.items[1]), 360))
 			}
 			if name == "wither_skull" {
 				if dv, ok := tag.vals["dangerous"]; ok && (dv.num == "1b" || dv.num == "1" || dv.str == "true") {
@@ -1010,8 +1007,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			Type: mustEntityType(name),
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
-			Yaw:     yaw,
-			Pitch:   pitch,
 			MotionX: mx, MotionY: my, MotionZ: mz,
 			VX: int16(mx * 8000), VY: int16(my * 8000), VZ: int16(mz * 8000),
 			ExplosionPower: power,
@@ -1019,6 +1014,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			NoGravity:      noGrav,
 		})
 		e.readSummonTags(tag)
+		e.readSummonRotation(tag)
 		if hurtingProjectileTypes[name] {
 			e.readSummonPower(tag)
 		}
@@ -1299,12 +1295,7 @@ func (s *Server) loadTaggedMob(d *dimension, e *Entity, name string, tag *snbtTa
 	if value := tag.vals["locator_bar_icon"]; e.Living && value != nil {
 		e.wpIcon = readWaypointIcon(snbtToValue(value))
 	}
-	// Rotation:[yaw,pitch] overrides create's random snapTo yaw.
-	if rot, ok := tag.vals["Rotation"]; ok && len(rot.items) >= 2 {
-		e.Yaw = float32(snbtNum(rot.items[0]))
-		e.Pitch = float32(snbtNum(rot.items[1]))
-		e.HeadYaw, e.LookYaw = e.Yaw, e.Yaw
-	}
+	e.readSummonRotation(tag)
 	if v, ok := tag.vals["CanPickUpLoot"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
 		e.CanPickUpLoot = true
 	}
