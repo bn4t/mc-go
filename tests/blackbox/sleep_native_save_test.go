@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -108,6 +109,20 @@ func captureSleepingPlayerSave(d *movingBorderDriver, world string, save func() 
 		t.Fatal("missing live 100-tick sleep and occupied bed receipt")
 	}
 	asleep := readSave()
+	raw, err := os.ReadFile(filepath.Join(world, "players", "stats", server.DashUUID(server.OfflineUUID(effectiveDriverName))+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var top struct {
+		Stats map[string]map[string]int32 `json:"stats"`
+	}
+	if err := json.Unmarshal(raw, &top); err != nil {
+		t.Fatal(err)
+	}
+	custom := top.Stats["minecraft:custom"]
+	if elapsed, ok := custom["minecraft:time_since_rest"]; !ok || elapsed != 0 || custom["minecraft:sleep_in_bed"] != 1 {
+		t.Errorf("sleeping custom stats = %v, want one sleep and explicit time_since_rest 0", custom)
+	}
 	if got := asleep["SleepTimer"]; got != int16(100) {
 		t.Errorf("asleep SleepTimer = %#v (%T), want short(100)", got, got)
 	}

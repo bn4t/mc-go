@@ -818,7 +818,9 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			} else {
 				sess.addCustomStat("total_world_time", 1)
 				sess.addCustomStat("time_since_death", 1)
-				sess.addCustomStat("time_since_rest", 1)
+				if !sess.sleeping.Load() {
+					sess.addCustomStat("time_since_rest", 1)
+				}
 				if sess.sneaking {
 					sess.addCustomStat("sneak_time", 1)
 				}

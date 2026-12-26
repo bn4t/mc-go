@@ -99,6 +99,8 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 	sess.sleeping.Store(true)
 	sess.sleepTicks.Store(0)
 	sess.sleepingPos.Store(head)
+	sess.setStat(statCustom, int32(CustomStatIDs["time_since_rest"]), 0)
+	sess.addCustomStat("sleep_in_bed", 1)
 	swing()
 	s.broadcastSleepMeta(sess, head, true)
 	s.setBedOccupied(d, head, true)

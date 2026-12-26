@@ -1191,6 +1191,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       fire-block warmup, large-budget wire-frame injection and swept-path
       freezing remain separate gaps. `TestSleepPercentageParity` checks a
       live change from 51% to 50% with one of two players fully asleep.
+      Bed entry, time since rest and wake-up match in running and frozen worlds
+      across statistics requests, scoreboard objectives and a live native save.
 - [~] Crafting, recipes, recipe book (full data.Recipes table wired,
   shaped/shapeless/mirror/repairitem/transmute parity vs 26.2 measured;
   /recipe give|take + RecipeBookAdd/Remove wire-parity including the
@@ -36282,3 +36284,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGlideWaterContactParity` now checks the pre-deployment glide bit and destination for all nine movement and teleport controls. A stale position, missed destination or incorrect result after a valid receipt fails the comparison.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the fixture changed. The comparison targets deployments following a confirmed move within the same player frame.
+
+## Slice — Successful sleep and the rest clock (2026-12-26)
+
+- **Measured** A daytime bed attempt leaves the rest clock running. Successful entry awards one sleep and resets time since rest to zero. A statistics request includes that reset once, then only the advancing clocks while the player sleeps. Earlier Go missed the sleep and kept counting rest ticks.
+- **Implemented** Reset the recorded rest statistic and award sleep at successful entry. Keep counting play, world and life ticks while sleeping. Resume the rest clock on waking.
+- **Pinned** `TestBedStatisticsParity` covers daytime refusal, two entries, action 0 and dirty statistic order on protocol 776 with displayed score receipts. `TestSleepStatTransitions` checks the counters directly. `TestSleepingPlayerNativeSaveParity` and its cold counterpart check the explicit zero and sleep count at SleepTimer 100 in the saved statistics file.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This checks the rest counters for an online player. World time skips, bed motion and other custom statistics have separate evidence.
