@@ -1076,7 +1076,10 @@ The server keeps the rider in the assigned seat.
 A stationary oak boat continues to send position updates every 60 ticks
 while occupied. Its forced position correction follows the first grounded
 update by 1,203 ticks. A nearby player sees no rider movement during the
-quiet ride. The separate ground change on command dismount remains open.
+quiet ride. On a command dismount the rider gets the empty list and the
+new position immediately. A nearby observer sees the rider leave the
+seat while airborne and land two player frames later. The rider's
+regular position updates continue on the original 60-frame schedule.
 
 On a clear floor, pressing Shift changes the sneaking flag one player
 frame before the crouching pose. Shift and sprint changes within

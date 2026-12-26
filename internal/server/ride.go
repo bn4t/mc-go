@@ -307,16 +307,26 @@ func (s *Server) releaseSeat(sess *Session) *Entity {
 // gets the list immediately. The next tracker pass publishes the exit
 // position with its first travel velocity, before settling on support.
 func (s *Server) dismountOnInput(sess *Session, effectFrame int64) {
+	s.exitPlayerSeat(sess, effectFrame, true)
+}
+
+// The player who changed seats receives the list during the action.
+// Other viewers see the final passenger list on the tracking pass.
+func (s *Server) notifyRiderSeat(sess *Session, veh *Entity) {
+	_ = sess.write(sess.ids().PlaySetPassengers, passengerListBody(veh))
+	if s.pendingSeatChanges == nil {
+		s.pendingSeatChanges = make(map[int32][]int32)
+	}
+	s.pendingSeatChanges[veh.ID] = append(s.pendingSeatChanges[veh.ID], sess.entityID.Load())
+}
+
+func (s *Server) exitPlayerSeat(sess *Session, effectFrame int64, input bool) {
 	veh := s.releaseSeat(sess)
 	if veh == nil {
 		return
 	}
 	rider := sess.entityID.Load()
-	_ = sess.write(sess.ids().PlaySetPassengers, passengerListBody(veh))
-	if s.pendingSeatChanges == nil {
-		s.pendingSeatChanges = make(map[int32][]int32)
-	}
-	s.pendingSeatChanges[veh.ID] = append(s.pendingSeatChanges[veh.ID], rider)
+	s.notifyRiderSeat(sess, veh)
 	_, _, _, yaw, pitch, _ := sess.Pos()
 	x, y, z := s.dismountPos(sess, veh, yaw)
 	sess.setPos(x, y, z, yaw, pitch, false)
@@ -324,7 +334,14 @@ func (s *Server) dismountOnInput(sess *Session, effectFrame int64) {
 	_ = s.sendSyncPosRelative(sess, x, y, z, 0, 0)
 	if e, ok := s.entities.GetPtr(rider); ok {
 		e.dismountPending = true
-		if s.startPlayerTravelMotionOwned(sess, e, true) {
+		// Shift is handled after the rider's tracker pass. The next pass
+		// must publish the exit. A command uses the normal player interval.
+		if input {
+			e.PosDirty = true
+		} else if s.entities.riderTrackedFirst(rider, veh) {
+			sess.seatExit = veh.ID
+		}
+		if s.startPlayerTravelMotionOwned(sess, e, true) && input {
 			s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 		}
 	}

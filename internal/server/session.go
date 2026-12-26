@@ -197,7 +197,8 @@ type Session struct {
 	equipInit bool
 	// riding is the entity id of the vehicle this player mounted
 	// (boat etc.) — zero when on foot.
-	riding atomic.Int32
+	riding   atomic.Int32
+	seatExit int32 // send this vehicle's list after the rider's next tracking pass
 	// lavaRidePos latches the player's position the first tick their
 	// vehicle is in lava (vanilla's enteredLavaOnVehiclePosition);
 	// ride_entity_in_lava's distance predicate measures from it.

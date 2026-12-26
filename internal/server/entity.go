@@ -2571,12 +2571,53 @@ func (s *Server) queuePassengerList(veh *Entity) {
 	s.pendingSeatChanges[veh.ID] = nil
 }
 
+// On a command exit the two entity trackers can publish in the same
+// pass. The first of the two slots determines which packet is visible
+// first. Reconstruct the order from live IDs in the mount's dimension.
+func (m *Manager) riderTrackedFirst(rider int32, vehicle *Entity) bool {
+	m.mu.RLock()
+	ids := make([]int32, 0, len(m.byID))
+	for id, e := range m.byID {
+		if e.Dim == vehicle.Dim && !e.Dormant && !e.presenceOnly {
+			ids = append(ids, id)
+		}
+	}
+	m.mu.RUnlock()
+	slices.Sort(ids)
+	for _, id := range fastutilOpenOrder(ids, func(id int32) uint32 { return uint32(id) }) {
+		if id == rider || id == vehicle.ID {
+			return id == rider
+		}
+	}
+	return false
+}
+
+func (s *Server) flushSeatChange(id int32, notified []int32) {
+	for _, pid := range notified {
+		p, ok := s.entities.GetPtr(pid)
+		if ok && p.javaPlayer != nil && p.javaPlayer.seatExit == id && p.javaPlayer.gameplayTickReady() {
+			return
+		}
+	}
+	delete(s.pendingSeatChanges, id)
+	if vehicle, ok := s.entities.GetPtr(id); ok {
+		s.sendPassengerList(vehicle, notified)
+	}
+}
+func (s *Server) finishSeatChange(sess *Session) {
+	id := sess.seatExit
+	if id == 0 {
+		return
+	}
+	sess.seatExit = 0
+	if notified, ok := s.pendingSeatChanges[id]; ok {
+		s.flushSeatChange(id, notified)
+	}
+}
+
 func (s *Server) flushSeatChanges() {
 	for id, notified := range s.pendingSeatChanges {
-		delete(s.pendingSeatChanges, id)
-		if vehicle, ok := s.entities.GetPtr(id); ok {
-			s.sendPassengerList(vehicle, notified)
-		}
+		s.flushSeatChange(id, notified)
 	}
 }
 

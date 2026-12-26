@@ -3,7 +3,6 @@ package blackbox
 import (
 	"bytes"
 	"fmt"
-	"math"
 	"strings"
 	"testing"
 	"time"
@@ -21,7 +20,7 @@ func TestStationaryRiderTrackerCadenceParity(t *testing.T) {
 	for _, ep := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(ep.name, func(t *testing.T) {
 			const x, y, z = 12.5, -60., 8.5
-			const dismountZ = 9.772
+			const dismountZ = 9.772276811962001
 			ids := server.LatestVersion().IDs
 			oc, opr, opw, _ := joinPlayEid(t, ep.addr, "RT_Observer")
 			defer oc.Close()
@@ -50,7 +49,7 @@ func TestStationaryRiderTrackerCadenceParity(t *testing.T) {
 			spawn := fmt.Sprintf("%#x:", ids.PlaySpawnEntity)
 			pass := fmt.Sprintf("%#x:", ids.PlaySetPassengers)
 			chat := fmt.Sprintf("%#x:", server.IDPlaySystemChatCB)
-			var mounts []int32
+			var mounts, seatReplies []int32
 			var rideStart, rideEnd int
 			observe := func(lines []string, want string) {
 				t.Helper()
@@ -78,6 +77,9 @@ func TestStationaryRiderTrackerCadenceParity(t *testing.T) {
 							t.Fatal(err)
 						}
 						if id == boat.id {
+							if len(seatReplies) != len(mounts)+1 || seatReplies[len(mounts)] != rider.frame {
+								t.Fatalf("seat change %d at %d, command replies %v", len(mounts), rider.frame, seatReplies)
+							}
 							var expected protocol.Buffer
 							expected.VarInt(boat.id)
 							switch len(mounts) {
@@ -100,6 +102,9 @@ func TestStationaryRiderTrackerCadenceParity(t *testing.T) {
 					if want != "" && strings.HasPrefix(line, chat) {
 						if key, _, ok := componentArgs(line); ok && key == want {
 							replies++
+							if strings.HasPrefix(want, "commands.ride.") {
+								seatReplies = append(seatReplies, rider.frame)
+							}
 						}
 					}
 					rider.read(t, []string{line})
@@ -135,8 +140,8 @@ func TestStationaryRiderTrackerCadenceParity(t *testing.T) {
 			if len(mounts) != 2 || mounts[1]-mounts[0] < 1200 || rider.frame < mounts[1]+60 {
 				t.Fatalf("passenger transitions at %v in %d ticks", mounts, rider.frame)
 			}
-			if rideStart < 2 || rideStart != rideEnd {
-				t.Fatalf("passenger emitted %d body packets while seated, scores %v", rideEnd-rideStart, mounts)
+			if rideStart < 2 || rideEnd-rideStart > 1 || rideEnd < rideStart {
+				t.Fatalf("unexpected mounted body packets %d..%d", rideStart, rideEnd)
 			}
 
 			checkPair := func(c stationaryPlayerFrames) int32 {
@@ -220,39 +225,60 @@ func TestStationaryRiderTrackerCadenceParity(t *testing.T) {
 				t.Fatalf("rider teleport at %d, mount at %d", spot, mounts[0])
 			}
 
-			// Pin the exit position and resumption of the rider's own clock.
-			// The separate support transition on the official server remains
-			// outside these position and cadence checks.
-			var first, last, resumed int32
-			for _, e := range rider.body[rideEnd:] {
-				at := e.frame()
-				if at > rider.frame {
-					break
+			// The tracker samples every other player frame. When the command
+			// reaches that pass the airborne packet precedes the empty passenger
+			// list and has zero velocity. Between passes the list goes first,
+			// then the initial downward velocity is visible at the next pass.
+			first := mounts[1] + 1
+			waitOne := (first-spot)%2 != 0
+			expectedIndex := rideStart + 1
+			if waitOne {
+				first++
+				expectedIndex = rideStart
+			}
+			if rideStart < 2 || rideEnd != expectedIndex || len(rider.body) < rideStart+3 {
+				t.Fatalf("passenger announcements at body indices %d and %d, exit score %d, first sync due %d, %d body packets", rideStart, rideEnd, mounts[1], first, len(rider.body))
+			}
+			for i := range 2 {
+				e := rider.body[rideStart+i]
+				var expected protocol.Buffer
+				expected.VarInt(rider.id)
+				expected.Double(x)
+				expected.Double(y)
+				expected.Double(dismountZ)
+				expected.Double(0)
+				var vy float64
+				if waitOne || i == 1 {
+					vy = -.08 * float64(float32(.98))
 				}
-				switch e.packet {
-				case ids.PlayEntityTeleportCB:
-					ax, ay, az, ok := ftAbsolutePos(e.raw)
-					if !ok || ax != x || ay != y || math.Abs(az-dismountZ) > .001 || at > mounts[1]+5 || resumed != 0 {
-						t.Fatalf("unexpected rider absolute at %d: %x", at, e.raw)
-					}
-					if first == 0 {
-						first = at
-					}
-					last = at
-				case ids.PlayMoveEntityPos:
-					if last == 0 || !ftZeroDelta(e.raw) || (at-riderPair)%60 != 0 || resumed != 0 && at != resumed+60 {
-						t.Fatalf("rider periodic at %d after pairing %d and exit %d: %x", at, riderPair, last, e.raw)
-					}
-					if resumed == 0 && at > last+60 {
-						t.Fatal("skipped rider periodic after exit")
-					}
-					resumed = at
-				default:
-					t.Fatalf("rider packet %#x at %d", e.packet, at)
+				expected.Double(vy)
+				expected.Double(0)
+				expected.Float(0)
+				expected.Float(0)
+				expected.Bool(i == 1)
+				if e.packet != ids.PlayEntityTeleportCB || e.frame() != first+2*int32(i) || !bytes.Equal(expected.Bytes(), e.raw) {
+					t.Fatalf("exit %d: absolute %d at %d %#x %x, want %d %x", mounts[1], i, e.frame(), e.packet, e.raw, first+2*int32(i), expected.Bytes())
 				}
 			}
-			if first == 0 || first > mounts[1]+3 || resumed == 0 || resumed+60 <= rider.frame {
-				t.Fatalf("dismount at %d, first absolute %d, last periodic %d, last score %d", mounts[1], first, resumed, rider.frame)
+			last := first + 2
+			resumed := riderPair + ((last-riderPair)/60)*60
+			var stationary protocol.Buffer
+			stationary.VarInt(rider.id)
+			for range 3 {
+				stationary.Short(0)
+			}
+			stationary.Bool(true)
+			for _, e := range rider.body[rideStart+2:] {
+				if e.frame() > rider.frame {
+					break
+				}
+				if e.packet != ids.PlayMoveEntityPos || !bytes.Equal(e.raw, stationary.Bytes()) || e.frame() != resumed+60 {
+					t.Fatalf("rider after landing: frame %d %#x %x, want %d %x", e.frame(), e.packet, e.raw, resumed+60, stationary.Bytes())
+				}
+				resumed = e.frame()
+			}
+			if resumed <= last || resumed+60 <= rider.frame {
+				t.Fatalf("landing at %d, last periodic %d, last score %d", last, resumed, rider.frame)
 			}
 			t.Logf("play_time 1..%d, rider paired %d boarded %d exited %d resumed through %d, boat paired %d settled %d corrected %d with %d updates", rider.frame, riderPair, mounts[0], first, resumed, boatPair, settled, forced, (next-boatPair)/60-1)
 		})

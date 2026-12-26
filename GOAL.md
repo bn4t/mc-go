@@ -258,6 +258,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestStationaryPlayerTrackerCadenceParity` checks the grounded and
       airborne positions after a teleport, the uninterrupted 60-frame
       schedule and the next absolute position after 802 frames.
+      `TestStationaryRiderTrackerCadenceParity` also checks the command
+      replies, passenger lists, first airborne and grounded updates on
+      dismount and resumption of the rider's existing 60-frame clock.
       `TestCommandTeleportTrackerParity` checks both interval phases, exact
       fall velocities, relative and rotation packets, and silence at an
       unchanged command destination.
@@ -36683,3 +36686,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestNetherPortalBodyParity` checks 18 stationary cases across both portal axes at scales 0.5, 1 and 2. `TestNetherPortalCrossingParity` checks 26 movements including reverse paths, vertical controls and equal distances. `TestNetherPortalPassengerParity` checks the mount packet, seat position, play clock and vehicle relationship. Local tests cover negative columns, pose height, cooldown and single consumption of a crossing.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These movements cover unobstructed steps. The exact handling of a vehicle whose own box overlaps a portal, multiple entries in one tick and collision clipping remain open.
+
+## Slice — Command dismount on the player tracking interval (2026-12-26)
+
+- **Measured** On 26.2 a nearby command sender saw the ride success message before each passenger change. The rider received a seat sync before boarding and a list before the exit sync. Over 24 short rides in three ID arrangements, a dismount on the two-frame tracking interval gave an airborne update with zero vertical velocity. Between intervals, the update waited one frame and carried −0.0784000015258789. The next update two frames later was grounded. For a same-frame update, rider 2 preceded boat 3, but boat 2 or 4 preceded rider 3. Go had sent a grounded position before the command response.
+- **Implemented** Send passenger changes directly to the player involved. Defer the other viewers' lists to the tracker pass. Use the live dimension IDs and the same open-addressed map ordering as statistics to choose between a list and a rider update on the same pass. An input exit already happens after tracking and forces the following update. A command exit keeps the existing interval.
+- **Pinned** `TestStationaryRiderTrackerCadenceParity` checks the two command receipts and seat changes, exact positions and velocities from an oak boat on level ground and the 60-frame updates following the 1,200-frame ride. `TestCommandSeatTrackerOrder` covers both interval phases and three ID arrangements. `TestRiderShiftSeatUpdate` retains removal and list replacement controls.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The observed ID order covers fresh trackers. Removal history, dimension reentry, several riders exiting on the same frame and dismounts over moving terrain need separate measurement.

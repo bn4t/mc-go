@@ -365,7 +365,7 @@ func (s *Server) mobSyncFlush(e *Entity) {
 	// not the next interval boundary.
 	baseDirty := e.hasBaseMetadataChange()
 	bedChanged := e.javaPlayer != nil && e.javaPlayer.pendingBed != nil
-	if e.SyncCount%s.entitySyncInterval(e) == 0 || e.PosDirty || e.MetaDirty || e.NeedsSync || baseDirty || e.dismountPending || bedChanged {
+	if e.SyncCount%s.entitySyncInterval(e) == 0 || e.PosDirty || e.MetaDirty || e.NeedsSync || baseDirty || bedChanged {
 		s.mobMoveSync(e)
 	}
 	e.SyncCount++

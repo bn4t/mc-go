@@ -285,15 +285,15 @@ func (s *Server) runRideDismount(rider *dataEntity) reply {
 	if veh == nil {
 		return componentReply(commandError("commands.ride.not_riding", rider.nameComp()))
 	}
-	// RideCommand.dismount is Entity.stopRiding — the same
-	// removePassenger/dismountUpdatePosition path a client dismount
-	// takes. The player branch shares s.dismount's measured landing
-	// search (a boat drops the rider at the side-escape offset, not
-	// back on the vehicle) and its tracker seam; a mob rider drops at
-	// the vehicle position and arms the 60-tick boardingCooldown like
-	// Entity.removePassenger.
+	// The player uses the same landing search as a shift exit. Its
+	// command reaches the tracker before this frame's travel step.
+	// A mob rider drops at the vehicle and cannot board for 60 ticks.
 	if rider.sess != nil {
-		s.dismount(rider.sess)
+		if rider.sess.ver.Protocol == ProtocolVersion {
+			s.exitPlayerSeat(rider.sess, rider.sess.effectNow(), false)
+		} else {
+			s.dismount(rider.sess)
+		}
 		return opsEchoReply(translatable("commands.ride.dismount.success",
 			rider.nameComp(), entityDisplayName(veh)))
 	}
@@ -340,15 +340,11 @@ func (s *Server) runRideMount(sender *Session, rider *dataEntity, vehTok string)
 		return componentReply(commandError("argument.entity.notfound.entity"))
 	}
 	vehEnt.Passengers = append(append([]int32(nil), vehEnt.Passengers...), rid)
-	// startRiding sets both ends: the vehicle's passenger list plus
-	// the rider's own vehicle back-reference (a player rider's lives
-	// on the session record instead).
+	// Record the vehicle on the entity as well as the player session.
 	if rp := s.entityPtr(rider); rp != nil {
 		rp.Riding = vid
 	}
-	// list lands — vanilla's packet order is position then
-	// set_passengers. A command mount starts riding like an interact
-	// mount: rideTickStep seat-follows and banks the vehicle stat.
+	// The rider receives the position before the passenger list.
 	if rider.sess != nil {
 		rider.sess.riding.Store(vid)
 		vehEnt.VehAnchor = [3]float64{vehEnt.X, vehEnt.Y, vehEnt.Z}
@@ -365,7 +361,11 @@ func (s *Server) runRideMount(sender *Session, rider *dataEntity, vehTok string)
 		rider.sess.setPos(sx, sy, sz, yaw, pitch, og)
 		s.sendStartRidingAnswer(rider.sess, vehEnt, sx, sy, sz)
 	}
-	s.broadcastSetPassengers(vehEnt)
+	if rider.sess != nil && rider.sess.ver.Protocol == ProtocolVersion {
+		s.notifyRiderSeat(rider.sess, vehEnt)
+	} else {
+		s.broadcastSetPassengers(vehEnt)
+	}
 	return opsEchoReply(translatable("commands.ride.mount.success",
 		rider.nameComp(), veh.nameComp()))
 }

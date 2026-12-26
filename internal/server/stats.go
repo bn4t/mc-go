@@ -324,11 +324,15 @@ func javaHashSetIterOrder(keys []statKey, n int) []statKey {
 	return out
 }
 
-// fastutilIterDesc models the open-addressed counter map. The first
+func fastutilIterDesc(insertOrder []statKey) []statKey {
+	return fastutilOpenOrder(insertOrder, statNameHash)
+}
+
+// fastutilOpenOrder models the open-addressed map. The first
 // 24 entries fit in 32 slots. When the next entry takes the map over
 // its limit, collisions in the larger table are settled in descending
 // order of the old slots, including the entry that triggered growth.
-func fastutilIterDesc(insertOrder []statKey) []statKey {
+func fastutilOpenOrder[T any](insertOrder []T, hash func(T) uint32) []T {
 	// Store one-based indices so key (0,0) is distinct from an empty slot.
 	var initial [32]int
 	slots := initial[:]
@@ -342,7 +346,7 @@ func fastutilIterDesc(insertOrder []statKey) []statKey {
 		slots[pos] = index
 	}
 	for i, k := range insertOrder {
-		hashes[i] = uint32(fastutilMix(int32(statNameHash(k))))
+		hashes[i] = uint32(fastutilMix(int32(hash(k))))
 		insert(i + 1)
 		if i+1 > len(slots)*3/4 {
 			old := slots
@@ -354,7 +358,7 @@ func fastutilIterDesc(insertOrder []statKey) []statKey {
 			}
 		}
 	}
-	out := make([]statKey, 0, len(insertOrder))
+	out := make([]T, 0, len(insertOrder))
 	for _, index := range slices.Backward(slots) {
 		if index != 0 {
 			out = append(out, insertOrder[index-1])
