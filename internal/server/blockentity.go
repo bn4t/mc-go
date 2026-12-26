@@ -801,8 +801,8 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 		return comps
 	}
 	list := nbt.List{Elem: nbt.TagCompound}
-	for i := range it.Contents {
-		inner := it.Contents[i]
+	for i := range it.containedLength() {
+		inner := it.containedAt(i)
 		if inner.Empty() {
 			continue
 		}
@@ -1073,7 +1073,7 @@ func itemFromNBT(m map[string]any) ItemStack {
 		if v, ok := comps["minecraft:potion_contents"]; ok {
 			_ = setPotionContents(&it, v)
 		}
-		it.Contents = shulkerContentsFromNBT(comps)
+		it.loadContainerItems(comps)
 		if list, ok := comps["minecraft:container"].(nbt.List); ok && len(list.Items) == 0 && strings.HasSuffix(name, "copper_chest") {
 			it.Contents = new([shulkerSlots]ItemStack)
 		}
@@ -1096,7 +1096,7 @@ func itemFromNBT(m map[string]any) ItemStack {
 		// container entries and trim, which have a richer save shape than
 		// the item command parser. Common fields come from the same decoder
 		// as item commands and direct setblock inventory tags.
-		decoded.Contents, decoded.Bundle = it.Contents, it.Bundle
+		decoded.Contents, decoded.ExtraContents, decoded.Bundle = it.Contents, it.ExtraContents, it.Bundle
 		if lock, ok := comps["minecraft:lock"].(map[string]any); ok {
 			decoded.ContainerLock, _ = newItemCustomData(lock)
 		}
@@ -1125,35 +1125,28 @@ func itemFromNBT(m map[string]any) ItemStack {
 	return it
 }
 
-// shulkerContentsFromNBT reads the minecraft:container component, the
-// items stored inside a shulker box, into the box's own storage.
-func shulkerContentsFromNBT(comps map[string]any) *[shulkerSlots]ItemStack {
-	list, ok := comps["minecraft:container"].(nbt.List)
-	if !ok {
-		return nil
-	}
-	var box [shulkerSlots]ItemStack
-	stored := false
+// Native item components are sparse slot records, distinct from the
+// byte-indexed Items list on a placed container.
+func (it *ItemStack) loadContainerItems(comps map[string]any) {
+	list, _ := comps["minecraft:container"].(nbt.List)
 	for _, anyEntry := range list.Items {
 		entry, ok := anyEntry.(map[string]any)
 		if !ok {
 			continue
 		}
 		slot, ok := nbtNumber(entry["slot"])
-		if !ok || slot < 0 || int(slot) >= shulkerSlots {
+		if !ok || slot < 0 || slot >= itemContainerSize {
 			continue
 		}
 		inner, ok := entry["item"].(map[string]any)
 		if !ok {
 			continue
 		}
-		box[slot] = itemFromNBT(inner)
-		stored = stored || !box[slot].Empty()
+		it.putContained(int(slot), itemFromNBT(inner))
 	}
-	if !stored {
-		return nil
+	if it.containedLength() == 0 {
+		it.Contents = nil
 	}
-	return &box
 }
 
 // Invalid required lines reset a whole side. Invalid optional lines

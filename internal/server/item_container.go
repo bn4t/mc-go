@@ -58,3 +58,74 @@ func parseContainerItem(tag *snbtTag) (ItemStack, string) {
 	child.normalizeLimits()
 	return child, ""
 }
+
+// Item container components span 256 slots. The first 27 are also used
+// directly by placed storage blocks. Keep only occupied higher slots so
+// one item at index 255 does not allocate 229 more full item stacks.
+const itemContainerSize = 256
+
+type extraItemSlots map[uint8]ItemStack
+
+func (it *ItemStack) putContained(slot int, child ItemStack) {
+	if slot < 0 || slot >= itemContainerSize {
+		return
+	}
+	if it.Contents == nil {
+		it.Contents = new([shulkerSlots]ItemStack)
+	}
+	if slot < shulkerSlots {
+		it.Contents[slot] = child
+		return
+	}
+	if child.Empty() {
+		if it.ExtraContents != nil {
+			delete(*it.ExtraContents, uint8(slot))
+			if len(*it.ExtraContents) == 0 {
+				it.ExtraContents = nil
+			}
+		}
+		return
+	}
+	if it.ExtraContents == nil {
+		it.ExtraContents = &extraItemSlots{}
+	}
+	(*it.ExtraContents)[uint8(slot)] = child
+}
+
+func (it *ItemStack) containedAt(slot int) ItemStack {
+	if slot < 0 || slot >= itemContainerSize {
+		return ItemStack{}
+	}
+	if slot < shulkerSlots {
+		if it.Contents == nil {
+			return ItemStack{}
+		}
+		return it.Contents[slot]
+	}
+	if it.ExtraContents == nil {
+		return ItemStack{}
+	}
+	return (*it.ExtraContents)[uint8(slot)]
+}
+
+// A wire list includes gaps up to the final occupied slot.
+func (it *ItemStack) containedLength() int {
+	if it.ExtraContents != nil {
+		n := 0
+		for i := range *it.ExtraContents {
+			n = max(n, int(i)+1)
+		}
+		if n > shulkerSlots {
+			return n
+		}
+	}
+	if it.Contents == nil {
+		return 0
+	}
+	for i := len(it.Contents) - 1; i >= 0; i-- {
+		if !it.Contents[i].Empty() {
+			return i + 1
+		}
+	}
+	return 0
+}

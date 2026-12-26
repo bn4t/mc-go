@@ -12,7 +12,7 @@ import (
 // selection and the map crafting post-process instruction do not persist.
 func jukeboxDiscComponents(disc ItemStack) map[string]any {
 	base := disc
-	base.Contents, base.Bundle = nil, ""
+	base.Contents, base.ExtraContents, base.Bundle = nil, nil, ""
 	out := itemComponentsNBT(base)
 	if disc.Ominous {
 		for key, value := range jukeboxOminousComponents() {
@@ -106,7 +106,8 @@ func jukeboxDiscComponents(disc ItemStack) map[string]any {
 	}
 	if disc.Contents != nil {
 		list := nbt.List{Elem: nbt.TagCompound}
-		for slot, child := range disc.Contents {
+		for slot := range disc.containedLength() {
+			child := disc.containedAt(slot)
 			if child.Empty() {
 				continue
 			}
@@ -173,8 +174,8 @@ func jukeboxNestedComponents(disc ItemStack, components map[string]any) ItemStac
 			}
 			slot := nbtNumberOr(entry["slot"], -1)
 			item, ok := entry["item"].(map[string]any)
-			if ok && slot >= 0 && slot < shulkerSlots {
-				disc.Contents[slot] = jukeboxDiscFromNBT(item)
+			if ok && slot >= 0 && slot < itemContainerSize {
+				disc.putContained(int(slot), jukeboxDiscFromNBT(item))
 			}
 		}
 	}

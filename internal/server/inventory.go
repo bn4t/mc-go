@@ -59,7 +59,8 @@ type ItemStack struct {
 	// the change-detection paths rely on; a box holding anything is
 	// therefore also not stackable with a plain box, exactly as vanilla
 	// refuses to merge stacks with different components.
-	Contents *[shulkerSlots]ItemStack `json:"contents,omitempty"`
+	Contents      *[shulkerSlots]ItemStack `json:"contents,omitempty"`
+	ExtraContents *extraItemSlots          `json:"extra_contents,omitempty"`
 	// Bundle holds a canonical JSON list of nested stacks; selection is transient
 	// and absent from both the vanilla wire component and persistent NBT.
 	Bundle         string `json:"bundle,omitempty"`
@@ -815,12 +816,10 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	if it.Contents != nil {
 		b.VarInt(compContainer)
-		contents := it.Contents[:]
-		for len(contents) > 0 && contents[len(contents)-1].Empty() {
-			contents = contents[:len(contents)-1]
-		}
-		b.VarInt(int32(len(contents)))
-		for _, inner := range contents {
+		n := it.containedLength()
+		b.VarInt(int32(n))
+		for i := range n {
+			inner := it.containedAt(i)
 			if inner.Empty() {
 				b.Bool(false)
 				continue
@@ -1393,10 +1392,10 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 		return err
 	case compContainer: // minecraft:container, optional-template list
 		n, err := r.VarInt()
-		if err != nil || n < 0 || n > shulkerSlots {
+		if err != nil || n < 0 || n > itemContainerSize {
 			return errUnknownComponent(typ, -1)
 		}
-		box := new([shulkerSlots]ItemStack)
+		it.Contents, it.ExtraContents = new([shulkerSlots]ItemStack), nil
 		for i := int32(0); i < n; i++ {
 			present, err := r.Byte()
 			if err != nil {
@@ -1436,9 +1435,8 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 					return err
 				}
 			}
-			box[i] = inner
+			it.putContained(int(i), inner)
 		}
-		it.Contents = box
 	case compFireworkExp: // minecraft:firework_explosion
 		exp, err := readFireworkExplosion(r)
 		if err != nil {

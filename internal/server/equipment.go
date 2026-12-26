@@ -1,6 +1,9 @@
 package server
 
-import "mc-go/internal/protocol"
+import (
+	"maps"
+	"mc-go/internal/protocol"
+)
 
 // Equipment slot ids for Set Equipment.
 const (
@@ -153,6 +156,12 @@ func equipMatch(a, b ItemStack) bool {
 		b = ItemStack{}
 	}
 	a.patchOrder, b.patchOrder = "", ""
+	if a.ExtraContents != nil && b.ExtraContents != nil {
+		if !maps.Equal(*a.ExtraContents, *b.ExtraContents) {
+			return false
+		}
+		a.ExtraContents, b.ExtraContents = nil, nil
+	}
 	if a.Contents != nil && b.Contents != nil {
 		if *a.Contents != *b.Contents {
 			return false

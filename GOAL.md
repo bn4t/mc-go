@@ -1650,6 +1650,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       hovers, tosses, sounds, slot bytes and the resulting inventories.
       `TestContainerItemCommandsParity` and `TestContainerItemRejectionParity`
       cover valid item templates and rejected counts, slots and air.
+      `TestWideItemContainersParity` and `TestCreativeWideContainerParity`
+      check sparse positions through 255 and placement into a five-slot hopper.
       `TestDurabilityComponentParity` checks item commands and slot bytes.
       `TestDurabilityOrderParity` checks four paths for 48 patches.
       `TestDurabilityCostParity` compares 28 hits and break events.
@@ -37347,3 +37349,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestContainerItemRejectionParity` compares error and cursor components for eight rejected commands. Each is followed by a live inventory read of the unchanged hand. `TestContainerItemCommandsParity` checks eight successful edits, server slot bytes and the saved item. `TestContainerItemTemplateLimits` checks parsing and native item round trips.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These positive cases use slots within a 27-slot container. Larger component indices, additional component predicates and unsupported nested fields require separate work.
+
+## Slice — Sparse container components through slot 255 (2026-12-26)
+
+- **Measured** Vanilla retained positions above 26 on items and encoded all gaps up to the last occupied slot. Creative placement copied slot 4 into a hopper and retained both positions on the held item. The previous Go decoder disconnected the player at position 27.
+- **Implemented** The item model stores occupied higher positions separately. Slot input, output, command parsing, native item saves, deferred snapshots and pick matching now carry the extra positions. Placed block inventories keep their own limits.
+- **Pinned** `TestWideItemContainersParity` checks the slot bytes and owner inventory for 24 commands including repeated positions and nested containers. `TestCreativeWideContainerParity` checks seven creative edits, acknowledged placements and the resulting inventories. `TestItemContainerSlotRange` and `TestExtraItemSlotsInSaveGraph` cover both slot profiles, a 257-position rejection, save graphs and pick comparison.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The placement test targets hoppers. Empty defaults on other item families, explicit component removals and further predicates need their own measurements.

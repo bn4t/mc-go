@@ -1158,6 +1158,9 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 		patch = st
 	}
 	patch.ID = id
+	if patch.Contents != nil && patch.containedLength() == 0 && !strings.HasSuffix(full, "copper_chest") {
+		patch.Contents = nil
+	}
 	patch.normalizeLimits()
 	if patch.damageLimit() > 0 && patch.stackLimit() > 1 {
 		return ItemStack{}, componentReply(commandError("arguments.item.malformed", "Item cannot be both damageable and stackable")), false
@@ -1322,7 +1325,7 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			case "container_loot":
 				it.LootTable, it.LootSeed = "", 0
 			case "container":
-				it.Contents = nil
+				it.Contents, it.ExtraContents = nil, nil
 			case "bundle_contents":
 				it.Bundle = ""
 				it.BundleSelected = 0
@@ -1664,7 +1667,7 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 			if vtag.kind != snbtList {
 				return malformed("Not a list: " + snbtCompact(snbtToValue(vtag)))
 			}
-			box := new([shulkerSlots]ItemStack)
+			it.Contents, it.ExtraContents = new([shulkerSlots]ItemStack), nil
 			for _, entry := range vtag.items {
 				if entry.kind != snbtCompound || entry.vals["slot"] == nil || entry.vals["item"] == nil {
 					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
@@ -1673,11 +1676,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				if !ok {
 					return malformed("Not a number")
 				}
-				if slot < 0 || slot >= 256 {
+				if slot < 0 || slot >= itemContainerSize {
 					return malformed("Value " + strconv.Itoa(int(slot)) + " outside of range [0:255]")
-				}
-				if slot >= shulkerSlots {
-					return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
 				}
 				child, problem := parseContainerItem(entry.vals["item"])
 				if problem != "" {
@@ -1687,9 +1687,8 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 					detail := "Item stack with count of " + strconv.Itoa(int(child.Count)) + " was larger than maximum: " + strconv.Itoa(int(limit))
 					return ItemStack{}, componentReply(commandError("arguments.item.malformed", detail)), false
 				}
-				box[slot] = child
+				it.putContained(int(slot), child)
 			}
-			it.Contents = box
 		case "container_loot":
 			// SeededContainerLoot{loot_table, seed}: the table id is
 			// required, the seed optional (defaults to 0).

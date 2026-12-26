@@ -1909,6 +1909,9 @@ admission. The `/give` limit is 100 stacks at the item's effective stack size.
 On item commands the `container` component accepts a nested item name
 or a stack with components. Counts must be in 1–99 and respect each
 item's own stack limit. Invalid counts leave the held stack unchanged.
+Container components can address slots 0–255. A placed block receives
+only the slots it can hold. In creative mode the item in hand keeps
+its full contents, including any slots beyond the block's capacity.
 For example, `/give @s stick[max_stack_size=4] 9` grants two stacks of
 four and one extra stick in an empty inventory. Its feedback shows nine
 items and a single stick in the hover. Air grants report the quantity

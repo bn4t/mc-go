@@ -128,11 +128,11 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 				return ItemStack{}, err
 			}
 		case compContainer:
-			n, err := slotWireCount(r, 27)
+			n, err := slotWireCount(r, itemContainerSize)
 			if err != nil {
 				return ItemStack{}, err
 			}
-			box := new([shulkerSlots]ItemStack)
+			it.Contents, it.ExtraContents = new([shulkerSlots]ItemStack), nil
 			for j := int32(0); j < n; j++ {
 				present, err := slotBool(r)
 				if err != nil {
@@ -153,9 +153,8 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 				if err != nil {
 					return ItemStack{}, err
 				}
-				box[j] = inner
+				it.putContained(int(j), inner)
 			}
-			it.Contents = box
 		case compBannerPatterns:
 			n, err := slotWireCount(r, 1024)
 			if err != nil {

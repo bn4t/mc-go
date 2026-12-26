@@ -12,6 +12,17 @@ func samePickItem(want, candidate ItemStack) bool {
 }
 
 func pickStackEqual(a, b ItemStack) bool {
+	if a.ExtraContents != b.ExtraContents {
+		if a.ExtraContents == nil || b.ExtraContents == nil || len(*a.ExtraContents) != len(*b.ExtraContents) {
+			return false
+		}
+		for slot, child := range *a.ExtraContents {
+			if other, ok := (*b.ExtraContents)[slot]; !ok || !pickStackEqual(child, other) {
+				return false
+			}
+		}
+		a.ExtraContents, b.ExtraContents = nil, nil
+	}
 	left, right := a.Contents, b.Contents
 	if left == right {
 		return menuRemoteStackEqual(a, b)

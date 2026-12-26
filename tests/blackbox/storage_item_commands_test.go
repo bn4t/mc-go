@@ -89,3 +89,33 @@ func TestContainerItemCommandsParity(t *testing.T) {
 	}
 	runStorageCommandCases(t, "SetBoxItems", inputs, "0aa74481ca29766a115421938906ef1bffa4a7b832aa324ff1e1efee3e5629c4")
 }
+
+func TestWideItemContainersParity(t *testing.T) {
+	inputs := []string{
+		`barrel[container=[{slot:1,item:{id:"minecraft:paper",count:3}},{slot:27,item:{id:"minecraft:apple",count:1}}]]`,
+		`barrel[container=[{slot:0,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:1,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:5,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:26,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:27,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:28,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:63,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:126,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:127,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:128,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:200,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:253,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:254,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[{slot:255,item:{id:"minecraft:stick",count:2}}]]`,
+		`barrel[container=[]]`,
+		`barrel[container=[{slot:3,item:{id:"minecraft:stone",count:1}},{slot:3,item:{id:"minecraft:paper",count:3}}]]`,
+		`barrel[container=[{slot:0,item:{id:"minecraft:paper",count:3,components:{"minecraft:custom_name":"Mark"}}}]]`,
+		`barrel[container=[{slot:240,item:{id:"minecraft:paper",count:2,components:{"minecraft:custom_name":"Mark"}}}]]`,
+		`barrel[container=[{slot:2,item:"minecraft:stone"}]]`,
+		`barrel[container=[{slot:254,item:{id:"stick"}}]]`,
+		`barrel[container=[{slot:1,item:{id:"diamond",components:{custom_name:"Named"}}}]]`,
+		`barrel[container=[{slot:1,item:{id:"minecraft:barrel",components:{"minecraft:container":[{slot:244,item:{id:"paper",count:3}}]}}}]]`,
+		`copper_chest[container=[]]`,
+	}
+	runStorageCommandCases(t, "LongBoxSlots", inputs, "b91112d3518c539b3decd9698248dbfbb5e65df471e373f5efa6c73ba0ff6142")
+}

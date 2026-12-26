@@ -292,7 +292,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 	case compBundleContents:
 		return list(1024, func() error { return t.template(r, b, depth+1) })
 	case compContainer:
-		return list(27, func() error {
+		return list(itemContainerSize, func() error {
 			present, e := slotBool(r)
 			if e != nil {
 				return e

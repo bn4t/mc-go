@@ -630,6 +630,16 @@ func validateSlotContents(it ItemStack, depth int, nodes *int, path map[*[shulke
 	}
 	path[it.Contents] = true
 	defer delete(path, it.Contents)
+	if it.ExtraContents != nil {
+		for index, child := range *it.ExtraContents {
+			if index < shulkerSlots {
+				return fmt.Errorf("slot: overlapping container index %d", index)
+			}
+			if err := validateSlotContents(child, depth+1, nodes, path); err != nil {
+				return err
+			}
+		}
+	}
 	for _, child := range it.Contents {
 		if err := validateSlotContents(child, depth+1, nodes, path); err != nil {
 			return err

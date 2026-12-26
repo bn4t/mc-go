@@ -137,7 +137,8 @@ func (s *Server) captureServerDataOwned() *serverDataSnapshot {
 }
 
 type dataSaveItemCopy struct {
-	from, to *[shulkerSlots]ItemStack
+	from, to           *[shulkerSlots]ItemStack
+	extraFrom, extraTo *extraItemSlots
 }
 
 // A memo plus an iterative worklist copies arbitrary item-content graphs. A
@@ -145,10 +146,22 @@ type dataSaveItemCopy struct {
 // json.Marshal retains its normal error instead of capture recursing forever.
 type dataSaveCloner struct {
 	contents map[*[shulkerSlots]ItemStack]*[shulkerSlots]ItemStack
+	extra    map[*extraItemSlots]*extraItemSlots
 	pending  []dataSaveItemCopy
 }
 
 func (clone *dataSaveCloner) item(item ItemStack) ItemStack {
+	if from := item.ExtraContents; from != nil {
+		if clone.extra == nil {
+			clone.extra = make(map[*extraItemSlots]*extraItemSlots)
+		}
+		if clone.extra[from] == nil {
+			to := &extraItemSlots{}
+			clone.extra[from] = to
+			clone.pending = append(clone.pending, dataSaveItemCopy{extraFrom: from, extraTo: to})
+		}
+		item.ExtraContents = clone.extra[from]
+	}
 	if item.Contents == nil {
 		return item
 	}
@@ -180,6 +193,12 @@ func (clone *dataSaveCloner) items(items []ItemStack) []ItemStack {
 func (clone *dataSaveCloner) finish() {
 	for i := 0; i < len(clone.pending); i++ {
 		pair := clone.pending[i]
+		if pair.extraFrom != nil {
+			for slot, item := range *pair.extraFrom {
+				(*pair.extraTo)[slot] = clone.item(item)
+			}
+			continue
+		}
 		for slot, item := range pair.from {
 			pair.to[slot] = clone.item(item)
 		}
