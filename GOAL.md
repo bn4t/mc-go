@@ -1390,6 +1390,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestRejectedSummonIDsParity` checks gaps in the next spawn IDs.
   `TestPassengerQueryOrderParity` compares 64 styled passenger data values,
   including nested lists and direct and wildcard path selections.
+  `TestSummonedRiderFieldsParity` checks 36 records for twelve setups and
+  `TestNestedRiderOwnerParity` follows owners across three seat levels.
+  `TestSummonedRiderAnglesParity` checks the body and head angles in 63 adds.
   `TestDedicatedFillTerrainLifetimeParity` checks temporary FULL access for a
   fill's cold interior, including a filter that matches nothing.
   `TestDedicatedEmptyPausedFillTerrainParity` checks the same coverage during
@@ -36773,3 +36776,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPassengerQueryOrderParity` compares the full decoded value components for eleven rider types and a three-level pig, cow and sheep group. Its 64 values include actual UUIDs, tags and subfields. `TestPassengerQueryPath` covers filters, indices and lookalike keys. `TestPassengerQueryOrder` checks regular and entity compounds side by side.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons cover stable inputs in a frozen world. Type-specific fields, arbitrary saved compounds and rider movement need separate evidence.
+
+## Slice — Tagged riders and nested owner references (2026-12-26)
+
+- **Measured** Vanilla retained the same type-specific fields on a summoned passenger and a standalone summon. The former passenger path lost chicken egg timers, llama strength and cargo, pet references, movement and several mob flags. A tamed mount with an owner printed `Tame` before `Owner`. On a fresh equine facing 77 degrees with pitch −22, both riders took yaw zero and pitch −22 while keeping their own head angles.
+- **Implemented** Share the tagged entity loader across the whole group, with UUID admission left to the caller. Keep recursive seating before the first pairing and leave the untagged spawn path separate. Preserve the relative save order of the two ownership keys. Apply the equine admission angles after loading each seat.
+- **Pinned** `TestSummonedRiderFieldsParity` checks three complete styled data values per setup across twelve inputs, including clamped llama strength, explicit zero egg time, pig motion, cat and parrot owners and zombie pickup flags. `TestNestedRiderOwnerParity` follows a llama and cat to the same cow and also checks the sibling chicken. `TestSummonedRiderAnglesParity` compares three spawns and four rotation queries for each of 21 mounts. `TestTaggedRiderChain` inspects the actual links and the nested save.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Frozen command loads only. Movement, extreme rotation inputs, nested boat passengers and cold restore need separate comparisons. The armor stand pose and tamed wolf attribute cases also differed on standalone summons.

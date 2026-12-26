@@ -1317,6 +1317,7 @@ var entitySaveSeq = []string{
 	"Trusted", "Sleeping", "Sitting", "Crouching",
 	"MainGene", "HiddenGene",
 	"IsScreamingGoat", "HasLeftHorn", "HasRightHorn",
+	"Tame", "Owner",
 	"hive_pos", "flower_pos", "HasNectar", "HasStung",
 	"TicksSincePollination", "CannotEnterHiveTicks",
 	"CropsGrownSincePollination", "DespawnDelay",

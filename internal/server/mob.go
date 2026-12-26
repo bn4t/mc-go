@@ -592,654 +592,10 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			rollCommandVariant(e, name, strings.TrimPrefix(d.w.Biome(), "minecraft:"))
 		}
 		if tag != nil {
-			loadedAttributes := applyRawLivingSummonAttributes(e, tag)
-			if value := tag.vals["locator_bar_icon"]; e.Living && value != nil {
-				e.wpIcon = readWaypointIcon(snbtToValue(value))
+			if id, present := tag.summonUUID(); present {
+				e.UUID = id
 			}
-			// Rotation:[yaw,pitch] overrides create's random snapTo yaw.
-			if rot, ok := tag.vals["Rotation"]; ok && len(rot.items) >= 2 {
-				e.Yaw = float32(snbtNum(rot.items[0]))
-				e.Pitch = float32(snbtNum(rot.items[1]))
-				e.HeadYaw, e.LookYaw = e.Yaw, e.Yaw
-			}
-			if v, ok := tag.vals["CanPickUpLoot"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-				e.CanPickUpLoot = true
-			}
-			// Mob.readAdditionalSaveData — persistenceRequired exempts
-			// the mob from every checkDespawn branch.
-			if v, ok := tag.vals["PersistenceRequired"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-				e.PersistenceRequired = true
-			}
-			// UUID:[I;a,b,c,d] — honored like vanilla's summon NBT so
-			// tests can mint a known entity id for references
-			// (e.g. an item entity's Thrower).
-			if u, ok := tag.summonUUID(); ok {
-				e.UUID = u
-			}
-			// FireworkRocketEntity.readAdditionalSaveData — Life,
-			// LifeTime, ShotAtAngle, and the FireworksItem stack.
-			if name == "firework_rocket" {
-				saved, _ := snbtToValue(tag).(map[string]any)
-				s.loadRocketFields(e, saved)
-			}
-			if bs, ok := tag.vals["carriedBlockState"]; ok && name == "enderman" {
-				// EnderMan.readAdditionalSaveData drops an air
-				// carriedBlockState back to the empty Optional;
-				// a Properties map carries the non-default state.
-				if bn, ok := bs.vals["Name"]; ok && bn.str != "" {
-					cn := strings.TrimPrefix(bn.str, "minecraft:")
-					if cn != "air" {
-						e.EnderCarryName = cn
-						if pv, ok := bs.vals["Properties"]; ok {
-							props := map[string]string{}
-							for pk, pt := range pv.vals {
-								if pt.str != "" {
-									props[pk] = pt.str
-								}
-							}
-							e.EnderCarryProps = props
-						}
-					}
-				}
-			}
-			// AbstractHorse.readAdditionalSaveData: Tame/Bred/
-			// EatingHaystack flip DATA_ID_FLAGS bits; Temper is the
-			// plain int; Owner is an EntityReference to the tamer.
-			if mountScreenTypes[name] {
-				if v, ok := tag.vals["Tame"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-					e.Tamed = true
-				}
-				if v, ok := tag.vals["Bred"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-					e.Bred = true
-				}
-				if v, ok := tag.vals["EatingHaystack"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-					e.EatingHaystack = true
-				}
-				if v, ok := tag.vals["Temper"]; ok {
-					e.Temper = int32(snbtNum(v))
-				}
-				if v, ok := tag.vals["Owner"]; ok {
-					s.loadMountOwner(e, snbtToValue(v))
-				}
-			}
-			if v, ok := tag.vals["ChestedHorse"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") && chestedMountTypes[name] {
-				e.HasChest = true
-			}
-			// Horse.readAdditionalSaveData's Variant int — the packed
-			// type|markings value riding DATA_TYPE_VARIANT (idx19).
-			if name == "horse" {
-				if v, ok := tag.vals["Variant"]; ok {
-					if n, err := strconv.Atoi(strings.TrimRight(v.num, "bBsSiIlLfFdD")); err == nil {
-						e.Variant = int32(n)
-					}
-				}
-			}
-			if name == "trader_llama" || name == "wandering_trader" {
-				// TraderLlama/WanderingTrader.readAdditionalSaveData —
-				// a tagged summon overrides the type's countdown init.
-				if v, ok := tag.vals["DespawnDelay"]; ok {
-					if n, err := strconv.Atoi(strings.TrimRight(v.num, "bBsSiIlLfFdD")); err == nil {
-						e.DespawnDelay = int32(n)
-					}
-				}
-			}
-			if llamaDecorTypes[name] {
-				// Strength determines how much of Items will fit below.
-				loadLlamaTraits(e, summonFields(tag))
-			}
-			if chestedMountTypes[name] {
-				var items any
-				if l := tag.vals["Items"]; l != nil {
-					items = snbtToValue(l)
-				}
-				loadMountCargo(e, items)
-			}
-			// The legacy Saddle flag is NOT read on summon: 26.2 moves
-			// it to equipment.saddle only through EntityHorseSaddleFix's
-			// datafixer on old saves — summon NBT never sees it.
-			if name == "experience_orb" {
-				if save, ok := snbtToValue(tag).(map[string]any); ok {
-					loadOrbSavedFields(e, save)
-				}
-			}
-			// Allay.readAdditionalSaveData's DuplicationCooldown read:
-			// getIntOr(0) → setDuplicationCooldown.
-			if v, ok := tag.vals["DuplicationCooldown"]; ok && name == "allay" {
-				if n, err := strconv.Atoi(strings.TrimRight(v.num, "bBsSiIlLfFdD")); err == nil {
-					e.DupCooldown = int64(n)
-				}
-			}
-			e.loadLivingEquipment(tag.fieldValue("equipment"))
-			if dc := tag.vals["drop_chances"]; dc != nil {
-				loadMobDropChances(e, snbtToValue(dc))
-			}
-			if v, ok := tag.vals["Owner"]; ok && hasTamableOwner(name) {
-				owner, present := s.tamableOwner(snbtToValue(v))
-				s.assignTamableOwner(e, owner, present)
-			}
-			// TamableAnimal.readAdditionalSaveData's Sitting byte —
-			// also sets the pose on load.
-			if v, ok := tag.vals["Sitting"]; ok {
-				e.Sitting = snbtNum(v) > 0
-				// readAdditionalSaveData: setInSittingPose(
-				// orderedToSit) — pose mirrors the field on load.
-				e.SittingPose = e.Sitting
-			}
-			if name == "villager" || name == "wandering_trader" {
-				loadMerchant(e, name, summonFields(tag))
-			}
-			if name == "zombie_villager" {
-				if vd, ok := tag.vals["VillagerData"]; ok {
-					if pv, ok := vd.vals["profession"]; ok && pv.str != "" {
-						e.Profession = strings.TrimPrefix(pv.str, "minecraft:")
-						if id, ok2 := VillagerProfessionID(e.Profession); ok2 {
-							e.VillagerProfID = id
-						}
-						e.VillagerFinalized = true
-					}
-					if tv, ok := vd.vals["type"]; ok && tv.str != "" {
-						if id, ok2 := VillagerTypeID(strings.TrimPrefix(tv.str, "minecraft:")); ok2 {
-							e.VillagerTypeID = id
-						}
-						e.VillagerFinalized = true
-					}
-					if lv, ok := vd.vals["level"]; ok {
-						e.VillagerLevel = int32(snbtNum(lv))
-						e.VillagerFinalized = true
-					}
-				}
-				if fv, ok := tag.vals["VillagerDataFinalized"]; ok && (fv.num == "1b" || fv.num == "1" || fv.str == "true") {
-					e.VillagerFinalized = true
-				}
-
-				e.Offers = readMerchantRecipes(summonFields(tag)("Offers"))
-			}
-			// CustomName decodes through ComponentSerialization's
-			// CODEC: a STRING tag lands as Component.literal text
-			// (CustomNameComp clear, shown literally), a compound or
-			// list decodes into a real component.
-			if cv, ok := tag.vals["CustomName"]; ok {
-				if cv.kind == snbtString {
-					if cv.str == "" {
-						e.CustomName, e.CustomNameComp = emptyStoredComponent, true
-					} else {
-						e.CustomName, e.CustomNameComp = cv.str, false
-					}
-				} else if cv.vals != nil || cv.items != nil {
-					e.CustomName = componentSNBT(entityComponentPartialStyles(snbtToValue(cv)))
-					e.CustomNameComp = true
-				}
-			}
-			if v := tag.vals["Air"]; v != nil {
-				if air, ok := nbtInt32(snbtToValue(v)); ok {
-					e.AirSupply = int16(air)
-				}
-			}
-			if v := tag.vals["fall_distance"]; v != nil {
-				e.FallDist, _ = nbtDouble(snbtToValue(v))
-			}
-			if v := tag.vals["OnGround"]; v != nil {
-				e.Grounded = entityGroundFlag(snbtToValue(v))
-			}
-			// Health and Motion land like vanilla's Entity.load — the
-			// spawn's dirty pack carries the moved entries after the
-			// summon reply.
-			if hv, ok := tag.vals["Health"]; ok && !loadedAttributes {
-				e.Health = float32(snbtNum(hv))
-			}
-			if mv, ok := tag.vals["Motion"]; ok && mv.kind == snbtList && len(mv.items) == 3 {
-				e.MotionX = snbtNum(mv.items[0])
-				e.MotionY = snbtNum(mv.items[1])
-				e.MotionZ = snbtNum(mv.items[2])
-				e.VX = int16(e.MotionX * 8000)
-				e.VY = int16(e.MotionY * 8000)
-				e.VZ = int16(e.MotionZ * 8000)
-			}
-			// Tags list — @e[tag=...] selection and the save map;
-			// mobTagList reads either storage form.
-			if tv, ok := tag.vals["Tags"]; ok && tv.kind == snbtList {
-				var items []any
-				for _, it := range tv.items {
-					if it != nil && it.kind == snbtString {
-						items = append(items, it.str)
-					}
-				}
-				if len(items) > 0 {
-					if e.ExtraNBT == nil {
-						e.ExtraNBT = map[string]any{}
-					}
-					e.ExtraNBT["Tags"] = nbt.List{Elem: nbt.TagString, Items: items}
-				}
-			}
-			// Tadpole has its own age counter, not AgeableMob's baby
-			// state or breeding cooldown. Zombies and piglins ignore Age.
-			if av, ok := tag.vals["Age"]; ok && (ageableTypes[name] || name == "tadpole") {
-				e.Age = loadedMobAge(name, int32(snbtNum(av)))
-				if ageableTypes[name] {
-					e.Baby = e.Age < 0
-				}
-			}
-			if fv, ok := tag.vals["ForcedAge"]; ok && ageableTypes[name] {
-				e.ForcedAge = int32(snbtNum(fv))
-			}
-			if lv, ok := tag.vals["AgeLocked"]; ok && (ageableTypes[name] || name == "tadpole") && snbtNum(lv) > 0 {
-				e.AgeLocked = true
-			}
-			// InLove is Animal's key — the non-Animal AgeableMobs
-			// (fish, villagers, cubes) ignore it.
-			if animalTypes[name] {
-				if iv := tag.vals["InLove"]; iv != nil {
-					e.InLove = animalLoveTime(snbtToValue(iv))
-				}
-				if cause := tag.vals["LoveCause"]; cause != nil {
-					e.loveCause, e.hasLoveCause = animalLoveCause(snbtToValue(cause))
-				}
-			}
-			// Vanilla only reads IsBaby where the class declares the
-			// key — zombie family, piglin family, zoglin. An IsBaby
-			// summon on an AgeableMob (pig & friends) stays adult.
-			if bv, ok := tag.vals["IsBaby"]; ok && snbtNum(bv) > 0 && isBabyTypes[name] {
-				e.Baby = true
-			}
-			// LeftHanded is a Mob key — all living mobs read it.
-			if bv, ok := tag.vals["LeftHanded"]; ok && snbtNum(bv) > 0 {
-				e.LeftHanded = true
-			}
-			// Entity.load's remaining flag trio: CustomNameVisible
-			// (the name-tag render bit), Invulnerable and Zombie's
-			// CanBreakDoors.
-			if bv, ok := tag.vals["CustomNameVisible"]; ok && snbtNum(bv) > 0 {
-				e.CustomNameVisible = true
-			}
-			if bv, ok := tag.vals["Invulnerable"]; ok && snbtNum(bv) > 0 {
-				e.Invulnerable = true
-			}
-			if bv, ok := tag.vals["CanBreakDoors"]; ok && snbtNum(bv) > 0 && zombieTypes[name] {
-				e.CanBreakDoors = true
-			}
-			// Zombie.readAdditionalSaveData's water pair: InWaterTime
-			// loads the wet counter, and DrownedConversionTime != -1
-			// restarts the countdown via startUnderWaterConversion —
-			// it then runs to completion even out of water.
-			if zombieTypes[name] {
-				if iv, ok := tag.vals["InWaterTime"]; ok {
-					e.inWaterTime = int32(snbtNum(iv))
-				}
-				if iv, ok := tag.vals["DrownedConversionTime"]; ok {
-					if c := int32(snbtNum(iv)); c != -1 {
-						e.WaterConv = true
-						e.ConversionTime = c
-						e.MetaDirty = true
-					}
-				}
-			}
-			if name == "skeleton" {
-				e.loadStrayTimer(tag.fieldValue("StrayConversionTime"))
-			}
-			// Both timers load as signed shorts, even on a raw summon.
-			if fv, ok := tag.vals["Fire"]; ok {
-				e.FireTicks = int32(itemSavedShort(snbtToValue(fv), 0))
-			}
-			// TicksFrozen is Entity.load's DATA_TICKS_FROZEN read.
-			e.TicksFrozen, _ = numericNBTElement[int32](tag.fieldValue("TicksFrozen"))
-			// PortalCooldown is Entity.load's portalCooldown read —
-			// every entity type carries it.
-			if pv, ok := tag.vals["PortalCooldown"]; ok {
-				e.PortalCooldown = int32(snbtNum(pv))
-			}
-			if fv, ok := tag.vals["DeathTime"]; ok {
-				e.deathTicks = int32(itemSavedShort(snbtToValue(fv), 0))
-			}
-			// HurtTime is LivingEntity.load's hurt flash countdown.
-			if fv, ok := tag.vals["HurtTime"]; ok {
-				e.HurtTime = itemSavedShort(snbtToValue(fv), 0)
-			}
-			if patrollingTypes[name] {
-				readPatrolTags(e, tag)
-			}
-			// Mob.readAdditionalSaveData's home pair — any
-			// home_radius != -1 latches hasHome; a non-negative one
-			// also reads the home_pos [I;x,y,z] BlockPos.
-			if rv, ok := tag.vals["home_radius"]; ok {
-				if r := int32(snbtNum(rv)); r != -1 {
-					e.HomeRadius = r
-					e.HasHome = true
-					if r >= 0 {
-						if lv, ok := tag.vals["home_pos"]; ok && len(lv.items) == 3 {
-							e.HomePos = world.Pos{
-								X: int(snbtNum(lv.items[0])),
-								Y: int(snbtNum(lv.items[1])),
-								Z: int(snbtNum(lv.items[2])),
-							}
-						}
-					}
-				}
-			}
-			// Turtle.readAdditionalSaveData reads home_pos on its
-			// own (not the Mob restriction pair), orElse'ing the
-			// entity's block position — already seeded at spawn.
-			// has_egg is the turtle's second write.
-			if name == "turtle" {
-				if lv, ok := tag.vals["home_pos"]; ok && len(lv.items) == 3 {
-					e.TurtleHome = world.Pos{
-						X: int(snbtNum(lv.items[0])),
-						Y: int(snbtNum(lv.items[1])),
-						Z: int(snbtNum(lv.items[2])),
-					}
-				}
-				if bv, ok := tag.vals["has_egg"]; ok && snbtNum(bv) > 0 {
-					e.HasEgg = true
-				}
-			}
-			if overworldZombifyTypes[name] {
-				loadZombificationFields(e, tag.fieldValue("IsImmuneToZombification"), tag.fieldValue("TimeInOverworld"))
-			}
-			if name == "piglin" {
-				e.loadPiglinInventory(tag.fieldValue("CannotHunt"), tag.fieldValue("Inventory"))
-			}
-			// active_effects loads the mob's live status effects —
-			// {id, duration (ticks; -1 infinite), amplifier}; lazily
-			// expiry-checked like session effects.
-			if ae, ok := tag.vals["active_effects"]; ok {
-				e.Effects = mobEffectsFromNBT(snbtToValue(ae), s.clock.count)
-			}
-			// ConversionTime != -1 starts the zombie-villager cure
-			// countdown; ConversionPlayer is the EntityReference the
-			// trigger fires for. Silent mutes the cure sound. Vanilla's
-			// startConverting also strips weakness and grants strength
-			// for the duration — its entity_event(16) broadcast fires
-			// before the tracker attach so no client ever sees it.
-			if cv, ok := tag.vals["ConversionTime"]; ok && int32(snbtNum(cv)) != -1 {
-				e.Converting = true
-				e.ConversionTime = int32(snbtNum(cv))
-				if u, ok := snbtUUID(tag, "ConversionPlayer"); ok {
-					e.ConversionStarter = u
-					e.HasConvStarter = true
-				}
-				if w, ok2 := MobEffectID("weakness"); ok2 {
-					mobRemoveEffect(e, w)
-				}
-				if st, ok2 := MobEffectID("strength"); ok2 {
-					mobAddEffect(e, st, 0, s.clock.count+int64(e.ConversionTime), s.clock.count)
-				}
-			}
-			if sv, ok := tag.vals["Silent"]; ok && (sv.num == "1b" || sv.num == "1" || sv.str == "true") {
-				e.Silent = true
-			}
-			// Raider.readAdditionalSaveData: CanJoinRaid loads as a
-			// plain bool — a tagged summon skipped finalizeSpawn, so
-			// this is the only way a witch it applies to gets set.
-			if cv, ok := tag.vals["CanJoinRaid"]; ok && raidRaiderType(name) {
-				e.CanJoinRaid = cv.num == "1b" || cv.num == "1" || cv.str == "true"
-			}
-			if sv, ok := tag.vals["NoGravity"]; ok && (sv.num == "1b" || sv.num == "1" || sv.str == "true") {
-				e.NoGravity = true
-			}
-			if name == "armor_stand" {
-				if v := tag.vals["Invisible"]; v != nil {
-					e.setStandInvisible(nbtTruth(snbtToValue(v)))
-				}
-				if v, ok := tag.vals["Marker"]; ok {
-					e.ArmorStandMarker = v.num == "1b" || v.num == "1" || v.str == "true"
-				}
-			}
-			// Armor stand NBT: Small halves the click-height bands,
-			// ShowArms unlocks the hand slots, DisabledSlots is the
-			// replace/take/place bitmask.
-			if v, ok := tag.vals["Small"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-				e.Small = true
-			}
-			if v, ok := tag.vals["ShowArms"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-				e.ShowArms = true
-			}
-			if v, ok := tag.vals["DisabledSlots"]; ok {
-				e.DisabledSlots = int32(snbtNum(v))
-			}
-			// AreaEffectCloud's readAdditionalSaveData keys — Radius/
-			// Duration/WaitTime/RadiusOnUse/RadiusPerTick feed the
-			// synced radius and the tick loop; potion_contents'
-			// custom_effects seed the dose map (vanilla stores them
-			// as a PotionContents codec).
-			if name == "area_effect_cloud" {
-				if v, ok := tag.vals["Radius"]; ok {
-					r := float32(snbtNum(v))
-					if r < 0 {
-						r = 0
-					}
-					if r > 32 {
-						r = 32
-					}
-					e.CloudRadius = r
-				}
-				if v, ok := tag.vals["Duration"]; ok {
-					e.CloudDuration = int32(snbtNum(v))
-				}
-				if v, ok := tag.vals["DurationOnUse"]; ok {
-					e.CloudDurationOnUse = int32(snbtNum(v))
-				}
-				if v, ok := tag.vals["WaitTime"]; ok {
-					e.CloudWait = int32(snbtNum(v))
-				}
-				if v, ok := tag.vals["RadiusOnUse"]; ok {
-					e.CloudRadiusOnUse = float32(snbtNum(v))
-				}
-				if v, ok := tag.vals["RadiusPerTick"]; ok {
-					e.CloudRadiusPerTick = float32(snbtNum(v))
-				}
-				if v, ok := tag.vals["Age"]; ok {
-					e.CloudAge = int32(snbtNum(v))
-				}
-				if pc, ok := tag.vals["potion_contents"]; ok {
-					scale := float32(1)
-					if v, ok := tag.vals["potion_duration_scale"]; ok {
-						scale = float32(snbtNum(v))
-					}
-					setCloudPotionContents(e, snbtToValue(pc), scale, s.clock.count)
-				}
-			}
-			// PrimedTnt's readAdditionalSaveData keys: fuse replaces the
-			// 80-tick default, explosion_power overrides the 4-power
-			// blast.
-			if name == "tnt" {
-				if v, ok := tag.vals["fuse"]; ok {
-					e.Fuse = int32(snbtNum(v))
-				}
-				if v, ok := tag.vals["explosion_power"]; ok {
-					e.BlastPower = int32(snbtNum(v))
-				}
-			}
-			// Creeper's addAdditionalSaveData keys: powered doubles
-			// the blast, Fuse resizes the 30-tick swell window,
-			// ExplosionRadius scales it, ignited lights the fuse at
-			// spawn.
-			if name == "creeper" {
-				if v, ok := tag.vals["powered"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-					e.Powered = true
-				}
-				if v, ok := tag.vals["Fuse"]; ok {
-					e.MaxSwell = int32(itemSavedShort(snbtToValue(v), 30))
-				}
-				if v, ok := tag.vals["ExplosionRadius"]; ok {
-					e.BlastPower = int32(int8(itemSavedShort(snbtToValue(v), 3)))
-				}
-				if v, ok := tag.vals["ignited"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-					e.Ignited = true
-				}
-			}
-			// Sheep/Bogged readAdditionalSaveData shear flags and
-			// SnowGolem's Pumpkin — each read only where the class
-			// declares the key; Pumpkin absent keeps the default-on.
-			if name == "sheep" {
-				if v, ok := tag.vals["Sheared"]; ok && snbtNum(v) > 0 {
-					e.Sheared = true
-				}
-				// Sheep.readAdditionalSaveData's Color key — the
-				// legacy numeric dye id, low nibble of the wool byte.
-				if v, ok := tag.vals["Color"]; ok {
-					e.Color = int8(snbtNum(v)) & 15
-				}
-			}
-			if name == "bogged" {
-				if v, ok := tag.vals["sheared"]; ok && snbtNum(v) > 0 {
-					e.Sheared = true
-				}
-			}
-			// MushroomCow.readAdditionalSaveData: Type names the
-			// variant ("red"/"brown" — any other value falls to
-			// red), stew_effects the pending suspicious-stew list.
-			if name == "mooshroom" {
-				if v, ok := tag.vals["Type"]; ok && v.str == "brown" {
-					e.MooshroomVariant = 1
-				}
-				if v, ok := tag.vals["stew_effects"]; ok && v.kind == snbtList {
-					var effs []string
-					for _, it := range v.items {
-						if it.kind != snbtCompound {
-							continue
-						}
-						eid := strings.TrimPrefix(it.vals["id"].str, "minecraft:")
-						effs = append(effs, eid+":"+it.vals["duration"].num)
-					}
-					e.StewEffects = strings.Join(effs, ",")
-				}
-			}
-			if name == "snow_golem" {
-				if v, ok := tag.vals["Pumpkin"]; ok {
-					e.Pumpkin = snbtNum(v) > 0
-				}
-			}
-			loadAnimalTraits(e, name, summonFields(tag))
-			// Fox's Type serializes the enum NAME via Variant.CODEC —
-			// "red"/"snow", not the id — plus its three pose bools.
-			if name == "fox" {
-				if v, ok := tag.vals["Type"]; ok && v.str == "snow" {
-					e.Variant = 1
-				}
-				if v, ok := tag.vals["Sleeping"]; ok {
-					e.Sleeping = snbtNum(v) > 0
-				}
-				if v, ok := tag.vals["Sitting"]; ok {
-					e.Sitting = snbtNum(v) > 0
-				}
-				if v, ok := tag.vals["Crouching"]; ok {
-					e.Crouching = snbtNum(v) > 0
-				}
-				// Trusted reads a LIST of [I;a,b,c,d] int-array
-				// uuids (TRUSTED_LIST_CODEC = listOf) into the two
-				// entity-reference slots — the flat [I;] form is
-				// rejected by the codec.
-				if v, ok := tag.vals["Trusted"]; ok && v.kind == snbtList {
-					for _, it := range v.items {
-						if it == nil || len(it.items) != 4 {
-							continue
-						}
-						var u [16]byte
-						for j := 0; j < 4; j++ {
-							n := int32(snbtNum(it.items[j]))
-							u[j*4] = byte(n >> 24)
-							u[j*4+1] = byte(n >> 16)
-							u[j*4+2] = byte(n >> 8)
-							u[j*4+3] = byte(n)
-						}
-						e.FoxTrusted = appendFoxTrusted(e.FoxTrusted, u)
-					}
-				}
-			}
-			// Camel.readAdditionalSaveData: LastPoseTick<0 sets
-			// Pose.SITTING(10); the tick itself always lands on
-			// DATA_LAST_POSE_CHANGE_TICK.
-			if name == "camel" || name == "camel_husk" {
-				// /summon replays the NBT verbatim — Camel's
-				// finalizeSpawn (which would restamp the tick
-				// max(0, t-53)) does not run on the summon path:
-				// a {LastPoseTick:-5} summon is a real sitter.
-				if v, ok := tag.vals["LastPoseTick"]; ok {
-					e.LastPoseTick = int64(snbtNum(v))
-					if e.LastPoseTick < 0 {
-						e.Pose = 10
-					}
-				}
-			}
-			// Ghast ExplosionPower / Phantom size (ghast.go).
-			s.flyerSummonNBT(e, name, tag)
-			if name == "cat" || name == "wolf" {
-				if v, ok := tag.vals["CollarColor"]; ok {
-					e.CollarColor = int32(snbtNum(v))
-					e.CollarColorSet = true
-				}
-			}
-			// NeutralMob's persistent anger: anger_end_time long,
-			// angry_at entity-reference uuid, plus the legacy
-			// AngerTime int which converts to gameTime+value on
-			// read (measured: 400 → end = current game time + 400).
-			if neutralAngryTypes[name] {
-				if v, ok := tag.vals["anger_end_time"]; ok {
-					e.AngryUntil = int64(snbtNum(v))
-					e.AngryUntilSet = true
-				} else if v, ok := tag.vals["AngerTime"]; ok {
-					e.AngryUntil = s.gameTime() + int64(snbtNum(v))
-					e.AngryUntilSet = true
-				}
-				if u, ok := snbtUUID(tag, "angry_at"); ok {
-					e.AngryAt = u
-					e.AngryAtSet = true
-				}
-			}
-			// Bee's own fields: the flag byte bits ride HasNectar/
-			// HasStung (rolling has no NBT input), the pollination
-			// ints take anything, and hive_pos/flower_pos read a
-			// BlockPos [I;3] int-array via BlockPos.CODEC's
-			// storeNullable.
-			if name == "bee" {
-				if v, ok := tag.vals["HasNectar"]; ok {
-					e.HasNectar = snbtNum(v) != 0
-				}
-				if v, ok := tag.vals["HasStung"]; ok {
-					e.Stung = snbtNum(v) != 0
-				}
-				if v, ok := tag.vals["TicksSincePollination"]; ok {
-					e.TicksSincePollination = int32(snbtNum(v))
-				}
-				if v, ok := tag.vals["CannotEnterHiveTicks"]; ok {
-					e.CannotEnterHive = int32(snbtNum(v))
-				}
-				if v, ok := tag.vals["CropsGrownSincePollination"]; ok {
-					e.CropsGrownSincePoll = int32(snbtNum(v))
-				}
-				if v, ok := tag.vals["hive_pos"]; ok && len(v.items) == 3 {
-					for i := 0; i < 3; i++ {
-						e.BeeHivePos[i] = int32(snbtNum(v.items[i]))
-					}
-					e.BeeHivePosSet = true
-				}
-				if v, ok := tag.vals["flower_pos"]; ok && len(v.items) == 3 {
-					for i := 0; i < 3; i++ {
-						e.BeeFlowerPos[i] = int32(snbtNum(v.items[i]))
-					}
-					e.BeeFlowerPosSet = true
-				}
-			}
-			// Chicken.readAdditionalSaveData: IsChickenJockey gates the
-			// aiStep egg lay, EggLayTime loads the countdown.
-			if name == "chicken" {
-				if v, ok := tag.vals["IsChickenJockey"]; ok && snbtNum(v) > 0 {
-					e.ChickenJockey = true
-				}
-				if v, ok := tag.vals["EggLayTime"]; ok {
-					e.EggLayTime = int32(snbtNum(v))
-				}
-			}
-			// Vex life_ticks/bound_pos, Evoker SpellTicks, Ravager
-			// AttackTick/StunTick/RoarTick (hostile.go).
-			if hostileGoalTypes[name] {
-				s.hostileSummonNBT(e, name, tag)
-			}
-			// Build every seat before tracking the first vehicle. Even its
-			// initial pairing packet refers to riders that have yet to pair.
-			if pv, ok := tag.vals["Passengers"]; ok && pv.kind == snbtList {
-				s.summonPassengers(d, e, pv.items)
-			}
-
+			s.loadTaggedMob(d, e, name, tag)
 		}
 		// Vanilla's /summon runs finalizeSpawn only on the bare form:
 		// SummonCommand passes shouldFinalizeSpawn=false whenever an
@@ -1935,6 +1291,653 @@ func (s *Server) summonMobRawSpawn(d *dimension, name string, x, y, z float64, n
 	return e, true
 }
 
+// loadTaggedMob applies the same saved fields to a root and a nested rider.
+// The caller assigns the UUID first so a repeated passenger can stay on
+// its vehicle without being visible to world selectors.
+func (s *Server) loadTaggedMob(d *dimension, e *Entity, name string, tag *snbtTag) {
+	loadedAttributes := applyRawLivingSummonAttributes(e, tag)
+	if value := tag.vals["locator_bar_icon"]; e.Living && value != nil {
+		e.wpIcon = readWaypointIcon(snbtToValue(value))
+	}
+	// Rotation:[yaw,pitch] overrides create's random snapTo yaw.
+	if rot, ok := tag.vals["Rotation"]; ok && len(rot.items) >= 2 {
+		e.Yaw = float32(snbtNum(rot.items[0]))
+		e.Pitch = float32(snbtNum(rot.items[1]))
+		e.HeadYaw, e.LookYaw = e.Yaw, e.Yaw
+	}
+	if v, ok := tag.vals["CanPickUpLoot"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
+		e.CanPickUpLoot = true
+	}
+	// Mob.readAdditionalSaveData — persistenceRequired exempts
+	// the mob from every checkDespawn branch.
+	if v, ok := tag.vals["PersistenceRequired"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
+		e.PersistenceRequired = true
+	}
+	// FireworkRocketEntity.readAdditionalSaveData — Life,
+	// LifeTime, ShotAtAngle, and the FireworksItem stack.
+	if name == "firework_rocket" {
+		saved, _ := snbtToValue(tag).(map[string]any)
+		s.loadRocketFields(e, saved)
+	}
+	if bs, ok := tag.vals["carriedBlockState"]; ok && name == "enderman" {
+		// EnderMan.readAdditionalSaveData drops an air
+		// carriedBlockState back to the empty Optional;
+		// a Properties map carries the non-default state.
+		if bn, ok := bs.vals["Name"]; ok && bn.str != "" {
+			cn := strings.TrimPrefix(bn.str, "minecraft:")
+			if cn != "air" {
+				e.EnderCarryName = cn
+				if pv, ok := bs.vals["Properties"]; ok {
+					props := map[string]string{}
+					for pk, pt := range pv.vals {
+						if pt.str != "" {
+							props[pk] = pt.str
+						}
+					}
+					e.EnderCarryProps = props
+				}
+			}
+		}
+	}
+	// AbstractHorse.readAdditionalSaveData: Tame/Bred/
+	// EatingHaystack flip DATA_ID_FLAGS bits; Temper is the
+	// plain int; Owner is an EntityReference to the tamer.
+	if mountScreenTypes[name] {
+		if v, ok := tag.vals["Tame"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
+			e.Tamed = true
+		}
+		if v, ok := tag.vals["Bred"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
+			e.Bred = true
+		}
+		if v, ok := tag.vals["EatingHaystack"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
+			e.EatingHaystack = true
+		}
+		if v, ok := tag.vals["Temper"]; ok {
+			e.Temper = int32(snbtNum(v))
+		}
+		if v, ok := tag.vals["Owner"]; ok {
+			s.loadMountOwner(e, snbtToValue(v))
+		}
+	}
+	if v, ok := tag.vals["ChestedHorse"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") && chestedMountTypes[name] {
+		e.HasChest = true
+	}
+	// Horse.readAdditionalSaveData's Variant int — the packed
+	// type|markings value riding DATA_TYPE_VARIANT (idx19).
+	if name == "horse" {
+		if v, ok := tag.vals["Variant"]; ok {
+			if n, err := strconv.Atoi(strings.TrimRight(v.num, "bBsSiIlLfFdD")); err == nil {
+				e.Variant = int32(n)
+			}
+		}
+	}
+	if name == "trader_llama" || name == "wandering_trader" {
+		// TraderLlama/WanderingTrader.readAdditionalSaveData —
+		// a tagged summon overrides the type's countdown init.
+		if v, ok := tag.vals["DespawnDelay"]; ok {
+			if n, err := strconv.Atoi(strings.TrimRight(v.num, "bBsSiIlLfFdD")); err == nil {
+				e.DespawnDelay = int32(n)
+			}
+		}
+	}
+	if llamaDecorTypes[name] {
+		// Strength determines how much of Items will fit below.
+		loadLlamaTraits(e, summonFields(tag))
+	}
+	if chestedMountTypes[name] {
+		var items any
+		if l := tag.vals["Items"]; l != nil {
+			items = snbtToValue(l)
+		}
+		loadMountCargo(e, items)
+	}
+	// The legacy Saddle flag is NOT read on summon: 26.2 moves
+	// it to equipment.saddle only through EntityHorseSaddleFix's
+	// datafixer on old saves — summon NBT never sees it.
+	if name == "experience_orb" {
+		if save, ok := snbtToValue(tag).(map[string]any); ok {
+			loadOrbSavedFields(e, save)
+		}
+	}
+	// Allay.readAdditionalSaveData's DuplicationCooldown read:
+	// getIntOr(0) → setDuplicationCooldown.
+	if v, ok := tag.vals["DuplicationCooldown"]; ok && name == "allay" {
+		if n, err := strconv.Atoi(strings.TrimRight(v.num, "bBsSiIlLfFdD")); err == nil {
+			e.DupCooldown = int64(n)
+		}
+	}
+	e.loadLivingEquipment(tag.fieldValue("equipment"))
+	if dc := tag.vals["drop_chances"]; dc != nil {
+		loadMobDropChances(e, snbtToValue(dc))
+	}
+	if v, ok := tag.vals["Owner"]; ok && hasTamableOwner(name) {
+		owner, present := s.tamableOwner(snbtToValue(v))
+		s.assignTamableOwner(e, owner, present)
+	}
+	// TamableAnimal.readAdditionalSaveData's Sitting byte —
+	// also sets the pose on load.
+	if v, ok := tag.vals["Sitting"]; ok {
+		e.Sitting = snbtNum(v) > 0
+		// readAdditionalSaveData: setInSittingPose(
+		// orderedToSit) — pose mirrors the field on load.
+		e.SittingPose = e.Sitting
+	}
+	if name == "villager" || name == "wandering_trader" {
+		loadMerchant(e, name, summonFields(tag))
+	}
+	if name == "zombie_villager" {
+		if vd, ok := tag.vals["VillagerData"]; ok {
+			if pv, ok := vd.vals["profession"]; ok && pv.str != "" {
+				e.Profession = strings.TrimPrefix(pv.str, "minecraft:")
+				if id, ok2 := VillagerProfessionID(e.Profession); ok2 {
+					e.VillagerProfID = id
+				}
+				e.VillagerFinalized = true
+			}
+			if tv, ok := vd.vals["type"]; ok && tv.str != "" {
+				if id, ok2 := VillagerTypeID(strings.TrimPrefix(tv.str, "minecraft:")); ok2 {
+					e.VillagerTypeID = id
+				}
+				e.VillagerFinalized = true
+			}
+			if lv, ok := vd.vals["level"]; ok {
+				e.VillagerLevel = int32(snbtNum(lv))
+				e.VillagerFinalized = true
+			}
+		}
+		if fv, ok := tag.vals["VillagerDataFinalized"]; ok && (fv.num == "1b" || fv.num == "1" || fv.str == "true") {
+			e.VillagerFinalized = true
+		}
+
+		e.Offers = readMerchantRecipes(summonFields(tag)("Offers"))
+	}
+	// CustomName decodes through ComponentSerialization's
+	// CODEC: a STRING tag lands as Component.literal text
+	// (CustomNameComp clear, shown literally), a compound or
+	// list decodes into a real component.
+	if cv, ok := tag.vals["CustomName"]; ok {
+		if cv.kind == snbtString {
+			if cv.str == "" {
+				e.CustomName, e.CustomNameComp = emptyStoredComponent, true
+			} else {
+				e.CustomName, e.CustomNameComp = cv.str, false
+			}
+		} else if cv.vals != nil || cv.items != nil {
+			e.CustomName = componentSNBT(entityComponentPartialStyles(snbtToValue(cv)))
+			e.CustomNameComp = true
+		}
+	}
+	if v := tag.vals["Air"]; v != nil {
+		if air, ok := nbtInt32(snbtToValue(v)); ok {
+			e.AirSupply = int16(air)
+		}
+	}
+	if v := tag.vals["fall_distance"]; v != nil {
+		e.FallDist, _ = nbtDouble(snbtToValue(v))
+	}
+	if v := tag.vals["OnGround"]; v != nil {
+		e.Grounded = entityGroundFlag(snbtToValue(v))
+	}
+	// Health and Motion land like vanilla's Entity.load — the
+	// spawn's dirty pack carries the moved entries after the
+	// summon reply.
+	if hv, ok := tag.vals["Health"]; ok && !loadedAttributes {
+		e.Health = float32(snbtNum(hv))
+	}
+	if mv, ok := tag.vals["Motion"]; ok && mv.kind == snbtList && len(mv.items) == 3 {
+		e.MotionX = snbtNum(mv.items[0])
+		e.MotionY = snbtNum(mv.items[1])
+		e.MotionZ = snbtNum(mv.items[2])
+		e.VX = int16(e.MotionX * 8000)
+		e.VY = int16(e.MotionY * 8000)
+		e.VZ = int16(e.MotionZ * 8000)
+	}
+	// Tags list — @e[tag=...] selection and the save map;
+	// mobTagList reads either storage form.
+	if tv, ok := tag.vals["Tags"]; ok && tv.kind == snbtList {
+		var items []any
+		for _, it := range tv.items {
+			if it != nil && it.kind == snbtString {
+				items = append(items, it.str)
+			}
+		}
+		if len(items) > 0 {
+			if e.ExtraNBT == nil {
+				e.ExtraNBT = map[string]any{}
+			}
+			e.ExtraNBT["Tags"] = nbt.List{Elem: nbt.TagString, Items: items}
+		}
+	}
+	// Tadpole has its own age counter, not AgeableMob's baby
+	// state or breeding cooldown. Zombies and piglins ignore Age.
+	if av, ok := tag.vals["Age"]; ok && (ageableTypes[name] || name == "tadpole") {
+		e.Age = loadedMobAge(name, int32(snbtNum(av)))
+		if ageableTypes[name] {
+			e.Baby = e.Age < 0
+		}
+	}
+	if fv, ok := tag.vals["ForcedAge"]; ok && ageableTypes[name] {
+		e.ForcedAge = int32(snbtNum(fv))
+	}
+	if lv, ok := tag.vals["AgeLocked"]; ok && (ageableTypes[name] || name == "tadpole") && snbtNum(lv) > 0 {
+		e.AgeLocked = true
+	}
+	// InLove is Animal's key — the non-Animal AgeableMobs
+	// (fish, villagers, cubes) ignore it.
+	if animalTypes[name] {
+		if iv := tag.vals["InLove"]; iv != nil {
+			e.InLove = animalLoveTime(snbtToValue(iv))
+		}
+		if cause := tag.vals["LoveCause"]; cause != nil {
+			e.loveCause, e.hasLoveCause = animalLoveCause(snbtToValue(cause))
+		}
+	}
+	// Vanilla only reads IsBaby where the class declares the
+	// key — zombie family, piglin family, zoglin. An IsBaby
+	// summon on an AgeableMob (pig & friends) stays adult.
+	if bv, ok := tag.vals["IsBaby"]; ok && snbtNum(bv) > 0 && isBabyTypes[name] {
+		e.Baby = true
+	}
+	// LeftHanded is a Mob key — all living mobs read it.
+	if bv, ok := tag.vals["LeftHanded"]; ok && snbtNum(bv) > 0 {
+		e.LeftHanded = true
+	}
+	// Entity.load's remaining flag trio: CustomNameVisible
+	// (the name-tag render bit), Invulnerable and Zombie's
+	// CanBreakDoors.
+	if bv, ok := tag.vals["CustomNameVisible"]; ok && snbtNum(bv) > 0 {
+		e.CustomNameVisible = true
+	}
+	if bv, ok := tag.vals["Invulnerable"]; ok && snbtNum(bv) > 0 {
+		e.Invulnerable = true
+	}
+	if bv, ok := tag.vals["CanBreakDoors"]; ok && snbtNum(bv) > 0 && zombieTypes[name] {
+		e.CanBreakDoors = true
+	}
+	// Zombie.readAdditionalSaveData's water pair: InWaterTime
+	// loads the wet counter, and DrownedConversionTime != -1
+	// restarts the countdown via startUnderWaterConversion —
+	// it then runs to completion even out of water.
+	if zombieTypes[name] {
+		if iv, ok := tag.vals["InWaterTime"]; ok {
+			e.inWaterTime = int32(snbtNum(iv))
+		}
+		if iv, ok := tag.vals["DrownedConversionTime"]; ok {
+			if c := int32(snbtNum(iv)); c != -1 {
+				e.WaterConv = true
+				e.ConversionTime = c
+				e.MetaDirty = true
+			}
+		}
+	}
+	if name == "skeleton" {
+		e.loadStrayTimer(tag.fieldValue("StrayConversionTime"))
+	}
+	// Both timers load as signed shorts, even on a raw summon.
+	if fv, ok := tag.vals["Fire"]; ok {
+		e.FireTicks = int32(itemSavedShort(snbtToValue(fv), 0))
+	}
+	// TicksFrozen is Entity.load's DATA_TICKS_FROZEN read.
+	e.TicksFrozen, _ = numericNBTElement[int32](tag.fieldValue("TicksFrozen"))
+	// PortalCooldown is Entity.load's portalCooldown read —
+	// every entity type carries it.
+	if pv, ok := tag.vals["PortalCooldown"]; ok {
+		e.PortalCooldown = int32(snbtNum(pv))
+	}
+	if fv, ok := tag.vals["DeathTime"]; ok {
+		e.deathTicks = int32(itemSavedShort(snbtToValue(fv), 0))
+	}
+	// HurtTime is LivingEntity.load's hurt flash countdown.
+	if fv, ok := tag.vals["HurtTime"]; ok {
+		e.HurtTime = itemSavedShort(snbtToValue(fv), 0)
+	}
+	if patrollingTypes[name] {
+		readPatrolTags(e, tag)
+	}
+	// Mob.readAdditionalSaveData's home pair — any
+	// home_radius != -1 latches hasHome; a non-negative one
+	// also reads the home_pos [I;x,y,z] BlockPos.
+	if rv, ok := tag.vals["home_radius"]; ok {
+		if r := int32(snbtNum(rv)); r != -1 {
+			e.HomeRadius = r
+			e.HasHome = true
+			if r >= 0 {
+				if lv, ok := tag.vals["home_pos"]; ok && len(lv.items) == 3 {
+					e.HomePos = world.Pos{
+						X: int(snbtNum(lv.items[0])),
+						Y: int(snbtNum(lv.items[1])),
+						Z: int(snbtNum(lv.items[2])),
+					}
+				}
+			}
+		}
+	}
+	// Turtle.readAdditionalSaveData reads home_pos on its
+	// own (not the Mob restriction pair), orElse'ing the
+	// entity's block position — already seeded at spawn.
+	// has_egg is the turtle's second write.
+	if name == "turtle" {
+		if lv, ok := tag.vals["home_pos"]; ok && len(lv.items) == 3 {
+			e.TurtleHome = world.Pos{
+				X: int(snbtNum(lv.items[0])),
+				Y: int(snbtNum(lv.items[1])),
+				Z: int(snbtNum(lv.items[2])),
+			}
+		}
+		if bv, ok := tag.vals["has_egg"]; ok && snbtNum(bv) > 0 {
+			e.HasEgg = true
+		}
+	}
+	if overworldZombifyTypes[name] {
+		loadZombificationFields(e, tag.fieldValue("IsImmuneToZombification"), tag.fieldValue("TimeInOverworld"))
+	}
+	if name == "piglin" {
+		e.loadPiglinInventory(tag.fieldValue("CannotHunt"), tag.fieldValue("Inventory"))
+	}
+	// active_effects loads the mob's live status effects —
+	// {id, duration (ticks; -1 infinite), amplifier}; lazily
+	// expiry-checked like session effects.
+	if ae, ok := tag.vals["active_effects"]; ok {
+		e.Effects = mobEffectsFromNBT(snbtToValue(ae), s.clock.count)
+	}
+	// ConversionTime != -1 starts the zombie-villager cure
+	// countdown; ConversionPlayer is the EntityReference the
+	// trigger fires for. Silent mutes the cure sound. Vanilla's
+	// startConverting also strips weakness and grants strength
+	// for the duration — its entity_event(16) broadcast fires
+	// before the tracker attach so no client ever sees it.
+	if cv, ok := tag.vals["ConversionTime"]; ok && int32(snbtNum(cv)) != -1 {
+		e.Converting = true
+		e.ConversionTime = int32(snbtNum(cv))
+		if u, ok := snbtUUID(tag, "ConversionPlayer"); ok {
+			e.ConversionStarter = u
+			e.HasConvStarter = true
+		}
+		if w, ok2 := MobEffectID("weakness"); ok2 {
+			mobRemoveEffect(e, w)
+		}
+		if st, ok2 := MobEffectID("strength"); ok2 {
+			mobAddEffect(e, st, 0, s.clock.count+int64(e.ConversionTime), s.clock.count)
+		}
+	}
+	if sv, ok := tag.vals["Silent"]; ok && (sv.num == "1b" || sv.num == "1" || sv.str == "true") {
+		e.Silent = true
+	}
+	// Raider.readAdditionalSaveData: CanJoinRaid loads as a
+	// plain bool — a tagged summon skipped finalizeSpawn, so
+	// this is the only way a witch it applies to gets set.
+	if cv, ok := tag.vals["CanJoinRaid"]; ok && raidRaiderType(name) {
+		e.CanJoinRaid = cv.num == "1b" || cv.num == "1" || cv.str == "true"
+	}
+	if sv, ok := tag.vals["NoGravity"]; ok && (sv.num == "1b" || sv.num == "1" || sv.str == "true") {
+		e.NoGravity = true
+	}
+	if name == "armor_stand" {
+		if v := tag.vals["Invisible"]; v != nil {
+			e.setStandInvisible(nbtTruth(snbtToValue(v)))
+		}
+		if v, ok := tag.vals["Marker"]; ok {
+			e.ArmorStandMarker = v.num == "1b" || v.num == "1" || v.str == "true"
+		}
+	}
+	// Armor stand NBT: Small halves the click-height bands,
+	// ShowArms unlocks the hand slots, DisabledSlots is the
+	// replace/take/place bitmask.
+	if v, ok := tag.vals["Small"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
+		e.Small = true
+	}
+	if v, ok := tag.vals["ShowArms"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
+		e.ShowArms = true
+	}
+	if v, ok := tag.vals["DisabledSlots"]; ok {
+		e.DisabledSlots = int32(snbtNum(v))
+	}
+	// AreaEffectCloud's readAdditionalSaveData keys — Radius/
+	// Duration/WaitTime/RadiusOnUse/RadiusPerTick feed the
+	// synced radius and the tick loop; potion_contents'
+	// custom_effects seed the dose map (vanilla stores them
+	// as a PotionContents codec).
+	if name == "area_effect_cloud" {
+		if v, ok := tag.vals["Radius"]; ok {
+			r := float32(snbtNum(v))
+			if r < 0 {
+				r = 0
+			}
+			if r > 32 {
+				r = 32
+			}
+			e.CloudRadius = r
+		}
+		if v, ok := tag.vals["Duration"]; ok {
+			e.CloudDuration = int32(snbtNum(v))
+		}
+		if v, ok := tag.vals["DurationOnUse"]; ok {
+			e.CloudDurationOnUse = int32(snbtNum(v))
+		}
+		if v, ok := tag.vals["WaitTime"]; ok {
+			e.CloudWait = int32(snbtNum(v))
+		}
+		if v, ok := tag.vals["RadiusOnUse"]; ok {
+			e.CloudRadiusOnUse = float32(snbtNum(v))
+		}
+		if v, ok := tag.vals["RadiusPerTick"]; ok {
+			e.CloudRadiusPerTick = float32(snbtNum(v))
+		}
+		if v, ok := tag.vals["Age"]; ok {
+			e.CloudAge = int32(snbtNum(v))
+		}
+		if pc, ok := tag.vals["potion_contents"]; ok {
+			scale := float32(1)
+			if v, ok := tag.vals["potion_duration_scale"]; ok {
+				scale = float32(snbtNum(v))
+			}
+			setCloudPotionContents(e, snbtToValue(pc), scale, s.clock.count)
+		}
+	}
+	// PrimedTnt's readAdditionalSaveData keys: fuse replaces the
+	// 80-tick default, explosion_power overrides the 4-power
+	// blast.
+	if name == "tnt" {
+		if v, ok := tag.vals["fuse"]; ok {
+			e.Fuse = int32(snbtNum(v))
+		}
+		if v, ok := tag.vals["explosion_power"]; ok {
+			e.BlastPower = int32(snbtNum(v))
+		}
+	}
+	// Creeper's addAdditionalSaveData keys: powered doubles
+	// the blast, Fuse resizes the 30-tick swell window,
+	// ExplosionRadius scales it, ignited lights the fuse at
+	// spawn.
+	if name == "creeper" {
+		if v, ok := tag.vals["powered"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
+			e.Powered = true
+		}
+		if v, ok := tag.vals["Fuse"]; ok {
+			e.MaxSwell = int32(itemSavedShort(snbtToValue(v), 30))
+		}
+		if v, ok := tag.vals["ExplosionRadius"]; ok {
+			e.BlastPower = int32(int8(itemSavedShort(snbtToValue(v), 3)))
+		}
+		if v, ok := tag.vals["ignited"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
+			e.Ignited = true
+		}
+	}
+	// Sheep/Bogged readAdditionalSaveData shear flags and
+	// SnowGolem's Pumpkin — each read only where the class
+	// declares the key; Pumpkin absent keeps the default-on.
+	if name == "sheep" {
+		if v, ok := tag.vals["Sheared"]; ok && snbtNum(v) > 0 {
+			e.Sheared = true
+		}
+		// Sheep.readAdditionalSaveData's Color key — the
+		// legacy numeric dye id, low nibble of the wool byte.
+		if v, ok := tag.vals["Color"]; ok {
+			e.Color = int8(snbtNum(v)) & 15
+		}
+	}
+	if name == "bogged" {
+		if v, ok := tag.vals["sheared"]; ok && snbtNum(v) > 0 {
+			e.Sheared = true
+		}
+	}
+	// MushroomCow.readAdditionalSaveData: Type names the
+	// variant ("red"/"brown" — any other value falls to
+	// red), stew_effects the pending suspicious-stew list.
+	if name == "mooshroom" {
+		if v, ok := tag.vals["Type"]; ok && v.str == "brown" {
+			e.MooshroomVariant = 1
+		}
+		if v, ok := tag.vals["stew_effects"]; ok && v.kind == snbtList {
+			var effs []string
+			for _, it := range v.items {
+				if it.kind != snbtCompound {
+					continue
+				}
+				eid := strings.TrimPrefix(it.vals["id"].str, "minecraft:")
+				effs = append(effs, eid+":"+it.vals["duration"].num)
+			}
+			e.StewEffects = strings.Join(effs, ",")
+		}
+	}
+	if name == "snow_golem" {
+		if v, ok := tag.vals["Pumpkin"]; ok {
+			e.Pumpkin = snbtNum(v) > 0
+		}
+	}
+	loadAnimalTraits(e, name, summonFields(tag))
+	// Fox's Type serializes the enum NAME via Variant.CODEC —
+	// "red"/"snow", not the id — plus its three pose bools.
+	if name == "fox" {
+		if v, ok := tag.vals["Type"]; ok && v.str == "snow" {
+			e.Variant = 1
+		}
+		if v, ok := tag.vals["Sleeping"]; ok {
+			e.Sleeping = snbtNum(v) > 0
+		}
+		if v, ok := tag.vals["Sitting"]; ok {
+			e.Sitting = snbtNum(v) > 0
+		}
+		if v, ok := tag.vals["Crouching"]; ok {
+			e.Crouching = snbtNum(v) > 0
+		}
+		// Trusted reads a LIST of [I;a,b,c,d] int-array
+		// uuids (TRUSTED_LIST_CODEC = listOf) into the two
+		// entity-reference slots — the flat [I;] form is
+		// rejected by the codec.
+		if v, ok := tag.vals["Trusted"]; ok && v.kind == snbtList {
+			for _, it := range v.items {
+				if it == nil || len(it.items) != 4 {
+					continue
+				}
+				var u [16]byte
+				for j := 0; j < 4; j++ {
+					n := int32(snbtNum(it.items[j]))
+					u[j*4] = byte(n >> 24)
+					u[j*4+1] = byte(n >> 16)
+					u[j*4+2] = byte(n >> 8)
+					u[j*4+3] = byte(n)
+				}
+				e.FoxTrusted = appendFoxTrusted(e.FoxTrusted, u)
+			}
+		}
+	}
+	// Camel.readAdditionalSaveData: LastPoseTick<0 sets
+	// Pose.SITTING(10); the tick itself always lands on
+	// DATA_LAST_POSE_CHANGE_TICK.
+	if name == "camel" || name == "camel_husk" {
+		// /summon replays the NBT verbatim — Camel's
+		// finalizeSpawn (which would restamp the tick
+		// max(0, t-53)) does not run on the summon path:
+		// a {LastPoseTick:-5} summon is a real sitter.
+		if v, ok := tag.vals["LastPoseTick"]; ok {
+			e.LastPoseTick = int64(snbtNum(v))
+			if e.LastPoseTick < 0 {
+				e.Pose = 10
+			}
+		}
+	}
+	// Ghast ExplosionPower / Phantom size (ghast.go).
+	s.flyerSummonNBT(e, name, tag)
+	if name == "cat" || name == "wolf" {
+		if v, ok := tag.vals["CollarColor"]; ok {
+			e.CollarColor = int32(snbtNum(v))
+			e.CollarColorSet = true
+		}
+	}
+	// NeutralMob's persistent anger: anger_end_time long,
+	// angry_at entity-reference uuid, plus the legacy
+	// AngerTime int which converts to gameTime+value on
+	// read (measured: 400 → end = current game time + 400).
+	if neutralAngryTypes[name] {
+		if v, ok := tag.vals["anger_end_time"]; ok {
+			e.AngryUntil = int64(snbtNum(v))
+			e.AngryUntilSet = true
+		} else if v, ok := tag.vals["AngerTime"]; ok {
+			e.AngryUntil = s.gameTime() + int64(snbtNum(v))
+			e.AngryUntilSet = true
+		}
+		if u, ok := snbtUUID(tag, "angry_at"); ok {
+			e.AngryAt = u
+			e.AngryAtSet = true
+		}
+	}
+	// Bee's own fields: the flag byte bits ride HasNectar/
+	// HasStung (rolling has no NBT input), the pollination
+	// ints take anything, and hive_pos/flower_pos read a
+	// BlockPos [I;3] int-array via BlockPos.CODEC's
+	// storeNullable.
+	if name == "bee" {
+		if v, ok := tag.vals["HasNectar"]; ok {
+			e.HasNectar = snbtNum(v) != 0
+		}
+		if v, ok := tag.vals["HasStung"]; ok {
+			e.Stung = snbtNum(v) != 0
+		}
+		if v, ok := tag.vals["TicksSincePollination"]; ok {
+			e.TicksSincePollination = int32(snbtNum(v))
+		}
+		if v, ok := tag.vals["CannotEnterHiveTicks"]; ok {
+			e.CannotEnterHive = int32(snbtNum(v))
+		}
+		if v, ok := tag.vals["CropsGrownSincePollination"]; ok {
+			e.CropsGrownSincePoll = int32(snbtNum(v))
+		}
+		if v, ok := tag.vals["hive_pos"]; ok && len(v.items) == 3 {
+			for i := 0; i < 3; i++ {
+				e.BeeHivePos[i] = int32(snbtNum(v.items[i]))
+			}
+			e.BeeHivePosSet = true
+		}
+		if v, ok := tag.vals["flower_pos"]; ok && len(v.items) == 3 {
+			for i := 0; i < 3; i++ {
+				e.BeeFlowerPos[i] = int32(snbtNum(v.items[i]))
+			}
+			e.BeeFlowerPosSet = true
+		}
+	}
+	// Chicken.readAdditionalSaveData: IsChickenJockey gates the
+	// aiStep egg lay, EggLayTime loads the countdown.
+	if name == "chicken" {
+		if v, ok := tag.vals["IsChickenJockey"]; ok && snbtNum(v) > 0 {
+			e.ChickenJockey = true
+		}
+		if v, ok := tag.vals["EggLayTime"]; ok {
+			e.EggLayTime = int32(snbtNum(v))
+		}
+	}
+	// Vex life_ticks/bound_pos, Evoker SpellTicks, Ravager
+	// AttackTick/StunTick/RoarTick (hostile.go).
+	if hostileGoalTypes[name] {
+		s.hostileSummonNBT(e, name, tag)
+	}
+	// Build every seat before tracking the first vehicle. Even its
+	// initial pairing packet refers to riders that have yet to pair.
+	if pv, ok := tag.vals["Passengers"]; ok && pv.kind == snbtList {
+		s.summonPassengers(d, e, pv.items)
+	}
+}
+
 // summonPassengers links living summon records in passenger order.
 // A passenger initially shares the summon coordinates. The first
 // simulated tick moves it to the mount's attachment.
@@ -1953,69 +1956,13 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 			continue
 		}
 		s.assignPassengerUUID(veh, g, sub)
-		loadedAttributes := applyRawLivingSummonAttributes(g, sub)
-		if value := sub.vals["locator_bar_icon"]; g.Living && value != nil {
-			g.wpIcon = readWaypointIcon(snbtToValue(value))
-		}
-		g.TicksFrozen, _ = numericNBTElement[int32](sub.fieldValue("TicksFrozen"))
-		if overworldZombifyTypes[pname] {
-			loadZombificationFields(g, sub.fieldValue("IsImmuneToZombification"), sub.fieldValue("TimeInOverworld"))
-		}
-		if pname == "skeleton" {
-			g.loadStrayTimer(sub.fieldValue("StrayConversionTime"))
-		}
-		if pname == "piglin" {
-			g.loadPiglinInventory(sub.fieldValue("CannotHunt"), sub.fieldValue("Inventory"))
-		}
-		if patrollingTypes[pname] {
-			readPatrolTags(g, sub)
-		}
-		g.loadLivingEquipment(sub.fieldValue("equipment"))
-		if dc := sub.vals["drop_chances"]; dc != nil {
-			loadMobDropChances(g, snbtToValue(dc))
-		}
-		// The passenger key set mirrors the rider-load keys vanilla's
-		// Entity.load passes through: IsBaby where the class reads it,
-		// Age/InLove on AgeableMobs, Health, Motion, Rotation, Silent,
-		// PersistenceRequired — then a nested Passengers list stacks
-		// another vehicle level.
-		if v, ok := sub.vals["IsBaby"]; ok && snbtNum(v) > 0 && isBabyTypes[pname] {
-			g.Baby = true
-		}
-		if v, ok := sub.vals["Age"]; ok && ageableTypes[pname] {
-			g.Age = int32(snbtNum(v))
-			g.Baby = g.Age < 0
-		}
-		if v, ok := sub.vals["Health"]; ok && !loadedAttributes {
-			g.Health = float32(snbtNum(v))
-		}
-		if v, ok := sub.vals["PersistenceRequired"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-			g.PersistenceRequired = true
-		}
-		if v, ok := sub.vals["Silent"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") {
-			g.Silent = true
-		}
-		if v, ok := sub.vals["IsChickenJockey"]; ok && snbtNum(v) > 0 && pname == "chicken" {
-			g.ChickenJockey = true
-		}
-		// Entity.load's Tags list applies to nested riders the same
-		// as the top-level summon — @e[tag=...] must see them.
-		if tv, ok := sub.vals["Tags"]; ok && tv.kind == snbtList {
-			var items []any
-			for _, it := range tv.items {
-				if it != nil && it.kind == snbtString {
-					items = append(items, it.str)
-				}
-			}
-			if len(items) > 0 {
-				if g.ExtraNBT == nil {
-					g.ExtraNBT = map[string]any{}
-				}
-				g.ExtraNBT["Tags"] = nbt.List{Elem: nbt.TagString, Items: items}
-			}
-		}
-		if pv, ok := sub.vals["Passengers"]; ok && pv.kind == snbtList {
-			s.summonPassengers(d, g, pv.items)
+		s.loadTaggedMob(d, g, pname, sub)
+		// On admission a freshly loaded equine has no previous head yaw.
+		// Both riders inherit that initial view and the mount's pitch.
+		// Their own head directions still go out in the initial spawn.
+		if kind, _ := EntityTypeName(veh.Type); equineTypes[kind] {
+			g.Yaw = 0
+			g.Pitch = max(float32(-90), min(float32(90), veh.Pitch))
 		}
 		g.Riding = veh.ID
 		veh.Passengers = append(veh.Passengers, g.ID)

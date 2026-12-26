@@ -227,9 +227,14 @@ order inside passenger lists and on indexed riders, including nested
 vehicles. Cold restore of these collisions and nonliving passenger
 loading still need coverage.
 
-Generic living summons and passengers now apply modern attributes and permanent
-modifiers, with measured scale and health consumers; class-specific loading
-remains partial. Bare pig and zombie summons report their permanent spawn-bonus
+Tagged living passengers now use the same field loader as standalone
+summons. This preserves owner links across seat levels, chicken timers,
+llama strength and cargo, pet poses, custom names, rotation, motion and
+age fields in the tested cases. A fresh horse-family mount sets a rider's
+body yaw to zero and passes on its pitch. Riders keep their head angle.
+Modern attributes and permanent modifiers
+also apply to the measured scale and health consumers. Class-specific
+loading remains partial. Bare pig and zombie summons report their permanent spawn-bonus
 modifiers in attribute data; cold restart for these bonuses remains unverified.
 In the measured frozen-world case, pig and donkey movement-speed attributes
 appear on their first living frame rather than during tracker-only frames;
