@@ -1472,6 +1472,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   Item counts include 203 player edits and 216 copy and recovery steps.
   These check effective stack limits, rounding, component retention and
   the distinction between a zero-count chest slot and a copy of it.
+  Item modifiers also cover score targets, storage paths, sums and
+  nested sequences in 334 cases across five comparisons.
   `TestRandomCommandWireParity` checks the operator
   and regular-player trees and the server's sequence suggestion replies.
   Named draws, resets and loot rolls check the typed native sequence file
@@ -37640,3 +37642,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWitherBossBarParity` requires these receipts in the Nether and Overworld while preserving the original view range, order, identity, progress, title, removal and fresh summon checks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The earlier missing receipts remain evidence of incomplete fixture readiness. The comparison checks packet order through travel without assuming a fixed number of frames for terrain delivery.
+
+## Slice — Item modifier score targets, storage paths and sequences (2026-12-26)
+
+- **Measured** The official server rounded scaled scores and truncated numeric storage tags for counts. Sums added the floating-point inputs before flooring once. A score of 13 on the executor prevailed over a score of 21 on an armor stand in all combinations of hand, stand and barrel. A nested sequence could take a count to 99 and back to 62 before applying the item limit.
+- **Implemented** Item commands resolve context and fixed score targets, read numeric storage paths, accumulate nested sums and flatten typed sequences without applying a cap between functions. Modifier errors retain the distinct grammar and registry cursors, list order and nested path diagnostics.
+- **Pinned** `TestItemNumberFormsParity`, `TestItemNumberSourceParity`, `TestItemProviderPathParity` and `TestItemFunctionIDParity` compare 286 edits, including slot bytes, typed feedback and inventory. `TestItemScoreOwnerParity` checks another 48 replies across three destinations, four input choices and four providers. The previous server differed in 249 of the 334 observations. `TestItemNumberSources` and `TestItemSequenceAtomicity` cover typed reads and rejected groups.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The separate enchantment-level and environment-attribute surveys still contain mismatches. Additional conditions and world-dependent number providers need their own comparisons.

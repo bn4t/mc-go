@@ -9,10 +9,13 @@ import (
 
 type countCase struct{ stack, modifier string }
 
-func runCountModifiers(t *testing.T, actor string, cases []countCase, digest string) {
+func runCountModifiers(t *testing.T, actor string, cases []countCase, digest string, setup ...func(*entityReachProbe)) {
 	t.Helper()
 	var reference []string
 	runEntityReach(t, actor, func(m *entityReachProbe) {
+		for _, prepare := range setup {
+			prepare(m)
+		}
 		var rows []string
 		for i, tc := range cases {
 			m.command("clear @s")

@@ -569,7 +569,7 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		if !ok {
 			return r
 		}
-		if edited, changed := modifier.applyInPlace(st); changed && edited != st {
+		if edited, changed := modifier.applyInPlace(st, modifierSource{s, player}); changed && edited != st {
 			s.writeItemBlock(d, pos, mustParseItemSlot(args[slotArg]), edited)
 			st = edited
 		}
@@ -589,7 +589,7 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		if !ok {
 			continue
 		}
-		if edited, changed := modifier.apply(st); changed && edited != st {
+		if edited, changed := modifier.apply(st, modifierSource{s, player}); changed && edited != st {
 			s.itemWrite(d, id, edited)
 			st = edited
 		}
@@ -745,7 +745,7 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 			if !ok {
 				return r
 			}
-			st, _ = modifier.applyInPlace(st)
+			st, _ = modifier.applyInPlace(st, modifierSource{s, player})
 			return s.writeItemBlock(d, pos, id, st)
 		}
 		return errToken("command.unknown.argument", 7)
@@ -802,7 +802,7 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 		if !ok {
 			return r
 		}
-		st, _ = modifier.apply(st)
+		st, _ = modifier.apply(st, modifierSource{s, player})
 		return s.writeItemTargets(targets, id, st)
 	}
 	return errToken("command.unknown.argument", 5)

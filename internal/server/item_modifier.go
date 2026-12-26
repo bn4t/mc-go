@@ -21,11 +21,11 @@ type itemOperation struct {
 
 type itemCondition func(*lootFillCtx) bool
 
-func (ops itemModifier) apply(st ItemStack) (ItemStack, bool) {
+func (ops itemModifier) apply(st ItemStack, src modifierSource) (ItemStack, bool) {
 	if st.Empty() {
 		return ItemStack{}, false
 	}
-	result, applied := ops.applyInPlace(st)
+	result, applied := ops.applyInPlace(st, src)
 	if result.Empty() {
 		return ItemStack{}, applied
 	}
@@ -35,11 +35,11 @@ func (ops itemModifier) apply(st ItemStack) (ItemStack, bool) {
 // A block inventory retains the original item at count zero until
 // another stack replaces it. It stays absent from saves, copies and
 // the wire, but a second in-place edit can increase the count again.
-func (ops itemModifier) applyInPlace(st ItemStack) (ItemStack, bool) {
+func (ops itemModifier) applyInPlace(st ItemStack, src modifierSource) (ItemStack, bool) {
 	if st.ID == 0 || len(ops) == 0 {
 		return st, false
 	}
-	c := lootFillCtx{r: worldgen.NewLegacy(rand.Int63())}
+	c := lootFillCtx{r: worldgen.NewLegacy(rand.Int63()), item: src}
 	applied := false
 next:
 	for _, f := range ops {
@@ -122,18 +122,18 @@ func parseItemModifier(tok string, tokNum int) (itemModifier, reply, bool) {
 		if err != nil {
 			return nil, snbtReply(tokNum, tok, err), false
 		}
-		op, issue := decodeItemOperation(tag)
+		ops, issue := decodeItemOperation(tag)
+		if issue.exception {
+			return nil, errTokenEnd("command.exception", tokNum, issue.message), false
+		}
 		if issue.message != "" {
 			msg := issue.message
 			if !issue.bare {
 				msg = modEither(msg, snbtCanon(tag))
 			}
-			if issue.pos > 0 {
-				end = issue.pos
-			}
 			return nil, errTokenOffReply(tokNum, tok, end, msg), false
 		}
-		return itemModifier{op}, reply{}, true
+		return ops, reply{}, true
 	}
 	if strings.HasPrefix(tok, "[") {
 		tag, end, err := parseSNBTList(tok, 0)
@@ -144,10 +144,10 @@ func parseItemModifier(tok string, tokNum int) (itemModifier, reply, bool) {
 			return nil, errTokenOff("command.expected.separator", tokNum, end), false
 		}
 		ops, issue := decodeItemOperations(tag.items)
+		if issue.exception {
+			return nil, errTokenEnd("command.exception", tokNum, issue.message), false
+		}
 		if issue.message != "" {
-			if issue.pos > 0 {
-				end = issue.pos
-			}
 			return nil, errTokenOffReply(tokNum, tok, end, issue.message), false
 		}
 		return ops, reply{}, true
@@ -164,191 +164,98 @@ func modEither(first, canon string) string {
 	return "Failed to parse either. First: " + first + "; Second: Not a list: " + canon
 }
 
-// modFunctionID resolves a modifier's function value against the loot
-// function registry. It returns the failure's bare message: the caller
-// wraps it for a bare compound and reports it bare for a list element.
-func modFunctionID(fn *snbtTag) string {
-	if fn.kind != snbtString {
-		return "Not a string"
-	}
-	name := strings.TrimPrefix(fn.str, "minecraft:")
-	if !lootFunctionTypes[name] {
-		return "Unknown registry key in ResourceKey[minecraft:root / minecraft:loot_function_type]: " + fn.str
-	}
-	return ""
-}
-
-// modResolveID reports a modifier compound's unknown string function
-// id at the value's end, which is where the real server points when the
-// id read fine but the registry does not hold it. Deeper levels stay
-// data: only the modifier's own compound resolves.
-func modResolveID(c *snbtTag) (msg string, pos int, has bool) {
-	fn, ok := c.vals["function"]
-	if !ok || fn.kind != snbtString {
-		return "", 0, false
-	}
-	if msg := modFunctionID(fn); msg != "" {
-		return msg, fn.end, true
-	}
-	return "", 0, false
-}
-
-// Issues inside a function can carry a more specific error position.
-// Some optional fields also report their error without the outer
-// compound-versus-list diagnostic.
+// Issues in optional fields and nested lists can bypass the outer
+// modifier-versus-list error. A complete tag's registry lookup fails
+// at the end of the entire argument, including any closing brackets.
 type modifierIssue struct {
-	message string
-	pos     int
-	bare    bool
+	message         string
+	bare, exception bool
+}
+
+func modFailure(msg string) modifierIssue {
+	return modifierIssue{message: msg}
+}
+
+func combineModIssues(a, b modifierIssue) modifierIssue {
+	if b.message == "" || a.exception {
+		return a
+	}
+	if a.message == "" || b.exception {
+		return b
+	}
+	return modFailure(joinModifierIssues(a.message, b.message))
 }
 
 func decodeItemOperations(items []*snbtTag) (itemModifier, modifierIssue) {
-	ops := make(itemModifier, len(items))
-	var first modifierIssue
-	var messages []string
-	// Keep execution order, but join parse errors in reverse order.
-	for i := len(items) - 1; i >= 0; i-- {
-		op, issue := decodeItemOperation(items[i])
-		ops[i] = op
-		if issue.message != "" {
-			first = issue
-			messages = append(messages, issue.message)
-		}
+	var ops itemModifier
+	var issue modifierIssue
+	for _, tag := range items {
+		group, problem := decodeItemOperation(tag)
+		ops = append(ops, group...)
+		issue = combineModIssues(problem, issue)
 	}
-	if len(messages) > 1 {
-		return nil, modifierIssue{message: strings.Join(messages, "; ")}
-	}
-	return ops, first
+	return ops, issue
 }
 
-func decodeItemOperation(tag *snbtTag) (itemOperation, modifierIssue) {
-	var op itemOperation
+func decodeItemOperation(tag *snbtTag) (itemModifier, modifierIssue) {
 	if tag.kind != snbtCompound {
-		return op, modifierIssue{message: "Not a map: " + snbtCanon(tag)}
+		return nil, modFailure("Not a map: " + snbtCanon(tag))
 	}
-	if msg, pos, failed := modResolveID(tag); failed {
-		return op, modifierIssue{message: msg, pos: pos}
+	fn, msg := modifierString(tag, "function")
+	if msg != "" {
+		return nil, modFailure(msg)
 	}
-	fn := tag.vals["function"]
-	if fn == nil {
-		return op, modifierIssue{message: missingModField(tag, "function")}
+	if reason := componentIdentifierFailure(fn); reason != "" {
+		return nil, modFailure(reason)
 	}
-	if fn.kind != snbtString {
-		return op, modifierIssue{message: "Not a string"}
+	id := echoItemID(fn)
+	op := itemOperation{name: strings.TrimPrefix(id, "minecraft:")}
+	if !lootFunctionTypes[op.name] {
+		return nil, modifierIssue{message: "Unknown registry key in ResourceKey[minecraft:root / minecraft:loot_function_type]: " + id}
 	}
-	op.name = strings.TrimPrefix(fn.str, "minecraft:")
-	var msg string
+	var issue modifierIssue
 	switch op.name {
+	case "sequence":
+		// Unlike the root argument, each element here is one typed
+		// function. Execute nested sequences with a single slot cap.
+		functions := tag.vals["functions"]
+		if functions == nil {
+			return nil, modFailure(missingModField(tag, "functions"))
+		}
+		if functions.kind != snbtList {
+			return nil, modFailure("Not a list: " + snbtCanon(functions))
+		}
+		ops, problem := decodeItemOperations(functions.items)
+		problem.bare = true
+		return ops, problem
 	case "set_count", "set_damage":
-		op.value, msg = modifierField(tag, strings.TrimPrefix(op.name, "set_"))
+		op.value, issue = modifierField(tag, strings.TrimPrefix(op.name, "set_"))
 		if add := tag.vals["add"]; add != nil {
 			if add.kind != snbtNumber {
-				return op, modifierIssue{message: joinModifierIssues("Not a number", msg), bare: msg == ""}
+				issue = combineModIssues(modifierIssue{message: "Not a number", bare: true}, issue)
+			} else {
+				op.add = snbtNum(add) != 0
 			}
-			op.add = snbtNum(add) != 0
 		}
 	case "limit_count":
-		msg = op.decodeRange(tag)
-		if msg != "" && tag.vals["limit"] != nil && tag.vals["limit"].kind == snbtCompound {
-			return op, modifierIssue{message: msg, bare: true}
-		}
+		issue = op.decodeRange(tag)
 	default:
-		return op, modifierIssue{}
+		return nil, modifierIssue{}
 	}
-	if msg != "" {
-		return op, modifierIssue{message: msg}
+	conditions, problem := modifierConditions(tag.vals["conditions"])
+	op.conditions = conditions
+	issue = combineModIssues(issue, problem)
+	if issue.message != "" && problem.message != "" {
+		issue.bare = true
 	}
-	op.conditions, msg = modifierConditions(tag.vals["conditions"])
-	return op, modifierIssue{message: msg, bare: true}
+	if issue.message != "" {
+		return nil, issue
+	}
+	return itemModifier{op}, modifierIssue{}
 }
 
 func missingModField(parent *snbtTag, key string) string {
 	return "No key " + key + " in MapLike[" + snbtCanon(parent) + "]"
-}
-
-func modifierField(parent *snbtTag, key string) (any, string) {
-	v := parent.vals[key]
-	if v == nil {
-		return nil, missingModField(parent, key)
-	}
-	return modifierNumber(v)
-}
-
-// Normalize inline SNBT providers to the same numeric forms used by
-// loot tables. A compound also gets a second decode as {min,max}.
-func modifierNumber(n *snbtTag) (any, string) {
-	if n.kind == snbtNumber {
-		return snbtNum(n), ""
-	}
-	const prefix = "Failed to parse either. First: Not a number; Second: Failed to parse either. First: "
-	if n.kind != snbtCompound {
-		msg := "Not a map: " + snbtCanon(n)
-		return nil, prefix + msg + "; Second: " + msg
-	}
-	var typed string
-	typeTag := n.vals["type"]
-	switch {
-	case typeTag == nil:
-		typed = missingModField(n, "type")
-	case typeTag.kind != snbtString:
-		typed = "Not a string"
-	default:
-		id := echoItemID(typeTag.str)
-		switch id {
-		case "minecraft:constant":
-			value := n.vals["value"]
-			if value == nil {
-				typed = missingModField(n, "value")
-			} else if value.kind == snbtNumber {
-				return snbtNum(value), ""
-			} else {
-				typed = "Not a number"
-			}
-		case "minecraft:uniform":
-			// Both alternatives require the same bounds.
-		case "minecraft:score":
-			if n.vals["score"] == nil {
-				typed = missingModField(n, "score")
-			}
-			if n.vals["target"] == nil {
-				typed = joinModifierIssues(typed, missingModField(n, "target"))
-			}
-			if typed == "" {
-				return nil, ""
-			}
-		case "minecraft:binomial":
-			v, msg := modProviderPair(n, id, "n", "p")
-			if msg == "" {
-				return v, ""
-			}
-			typed = msg
-		default:
-			if slices.Contains(javaBuiltinRegistryFacts[ProtocolVersion]["minecraft:loot_number_provider_type"], id) {
-				return nil, ""
-			}
-			typed = componentIdentifierFailure(typeTag.str)
-			if typed == "" {
-				typed = "Unknown registry key in ResourceKey[minecraft:root / minecraft:loot_number_provider_type]: " + id
-			}
-		}
-	}
-	v, untyped := modProviderPair(n, "minecraft:uniform", "min", "max")
-	if untyped == "" {
-		return v, ""
-	}
-	if typed == "" {
-		typed = untyped
-	}
-	return nil, prefix + typed + "; Second: " + untyped
-}
-
-func modProviderPair(parent *snbtTag, id, a, b string) (any, string) {
-	lo, lerr := modifierField(parent, a)
-	hi, herr := modifierField(parent, b)
-	if msg := joinModifierIssues(herr, lerr); msg != "" {
-		return nil, msg
-	}
-	return map[string]any{"type": id, a: lo, b: hi}, ""
 }
 
 func joinModifierIssues(a, b string) string {
@@ -360,100 +267,117 @@ func joinModifierIssues(a, b string) string {
 	}
 	return a + "; " + b
 }
-func (op *itemOperation) decodeRange(tag *snbtTag) string {
+
+func (op *itemOperation) decodeRange(tag *snbtTag) modifierIssue {
 	n := tag.vals["limit"]
 	if n == nil {
-		return missingModField(tag, "limit")
+		return modFailure(missingModField(tag, "limit"))
 	}
 	if n.kind == snbtNumber {
 		op.value, _ = nbtCodecInt(snbtToValue(n))
-		return ""
+		return modifierIssue{}
 	}
 	if n.kind != snbtCompound {
-		return "Failed to parse either. First: Not a number; Second: Not a map: " + snbtCanon(n)
+		return modFailure("Failed to parse either. First: Not a number; Second: Not a map: " + snbtCanon(n))
 	}
-	var lo, hi string
+	var lo, hi modifierIssue
 	if v := n.vals["min"]; v != nil {
 		op.lower, lo = modifierNumber(v)
 	}
 	if v := n.vals["max"]; v != nil {
 		op.upper, hi = modifierNumber(v)
 	}
-	return joinModifierIssues(hi, lo)
+	issue := combineModIssues(hi, lo)
+	issue.bare = true
+	return issue
 }
 
-func modifierConditions(tag *snbtTag) ([]itemCondition, string) {
+func modifierConditions(tag *snbtTag) ([]itemCondition, modifierIssue) {
 	if tag == nil {
-		return nil, ""
+		return nil, modifierIssue{}
 	}
 	if tag.kind != snbtList {
-		return nil, "Not a list: " + snbtCanon(tag)
+		return nil, modifierIssue{message: "Not a list: " + snbtCanon(tag), bare: true}
 	}
-	var tests []itemCondition
-	for _, el := range tag.items {
-		test, msg := modifierCondition(el)
-		if msg != "" {
-			return nil, modEither(msg, snbtCanon(el))
-		}
-		tests = append(tests, test)
+	var issue modifierIssue
+	tests := make([]itemCondition, len(tag.items))
+	for i, el := range tag.items {
+		test, problem := modifierCondition(el)
+		tests[i] = test
+		issue = combineModIssues(problem, issue)
 	}
-	return tests, ""
+	issue.bare = true
+	return tests, issue
 }
 
-func modifierCondition(n *snbtTag) (itemCondition, string) {
+func modifierCondition(n *snbtTag) (itemCondition, modifierIssue) {
+	if n.kind == snbtList {
+		terms, issue := modifierConditions(n)
+		return conditionGroup(terms, true), issue
+	}
+	test, issue := typedModifierCondition(n)
+	if issue.message != "" && !issue.bare && !issue.exception {
+		issue.message = modEither(issue.message, snbtCanon(n))
+	}
+	return test, issue
+}
+
+func conditionGroup(terms []itemCondition, all bool) itemCondition {
+	return func(c *lootFillCtx) bool {
+		for _, term := range terms {
+			if term(c) != all {
+				return !all
+			}
+		}
+		return all
+	}
+}
+
+func typedModifierCondition(n *snbtTag) (itemCondition, modifierIssue) {
 	if n.kind != snbtCompound {
-		return nil, "Not a map: " + snbtCanon(n)
+		return nil, modFailure("Not a map: " + snbtCanon(n))
 	}
-	key := n.vals["condition"]
-	if key == nil {
-		return nil, missingModField(n, "condition")
+	key, msg := modifierString(n, "condition")
+	if msg != "" {
+		return nil, modFailure(msg)
 	}
-	if key.kind != snbtString {
-		return nil, "Not a string"
+	if reason := componentIdentifierFailure(key); reason != "" {
+		return nil, modFailure(reason)
 	}
-	name := strings.TrimPrefix(key.str, "minecraft:")
+	id := echoItemID(key)
+	name := strings.TrimPrefix(id, "minecraft:")
 	switch name {
 	case "survives_explosion", "killed_by_player":
 		// /item supplies neither an explosion radius nor a killer.
-		return func(*lootFillCtx) bool { return name == "survives_explosion" }, ""
+		return func(*lootFillCtx) bool { return name == "survives_explosion" }, modifierIssue{}
 	case "random_chance":
-		p, msg := modifierField(n, "chance")
-		if msg != "" {
-			return nil, msg
-		}
-		return func(c *lootFillCtx) bool { chance, ok := c.numFloat(p); return ok && c.r.NextFloat() < chance }, ""
+		p, issue := modifierField(n, "chance")
+		return func(c *lootFillCtx) bool {
+			chance, ok := c.numFloat(p)
+			return ok && c.r.NextFloat() < chance
+		}, issue
 	case "inverted":
 		term := n.vals["term"]
 		if term == nil {
-			return nil, missingModField(n, "term")
+			return nil, modFailure(missingModField(n, "term"))
 		}
-		inner, msg := modifierCondition(term)
-		if msg != "" {
-			return nil, msg
-		}
-		return func(c *lootFillCtx) bool { return !inner(c) }, ""
+		inner, issue := modifierCondition(term)
+		return func(c *lootFillCtx) bool { return !inner(c) }, issue
 	case "any_of", "all_of":
-		if n.vals["terms"] == nil {
-			return nil, missingModField(n, "terms")
+		terms := n.vals["terms"]
+		if terms == nil {
+			return nil, modFailure(missingModField(n, "terms"))
 		}
-		terms, msg := modifierConditions(n.vals["terms"])
-		if msg != "" {
-			return nil, msg
+		tests, issue := modifierConditions(terms)
+		if terms.kind != snbtList {
+			issue.bare = false
 		}
-		all := name == "all_of"
-		return func(c *lootFillCtx) bool {
-			for _, term := range terms {
-				if term(c) != all {
-					return !all
-				}
-			}
-			return all
-		}, ""
+		return conditionGroup(tests, name == "all_of"), issue
 	}
-	// A registered condition without a command implementation must
-	// not turn an existing no-op into an unconditional item edit.
-	if slices.Contains(javaBuiltinRegistryFacts[ProtocolVersion]["minecraft:loot_condition_type"], echoItemID(key.str)) {
-		return func(*lootFillCtx) bool { return false }, ""
+	// An unsupported registered condition must never promote a
+	// conditional function to an unconditional item edit.
+	if slices.Contains(javaBuiltinRegistryFacts[ProtocolVersion]["minecraft:loot_condition_type"], id) {
+		return func(*lootFillCtx) bool { return false }, modifierIssue{}
 	}
-	return nil, "Unknown registry key in ResourceKey[minecraft:root / minecraft:loot_condition_type]: " + echoItemID(key.str)
+	return nil, modFailure("Unknown registry key in ResourceKey[minecraft:root / minecraft:loot_condition_type]: " + id)
 }

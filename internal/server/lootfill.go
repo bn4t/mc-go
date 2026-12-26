@@ -46,8 +46,9 @@ import (
 // types report false and the caller falls back to the approximate roll.
 
 type lootFillCtx struct {
-	r   worldgen.Random
-	mob *mobLootContext
+	r    worldgen.Random
+	mob  *mobLootContext
+	item modifierSource
 }
 
 // lootFillExact fills a container of size slots (occupied reports the
@@ -367,13 +368,24 @@ func (c *lootFillCtx) shuffleAndSplit(items []ItemStack, slots int) []ItemStack 
 	return keep
 }
 
-// numInt / numFloat evaluate a number provider's getInt / getFloat.
+// Constants and scaled scores round to the nearest integer, with
+// ties toward positive infinity.
+func roundedLootNumber(n float32) int32 {
+	return nbtFloatInt(math.Floor(float64(n) + 0.5))
+}
+
 func (c *lootFillCtx) numInt(v any) (int32, bool) {
 	switch n := v.(type) {
 	case float64:
 		// Round the single-precision value first. Conversion to the
 		// signed count saturates at the ends of the Java int range.
-		return nbtFloatInt(math.Floor(float64(float32(n)) + 0.5)), true
+		return roundedLootNumber(float32(n)), true
+	case itemNumber:
+		i, _ := n(c.item)
+		return i, true
+	case itemSum:
+		f, ok := n.value(c)
+		return nbtFloatInt(math.Floor(float64(f))), ok
 	case map[string]any:
 		switch n["type"] {
 		case "minecraft:uniform":
@@ -405,6 +417,11 @@ func (c *lootFillCtx) numInt(v any) (int32, bool) {
 
 func (c *lootFillCtx) numFloat(v any) (float32, bool) {
 	switch n := v.(type) {
+	case itemNumber:
+		_, f := n(c.item)
+		return f, true
+	case itemSum:
+		return n.value(c)
 	case float64:
 		return float32(n), true
 	case map[string]any:

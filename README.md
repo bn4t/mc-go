@@ -1093,9 +1093,13 @@ counts inside the range alone. A count of zero clears the slot. On
 a chest, a second in-place edit can raise the count again until the
 slot is replaced or reloaded. Copying the empty slot yields air.
 
-Constant, uniform and binomial values work with these modifiers.
-Conditional edits include random chance, inversion and groups of
-conditions. Other number providers and conditions remain incomplete.
+Count and damage modifiers accept constants, uniform ranges, binomial
+providers, sums, scores and command storage. A score with `target:"this"`
+belongs to the command executor, including when copying from a block.
+Storage paths need a single numeric match. An absent value or multiple
+matches give zero. A nested `sequence` applies its functions in order
+before the final stack limit. Conditions include random chance, inversion
+and groups. Other providers and conditions remain incomplete.
 
 Repair cost zero uses the item's default. Explicit removal with
 `[!repair_cost]` survives inventory transfers and native player saves.
