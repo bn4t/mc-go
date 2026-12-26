@@ -15,10 +15,10 @@ func jigsawDefaults() map[string]any {
 }
 
 // Identifier allows an empty path, while the structure editor's empty name
-// means no selected template. Add its default namespace before validation.
+// means no selected template. An empty jigsaw name still has a namespace.
 func jigsawIdentifier(raw string) (string, bool) {
-	if !strings.ContainsRune(raw, ':') {
-		raw = "minecraft:" + raw
+	if raw == "" {
+		return "minecraft:", true
 	}
 	value := structureName(raw)
 	return value, value != ""
@@ -124,7 +124,7 @@ func readJigsawEdit(r *protocol.PacketReader, version int32) (jigsawEdit, error)
 			return edit, err
 		}
 		value, valid := jigsawIdentifier(raw)
-		if !valid && (version != ProtocolVersion || !validJavaIdentifier(raw)) {
+		if !valid {
 			return edit, fmt.Errorf("invalid jigsaw identifier %q", raw)
 		}
 		*field = value
@@ -149,8 +149,7 @@ func (s *Server) handleSetJigsawBlock(sess *Session, p protocol.Packet) {
 	r := protocol.NewPacketReader(p.Data)
 	edit, err := readJigsawEdit(r, sess.ver.Protocol)
 	if !s.checkDecodedPlayBody(sess, p, "ServerboundSetJigsawBlockPacket", err, r.Remaining()) ||
-		sess.mode() != GameModeCreative || sess.opLevel() < 2 ||
-		edit.name == "" || edit.target == "" || edit.pool == "" {
+		sess.mode() != GameModeCreative || sess.opLevel() < 2 {
 		return
 	}
 	d := sess.dimension()

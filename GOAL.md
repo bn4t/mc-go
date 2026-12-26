@@ -243,6 +243,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       cover modes, flags, typed replies and tracker updates.
       `TestCommandEditorOverflowParity` checks both saved command
       fields and verifies that shorter edits restore tag queries.
+      `TestIdentifierNamespaceParity` checks the two-dot namespace
+      across nine fields in seven Play packets.
       Structure, jigsaw, test-block
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
@@ -37198,3 +37200,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCommandBlockFramingParity` and `TestCommandCartFramingParity` check 18 and 13 inputs. `TestCommandBlockPacketParity` checks 38 edits with all 24 mode and flag combinations, and `TestCommandCartPacketParity` checks 17 edits and every tracking byte. The permission tests check 16 block and 24 entity requests. `TestCommandCartPairingParity` waits for destination chunk delivery, batch completion and movement before requiring the cached data on a second connection. `TestCommandEditorOverflowParity` checks three oversized commands, both region files and recovery. `TestSystemChatStringLimit` and `TestCommandMinecartUnicodeMetadata` exercise both writers directly.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Set Command Block and Set Command Minecart are checked for protocol 776. The inventory records 178 checked and 78 partial rows. Execution timing, translated previews outside these messages and other tracker types retain separate coverage.
+
+## Slice — identifier namespaces in Play packets (2026-12-26)
+
+- **Measured** The 26.2 server rejected `..:entry` for all three jigsaw identifiers, a game test, custom payload, advancement tab, game rule, custom click action and cookie response. Each rejection named the packet and closed the connection. In the first eight fields it accepted `.:entry`, `...:entry`, `..` and `sample:..`. The earlier Go build left eight rejected sessions open and sent the unsolicited-cookie response on the ninth. The official identifier validator treats exactly two dots as a reserved namespace.
+- **Implemented** Check the namespace before interpreting an identifier. Share the character check with structure and jigsaw names while keeping their different empty defaults. Fail editor decoding before permission and target checks. Remove the previous silent skip for an unusable game test or jigsaw reference.
+- **Pinned** `TestIdentifierNamespaceParity` checks 41 cases per server with nine typed disconnects and 32 following gameplay receipts. `TestJavaIdentifierNamespaces` checks validation and canonicalization. `TestJigsawEditorDecodeAndDefaults` now requires a decode error for the two-dot namespace. Its old assertion expected a successful decode with an empty value.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire comparison covers Play. Filesystem containment, native record fallback, Login and Configuration keep separate tests.

@@ -19,31 +19,19 @@ func structureBlockDefaults(mode string) map[string]any {
 	return map[string]any{"name": "", "author": "", "metadata": "", "posX": int32(0), "posY": int32(1), "posZ": int32(0), "sizeX": int32(0), "sizeY": int32(0), "sizeZ": int32(0), "rotation": "NONE", "mirror": "NONE", "mode": mode, "ignoreEntities": int8(1), "strict": int8(0), "powered": int8(0), "showair": int8(0), "showboundingbox": int8(1), "integrity": float32(1), "seed": int64(0)}
 }
 func structureName(raw string) string {
-	if raw == "" {
+	if raw == "" || !validJavaIdentifier(raw) {
 		return ""
 	}
 	ns, path, found := strings.Cut(raw, ":")
 	if !found {
-		ns, path = "minecraft", ns
+		ns, path = "", ns
 	}
 	if ns == "" {
 		ns = "minecraft"
 	}
-	if ns == ".." {
-		return ""
-	}
-	for _, c := range ns {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("_.-", c)) {
-			return ""
-		}
-	}
-	for _, c := range path {
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("/._-", c)) {
-			return ""
-		}
-	}
 	return ns + ":" + path
 }
+
 func structureBlockSavedFields(in map[string]any) map[string]any {
 	out := structureBlockDefaults("DATA")
 	for k, def := range out {

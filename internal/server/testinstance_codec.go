@@ -224,10 +224,9 @@ func testInstanceSavedFields(in map[string]any, current *genericBlockEntity) map
 }
 
 type testInstanceEdit struct {
-	pos          world.Pos
-	action       int32
-	data         testInstanceData
-	unusableTest bool
+	pos    world.Pos
+	action int32
+	data   testInstanceData
 }
 
 func readTestInstanceEdit(r *protocol.PacketReader, version int32) (testInstanceEdit, error) {
@@ -254,10 +253,9 @@ func readTestInstanceEdit(r *protocol.PacketReader, version int32) (testInstance
 		}
 		var valid bool
 		out.data.test, valid = jigsawIdentifier(name)
-		if !valid && (version != ProtocolVersion || !validJavaIdentifier(name)) {
+		if !valid {
 			return out, fmt.Errorf("invalid game test identifier %q", name)
 		}
-		out.unusableTest = !valid
 	}
 	for i := range out.data.size {
 		if out.data.size[i], err = r.VarInt(); err != nil {

@@ -920,6 +920,11 @@ func validJavaIdentifier(id string) bool {
 	if !qualified {
 		namespace, path = "", namespace
 	}
+	// Only this exact namespace is reserved. The same characters in
+	// the path, including an unqualified "..", remain valid.
+	if namespace == ".." {
+		return false
+	}
 	allowed := func(char rune) bool {
 		return char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || strings.ContainsRune("_.-", char)
 	}

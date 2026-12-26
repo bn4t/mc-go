@@ -30,8 +30,8 @@ func TestJigsawEditorDecodeAndDefaults(t *testing.T) {
 			t.Fatalf("accepted truncated packet length%d", i)
 		}
 	}
-	if edit, err := readJigsawEdit(protocol.NewPacketReader(jigsawPacketForTest("..:target", "rollable")), ProtocolVersion); err != nil || edit.name != "" {
-		t.Fatalf("unsafe namespace became an applicable reference: %+v: %v", edit, err)
+	if _, err := readJigsawEdit(protocol.NewPacketReader(jigsawPacketForTest("..:target", "rollable")), ProtocolVersion); err == nil {
+		t.Fatal("reserved namespace should fail packet decoding")
 	}
 	for raw, want := range map[string]string{"": "minecraft:", ":": "minecraft:", "plain": "minecraft:plain", ".:target": ".:target"} {
 		if got, ok := jigsawIdentifier(raw); !ok || got != want {

@@ -2422,6 +2422,10 @@ The Login Acknowledged and Finish Configuration acknowledgment packets must
 have empty bodies to advance to the next protocol state.
 An unsolicited Configuration Acknowledged packet or an unregistered Play
 packet ID disconnects a 26.2 client.
+In packet identifiers, the exact namespace `..` is invalid. For example,
+`..:entry` causes a decode error. The unqualified name `..` is a path
+in the default namespace and passes the identifier check. File-backed
+templates have additional path checks.
 An embedding host can call `Server.ReconfigurePlayer(name)` to move a 26.2
 client out of Play, finish Configuration, and return it on the same
 connection with its existing registry data. The call reports whether the
