@@ -753,8 +753,10 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		effectFrame := sess.effectNow() + effectTickLead
 		// Invalid gear or an active effect ends flight before travel. The
 		// air step on this same frame uses the velocity handed off by glide.
-		if sess.fallFlying && !s.canGlide(sess, effectFrame) {
-			s.stopFallFlying(sess)
+		endedGlide := sess.fallFlying && !s.canGlide(sess, effectFrame)
+		if endedGlide {
+			sess.fallFlying = false
+			s.resumeFallFlyingTravelMotion(sess)
 		}
 		s.playerHeadTrackingAt(sess, effectFrame)
 		if sess.ver.Protocol == ProtocolVersion {
@@ -764,6 +766,11 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			if sess.sneaking && sess.riding.Load() != 0 && sess.interactionsOpen(s.TickCount()) {
 				s.dismountOnInput(sess, effectFrame)
 			}
+		}
+		// Losing permission or usable gear is a result of this player
+		// frame. Publish the stop with the new pose on the next pass.
+		if endedGlide {
+			s.publishGlideFlags(sess)
 		}
 		s.syncDebugHiveValues(sess)
 		s.syncDebugBeeValues(sess)

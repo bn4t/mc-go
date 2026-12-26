@@ -1469,6 +1469,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestElytraParity` checks start conditions, viewer flags and wall damage
       with a clear flight path as a control. `TestGlideDistanceParity`
       separates three-dimensional glide distance from creative flight.
+      `TestGlideFlagWireParity` follows input, wear and flight changes
+      through owner, nearby and distant player streams.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -36243,3 +36245,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestElytraParity` covers gear, ground, levitation, water, mounting, creative deployment, observed starts and stops, movement and the two routes. `TestGlideDistanceParity` checks the two counters alongside the player's position, ground, glide and flight state.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Exact impact amounts and recovery timing remain open. No packet status changes.
+
+## Slice — glide flags at the tracking pass (2026-12-26)
+
+- **Measured** The pilot's entity query already reflected action 6 while tracked flags still waited for the next pass. A rejected deployment and a double tap both sent one clear. Shift and sprint shared the final flag byte with glide. The previous Go server sent some updates before the query, split repeated actions and skipped clears. At +20 the jar showed wear to the owner and tracker. At +21 exhaustion cleared flags and pose together.
+- **Implemented** Queue 776 glide changes alongside the existing pending input flags, including explicit clears for rejections. On loss of valid gear or flight eligibility, hand velocity back before travel and queue the stop after the current tracker pass so the next pose accompanies it.
+- **Pinned** `TestGlideFlagWireParity` sends single and repeated actions, changes Shift and sprint, enables creative flight, and compares the three streams. Elytra, a gliding chestplate and swords equipped as a saddle and offhand cover exact owner slot revisions, tracked equipment bytes and exhaustion timing. `TestGlideTrackerTransitions` checks the pending flags and immediate local state.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers 776 with three simultaneous viewers. Non-player metadata and other protocol revisions retain their existing coverage.

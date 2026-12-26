@@ -60,6 +60,11 @@ func (s *Server) tryStartFallFlying(sess *Session) {
 		return
 	}
 	if !s.canGlide(sess, sess.effectNow()) || s.playerInWater(sess) {
+		// Rejected starts dirty the flags even when bit 7 was already
+		// clear. They leave ordinary travel velocity alone.
+		if sess.ver.Protocol == ProtocolVersion {
+			sess.queueInputFlags()
+		}
 		return
 	}
 	x, y, z, _, _, _ := sess.Pos()
@@ -67,12 +72,22 @@ func (s *Server) tryStartFallFlying(sess *Session) {
 		sess.glideDelta, _ = s.entities.playerTravelMotion(sess.entityID.Load())
 	}
 	sess.fallFlying = true
-	s.broadcastSharedFlags(sess)
+	s.publishGlideFlags(sess)
 }
 
 func (s *Server) stopFallFlying(sess *Session) {
 	sess.fallFlying = false
 	s.resumeFallFlyingTravelMotion(sess)
+	s.publishGlideFlags(sess)
+}
+
+// Start, stop, Shift and sprint share a single metadata update at the
+// next tracking pass. Queries already expose the changed glide state.
+func (s *Server) publishGlideFlags(sess *Session) {
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.queueInputFlags()
+		return
+	}
 	s.broadcastSharedFlags(sess)
 }
 

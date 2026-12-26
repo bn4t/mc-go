@@ -720,7 +720,10 @@ that ability. In Survival, one eligible item takes wear every 20 player
 ticks. An item with one durability point left can no longer sustain a glide.
 Creative flight blocks a glide start. Gliding distance includes vertical
 movement. After you switch to creative flight, horizontal movement
-counts toward flight distance.
+counts toward flight distance. Nearby players see one combined
+update for glide, crouch and sprint inputs sent in the same tracking
+interval. If a glider wears out, they see the worn item first, then the
+player return to a standing pose.
 
 In 26.2 creative inventory packets, each added component has its own byte
 limit. The server skips padding within that limit and rejects truncated
