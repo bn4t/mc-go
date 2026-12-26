@@ -20,17 +20,14 @@ func TestCommandSourceReloadParity(t *testing.T) {
 	})
 	defer targets.cleanup()
 	run := func(addr string) {
-		c, pr, pw := joinPlayQuiet(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		sendClientInformation(t, pw)
-		sink := newChatSinkTP(pr, pw)
-		watch, watchReader, watchWriter := joinPlayQuiet(t, addr, "ReloadWatch")
-		defer watch.Close()
-		_ = watch.SetDeadline(time.Time{})
-		sendClientInformation(t, watchWriter)
-		watchSink := newChatSinkTP(watchReader, watchWriter)
-		time.Sleep(time.Second)
+		issuer := openCommandPeer(t, addr, "P")
+		defer issuer.conn.Close()
+		pw := issuer.pw
+		sink := newChatSinkTP(issuer.pr, pw)
+		watcher := openCommandPeer(t, addr, "ReloadWatch")
+		defer watcher.conn.Close()
+		watchSink := newChatSinkTP(watcher.pr, watcher.pw)
+		checkReentryStatus(t, addr, "reload players admitted", offlineStatusSample("P"), offlineStatusSample("ReloadWatch"))
 		for _, cmd := range []string{"tp @s 20 -55 30", "gamemode spectator ReloadWatch", "tp ReloadWatch 20 -55 30", "tick freeze", "gamerule command_block_output false", "scoreboard objectives add reload dummy", "scoreboard players set zero reload 0", "fill 18 -61 28 42 -57 36 minecraft:air", `summon minecraft:armor_stand 20.5 -50 34.5 {Tags:["reloadready1"]}`, `summon minecraft:armor_stand 40.5 -50 34.5 {Tags:["reloadready2"]}`} {
 			sendCommand(t, pw, cmd)
 		}
@@ -69,10 +66,12 @@ func TestCommandSourceReloadParity(t *testing.T) {
 		trackedWarm := map[int32]bool{}
 		for attempt := 0; attempt < 40 && !ready; attempt++ {
 			step(1)
-			sink.take()
+			observed = append(observed, sink.take()...)
 			sendCommand(t, pw, `execute if entity @e[tag=reloadready1] if entity @e[tag=reloadready2] unless entity @e[tag=reloadready1,nbt={Pos:[20.5d,-50d,34.5d]}] unless entity @e[tag=reloadready2,nbt={Pos:[40.5d,-50d,34.5d]}] run say RELOAD_READY`)
 			sendCommand(t, pw, "say RELOAD_READY_END")
-			moved := structureSaidBB(waitForExactSayBB(t, sink, "RELOAD_READY_END", 10*time.Second), "RELOAD_READY")
+			batch := waitForExactSayBB(t, sink, "RELOAD_READY_END", 10*time.Second)
+			observed = append(observed, batch...)
+			moved := structureSaidBB(batch, "RELOAD_READY")
 			warmWatch = append(warmWatch, watchSink.take()...)
 			prefix := fmt.Sprintf("%#x:", server.IDPlaySpawnEntity)
 			armorType, _ := server.EntityTypeID("armor_stand")
@@ -91,7 +90,7 @@ func TestCommandSourceReloadParity(t *testing.T) {
 			ready = moved && len(trackedWarm) >= 2
 		}
 		if !ready {
-			t.Fatalf("%s: reload arenas did not tick", addr)
+			t.Fatalf("%s: reload arenas did not tick, tracked stands %v", addr, trackedWarm)
 		}
 		sendCommand(t, pw, "kill @e[tag=reloadready1]")
 		sendCommand(t, pw, "kill @e[tag=reloadready2]")

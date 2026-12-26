@@ -1621,6 +1621,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   feedback across 24 commands and two viewers.
   `TestSpawnCommandParity` and `TestMsgSelectorParity` capture each
   command through a numbered broadcast after confirming admission.
+  The remote summon probe checks the sender and target positions, then
+  verifies the origin selected by `execute at` and `execute as`.
   Direct /setblock, /fill, /clone, /data, /item, /spawnpoint,
   /setworldspawn, /place, both /fillbiome corners, and the /loot spawn,
   insert, replace-block, fish and mine positions use the same frame resolver;
@@ -37755,3 +37757,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestSpawnCommandParity compares 43 command groups. TestMsgSelectorParity compares both players across seven selector and literal messages. TestStructureSayMarkerRejectsErrorContext verifies that echoed error text cannot satisfy the marker.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The server code is unchanged in this slice. Both servers ran the revised probes with other builds in progress.
+
+## Slice — Command participants and remote summon origins (2026-12-26)
+
+- **Measured** Under load a second client broadcast could precede the first client's Play admission. The source reload setup sometimes missed one of its two moving stands. On a fresh 26.2 world a summon success could also precede the remote fox becoming selectable. Waiting for the destination chunk produced a wolf at X 102.5 with `at` and X 2.5 with `as` from the same player at X 0.5.
+- **Implemented** Finish Play and confirm each position before starting command groups. Require a separate readiness check on the first connection and a broadcast to both. Capture the reload stands throughout setup and retain the movement witness. Load the remote column, freeze the world, and query each tagged anchor and result separately.
+- **Pinned** TestMsgSelectorParity, TestSpawnCommandParity, TestCommandSourceReloadParity and TestExecuteAtSummonParity compare both endpoints. The reload test keeps all 36 source predicates. The summon test asserts exact X, Y and Z for both modifiers.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks isolate command behavior after admission. They leave the timing of natural chunk activation to the terrain probes.

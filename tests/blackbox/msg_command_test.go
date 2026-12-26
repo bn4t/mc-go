@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"mc-go/internal/nbt"
-	"mc-go/internal/server"
 )
 
 func TestMsgSelectorParity(t *testing.T) {
@@ -30,19 +29,20 @@ func TestMsgSelectorParity(t *testing.T) {
 	defer targets.cleanup()
 
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
+		first := openCommandPeer(t, addr, "P")
+		defer first.conn.Close()
+		pw := first.pw
+		sink := newChatSink(first.pr, pw)
+		// A connection can still be entering Play when a later one starts.
+		// Establish the first player's place in @a before admitting Q.
+		sendCommand(t, pw, "say FIRST_MESSAGE_SENDER")
+		waitForExactSayBB(t, sink, "FIRST_MESSAGE_SENDER", 15*time.Second)
 
-		c2, pr2, pw2 := joinPlayBlackbox(t, addr, "Q")
-		defer c2.Close()
-		_ = c2.SetDeadline(time.Time{})
-		_ = pw2.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink2 := newChatSink(pr2, pw2)
-		// Use the second player's first broadcast to finish both joins.
-		sendCommand(t, pw2, "say MESSAGE_READY")
+		second := openCommandPeer(t, addr, "Q")
+		defer second.conn.Close()
+		sink2 := newChatSink(second.pr, second.pw)
+		// The second broadcast confirms that both connections receive it.
+		sendCommand(t, second.pw, "say MESSAGE_READY")
 		for _, sn := range []*chatSink{sink, sink2} {
 			waitForExactSayBB(t, sn, "MESSAGE_READY", 10*time.Second)
 		}

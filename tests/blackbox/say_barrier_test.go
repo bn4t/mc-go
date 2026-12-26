@@ -1,9 +1,24 @@
 package blackbox
 
 import (
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 	"testing"
 	"time"
 )
+
+func openCommandPeer(t *testing.T, addr, name string) playSession {
+	t.Helper()
+	c, pr, pw := joinPlayQuietView(t, addr, name, 2)
+	t.Cleanup(func() { _ = c.Close() })
+	if err := c.SetDeadline(time.Now().Add(60 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	peer := playSession{conn: c, pr: pr, pw: pw}
+	appearanceReadUntil(t, peer, func(p protocol.Packet) bool { return p.ID == server.IDPlayJoinGame })
+	awaitPlayReadyBlackbox(t, addr+" "+name, c, pr, pw)
+	return peer
+}
 
 // waitForExactSayBB retains the full capture until a decoded /say message
 // equals marker. Error command context, sender text and marker suffixes cannot

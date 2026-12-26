@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"mc-go/internal/server"
 )
 
 // spawnEvents keeps chat replies plus Set Default Spawn Position;
@@ -91,11 +89,10 @@ func TestSpawnCommandParity(t *testing.T) {
 	}
 
 	run := func(addr string) [][]string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
+		issuer := openCommandPeer(t, addr, "P")
+		defer issuer.conn.Close()
+		pw := issuer.pw
+		sink := newChatSinkTP(issuer.pr, pw)
 		sink.setCaptureLimit(1 << 20)
 		// Drain the join burst through a command barrier so a delayed
 		// default-spawn packet cannot be attributed to the first command.
