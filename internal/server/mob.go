@@ -577,7 +577,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 	if name == "player" || name == "fishing_bobber" {
 		return componentReply(commandError("entity.not_summonable", "minecraft:"+name))
 	}
-	if uid, present := tag.summonUUID(); present && s.entities.hasSummonUUID(d.name, uid) {
+	if count, busy := s.entities.inspectSummon(d.name, name, tag); busy {
+		s.entities.nextID.Add(count)
 		return componentReply(commandError("commands.summon.failed.uuid"))
 	}
 	// EndCrystal and EnderDragon carry their own entity state
@@ -1393,17 +1394,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			if pv, ok := tag.vals["PortalCooldown"]; ok {
 				e.PortalCooldown = int32(snbtNum(pv))
 			}
-			if pv, ok := tag.vals["Passengers"]; ok {
-				for _, sub := range pv.items {
-					pname := strings.TrimPrefix(sub.vals["id"].str, "minecraft:")
-					if pname == "" {
-						continue
-					}
-					if g, ok := s.summonMob(d, pname, x, y, z, true); ok {
-						g.Riding = e.ID
-						e.Passengers = append(e.Passengers, g.ID)
-					}
-				}
+			if pv := tag.vals["Passengers"]; pv != nil && pv.kind == snbtList {
+				s.summonPassengers(d, e, pv.items)
 			}
 			if tv, ok := tag.vals["Tags"]; ok && tv.kind == snbtList {
 				var items []any
@@ -1433,7 +1425,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			}
 			s.applyEntitySave(e, save)
 		}
+		delete(e.ExtraNBT, "Passengers")
 		s.broadcastEntitySpawn(nil, *e)
+		s.broadcastSummonRiders(e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
 	// Non-living summons the command still accepts: projectiles take
@@ -1946,11 +1940,8 @@ func (s *Server) summonMobRawSpawn(d *dimension, name string, x, y, z float64, n
 // simulated tick moves it to the mount's attachment.
 func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 	for _, sub := range items {
-		if sub == nil || sub.vals["id"] == nil {
-			continue
-		}
-		pname := strings.TrimPrefix(sub.vals["id"].str, "minecraft:")
-		if pname == "" {
+		pname, ok := passengerType(sub)
+		if !ok {
 			continue
 		}
 		noAI := false
@@ -1961,6 +1952,7 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 		if !ok {
 			continue
 		}
+		s.assignPassengerUUID(veh, g, sub)
 		loadedAttributes := applyRawLivingSummonAttributes(g, sub)
 		if value := sub.vals["locator_bar_icon"]; g.Living && value != nil {
 			g.wpIcon = readWaypointIcon(snbtToValue(value))
@@ -2034,6 +2026,10 @@ func (s *Server) summonPassengers(d *dimension, veh *Entity, items []*snbtTag) {
 // changed list to tracking sessions on the next pass, even when frozen.
 func (s *Server) broadcastSummonTree(e *Entity) {
 	s.broadcastFreshMob(e)
+	s.broadcastSummonRiders(e)
+}
+
+func (s *Server) broadcastSummonRiders(e *Entity) {
 	if len(e.Passengers) == 0 {
 		return
 	}

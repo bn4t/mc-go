@@ -1236,7 +1236,7 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	if len(e.Passengers) > 0 && ents != nil {
 		list := nbt.List{Elem: nbt.TagCompound}
 		for _, pid := range e.Passengers {
-			pe, ok := ents.GetPtr(pid)
+			pe, ok := ents.passengerRecord(e, pid)
 			if !ok {
 				continue
 			}

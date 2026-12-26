@@ -831,7 +831,7 @@ func (s *Server) tpControllingPassenger(veh *Entity) int32 {
 		if psess != nil {
 			return first
 		}
-		if rp, ok := s.entities.GetPtr(first); ok && rp.Living {
+		if rp, ok := s.entities.passengerRecord(veh, first); ok && rp.Living {
 			return first
 		}
 		return 0

@@ -1385,6 +1385,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestSummonUUIDParity` checks the saved and spawned UUIDs for 20 kinds
   and duplicate feedback. `TestSummonUUIDLifetimeParity` checks zero scores,
   marker identity and reuse after the death animation.
+  `TestSummonPassengerIdentityParity` and `TestSummonPassengerCollisionParity`
+  check nested UUID conflicts, seat order, selectors and passenger queries.
+  `TestRejectedSummonIDsParity` checks gaps in the next spawn IDs.
   `TestDedicatedFillTerrainLifetimeParity` checks temporary FULL access for a
   fill's cold interior, including a filter that matches nothing.
   `TestDedicatedEmptyPausedFillTerrainParity` checks the same coverage during
@@ -36744,3 +36747,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEquineFlagsParity` checks the original two sprints, both resets, matching packet order, Temper 3 and 6 and no extra flag pulse in the next frame. The player clock advances between checks with the world frozen.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test changes only. This comparison covers an untamed NoAI horse on glass and the measured survival interactions. Random grazing, ambient voice selection and other horse-family variants need separate controls.
+
+## Slice — Summon admission and duplicate passenger identities (2026-12-26)
+
+- **Measured** An existing UUID in a child or grandchild rejects the whole group. The failure still consumes IDs for every constructed member, including the dragon's eight parts. A new UUID repeated in the same command instead leaves both seats occupied. Only the first matching record joins world selectors. The official server sent 43 spawn, seat and removal packets across eight groups and a raft removal.
+- **Implemented** Inspect the passenger tree before admission, account for rejected runtime IDs and apply child UUIDs to the live seats. Keep duplicate passengers on their vehicle for data and execution queries. Load boat, raft and cart riders through the shared passenger path, pair vehicles before their riders and repeat the occupied list on the tracking pass.
+- **Pinned** `TestSummonPassengerIdentityParity` checks the ordered packet stream, UUIDs, controller, selectors and raft removal. `TestSummonPassengerCollisionParity` checks six root kinds, nested conflicts, repeated references and unknown children. `TestRejectedSummonIDsParity` compares 26 successful adds around 25 failures with exact ID offsets, types and UUIDs. `TestSummonSeatCollisionAdmission` and `TestDuplicateSeatReference` inspect world registration and the saved seats.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Nonliving passengers, arbitrary nested mutations, full compound presentation and cold restore of conflicting identities remain open.

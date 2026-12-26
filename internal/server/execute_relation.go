@@ -13,6 +13,11 @@ func (s *Server) executeRelated(subject *dataEntity, relation string) []*dataEnt
 		return nil
 	}
 	e := s.entityPtr(subject)
+	if e == nil && subject.mob != nil {
+		if parent, ok := s.entities.GetPtr(subject.mob.Riding); ok && parent.unlistedPassengers[subject.mob.ID] == subject.mob {
+			e = subject.mob
+		}
+	}
 	if e == nil {
 		return nil
 	}
@@ -21,7 +26,7 @@ func (s *Server) executeRelated(subject *dataEntity, relation string) []*dataEnt
 		if id == 0 {
 			return
 		}
-		other, ok := s.entities.GetPtr(id)
+		other, ok := s.entities.passengerRecord(e, id)
 		if !ok || other.Dormant || other.presenceOnly {
 			return
 		}

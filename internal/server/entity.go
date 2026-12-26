@@ -428,7 +428,9 @@ type Entity struct {
 	// Passengers holds the entity ids riding this entity (vanilla's
 	// passengers list); Riding is the vehicle id on the passenger.
 	Passengers []int32
-	Riding     int32
+	// Duplicate UUIDs in one summoned tree can still occupy a seat.
+	unlistedPassengers map[int32]*Entity
+	Riding             int32
 	// WeldedPos marks the seat a passenger was last welded to: vanilla
 	// anchors a passenger's bounding box centered on the seat point,
 	// not at the feet, and keeps that box until the entity moves
