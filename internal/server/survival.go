@@ -2101,7 +2101,7 @@ func (s *Server) playerInsideBlocksAlong(sess *Session, from, to [3]float64) {
 	x, y, z := to[0], to[1], to[2]
 	beforeFire := sess.fireTicks
 	s.playerPowderInside(sess, d, x, y, z)
-	lava := s.visitPlayerMovementCells(sess, from, to, lavaContactHeight, func(world.Block) bool { return true })
+	lava := s.visitPlayerMovementCells(sess, from, to, lavaContactHeight, func(world.Pos, world.Block) bool { return true })
 	wet, burn := false, float32(0)
 	for bx := int(math.Floor(x - 0.3)); bx <= int(math.Floor(x+0.3)); bx++ {
 		for by := int(math.Floor(y)); by <= int(math.Floor(y+1.8)); by++ {

@@ -453,6 +453,11 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 		s.resetPlayerFallDistance(sess, oy)
 	}
 	s.playerInsideBlocksAlong(sess, start, end)
+	// Remember a portal crossed in one movement, even if neither the
+	// old nor the new standing box overlaps the block at the next tick.
+	if start != end && !sess.dead && sess.mode() != GameModeSpectator && sess.riding.Load() == 0 && !sess.portalCharge.crossed {
+		sess.portalCharge.crossing, sess.portalCharge.crossed = s.playerNetherPortalContact(sess, start, end)
+	}
 	// ChunkMap.updatePlayerPos re-evaluates the entity map on accepted
 	// movement, including rotation alone after a late death return.
 	s.refreshMovementTracking(sess)

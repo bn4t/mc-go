@@ -487,7 +487,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       tags, names, silent and gravity flags, and nectar. Other occupant
       fields, release routes and item and region handoffs need coverage.
 - [~] Dimensions: overworld/nether/end worlds, nether portal travel
-  with 8x coordinate scaling and auto-built return portals, Respawn
+  with 8x coordinate scaling and auto-built return portals, contact at
+  scaled body edges and along single movements, Respawn
   field parity (dimension type, sea level, obfuscated seed, flat flag,
   cooldown, data-kept), per-dimension chunk/light encoding and entity
   scoping
@@ -36674,3 +36675,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPlayerVisibilityOverWire` retains the join, profile, movement and disconnect assertions. It also sends Alice to (−19.5, 66, 8.5) in the undelivered column, checks the exact removed ID, then verifies her return to the delivered column by ID, type, UUID and position. `TestMovingPlayerPairPositionParity` checks the complete removal, spawn, six relative moves with rotation, two absolute moves and eight head turns in two-client tests on both servers. Each move has a player clock and an authoritative position check.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. A shorter three-frame wait sometimes caught the previous head angle. The six-frame checks cover settled poses. Interleaved head turns and the timing of the next chunk batch remain separate.
+
+## Slice — Body contact on a single step through a Nether portal (2026-12-26)
+
+- **Measured** The official server counted a standing player at X 3.700010 against the block at X 4 and missed at 3.700009. Feet at Y −59.000010 touched the block below and −59.000009 missed it. A straight diagonal scan disagreed with three movement controls. Reversing the move and changing which horizontal distance was larger distinguished vertical motion first, followed by the longer horizontal motion and then the shorter one. X came first for horizontal ties. With a boat at Y −58.75 and its rider at −59.1625, the rider stayed in the Overworld for 14 player frames on vanilla. Go sent Respawn.
+- **Implemented** The portal scan uses the player's inset collision box and the whole portal cell. Accepted movements remember a crossing for one player frame even when the endpoint is clear. Mounted players no longer start independent trips. Charge and cooldown remain separate.
+- **Pinned** `TestNetherPortalBodyParity` checks 18 stationary cases across both portal axes at scales 0.5, 1 and 2. `TestNetherPortalCrossingParity` checks 26 movements including reverse paths, vertical controls and equal distances. `TestNetherPortalPassengerParity` checks the mount packet, seat position, play clock and vehicle relationship. Local tests cover negative columns, pose height, cooldown and single consumption of a crossing.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These movements cover unobstructed steps. The exact handling of a vehicle whose own box overlaps a portal, multiple entries in one tick and collision clipping remain open.

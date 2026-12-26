@@ -48,9 +48,11 @@ func (s *Server) gameRuleBool(name string) bool {
 // The first eligible player frame after contact can transfer with zero
 // delay. Each point of configured delay costs one more player frame.
 type portalCharge struct {
-	entry   world.Pos
-	pending bool
-	elapsed int
+	crossing world.Pos
+	crossed  bool
+	entry    world.Pos
+	pending  bool
+	elapsed  int
 }
 
 func (p *portalCharge) advance(cell world.Pos, inside bool, delay int) (world.Pos, bool) {
@@ -63,22 +65,75 @@ func (p *portalCharge) advance(cell world.Pos, inside bool, delay int) (world.Po
 	} else {
 		p.elapsed++
 	}
+	if !inside {
+		cell = world.Pos{}
+	}
 	p.entry, p.pending = cell, inside
 	return world.Pos{}, false
+}
+
+// A portal occupies the whole cell for contact, including the section
+// outside the visible plane. Use the player's current pose and scale.
+func (s *Server) playerNetherPortalContact(sess *Session, from, to [3]float64) (world.Pos, bool) {
+	var cell world.Pos
+	test := func(begin, end [3]float64) bool {
+		return s.visitPlayerMovementCells(sess, begin, end, netherPortalContactHeight, func(p world.Pos, _ world.Block) bool {
+			cell = p
+			return true
+		})
+	}
+	if from == to {
+		hit := test(from, to)
+		return cell, hit
+	}
+	// The body covers one axis at a time. On diagonal crossings,
+	// reversing the packet can therefore change which cells it visits.
+	// Resolve Y, then the larger horizontal displacement, with X first
+	// when both horizontal distances are equal.
+	order := [3]int{1, 0, 2}
+	if math.Abs(to[2]-from[2]) > math.Abs(to[0]-from[0]) {
+		order[1], order[2] = 2, 0
+	}
+	for _, axis := range order {
+		if from[axis] == to[axis] {
+			continue
+		}
+		end := from
+		end[axis] = to[axis]
+		if test(from, end) {
+			return cell, true
+		}
+		from = end
+	}
+	return cell, false
+}
+
+func netherPortalContactHeight(_ *world.World, _ world.Pos, b world.Block) float64 {
+	if isNetherPortal(b) {
+		return 1
+	}
+	return 0
 }
 
 // portalTickStep handles contact and cooldown on the player frame.
 func (s *Server) portalTickStep() {
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
-		if !sess.gameplayTickReady() || sess.dead || sess.mode() == GameModeSpectator {
+		if !sess.gameplayTickReady() || sess.dead || sess.mode() == GameModeSpectator || sess.wonGame {
+			sess.portalCharge = portalCharge{}
+			return true
+		}
+		// Contact by a passenger cannot start a separate trip. A vehicle's
+		// own contact is evaluated against its own box.
+		if sess.riding.Load() != 0 {
+			sess.portalCharge = portalCharge{}
+			if sess.portalCooldownTicks > 0 && !sess.changingDimension {
+				sess.portalCooldownTicks--
+			}
 			return true
 		}
 		x, y, z, _, _, _ := sess.Pos()
 		d := sess.dimension()
-		if sess.wonGame {
-			return true
-		}
 		insideEnd := endPortalTouch(d, x, y, z)
 		// First credits bypass the travel gate. Other End trips have no
 		// dwell time once the cooldown clears.
@@ -87,8 +142,13 @@ func (s *Server) portalTickStep() {
 			s.travelEndPortal(sess)
 			return true
 		}
-		feet := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))}
-		insidePortal := insideEnd || isNetherPortal(d.w.GetBlock(feet))
+		entry, contact := sess.portalCharge.crossing, sess.portalCharge.crossed
+		sess.portalCharge.crossing, sess.portalCharge.crossed = world.Pos{}, false
+		if !contact {
+			at := [3]float64{x, y, z}
+			entry, contact = s.playerNetherPortalContact(sess, at, at)
+		}
+		insidePortal := insideEnd || contact
 		// Vanilla (Entity.handlePortal + setAsInsidePortal +
 		// PortalProcessor): the cooldown decrements every tick; while a
 		// cooling entity stands inside a portal, entry re-arms the
@@ -110,7 +170,7 @@ func (s *Server) portalTickStep() {
 			sess.portalCharge.pending = false
 			insidePortal = false
 		}
-		if entry, ready := sess.portalCharge.advance(feet, insidePortal && !insideEnd, s.portalDelay(sess)); ready {
+		if entry, ready := sess.portalCharge.advance(entry, insidePortal && !insideEnd, s.portalDelay(sess)); ready {
 			s.travelNetherPortal(sess, entry)
 		}
 		return true

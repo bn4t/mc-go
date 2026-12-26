@@ -88,7 +88,10 @@ the position sync and the more precise marker.
 After teleporting into a Nether portal, the player receives the dimension
 change one player frame after the configured delay, even in a frozen world.
 For a default Survival entry that is frame 81. Both the Nether and story
-advancements follow on frame 82.
+advancements follow on frame 82. Contact uses the player's body, including
+scale and pose. A single step can cross the portal even if both ends are
+clear. If only the rider touches the portal the rider stays seated.
+Moving a vehicle itself through a portal still needs work.
 `/waypoint modify` refreshes an existing marker immediately. Hex colors
 accept three or six digits. Resetting the color restores the team color
 when present. Switching `locator_bar` off clears the markers, and switching

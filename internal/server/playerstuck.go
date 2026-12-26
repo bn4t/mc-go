@@ -88,7 +88,7 @@ func (s *Server) playerStuckBlocks(sess *Session, from, to [3]float64) playerStu
 		}
 		return 0
 	}
-	s.visitPlayerMovementCells(sess, from, to, height, func(block world.Block) bool {
+	s.visitPlayerMovementCells(sess, from, to, height, func(_ world.Pos, block world.Block) bool {
 		name, _ := world.StateOwner(block)
 		switch name {
 		case "cobweb":
@@ -115,7 +115,7 @@ func (s *Server) applyPlayerHoneySlide(sess *Session, y float64) {
 // visitPlayerMovementCells tests full-width cells with the given contact
 // height. The endpoint is checked even when the sweep reaches its step limit.
 // The visitor returns true to stop at a contact.
-func (s *Server) visitPlayerMovementCells(sess *Session, from, to [3]float64, cellHeight func(*world.World, world.Pos, world.Block) float64, visit func(world.Block) bool) bool {
+func (s *Server) visitPlayerMovementCells(sess *Session, from, to [3]float64, cellHeight func(*world.World, world.Pos, world.Block) float64, visit func(world.Pos, world.Block) bool) bool {
 	w := sess.world()
 	half, height := s.playerCollisionDims(&sess.playerRecord)
 	const inset = float64(float32(1e-5))
@@ -155,7 +155,7 @@ func (s *Server) visitPlayerMovementCells(sess *Session, from, to [3]float64, ce
 	return playerCellsBetween(w, from, end, lower, upper, cellHeight, visit)
 }
 
-func playerCellsBetween(w *world.World, from, to, lower, upper [3]float64, cellHeight func(*world.World, world.Pos, world.Block) float64, visit func(world.Block) bool) bool {
+func playerCellsBetween(w *world.World, from, to, lower, upper [3]float64, cellHeight func(*world.World, world.Pos, world.Block) float64, visit func(world.Pos, world.Block) bool) bool {
 	var minCell, maxCell [3]int
 	for axis := range from {
 		minCell[axis] = int(math.Floor(math.Min(from[axis], to[axis]) + lower[axis]))
@@ -179,7 +179,7 @@ func playerCellsBetween(w *world.World, from, to, lower, upper [3]float64, cellH
 				t := rayAABB(from[0], from[1], from[2], dx, dy, dz,
 					float64(x)-upper[0], float64(y)-upper[1], float64(z)-upper[2],
 					float64(x+1)-lower[0], float64(y)+height-lower[1], float64(z+1)-lower[2])
-				if t >= 0 && t <= 1 && visit(block) {
+				if t >= 0 && t <= 1 && visit(pos, block) {
 					return true
 				}
 			}
