@@ -1989,6 +1989,9 @@ half full of stone can take five more items with a stack limit of ten.
 A nested bundle adds one sixteenth of the total capacity to the weight
 of its contents. A hive with occupants takes the entire bundle. A bundle
 with its contents component removed uses ordinary inventory clicks.
+Right-clicking an empty chest slot with a filled bundle extracts
+the newest stack by default. Selecting another stack changes which
+one comes out first.
 
 On item commands the `container` component accepts a nested item name
 or a stack with components. Counts must be in 1–99 and respect each

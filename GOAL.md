@@ -1126,6 +1126,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   92 accepted commands, 62 rejections, 84 creative edits and a four-barrel
   native handoff. Another 268 menu snapshots cover both bundle click
   directions, partial transfers, equal-item merges and stack limits.
+  Chest extractions, selection toggles and nested capacity compare seven
+  cursor and slot snapshots after 21 individually numbered replies.
   Other checks cover nonempty cursor drag and double-click
   collection for player/storage/crafting menus, offhand swaps for player/chest/
   generic storage; specialized action-menu drag/collect gestures, armor restrictions,
@@ -37593,3 +37595,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBundleWeightParity` checks 68 clicks across 16 scenarios. `TestBundleMergingParity` checks 20 further pairs from each side of the click, adding 200 snapshots. Each stale revision yields a full player menu including the cursor, followed by an independent entity inventory query. `TestBundleEffectiveWeight` and `TestBundleMergingAndOrder` cover rounding, one-slot items, component equality and refilling.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover the player inventory. Other menu types, sounds and prediction handling have separate evidence and remain partial.
+
+## Slice — Bundle extraction in a chest (2026-12-26)
+
+- **Measured** The original chest test once saw the previous cursor and an empty destination on mc-go immediately after extraction. The same binaries passed a repeat and all later stages agreed. Both servers put the eleven dirt in chest slot zero and leave the stone in the bundle.
+- **Implemented** The fixture asks for a numbered block entity query above build height after every click and selection. It folds all slot updates through that reply before reading the cursor. No server behavior changed.
+- **Pinned** `TestBundleInventoryParity` checks the eleven dirt on each server and compares seven snapshots across 17 clicks and four selections. They cover newest and selected stacks, repeated and invalid selections, capacity and nested weight.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This checks the ordered inventory state. It does not set a maximum number of ticks for a click.

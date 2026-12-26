@@ -19,6 +19,9 @@ func TestBundleInventoryParity(t *testing.T) {
 	defer tg.cleanup()
 	run := func(addr, name string) []string {
 		d := newClickDriverOn(t, addr, name, "minecraft:chest", 2, [][2]string{{"hotbar.0", "minecraft:bundle"}, {"hotbar.1", "minecraft:stone 20"}, {"hotbar.2", "minecraft:dirt 11"}, {"hotbar.3", "minecraft:stone 60"}, {"hotbar.4", "minecraft:egg 2"}, {"hotbar.5", "minecraft:bundle"}}, nil)
+		// Wait for an ordered gameplay reply after each input. A quiet
+		// interval alone can leave the previous cursor in the snapshot.
+		d.clickQuery = 1
 		var out []string
 		check := func(tag string, slots ...int32) {
 			line := tag + " cursor=" + d.snap.carried
@@ -33,16 +36,19 @@ func TestBundleInventoryParity(t *testing.T) {
 		check("two-types", 55, 56)
 		d.click("extract-newest", 0, 1, 0, false, false)
 		check("newest", 0)
+		if want := stackKey(server.ItemStack{ID: world.ItemIDs["dirt"], Count: 11}); d.snap.menu[0] != want {
+			t.Fatalf("%s newest item %s, want %s", name, d.snap.menu[0], want)
+		}
 		d.click("reinsert-dirt", 0, 0, 0, false, false)
 		d.click("store-bundle", 2, 0, 0, false, false)
 		selectIndex := func(index int32) {
 			var b protocol.Buffer
 			b.VarInt(2)
 			b.VarInt(index)
-			_ = d.pw.WritePacket(server.IDPlayBundleItemSelectedSB, b.Bytes())
-			if !digSentinel(t, d.pw, d.sink, "BUNDLE_SELECTED", 10*time.Second) {
-				t.Fatal("selection barrier")
+			if err := d.pw.WritePacket(server.IDPlayBundleItemSelectedSB, b.Bytes()); err != nil {
+				t.Fatal(err)
 			}
+			d.awaitClickQuery("bundle selection", func(pkts []usePkt) { d.foldPkts(pkts) })
 		}
 		selectIndex(1)
 		d.click("extract-selected", 2, 1, 0, false, false)
