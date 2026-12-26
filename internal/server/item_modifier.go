@@ -22,30 +22,38 @@ type itemOperation struct {
 
 type itemCondition func(*lootFillCtx) bool
 
-func (ops itemModifier) apply(st ItemStack, src modifierSource) (ItemStack, bool) {
+// Entity slots and copies work on a detached stack. A failure
+// discards any previous operation's edits, including its count.
+func (ops itemModifier) apply(st ItemStack, src modifierSource) (ItemStack, bool, *reply) {
 	if st.Empty() {
-		return ItemStack{}, false
+		st = ItemStack{}
 	}
-	result, applied := ops.applyInPlace(st, src)
+	result, applied, failure := ops.applyInPlace(st, src)
+	if failure != nil {
+		return st, false, failure
+	}
 	if result.Empty() {
-		return ItemStack{}, applied
+		return ItemStack{}, applied, nil
 	}
-	return result, applied
+	return result, applied, nil
 }
 
 // A block inventory retains the original item at count zero until
 // another stack replaces it. It stays absent from saves, copies and
 // the wire, but a second in-place edit can increase the count again.
-func (ops itemModifier) applyInPlace(st ItemStack, src modifierSource) (ItemStack, bool) {
-	if st.ID == 0 || len(ops) == 0 {
-		return st, false
+func (ops itemModifier) applyInPlace(st ItemStack, src modifierSource) (ItemStack, bool, *reply) {
+	if len(ops) == 0 {
+		return st, false, nil
 	}
 	c := lootFillCtx{r: worldgen.NewLegacy(rand.Int63()), item: src}
 	applied := false
 next:
 	for _, f := range ops {
+		if c.itemFailure != nil {
+			break
+		}
 		for _, test := range f.conditions {
-			if !test(&c) {
+			if !test(&c) || c.itemFailure != nil {
 				continue next
 			}
 		}
@@ -86,10 +94,19 @@ next:
 		}
 		applied = true
 	}
+	// An empty slot still evaluates a count or condition provider.
+	// Only a real block stack can retain the preceding edits after
+	// a failure, and it hasn't reached the final stack cap yet.
+	if st.ID == 0 {
+		return ItemStack{}, false, c.itemFailure
+	}
+	if c.itemFailure != nil {
+		return st, applied, c.itemFailure
+	}
 	// Later operations can recover a cleared stack or reduce an
 	// oversized intermediate result. Apply the slot cap only once.
 	st.Count = max(0, min(st.Count, st.stackLimit()))
-	return st, applied
+	return st, applied, nil
 }
 
 // Parse the modifier on item modify or after a copy source. Check the

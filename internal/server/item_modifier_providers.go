@@ -103,13 +103,11 @@ func typedModifierNumber(n *snbtTag) (any, modifierIssue) {
 		}
 		issue.bare = issue.message != ""
 		return values, issue
-	case "minecraft:enchantment_level", "minecraft:environment_attribute":
-		key := "amount"
-		if id == "minecraft:environment_attribute" {
-			key = "attribute"
-		}
-		if n.vals[key] == nil {
-			return nil, modFailure(missingModField(n, key))
+	case "minecraft:enchantment_level":
+		return enchantmentModifierNumber(n)
+	case "minecraft:environment_attribute":
+		if n.vals["attribute"] == nil {
+			return nil, modFailure(missingModField(n, "attribute"))
 		}
 		return nil, modifierIssue{}
 	}

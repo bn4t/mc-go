@@ -12,7 +12,8 @@ func applyTestModifier(tok string, st ItemStack) (ItemStack, bool) {
 	if !ok {
 		return st, false
 	}
-	return ops.apply(st, modifierSource{})
+	result, applied, failure := ops.apply(st, modifierSource{})
+	return result, applied && failure == nil
 }
 
 func TestCountModifierOperations(t *testing.T) {
@@ -89,7 +90,7 @@ func TestCountModifierGuard(t *testing.T) {
 		if !ok {
 			t.Fatalf("rejected %s", tok)
 		}
-		if got, applied := ops.apply(st, modifierSource{}); applied || got != st {
+		if got, applied, failure := ops.apply(st, modifierSource{}); failure != nil || applied || got != st {
 			t.Errorf("%s changed: %+v, applied %t", tok, got, applied)
 		}
 	}

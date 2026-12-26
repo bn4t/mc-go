@@ -33,7 +33,7 @@ func TestItemRangePredicates(t *testing.T) {
 		if tc.pass {
 			want.Count = 2
 		}
-		if got, applied := ops.apply(st, modifierSource{}); applied != tc.pass || got != want {
+		if got, applied, failure := ops.apply(st, modifierSource{}); failure != nil || applied != tc.pass || got != want {
 			t.Errorf("%s got %v applied %t, want %v applied %t", tok, got, applied, want, tc.pass)
 		}
 	}
@@ -63,12 +63,12 @@ func TestItemScoreConditionSource(t *testing.T) {
 			t.Fatalf("rejected %s", tok)
 		}
 		s.withCommandFrame(frame, func() reply {
-			got, applied := ops.apply(st, src)
+			got, applied, failure := ops.apply(st, src)
 			expected := st
 			if want {
 				expected.Count = 2
 			}
-			if applied != want || got != expected {
+			if failure != nil || applied != want || got != expected {
 				t.Errorf("%s got %v applied %t, want %v applied %t", tok, got, applied, expected, want)
 			}
 			return reply{}

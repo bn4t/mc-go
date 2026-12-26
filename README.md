@@ -1102,8 +1102,15 @@ before the final stack limit. Conditions include random chance, inversion,
 groups, `value_check` and `entity_scores`. A score condition needs an
 existing score for each objective, even if the range includes zero.
 `execute as` changes the holder for `this`. `execute at` changes the
-location and keeps the holder. Other providers and conditions remain
-incomplete.
+location and keeps the holder.
+
+An item command has no enchantment level. Reading one fails at the
+point of use. A skipped condition can prevent that lookup. Failed
+edits to a player slot or a copy leave the destination alone. An
+in-place block edit can retain earlier changes even if a later
+operation fails. A count above 99 is omitted from the block's NBT
+item list until a live edit restores it to the encodable range.
+Other providers and conditions remain incomplete.
 
 Repair cost zero uses the item's default. Explicit removal with
 `[!repair_cost]` survives inventory transfers and native player saves.

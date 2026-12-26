@@ -590,7 +590,9 @@ func itemsNBT(slots []ItemStack) nbt.List {
 	// An empty NBT list carries TAG_End as the element type.
 	var list nbt.List
 	for i, it := range slots {
-		if it.Empty() {
+		// A failed in-place modifier can leave a live count outside the
+		// range of the saved stack format. Skip only that entry.
+		if it.Empty() || it.Count > 99 {
 			continue
 		}
 		list.Elem = nbt.TagCompound

@@ -42,8 +42,8 @@ func TestItemNumberSources(t *testing.T) {
 			t.Errorf("rejected %s", tc.provider)
 			continue
 		}
-		got, applied := op.apply(ItemStack{ID: world.ItemIDs["stone"], Count: 7}, src)
-		if !applied || got.Count != tc.want {
+		got, applied, failure := op.apply(ItemStack{ID: world.ItemIDs["stone"], Count: 7}, src)
+		if failure != nil || !applied || got.Count != tc.want {
 			t.Errorf("%s got %v applied %t, want %d", tc.provider, got, applied, tc.want)
 		}
 	}

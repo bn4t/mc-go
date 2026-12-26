@@ -569,9 +569,13 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		if !ok {
 			return r
 		}
-		if edited, changed := modifier.applyInPlace(st, modifierSource{s, player}); changed && edited != st {
-			s.writeItemBlock(d, pos, mustParseItemSlot(args[slotArg]), edited)
+		edited, changed, failure := modifier.applyInPlace(st, modifierSource{s, player})
+		if changed && edited != st {
+			s.assignItemBlock(d, pos, mustParseItemSlot(args[slotArg]), edited, failure != nil)
 			st = edited
+		}
+		if failure != nil {
+			return *failure
 		}
 		return opsEchoReply(translatable("commands.item.block.set.success",
 			nestedCompound{key: "", value: int32(x)},
@@ -589,7 +593,11 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		if !ok {
 			continue
 		}
-		if edited, changed := modifier.apply(st, modifierSource{s, player}); changed && edited != st {
+		edited, changed, failure := modifier.apply(st, modifierSource{s, player})
+		if failure != nil {
+			return *failure
+		}
+		if changed && edited != st {
 			s.itemWrite(d, id, edited)
 			st = edited
 		}
@@ -745,7 +753,10 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 			if !ok {
 				return r
 			}
-			st, _ = modifier.applyInPlace(st, modifierSource{s, player})
+			st, _, failure := modifier.applyInPlace(st, modifierSource{s, player})
+			if failure != nil {
+				return *failure
+			}
 			return s.writeItemBlock(d, pos, id, st)
 		}
 		return errToken("command.unknown.argument", 7)
@@ -802,7 +813,10 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 		if !ok {
 			return r
 		}
-		st, _ = modifier.apply(st, modifierSource{s, player})
+		st, _, failure := modifier.apply(st, modifierSource{s, player})
+		if failure != nil {
+			return *failure
+		}
 		return s.writeItemTargets(targets, id, st)
 	}
 	return errToken("command.unknown.argument", 5)
@@ -1680,6 +1694,12 @@ func (s *Server) readItemBlock(d *dimension, pos world.Pos, id int32) (ItemStack
 // the furnace's input recomputes its cook total, which is what makes
 // that field follow the slot.
 func (s *Server) writeItemBlock(d *dimension, pos world.Pos, id int32, st ItemStack) reply {
+	return s.assignItemBlock(d, pos, id, st, false)
+}
+
+// A failed in-place edit leaves the existing stack mutated before
+// the command gets to its usual slot assignment and notification.
+func (s *Server) assignItemBlock(d *dimension, pos world.Pos, id int32, st ItemStack, partial bool) reply {
 	blk := d.w.GetBlock(pos)
 	x, y, z := int32(pos.X), int32(pos.Y), int32(pos.Z)
 	size := -1
@@ -1704,7 +1724,7 @@ func (s *Server) writeItemBlock(d *dimension, pos world.Pos, id int32, st ItemSt
 	// The payload is validated before the target is touched, so the cap
 	// check lives in the item parse; this stays as a safety net for
 	// stacks that never went through one.
-	if !st.Empty() && st.Count > st.stackLimit() {
+	if !partial && !st.Empty() && st.Count > st.stackLimit() {
 		return componentReply(overstackedItem(st))
 	}
 	var old ItemStack
@@ -1741,6 +1761,9 @@ func (s *Server) writeItemBlock(d *dimension, pos world.Pos, id int32, st ItemSt
 		old = c.slots[id]
 		c.slots[id] = st
 		d.containers.mu.Unlock()
+	}
+	if partial {
+		return reply{}
 	}
 	s.queueMenuCommandSlot(d, pos, int(id), old, oldCookTotal)
 	// BlockEntity.setChanged on the slot write wakes comparators

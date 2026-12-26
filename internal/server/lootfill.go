@@ -46,9 +46,10 @@ import (
 // types report false and the caller falls back to the approximate roll.
 
 type lootFillCtx struct {
-	r    worldgen.Random
-	mob  *mobLootContext
-	item modifierSource
+	r           worldgen.Random
+	mob         *mobLootContext
+	item        modifierSource
+	itemFailure *reply
 }
 
 // lootFillExact fills a container of size slots (occupied reports the
@@ -380,6 +381,9 @@ func (c *lootFillCtx) numInt(v any) (int32, bool) {
 		// Round the single-precision value first. Conversion to the
 		// signed count saturates at the ends of the Java int range.
 		return roundedLootNumber(float32(n)), true
+	case missingItemLevel:
+		c.requireItemLevel()
+		return 0, false
 	case itemNumber:
 		i, _ := n(c.item)
 		return i, true
@@ -417,6 +421,9 @@ func (c *lootFillCtx) numInt(v any) (int32, bool) {
 
 func (c *lootFillCtx) numFloat(v any) (float32, bool) {
 	switch n := v.(type) {
+	case missingItemLevel:
+		c.requireItemLevel()
+		return 0, false
 	case itemNumber:
 		_, f := n(c.item)
 		return f, true

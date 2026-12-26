@@ -1476,6 +1476,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   nested sequences in 334 cases across five comparisons.
   Another 122 checks cover value and score conditions, stored zeros,
   missing entries and switching only the executor or position.
+  Enchantment-level reads and partial changes to live block slots on
+  failure have 207 checks, including the NBT count limit of 99.
   `TestRandomCommandWireParity` checks the operator
   and regular-player trees and the server's sequence suggestion replies.
   Named draws, resets and loot rolls check the typed native sequence file
@@ -37660,3 +37662,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestItemScoreConditionParity`, `TestItemScoreRangesParity` and `TestItemScoreBindingParity` compare 35, 67 and 20 responses, including ordered changes to the held slot, hover components, diagnostics and inventory snapshots. The prior server mismatched 69 of those 122 cases. `TestItemRangePredicates` and `TestItemScoreConditionSource` also cover a neutral command source and a nonplayer holder.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons cover item commands and the measured predicate forms. Other loot contexts and condition types still require separate verification.
+
+## Slice — Item modifier errors and partial block edits (2026-12-26)
+
+- **Measured** The 26.2 server accepted numeric amounts and six level-based formula types. Reading an enchantment level in an item command produced `command.failed` with the missing context key in the hover text. A skipped provider stayed silent. A chest kept earlier count changes after failure, including 9 on a sword and 100 on stone. The latter was absent from the NBT list, then subtracting 37 restored a visible 63. The player and copy destinations retained their original contents on failure.
+- **Implemented** The amount reader validates nested formulas before execution. A missing level fails only at evaluation. Detached edits discard the failed result, while in-place edits preserve changes before the failure without applying the final cap. The block inventory encoder omits an out-of-range stack and keeps valid neighboring slots.
+- **Pinned** `TestItemLevelValueParity` and `TestItemLevelCodecParity` compare 96 command responses. `TestItemEnchantmentContextParity` and `TestItemCountFailureBoundsParity` compare 111 player and chest snapshots, including the original and destination slots through failure and recovery. The previous server differed in 144 of 207 cases. `TestModifierLevelFailures` and `TestModifierLevelAmounts` cover evaluation order, amount syntax and neighboring entries.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the missing level in item commands. Evaluating a formula in an actual enchantment context and observing a failed edit through a concurrently open menu need separate checks.
