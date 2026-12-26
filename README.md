@@ -1993,6 +1993,12 @@ Right-clicking an empty chest slot with a filled bundle extracts
 the newest stack by default. Selecting another stack changes which
 one comes out first.
 
+Item commands accept signed and unsigned SNBT integers, binary and
+hexadecimal literals, and byte, int and long arrays. For example,
+`/give @s stone[custom_data={x:0b1010,y:255ub,z:[I;0xffub,2]}]`
+stores 10 in `x`, a byte with value −1 in `y` and the integers −1
+and 2 in `z`. A narrower array element keeps its sign when widened.
+
 On item commands the `container` component accepts a nested item name
 or a stack with components. Counts must be in 1–99 and respect each
 item's own stack limit. Invalid counts leave the held stack unchanged.

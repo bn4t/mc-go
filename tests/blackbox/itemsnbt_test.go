@@ -1,6 +1,8 @@
 package blackbox
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -746,8 +748,26 @@ func runItemSNBTScript(t *testing.T, addr, name string) []string {
 	defer c.Close()
 	_ = c.SetDeadline(time.Time{})
 	sink := newChatSink(pr, pw)
-	time.Sleep(3 * time.Second)
-	sink.take()
+	sendCommand(t, pw, "say SNBT_READY")
+	waitForExactSayBB(t, sink, "SNBT_READY", 15*time.Second)
 
-	return runItemProbeScript(t, pw, sink, itemSNBTScript)
+	// An error and its cursor arrive in separate system-chat packets.
+	// Match an ordered reply before associating either with the next command.
+	out := make([]string, len(itemSNBTScript))
+	for i, cmd := range itemSNBTScript {
+		marker := fmt.Sprintf("SNBT_REPLY_%d", i)
+		sendCommand(t, pw, cmd)
+		sendCommand(t, pw, "say "+marker)
+		var replies []string
+		for _, line := range waitForExactSayBB(t, sink, marker, 15*time.Second) {
+			if tree, ok := componentTree(line, true); ok {
+				replies = append(replies, tree)
+			}
+		}
+		if len(replies) == 0 {
+			t.Fatalf("%s: no command reply before %s", cmd, marker)
+		}
+		out[i] = strings.Join(replies, " ")
+	}
+	return out
 }

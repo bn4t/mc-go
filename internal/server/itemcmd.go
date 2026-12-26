@@ -1341,7 +1341,7 @@ func parseItemPatchValues(s *Server, patch string, tokNum int, fields map[string
 			var perr *snbtError
 			vtag, _, perr = parseSNBTTag(val, 0)
 			if perr != nil {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+				return ItemStack{}, errTokenOff(perr.key, tokNum, start+len(key)+1+perr.pos, perr.with...), false
 			}
 		}
 		switch strings.TrimPrefix(key, "minecraft:") {

@@ -312,6 +312,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestBlockStateDefaultsParity` and `TestCreativeBlockStatesParity`
       check item properties across all 12 defaults, empty maps, removals,
       literal delimiters and container templates.
+      Integer components cover 291 accepted and 444 rejected edits,
+      including radix prefixes, widths and typed array diagnostics.
       `TestContainerMergeParity` checks 57 grants involving explicit
       removals, sparse and nested contents and stack size overrides.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
@@ -37603,3 +37605,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBundleInventoryParity` checks the eleven dirt on each server and compares seven snapshots across 17 clicks and four selections. They cover newest and selected stacks, repeated and invalid selections, capacity and nested weight.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This checks the ordered inventory state. It does not set a maximum number of ticks for a click.
+
+## Slice — Signed and unsigned SNBT in item commands (2026-12-26)
+
+- **Measured** The 26.2 server distinguished byte zero `0b` from binary `0b1`. It interpreted `0xffub` as a byte with value −1, widened the signed result in int and long arrays and rejected wider elements. A lexical error could precede a conversion failure, even when the invalid conversion occurred first.
+- **Implemented** Scalar and array parsing share integer width, sign, radix and conversion logic. Typed arrays defer conversion errors until the closing bracket. Item command errors preserve the SNBT reason and cursor.
+- **Pinned** `TestIntegerLiteralsParity` and `TestIntegerArraysParity` compare 153 scalar and 138 array edits, including slot bytes and inventory tags. Their rejection tests and `TestRejectedIntegerPropertiesParity` check 225 scalar, 153 array and 66 property errors with held-stack preservation. `TestSNBTIntegerValues` and `TestSNBTIntegerFailures` cover integer values and exact failure locations. In `TestItemSNBTParity` an error cursor from one command once reached the capture for the next one. The fixture collects each of its 597 replies through a numbered chat marker. It also checks that the cursor remains before a suffix following an incomplete exponent.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons cover the tested item command paths. Independent SNBT readers and other command grammars still need their own evidence.

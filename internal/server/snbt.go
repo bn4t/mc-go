@@ -114,15 +114,18 @@ func parseSNBTTag(s string, i int) (*snbtTag, int, *snbtError) {
 	return nil, i, &snbtError{key: "snbt.parser.expected_unquoted_string", pos: i}
 }
 
-// parseSNBTWord classifies the word at i: a hex number takes the hex
-// path, a number token the number path, anything else the maximal bare
-// word (true and false are bytes, the rest strings).
+// Prefixes choose the integer radix. Decimal words can also be
+// floating-point numbers or unquoted strings.
 func parseSNBTWord(s string, i int) (*snbtTag, int, *snbtError) {
-	if xj, isHex := snbtPlainHexHead(s, i); isHex {
-		if tag, next, herr, done := parseSNBTHex(s, i, xj); done {
-			return tag, next, herr
+	if base, start := snbtRadixHead(s, i); base != 0 {
+		v, fail := snbtRadixDigits(s, i, start, base)
+		if fail != nil {
+			if base == 16 && start < len(s) && isBareChar(s[start]) && snbtBareEnd(s, i) >= start {
+				return snbtWordFallback(s, i)
+			}
+			return nil, fail.pos, fail
 		}
-		return snbtWordFallback(s, i)
+		return v.scalar(s)
 	}
 	body, suffix, end, ok, xpos := snbtNumberToken(s, i)
 	if ok {
@@ -130,14 +133,21 @@ func parseSNBTWord(s string, i int) (*snbtTag, int, *snbtError) {
 			// The exponent marker commits: [1e] ends wanting "+".
 			return nil, end, berr
 		}
+		if suffix == 0 {
+			if k := snbtSkipWhitespace(s, end); k < len(s) && strings.IndexByte("fFdD", s[k]) >= 0 {
+				suffix, end = s[k], k+1
+			}
+		}
 		if snbtBadZero(body) && suffix != 'f' && suffix != 'F' && suffix != 'd' && suffix != 'D' {
-			// A leading zero ends the number where the token does:
-			// [007] ends wanting "." at the closer. A float suffix
-			// still reads a value ([007f] is [7.0f], [007d] is
-			// [7.0d]), but any other suffix - and any letter or sign
-			// after the digits - reads as a word: [01b], [01L],
-			// [007s] and [007+5] all end wanting "(" past
-			// themselves. Underscores after a zero are probe-pending.
+			// An underscore immediately after the zero commits to the
+			// decimal digits but leaves an integer suffix unread.
+			start := snbtNumberStart(s, i)
+			if start+1 < len(s) && s[start+1] == '_' {
+				if suffix != 0 {
+					end--
+				}
+				return nil, end, snbtLit(end, ".")
+			}
 			if suffix != 0 || (end < len(s) && (isWordLetter(s[end]) || s[end] == '+' || s[end] == '-')) {
 				return snbtWordFallback(s, i)
 			}
@@ -158,12 +168,19 @@ func parseSNBTWord(s string, i int) (*snbtTag, int, *snbtError) {
 				return nil, end, &snbtError{key: "snbt.parser.expected_decimal_numeral", pos: end}
 			}
 		}
-		if num, want, perr, ok := snbtParseNumber(body, suffix, end); ok {
-			return &snbtTag{kind: snbtNumber, num: num, end: end, numWant: snbtNumWant(body, suffix)}, end, nil
-		} else if perr != nil {
-			// A value outside its tag's width fails at the value's
-			// end: [128b] ends as number_parse_failure at the closer.
-			return nil, end, perr
+		if !strings.ContainsAny(body, ".eE") && (suffix == 0 || snbtIntegerWidth(suffix) != 0) {
+			if suffix != 0 {
+				end--
+			}
+			v := snbtInteger{digits: strings.TrimPrefix(body, "+"), radix: 10, end: end}
+			return v.scalar(s)
+		}
+		bits, unit := 64, "d"
+		if suffix == 'f' || suffix == 'F' {
+			bits, unit = 32, "f"
+		}
+		if num, want, ok := snbtFloat(body, bits, unit, suffix != 0); ok {
+			return &snbtTag{kind: snbtNumber, num: num, end: end, numWant: snbtFloatWant(body, suffix)}, end, nil
 		} else if want == "INF" {
 			// An explicit float suffix that still overflows is not a
 			// number at all: [1e999f] ends as infinity_not_allowed.
@@ -210,69 +227,18 @@ word:
 // value the reader finishes: [-abc] and [007s] both end wanting "("
 // past themselves, while [abc] reads as a string.
 func snbtWordFallback(s string, i int) (*snbtTag, int, *snbtError) {
-	j := i
-	for j < len(s) && isBareChar(s[j]) {
-		j++
-	}
+	j := snbtBareEnd(s, i)
 	if s[i] == '+' || s[i] == '-' || s[i] == '.' || (s[i] >= '0' && s[i] <= '9') {
 		return nil, j, snbtLit(j, "(")
 	}
 	return snbtBareWord(s[i:j], j)
 }
 
-// snbtPlainHexHead reports whether a hex number opens at i: a sign and
-// a single zero with an x after it. The probes only pinned the empty
-// and word edges ([0x] wants a hex numeral, [0xg] reads as a word);
-// values below follow the array hex rules the probes did pin.
-func snbtPlainHexHead(s string, i int) (xj int, ok bool) {
-	j := i
-	if j < len(s) && (s[j] == '+' || s[j] == '-') {
-		j++
+func snbtBareEnd(s string, i int) int {
+	for i < len(s) && isBareChar(s[i]) {
+		i++
 	}
-	if j+1 >= len(s) || s[j] != '0' || (s[j+1] != 'x' && s[j+1] != 'X') {
-		return 0, false
-	}
-	return j + 1, true
-}
-
-// parseSNBTHex reads the hex number at i whose x sits at xj. It reports
-// done when the hex path owns the word: a value, a failure, or a hex
-// numeral wanted past an empty 0x. A 0x followed by a bare word
-// character is not hex at all ([0xg] reads as a word), which comes back
-// as not done for the word fallback - as does a separator with no
-// digit after it ([0x1_] reads as a word too, probe pending).
-func parseSNBTHex(s string, i, xj int) (tag *snbtTag, next int, herr *snbtError, done bool) {
-	ax := xj + 1
-	h, hend, hok, htrail := snbtHexDigits(s, xj)
-	if !hok {
-		if ax < len(s) && isBareChar(s[ax]) {
-			return nil, 0, nil, false
-		}
-		return nil, ax, &snbtError{key: "snbt.parser.expected_hex_numeral", pos: ax}, true
-	}
-	if htrail {
-		return nil, 0, nil, false
-	}
-	if s[i] == '-' {
-		return nil, hend, snbtLit(hend, "u|U"), true
-	}
-	u, uerr := strconv.ParseUint(h, 16, 32)
-	if uerr != nil {
-		return nil, hend, snbtLit(hend, "u|U"), true
-	}
-	n := int64(int32(u))
-	if hend < len(s) {
-		switch s[hend] {
-		case 's', 'S':
-			v := int64(int16(n))
-			return &snbtTag{kind: snbtNumber, num: strconv.FormatInt(v, 10) + "s", end: hend + 1, numWant: "b|B"}, hend + 1, nil, true
-		case 'l', 'L':
-			return &snbtTag{kind: snbtNumber, num: strconv.FormatInt(n, 10) + "L", end: hend + 1, numWant: ","}, hend + 1, nil, true
-		case 'i', 'I':
-			return &snbtTag{kind: snbtNumber, num: strconv.FormatInt(n, 10), end: hend + 1, numWant: ","}, hend + 1, nil, true
-		}
-	}
-	return &snbtTag{kind: snbtNumber, num: strconv.FormatInt(n, 10), end: hend, numWant: "u|U"}, hend, nil, true
+	return i
 }
 
 // isWordLetter reports whether c opens a word the reader finishes:
@@ -293,10 +259,7 @@ func isWordLetter(c byte) bool {
 // back as xpos.
 func snbtNumberToken(s string, i int) (body string, suffix byte, end int, ok bool, xpos int) {
 	xpos = -1
-	j := i
-	if j < len(s) && (s[j] == '+' || s[j] == '-') {
-		j++
-	}
+	j := snbtNumberStart(s, i)
 	intStart := j
 	j, intDigits, intTrail := snbtDigitRun(s, j)
 	intEnd := j
@@ -359,7 +322,10 @@ func snbtNumberToken(s string, i int) (body string, suffix byte, end int, ok boo
 		}
 		return "", 0, i, false, -1
 	}
-	body = s[i:intStart] + stripped
+	body = stripped
+	if intStart != i {
+		body = s[i:i+1] + stripped
+	}
 	// An int suffix fits any integer; on a dotted or exponent double
 	// only a float suffix still fits: 1.5s ends past the 5, leaving
 	// the s for the trailer. A bare exponent marker takes no suffix:
@@ -414,24 +380,16 @@ func snbtStripSeps(run string) string {
 	return b.String()
 }
 
-// snbtNumWant reports what the reader reaches for after a complete
-// number token: an integer wants its dot, a dotted double its exponent
-// marker, an exponent double a float suffix, a complete suffixed
-// number the separator - except a short, which wants a byte.
-func snbtNumWant(body string, suffix byte) string {
-	if suffix == 0 {
-		if strings.ContainsAny(body, "eE") {
-			return "f|F"
-		}
-		if strings.Contains(body, ".") {
-			return "e|E"
-		}
-		return "."
+// The next possible token determines the reported literal when a
+// separator is missing after a floating-point value.
+func snbtFloatWant(body string, suffix byte) string {
+	if suffix != 0 {
+		return ","
 	}
-	if suffix == 's' || suffix == 'S' {
-		return "b|B"
+	if strings.ContainsAny(body, "eE") {
+		return "f|F"
 	}
-	return ","
+	return "e|E"
 }
 
 // snbtBadExp reports a committed exponent marker with no digits: 1e
@@ -471,105 +429,6 @@ func snbtBareWord(w string, end int) (*snbtTag, int, *snbtError) {
 		return &snbtTag{kind: snbtNumber, num: "0b", end: end, numWant: "("}, end, nil
 	}
 	return &snbtTag{kind: snbtString, str: w, end: end}, end, nil
-}
-
-// snbtParseNumber canonicalizes a numeric word: integers print bare,
-// doubles carry their decimal point and a d, bytes, shorts, longs and
-// floats their suffix in the case the real server prints (1b, 1s, 2L,
-// 1.5d). Words no number parser takes are not numbers. A double that
-// overflows wants a float suffix instead: [1e999] ends wanting "f|F".
-// A value outside its tag's width comes back as perr: [128b] ends as
-// number_parse_failure past the token.
-func snbtParseNumber(w string, suffix byte, end int) (num, want string, perr *snbtError, ok bool) {
-	body := w
-	if n := len(w); n > 1 {
-		if c := w[n-1]; strings.IndexByte("bBsSlLfFdD", c) >= 0 {
-			body, suffix = w[:n-1], c
-		}
-	}
-	if body == "" {
-		return "", "", nil, false
-	}
-	isDouble := strings.ContainsAny(body, ".eE")
-	switch suffix {
-	case 'b', 'B':
-		// Bytes parse as an int first, then check their width:
-		// [9999999999b] ends naming its digits, [128b] ends as
-		// Value out of range. Value:"128" Radix:10.
-		if isDouble {
-			return "", "", nil, false
-		}
-		if _, err := strconv.ParseInt(body, 10, 32); err != nil {
-			perr := snbtNumParseFail(snbtStripSign(body), end)
-			return "", "", perr, false
-		}
-		n, err := strconv.ParseInt(body, 10, 8)
-		if err != nil {
-			perr := snbtOutOfRange(body)
-			perr.pos = end
-			return "", "", perr, false
-		}
-		return strconv.FormatInt(n, 10) + "b", "", nil, true
-	case 's', 'S':
-		// Guess (short-array probes pending): shorts check their
-		// width where bytes fail - a short outside its 16 bits ends
-		// wanting a byte, [32768s] ends wanting "b|B" at the closer.
-		if isDouble {
-			return "", "", nil, false
-		}
-		n, err := strconv.ParseInt(body, 10, 64)
-		if err != nil || n < -32768 || n > 32767 {
-			return "", "b|B", nil, false
-		}
-		return strconv.FormatInt(n, 10) + "s", "", nil, true
-	case 'l', 'L':
-		n, err := strconv.ParseInt(body, 10, 64)
-		if err != nil || isDouble {
-			if err != nil {
-				// Guess (sign probes pending): a long outside its
-				// 64 bits fails naming its digits, like the arrays.
-				return "", "", snbtNumParseFail(snbtStripSign(body), end), false
-			}
-			return "", "", nil, false
-		}
-		return strconv.FormatInt(n, 10) + "L", "", nil, true
-	case 'i', 'I':
-		// An int suffix reads a 32-bit int: [1i] reads 1, and
-		// [2147483648i] ends naming its digits.
-		if isDouble {
-			return "", "", nil, false
-		}
-		n, err := strconv.ParseInt(body, 10, 32)
-		if err != nil {
-			return "", "", snbtNumParseFail(snbtStripSign(body), end), false
-		}
-		return strconv.FormatInt(n, 10), "", nil, true
-	case 'f', 'F':
-		num, want, ok := snbtFloat(body, 32, "f", true)
-		return num, want, nil, ok
-	case 'd', 'D':
-		num, want, ok := snbtFloat(body, 64, "d", true)
-		return num, want, nil, ok
-	}
-	if isDouble {
-		num, want, ok := snbtFloat(body, 64, "d", false)
-		return num, want, nil, ok
-	}
-	// Plain integers are 32-bit: 2147483648 overflows to a reader
-	// still wanting its dot, [2147483648] ends wanting "." at the
-	// closer.
-	n, err := strconv.ParseInt(body, 10, 32)
-	if err != nil {
-		return "", ".", nil, false
-	}
-	return strconv.FormatInt(n, 10), "", nil, true
-}
-
-// snbtOutOfRange reports a value outside its tag's width, with the
-// message the real server carries: Value out of range.
-// Value:"128" Radix:10. Callers position it at the value's end.
-func snbtOutOfRange(body string) *snbtError {
-	return &snbtError{key: "snbt.parser.number_parse_failure", with: []any{`Value out of range. Value:"` + body + `" Radix:10`}}
 }
 
 // snbtFloat canonicalizes a decimal word through a float of the tag's
@@ -941,397 +800,6 @@ func parseSNBTList(s string, i int) (*snbtTag, int, *snbtError) {
 			return nil, i, terr
 		}
 	}
-}
-
-// parseSNBTArray reads a typed array's elements at i. Byte and long
-// elements are a bare sign with digits and nothing else: [B;1.5] ends
-// wanting "u|U" past the 1, [B;x] ends wanting "+" at the x, and [B;+
-// ends wanting "0" past the sign. An int-suffix letter of the wrong
-// type is its own failure: [B;1s] ends as invalid_array_element_type,
-// while other junk stays "u|U" ([B;1f]). Int elements take any
-// int-suffixed number for its value: [I;1s] and [I;1b] both read 1. A
-// comma before the closer is tolerated there too: [B;1,] is [1b]. Past
-// a complete suffixed element the reader wants the separator: [B;1bX]
-// ends wanting "," past the suffix.
-func parseSNBTArray(s string, i int, arrayType byte, tag *snbtTag) (*snbtTag, int, *snbtError) {
-	i = snbtSkipWhitespace(s, i)
-	suffix := ""
-	switch arrayType {
-	case 'B':
-		suffix = "b"
-	case 'L':
-		suffix = "L"
-	}
-	if i < len(s) && s[i] == ']' {
-		// An empty typed array is legal: [I;] is an int array of
-		// no elements (measured — firework fade_colors:[I;] parses
-		// in an item patch).
-		tag.end = i + 1
-		return tag, i + 1, nil
-	}
-	for {
-		j := i
-		if j < len(s) && (s[j] == '+' || s[j] == '-') {
-			j++
-		}
-		digits := j
-		j, _, _ = snbtDigitRun(s, j)
-		if j == digits {
-			if j == i {
-				return nil, i, snbtLit(i, "+")
-			}
-			return nil, j, snbtLit(j, "0")
-		}
-		digs := snbtStripSeps(s[digits:j])
-		dec := s[i:digits] + digs
-		if s[digits] == '0' && ((digits+1 < len(s) && s[digits+1] == '_') || s[j-1] == '_') {
-			// A zero-led run with a separator right after the
-			// zero or trailing it wants the hex marker: [B;0_1]
-			// and [B;00_] both end wanting "x|X" past the zero,
-			// while [B;00_1] reads on to a leading zero.
-			return nil, i, snbtLit(digits+1, "x|X")
-		}
-		if j > digits && s[j-1] == '_' {
-			// A separator with no digit after it voids a clean
-			// element: [B;1_] ends wanting "+" at the element's
-			// start (a zero-led run took the hex marker above).
-			return nil, i, snbtLit(i, "+")
-		}
-		if len(digs) > 1 && digs[0] == '0' {
-			// Leading zeroes are not allowed in arrays: [B;007]
-			// ends as leading_zero_not_allowed at the closer,
-			// [B;01b] at the suffix. A sign is not a digit:
-			// [B;-0] reads -0 fine.
-			return nil, i, &snbtError{key: "snbt.parser.leading_zero_not_allowed", pos: j}
-		}
-		var sufbyte byte
-		if arrayType == 'I' {
-			el, next, suf, aerr := parseSNBTIntElement(s, i, j, dec)
-			if aerr != nil {
-				return nil, next, aerr
-			}
-			tag.items = append(tag.items, el)
-			i, sufbyte = next, suf
-		} else {
-			if snbtHexHead(s, arrayType, i, j) {
-				h, next, ok, htrail := snbtHexDigits(s, j)
-				if !ok {
-					if j+1 < len(s) && s[j+1] == '_' {
-						// A separator where the first hex digit
-						// goes is its own error: [B;0x_1] ends
-						// wanting underscore_not_allowed at the
-						// separator.
-						return nil, i, &snbtError{key: "snbt.parser.underscore_not_allowed", pos: j + 1}
-					}
-					// 0x with no hex digits after it wants a hex
-					// numeral past the x: [B;0x] ends wanting one
-					// at the closer, [B;0x,1] at the comma.
-					return nil, i, &snbtError{key: "snbt.parser.expected_hex_numeral", pos: j + 1}
-				}
-				if htrail {
-					// A separator with no hex digit after it is
-					// its own error at the run's start: [B;0x1_]
-					// and [B;0x12_] both end wanting
-					// underscore_not_allowed past the x.
-					return nil, i, &snbtError{key: "snbt.parser.underscore_not_allowed", pos: j + 1}
-				}
-				if dec == "-0" {
-					// A negative hex element is rejected: [B;-0x1]
-					// ends as expected_non_negative_number at the
-					// element's end.
-					return nil, i, &snbtError{key: "snbt.parser.expected_non_negative_number", pos: len(s)}
-				}
-				// A zero-x element reads hex: [B;0x1] is [1b] echoed
-				// back decimal, [I;0x10] is [16], [L;0x10] is [16L].
-				v, verr := snbtHexValue(h, arrayType)
-				if verr != nil {
-					verr.pos = len(s)
-					return nil, i, verr
-				}
-				dec, j = v, next
-			} else {
-				if arrayType == 'L' && dec == "-0" && j < len(s) && (s[j] == 'x' || s[j] == 'X') {
-					// Longs peek at the hex after a -0x: empty wants
-					// a hex numeral past it ([L;-0x]), a separator
-					// is its own error ([L;-0x_1]), and digits are
-					// rejected as negative ([L;-0x1] ends as
-					// expected_non_negative_number at the token's
-					// end, [L;-0x1_] as underscore_not_allowed
-					// past the x).
-					_, _, lok, ltrail := snbtHexDigits(s, j)
-					if !lok {
-						if j+1 < len(s) && s[j+1] == '_' {
-							return nil, i, &snbtError{key: "snbt.parser.underscore_not_allowed", pos: j + 1}
-						}
-						return nil, i, &snbtError{key: "snbt.parser.expected_hex_numeral", pos: j + 1}
-					}
-					if ltrail {
-						return nil, i, &snbtError{key: "snbt.parser.underscore_not_allowed", pos: j + 1}
-					}
-					return nil, i, &snbtError{key: "snbt.parser.expected_non_negative_number", pos: len(s)}
-				}
-				if j < len(s) && strings.IndexByte("bBsSlLiI", s[j]) >= 0 && !snbtArraySuffix(arrayType, s[j]) &&
-					!snbtArrayCoerce(arrayType, s[j]) {
-					return nil, i, &snbtError{key: "snbt.parser.invalid_array_element_type", pos: len(s)}
-				}
-				if arrayType == 'B' {
-					// Byte elements are 8-bit: [B;128] ends as
-					// number_parse_failure at the element's end.
-					n, berr := strconv.ParseInt(dec, 10, 8)
-					if berr != nil {
-						// Digits no int takes fail naming them:
-						// [B;99999999999999999999999] ends as For
-						// input string: "999...". A plus is not
-						// named: [B;+129] ends as Value out of
-						// range. Value:"129".
-						if _, ierr := strconv.ParseInt(dec, 10, 32); ierr != nil {
-							return nil, i, snbtNumParseFail(snbtStripSign(dec), len(s))
-						}
-						perr := snbtOutOfRange(snbtStripSign(dec))
-						perr.pos = len(s)
-						return nil, i, perr
-					}
-					dec = strconv.FormatInt(n, 10)
-				} else {
-					// Long elements parse at their suffix's width and
-					// print long: [L;100b] is [100L], [L;128b] ends
-					// as Value out of range. Value:"128" Radix:10,
-					// and [L;9999999999s] ends naming its digits. A
-					// long element that overflows fails naming its
-					// magnitude without its plus: [B;+999...] names
-					// 999....
-					bits := 64
-					if j < len(s) {
-						switch s[j] {
-						case 'b', 'B':
-							bits = 8
-						case 's', 'S':
-							bits = 16
-						case 'i', 'I':
-							bits = 32
-						}
-					}
-					n, err := strconv.ParseInt(dec, 10, bits)
-					if err != nil {
-						if _, ierr := strconv.ParseInt(dec, 10, 32); ierr != nil || bits == 64 {
-							return nil, i, snbtNumParseFail(snbtStripSign(dec), len(s))
-						}
-						perr := snbtOutOfRange(snbtStripSign(dec))
-						perr.pos = len(s)
-						return nil, i, perr
-					}
-					dec = strconv.FormatInt(n, 10)
-				}
-			}
-			num := dec + suffix
-			if j < len(s) && (snbtArraySuffix(arrayType, s[j]) || snbtArrayCoerce(arrayType, s[j])) {
-				j++
-				sufbyte = s[j-1]
-			}
-			tag.items = append(tag.items, &snbtTag{kind: snbtNumber, num: num, end: j})
-			i = j
-		}
-		i = snbtSkipWhitespace(s, i)
-		if i < len(s) && s[i] == ',' {
-			i = snbtSkipWhitespace(s, i+1)
-			if i < len(s) && s[i] == ']' {
-				tag.end = i + 1
-				return tag, i + 1, nil
-			}
-			continue
-		}
-		if i < len(s) && s[i] == ']' {
-			tag.end = i + 1
-			return tag, i + 1, nil
-		}
-		// Past a complete suffixed element the reader wants what the
-		// suffix wants: "," except after a short, which wants "b|B".
-		if sufbyte != 0 {
-			if sufbyte == 's' || sufbyte == 'S' {
-				return nil, i, snbtLit(i, "b|B")
-			}
-			return nil, i, snbtLit(i, ",")
-		}
-		return nil, i, snbtLit(i, "u|U")
-	}
-}
-
-// parseSNBTIntElement reads one int-array element: the stripped digits
-// dec scanned at s[i:j] with an optional int-family suffix letter,
-// valued as a bare int. A zero-x opens hex like in the other arrays:
-// [I;0x10] is [16], [I;0xFFFFFFFF] is [-1], and overlong hex fails
-// naming its digits ([I;0x100000000] names 100000000). A byte or short
-// suffix reads at its own width: [I;32768s] ends as Value out of
-// range. Value:"32768" Radix:10, while digits no int takes fail naming
-// them ([I;9999999999s] names 9999999999). A long suffix does not fit:
-// [I;1L] ends as invalid_array_element_type. Anything else after the
-// digits is a guess: doubles and exponents end wanting "u|U" there.
-// Whether overflow messages echo separators is probe-pending.
-func parseSNBTIntElement(s string, i, j int, dec string) (*snbtTag, int, byte, *snbtError) {
-	if (dec == "0" || dec == "+0" || dec == "-0") && j < len(s) && (s[j] == 'x' || s[j] == 'X') {
-		h, next, ok, htrail := snbtHexDigits(s, j)
-		if !ok {
-			if j+1 < len(s) && s[j+1] == '_' {
-				return nil, i, 0, &snbtError{key: "snbt.parser.underscore_not_allowed", pos: j + 1}
-			}
-			return nil, i, 0, &snbtError{key: "snbt.parser.expected_hex_numeral", pos: j + 1}
-		}
-		if htrail {
-			return nil, i, 0, &snbtError{key: "snbt.parser.underscore_not_allowed", pos: j + 1}
-		}
-		if dec == "-0" {
-			// A negative hex element is rejected: [I;-0x1]
-			// ends as expected_non_negative_number at the
-			// token's end.
-			return nil, i, 0, &snbtError{key: "snbt.parser.expected_non_negative_number", pos: len(s)}
-		}
-		v, verr := snbtHexValue(h, 'I')
-		if verr != nil {
-			verr.pos = len(s)
-			return nil, i, 0, verr
-		}
-		dec, j = v, next
-	}
-	k := j
-	var sufbyte byte
-	if k < len(s) && strings.IndexByte("bBsSiI", s[k]) >= 0 {
-		sufbyte = s[k]
-		k++
-	} else if k < len(s) && (s[k] == 'l' || s[k] == 'L') {
-		return nil, i, 0, &snbtError{key: "snbt.parser.invalid_array_element_type", pos: len(s)}
-	}
-	bits := 32
-	if sufbyte == 'b' || sufbyte == 'B' {
-		bits = 8
-	} else if sufbyte == 's' || sufbyte == 'S' {
-		bits = 16
-	}
-	n, err := strconv.ParseInt(dec, 10, bits)
-	if err != nil {
-		if _, ierr := strconv.ParseInt(dec, 10, 32); ierr != nil {
-			return nil, i, 0, snbtNumParseFail(snbtStripSign(dec), len(s))
-		}
-		// A byte or short suffix outside its own width fails as
-		// out of range, echoing the digits stripped of a plus:
-		// [I;+128b] ends as Value out of range. Value:"128".
-		perr := snbtOutOfRange(snbtStripSign(dec))
-		perr.pos = len(s)
-		return nil, i, 0, perr
-	}
-	return &snbtTag{kind: snbtNumber, num: strconv.FormatInt(n, 10), end: k}, k, sufbyte, nil
-}
-
-// snbtNumParseFail reports digits no long parser takes, with the
-// message the real server carries: For input string: "999...".
-func snbtNumParseFail(digits string, pos int) *snbtError {
-	return &snbtError{key: "snbt.parser.number_parse_failure", pos: pos, with: []any{`For input string: "` + digits + `"`}}
-}
-
-// snbtStripSign drops a leading plus, for the overflow messages that
-// name a magnitude without it: [B;+999...] names 999.... A minus is
-// kept: [I;-2147483649] names -2147483649.
-func snbtStripSign(d string) string {
-	return strings.TrimPrefix(d, "+")
-}
-
-// snbtHexHead reports whether the digits at s[i:j] open a hex
-// element: a bare zero with an x after it at j. Longs do not take a
-// minus there: [L;-0x1] reads -0 with junk after it.
-func snbtHexHead(s string, arrayType byte, i, j int) bool {
-	if j >= len(s) || (s[j] != 'x' && s[j] != 'X') {
-		return false
-	}
-	dec := s[i:j]
-	if dec == "0" || dec == "+0" {
-		return true
-	}
-	return dec == "-0" && arrayType != 'L'
-}
-
-// snbtHexDigits scans the hex digits after a 0x at j, returning them
-// with separators stripped and the offset past them, or false when
-// none follow. A separator with no digit after it ends the run, which
-// comes back as trail: [0x1_] is no hex number.
-func snbtHexDigits(s string, j int) (string, int, bool, bool) {
-	k := j + 1
-	digits := 0
-	trail := false
-	for k < len(s) {
-		c := s[k]
-		if strings.IndexByte("0123456789abcdefABCDEF", c) >= 0 {
-			k++
-			digits++
-			trail = false
-			continue
-		}
-		if c == '_' && digits > 0 {
-			k++
-			trail = true
-			continue
-		}
-		break
-	}
-	if digits == 0 {
-		return "", 0, false, false
-	}
-	return snbtStripSeps(s[j+1 : k]), k, true, trail
-}
-
-// snbtHexValue reads hex digits h as arrayType's width: bytes parse
-// signed-long, fail past 255 as out of range: 256, and cast the rest
-// ([B;0xFF] is [-1b]); ints parse unsigned ([I;0xFFFFFFFF] is [-1]).
-// Longs parse unsigned-long: [L;0xFFFFFFFFFFFFFFFF] is [-1L].
-func snbtHexValue(h string, arrayType byte) (string, *snbtError) {
-	switch arrayType {
-	case 'I':
-		// Ints parse unsigned and print signed: [I;0xFFFFFFFF]
-		// is [-1]. Overlong hex fails naming the digits as
-		// written: String value 100000000 exceeds range of
-		// unsigned int.
-		n, err := strconv.ParseUint(h, 16, 32)
-		if err != nil {
-			return "", &snbtError{key: "snbt.parser.number_parse_failure", with: []any{`String value ` + h + ` exceeds range of unsigned int.`}}
-		}
-		return strconv.FormatInt(int64(int32(n)), 10), nil
-	case 'L':
-		// Guess (overflow probe pending): overlong hex fails like
-		// the other widths.
-		n, err := strconv.ParseUint(h, 16, 64)
-		if err != nil {
-			return "", &snbtError{key: "snbt.parser.number_parse_failure", with: []any{`String value ` + h + ` exceeds range of unsigned long.`}}
-		}
-		return strconv.FormatInt(int64(n), 10), nil
-	default:
-		n, err := strconv.ParseInt(h, 16, 64)
-		if err != nil {
-			// The digits stay quoted on their own: overlong hex
-			// ends as For input string: "ff..." under radix 16.
-			return "", &snbtError{key: "snbt.parser.number_parse_failure", with: []any{`For input string: "` + h + `" under radix 16`}}
-		}
-		if n > 255 {
-			return "", &snbtError{key: "snbt.parser.number_parse_failure", with: []any{`out of range: ` + strconv.FormatInt(n, 10)}}
-		}
-		return strconv.FormatInt(int64(int8(n)), 10), nil
-	}
-}
-
-// snbtArraySuffix reports whether c is the suffix letter arrayType's
-// elements print with: b for a byte array, L for a long one. Ints
-// print bare, so no letter fits them.
-func snbtArraySuffix(arrayType, c byte) bool {
-	switch arrayType {
-	case 'B':
-		return c == 'b' || c == 'B'
-	case 'L':
-		return c == 'l' || c == 'L'
-	}
-	return false
-}
-
-// snbtArrayCoerce reports whether c is a narrower int-family suffix the
-// array reads for its own value: [L;1s], [L;1b] and [L;1i] all read 1L.
-func snbtArrayCoerce(arrayType, c byte) bool {
-	return arrayType == 'L' && strings.IndexByte("bBsSiI", c) >= 0
 }
 
 // snbtCanon prints a tag the way the real server echoes what it read:
