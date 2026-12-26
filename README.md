@@ -1110,6 +1110,12 @@ edits to a player slot or a copy leave the destination alone. An
 in-place block edit can retain earlier changes even if a later
 operation fails. A count above 99 is omitted from the block's NBT
 item list until a live edit restores it to the encodable range.
+An `environment_attribute` number provider reads the command's
+dimension, clock, weather and biome cell. Seventeen of the 48 built-in
+attributes yield numbers. For example, the gameplay sky light level
+rounds up to 15 at tick 52 on a clear morning. The visual light factor
+uses a separate timeline. A color or a boolean produces a conversion
+error, and an unknown key produces a registry error.
 Other providers and conditions remain incomplete.
 
 Repair cost zero uses the item's default. Explicit removal with

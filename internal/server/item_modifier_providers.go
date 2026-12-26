@@ -106,10 +106,7 @@ func typedModifierNumber(n *snbtTag) (any, modifierIssue) {
 	case "minecraft:enchantment_level":
 		return enchantmentModifierNumber(n)
 	case "minecraft:environment_attribute":
-		if n.vals["attribute"] == nil {
-			return nil, modFailure(missingModField(n, "attribute"))
-		}
-		return nil, modifierIssue{}
+		return environmentModifierNumber(n)
 	}
 	return nil, modFailure("Unknown registry key in ResourceKey[minecraft:root / minecraft:loot_number_provider_type]: " + id)
 }

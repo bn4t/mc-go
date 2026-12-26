@@ -1478,6 +1478,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   missing entries and switching only the executor or position.
   Enchantment-level reads and partial changes to live block slots on
   failure have 207 checks, including the NBT count limit of 99.
+  Item modifiers also have 917 checks for environment values and
+  related numeric inputs, including all 48 registered attributes,
+  three dimensions, biome boundaries and changing weather.
   `TestRandomCommandWireParity` checks the operator
   and regular-player trees and the server's sequence suggestion replies.
   Named draws, resets and loot rolls check the typed native sequence file
@@ -37670,3 +37673,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestItemLevelValueParity` and `TestItemLevelCodecParity` compare 96 command responses. `TestItemEnchantmentContextParity` and `TestItemCountFailureBoundsParity` compare 111 player and chest snapshots, including the original and destination slots through failure and recovery. The previous server differed in 144 of 207 cases. `TestModifierLevelFailures` and `TestModifierLevelAmounts` cover evaluation order, amount syntax and neighboring entries.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the missing level in item commands. Evaluating a formula in an actual enchantment context and observing a failed edit through a concurrently open menu need separate checks.
+
+## Slice — Environment values in item modifiers (2026-12-26)
+
+- **Measured** The 26.2 server accepted 17 numeric environment attributes and rejected 31 other registered values. In clear weather the sky light count rose from 14 to 15 between ticks 51 and 52. The level reached full brightness at 133. The visual light factor reached 1 at 730. A single edited biome cell affected the command source inside its bounds, including near negative coordinates. Item wear exposed single-precision changes in the sun, moon and star angles and the overlapping rain and thunder fades. The built-in timelines and dimension types supplied key times, values and easing controls. Factual inspection confirmed the curve tolerance, lookup order and use of unzoomed biome cells.
+- **Implemented** The provider checks the registry and conversion separately. It resolves the current command dimension and source cell and samples the built-in day and moon timelines. Natural spawning and item commands share the unrounded gameplay light level. Weather blends rain first, then thunder. Applying a single rain factor to star brightness had missed 29 of 120 readings during transitions.
+- **Pinned** `TestItemEnvironmentRegistryParity`, `TestItemAdditionalNumberParity` and `TestItemSkyRoundingParity` compare 156 command, slot and inventory results. Seven more tests in `item_environment_number_test.go` compare 761 pairs of shifted counts and wear values, including 186 readings around biome boundaries, 120 during weather changes and 102 across 34 sun, moon and star angle samples. `TestModifierEnvironmentBiome` checks a provided column and its edited cell. `TestModifierSkyAngles` also checks every tick across a full revolution.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons cover built-in attributes, clocks and biomes. Custom attribute layers, arbitrary data pack timelines and client rendering are outside this evidence.

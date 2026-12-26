@@ -424,24 +424,39 @@ func (s *Server) spawnSkyDarken(d *dimension) int {
 		// WorldGenRegion.getSkyDarken is 0.
 		return 0
 	}
+	return int(15 - s.environmentSkyLevel(d))
+}
+
+// Keep the unrounded level for commands. Natural spawning observes
+// the integer darkness derived from this same gameplay attribute.
+func (s *Server) environmentSkyLevel(d *dimension) float32 {
 	switch d.name {
 	case dimNether:
-		return 11
+		return 4
 	case dimEnd:
-		return 0
+		return 15
 	}
-	v := float32(15) * daySkyLightFactor(s.dayTime())
+	return s.weatherSkyBlend(15*daySkyLightFactor(s.dayTime()), 4)
+}
+
+func (s *Server) weatherSkyBlend(v, night float32) float32 {
+	return s.blendWeatherLight(v, night, 0.3125, 0.52734375)
+}
+
+// During a storm both layers can be active. The thunder layer
+// interpolates from the value already adjusted for rain.
+func (s *Server) blendWeatherLight(v, target, rainStrength, thunderStrength float32) float32 {
 	rain := s.rainLevel()
 	thunder := s.thunderLevel() * rain
 	if w := rain - thunder; w > 0 {
-		mod := v + 0.3125*(4-v)
+		mod := v + rainStrength*(target-v)
 		v = v + w*(mod-v)
 	}
 	if thunder > 0 {
-		mod := v + 0.52734375*(4-v)
+		mod := v + thunderStrength*(target-v)
 		v = v + thunder*(mod-v)
 	}
-	return int(15 - v)
+	return v
 }
 
 // daySkyLightFactor samples the day timeline's sky_light_level track.
