@@ -117,47 +117,6 @@ func (s *Server) playQueuedNote(d *dimension, pos world.Pos, blk world.Block) bo
 	return true
 }
 
-// loadCommandPlayerHeadSound handles a command's saved skull sound field.
-func (s *Server) loadCommandPlayerHeadSound(d *dimension, pos world.Pos, tag *snbtTag) {
-	var input *snbtTag
-	if tag != nil {
-		input = tag.vals[noteBlockSoundField]
-	}
-	sound := ""
-	if input != nil && input.kind == snbtString {
-		sound = structureName(input.str)
-	}
-	s.storePlayerHeadSound(d, pos, sound, input != nil)
-}
-
-// storePlayerHeadSound also creates the empty skull record for a plain head.
-func (s *Server) storePlayerHeadSound(d *dimension, pos world.Pos, sound string, explicit bool) {
-	spec, ok := blockEntityOf(d.w.GetBlock(pos))
-	if !ok || spec.name != skullBlockEntityID {
-		return
-	}
-	current, _, _ := genericBlockEntityAt(d, pos)
-	if current != nil && !explicit {
-		return
-	}
-
-	be := blockEntityNBT(pos, spec, func(fields map[string]any) {
-		if current != nil {
-			for key, value := range current.fields {
-				fields[key] = value
-			}
-		}
-		delete(fields, noteBlockSoundField)
-		if sound != "" {
-			fields[noteBlockSoundField] = sound
-		}
-	})
-	s.restoreBlockEntity(d, be)
-	if explicit {
-		s.queueBlockEntityDirty(d, pos)
-	}
-}
-
 func storedNoteHeadSound(d *dimension, pos world.Pos) string {
 	head, _, ok := genericBlockEntityAt(d, pos)
 	if !ok || head.id != skullBlockEntityID {

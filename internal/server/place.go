@@ -636,9 +636,9 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		blk = d.w.GetBlock(target)
 		if native {
 			placedStorage = s.applyPlacedStorage(d, target, blk, held)
-		}
-		if isBlockNamed(blk, "player_head") {
-			s.storePlayerHeadSound(d, target, held.NoteBlockSound, held.NoteBlockSound != "")
+		} else if held.NoteBlockSound != "" && isBlockNamed(blk, "player_head") {
+			s.restoreGenericBlockEntity(d, target, skullBlockEntityID, map[string]any{noteBlockSoundField: held.NoteBlockSound})
+			s.queueBlockEntityDirty(d, target)
 		}
 		s.placedByOtherHalf(sess, d, target, blk)
 		if spec, ok := signSpecOf(blk); ok {

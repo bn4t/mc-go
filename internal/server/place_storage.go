@@ -28,6 +28,10 @@ func (s *Server) applyPlacedStorage(d *dimension, pos world.Pos, state world.Blo
 	if !ok {
 		return false
 	}
+	if spec.name == skullBlockEntityID {
+		s.placeSkull(d, pos, held)
+		return true
+	}
 	if spec.name == potBlockID {
 		s.placeDecoratedPot(d, pos, held)
 		return true

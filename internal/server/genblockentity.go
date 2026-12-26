@@ -251,7 +251,9 @@ func (s *Server) restoreGenericBlockEntity(d *dimension, pos world.Pos, id strin
 	if d.genericBE == nil {
 		d.genericBE = map[world.Pos]*genericBlockEntity{}
 	}
-	if id == potBlockID {
+	if id == skullBlockEntityID {
+		fields = skullFields(fields)
+	} else if id == potBlockID {
 		fields = decoratedPotFields(fields)
 	} else if id == "minecraft:banner" {
 		fields = bannerBlockFields(fields)
@@ -389,7 +391,7 @@ func blockEntityUpdateTag(typ string, f map[string]any) []byte {
 // keys and the update tag use the same per-type insertion order.
 func blockEntityFieldOrder(typ string) []string {
 	switch strings.TrimPrefix(typ, "minecraft:") {
-	case "banner":
+	case "banner", "skull":
 		return nameComponentSeq
 	case "jigsaw":
 		return jigsawFieldOrder
@@ -457,7 +459,7 @@ func encodeBlockEntityUpdateTag(typ string, f map[string]any) ([]byte, error) {
 
 // These records have their own field decoders for creation and setblock.
 func hasStorageFields(id string) bool {
-	return shelfOrCampfireSlots(id) > 0 || id == "minecraft:banner" || id == potBlockID
+	return shelfOrCampfireSlots(id) > 0 || id == "minecraft:banner" || id == potBlockID || id == skullBlockEntityID
 }
 
 // genericBEOnWrite is LevelChunk.setBlockState's block entity rule for

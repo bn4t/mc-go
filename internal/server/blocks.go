@@ -284,9 +284,6 @@ func (s *Server) runSetblock(player string, args []string) reply {
 		be["id"], be["x"], be["y"], be["z"] = beSpec.name, int32(x), int32(y), int32(z)
 		s.restoreBlockEntity(d, be)
 	}
-	if isBlockNamed(blk, "player_head") {
-		s.loadCommandPlayerHeadSound(d, pos, tag)
-	}
 	if name, _ := world.StateOwner(blk); name == "jigsaw" {
 		s.jigsawAt(d, pos)
 	}

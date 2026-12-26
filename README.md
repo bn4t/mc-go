@@ -620,6 +620,11 @@ Feeding an unlocked tadpole a slime ball shortens its remaining growth time.
 Floor player heads can supply a stored custom note sound from a command or
 from the placed item's `note_block_sound` component. Blank heads stay silent.
 Named and blank floor heads survive native save handoffs in both directions.
+With operator data enabled, picking a head or skull also copies its
+profile, display name and note sound. A plain pick gives the base item.
+Held components determine those fields on placement, including on mob
+heads. Stored profiles keep valid appearance overrides when another
+override is malformed. Profile lookup from remote services is untested.
 Either empty hand can extinguish a lit candle while preserving the stack's
 candle count. An occupied hand retains its usual item interaction.
 A candle cake can be extinguished with an upper empty-hand hit. A hungry

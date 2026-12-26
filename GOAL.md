@@ -294,6 +294,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       edits, 16 creative slots and the four-brick crafting result.
       Profiles and note sound identifiers cover 51 accepted commands,
       38 rejected commands and 23 direct creative edits.
+      Skulls include both flags on 60 standing and wall records, 13
+      placements, 18 update pairs and a six-block native handoff.
       `TestContainerMergeParity` checks 57 grants involving explicit
       removals, sparse and nested contents and stack size overrides.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
@@ -37488,3 +37490,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestProfileCommandsParity`, `TestProfilePropertiesParity`, `TestProfilePropertyLimitsParity` and their rejection tests compare 51 accepted and 38 rejected commands. `TestCreativeProfilesParity` checks 23 framed edits and inventory reads. Unit coverage includes exact 776 bytes, both Java slot profiles, truncation, native round trips and identity.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover item transfer and explicit property values. They do not establish remote profile resolution, skin rendering or placed head behavior.
+
+## Slice — head and skull profiles on placement, pick and reload (2026-12-26)
+
+- **Measured** Both pick flags on 60 standing and wall records, 13 direct placements and 18 pairs of state and block entity packets on 26.2. The plain pick uses the base item. A data pick uses the lower-case name, profile and sound fields even when duplicate components disagree. Invalid appearance overrides drop independently. Invalid identity or properties can discard the entire profile.
+- **Implemented** All skull blocks use one field decoder for command writes and native reloads. Placement extracts the held profile, sound and name and keeps the remaining additions. Picking rebuilds the ordered component patch from the stored fields.
+- **Pinned** The six `TestPickSkull*` comparisons, `TestPlaceAndPickSkullParity`, `TestSkullUpdatesParity` and `TestSkullNativeHandoff`. The 36 packet bodies and IDs in order give SHA-256 `7b64736695d7d5627bc13275659ce1bcd51a66742ac8aedcaa5405078a25cfcf` under the storage update fixture. Go wrote three records, vanilla read those and wrote three more, and fresh Go checked all six. Unit cases check precedence, copy isolation, restoration and replacement.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These probes use offline identities. Remote profile resolution, arbitrary component combinations and a rendered client check for these heads remain open.
