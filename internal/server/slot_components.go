@@ -143,7 +143,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		return fixed(4)
 	case compCustomName, compItemName:
 		return t.nbt(r, b, false, depth+1)
-	case compCustomData, compBlockEntityData, compMapDecorations:
+	case compCustomData, compBlockEntityData, compMapDecorations, compLock, compContainerLoot:
 		if typ == compBlockEntityData {
 			if err := mapBuiltin(slotBlockEntityDomain, false); err != nil {
 				return err

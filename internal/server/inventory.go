@@ -146,12 +146,11 @@ type ItemStack struct {
 	BookWritableRemoved bool `json:"book_writable_removed,omitempty"`
 	// NoteBlockSound is a namespaced Identifier. Empty denotes absence.
 	NoteBlockSound string `json:"note_block_sound,omitempty"`
-	// LootTable/LootSeed are minecraft:container_loot — the ungenerated
-	// loot reference a broken chest-type block keeps so placing it
-	// re-arms the same table. Persistent-only in vanilla (no
-	// networkSynchronized codec), so nothing wire-emits them.
-	LootTable string `json:"loot_table,omitempty"`
-	LootSeed  int64  `json:"loot_seed,omitempty"`
+	// A lock is an item predicate. The unrolled loot reference stays
+	// separate from the current contents, including on copper chests.
+	ContainerLock itemCustomData `json:"container_lock,omitempty"`
+	LootTable     string         `json:"loot_table,omitempty"`
+	LootSeed      int64          `json:"loot_seed,omitempty"`
 	// BookWritable / BookWritten are the minecraft:writable_book_content
 	// and minecraft:written_book_content components' canonical SNBT —
 	// {pages:[...]} and {author,generation,pages,resolved,title}. A
@@ -259,7 +258,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		it.BottleAmpSet == other.BottleAmpSet && it.BottleAmp == other.BottleAmp &&
 		it.Instrument == other.Instrument && it.InstrumentRemoved == other.InstrumentRemoved &&
 		it.NoteBlockSound == other.NoteBlockSound &&
-		it.LootTable == other.LootTable && it.LootSeed == other.LootSeed &&
+		it.ContainerLock == other.ContainerLock && it.LootTable == other.LootTable && it.LootSeed == other.LootSeed &&
 		it.BookWritableRemoved == other.BookWritableRemoved &&
 		it.BookWritable == other.BookWritable && it.BookWritten == other.BookWritten &&
 		it.Trim == other.Trim &&
@@ -405,7 +404,9 @@ const (
 	// bees is a VarInt-counted list of BeehiveBlockEntity.Occupant:
 	// TypedEntityData (entity-type holder VarInt, then the entity
 	// compound tag) plus ticks_in_hive and min_ticks_in_hive VarInts.
-	compBees = 77
+	compBees          = 77
+	compLock          = 79
+	compContainerLoot = 80
 	// bucket_entity_data is CustomData (a compound tag), registered
 	// 59th: use_effects is 0 and the five earlier components shift the
 	// measured custom_name=6/tooltip_display=18/bees=77 anchors by +5
@@ -535,6 +536,13 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		add++
 	}
 	if it.Contents != nil {
+		add++
+	}
+	lock := it.ContainerLock.wire()
+	if lock != nil {
+		add++
+	}
+	if it.LootTable != "" {
 		add++
 	}
 	if it.BannerPatterns != "" && !it.Ominous {
@@ -801,6 +809,10 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.BookWritable != "" || it.BookWritten != "" {
 		writeBookContentPatch(b, it)
 	}
+	if lock != nil {
+		b.VarInt(compLock)
+		b.Raw(lock)
+	}
 	if it.Contents != nil {
 		b.VarInt(compContainer)
 		contents := it.Contents[:]
@@ -818,6 +830,10 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 			b.VarInt(inner.Count)
 			writeSlotPatch(b, inner)
 		}
+	}
+	if it.LootTable != "" {
+		b.VarInt(compContainerLoot)
+		_ = nbt.WriteUnnamed(b, it.containerLootNBT())
 	}
 	if it.BlockState != "" {
 		b.VarInt(compBlockState)
@@ -1060,6 +1076,33 @@ func readSlot(r *protocol.PacketReader) (ItemStack, error) {
 func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error {
 	var err error
 	switch typ {
+	case compLock, compContainerLoot:
+		value, err := r.UnnamedTag()
+		if err != nil {
+			return err
+		}
+		fields, ok := value.(map[string]any)
+		if !ok {
+			return fmt.Errorf("slot: invalid storage compound")
+		}
+		if typ == compLock {
+			it.ContainerLock, err = newItemCustomData(fields)
+			return err
+		}
+		table, ok := fields["loot_table"].(string)
+		id, valid := jigsawIdentifier(table)
+		if !ok || !valid {
+			return fmt.Errorf("slot: invalid loot table")
+		}
+		it.LootTable = id
+		if raw, present := fields["seed"]; present {
+			seed, ok := nbtNumber(raw)
+			if !ok {
+				return fmt.Errorf("slot: invalid loot seed")
+			}
+			it.LootSeed = seed
+		}
+		return nil
 	case compCustomData:
 		value, err := r.UnnamedTag()
 		if err != nil {

@@ -497,7 +497,10 @@ sign text and editor fields. An empty copper chest carries an explicit
 empty container. Filled storage and processing blocks keep their item
 slots and custom names. Picking the same filled container again selects
 the existing stack, including when a stored item has contents of its own.
-Locks, pending loot and other special data still have partial coverage.
+Selected blocks also copy lock predicates and pending loot without
+opening the container. The creative slot packet accepts both components.
+Hopper loot, special block records and placing copied data still have
+partial coverage.
 
 With a chest open, picking an item refreshes the player inventory
 first. The chest screen then receives any changes to its player rows

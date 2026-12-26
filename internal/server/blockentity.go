@@ -792,14 +792,11 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	if v := bookContentNBT(it, true); v != nil {
 		comps["minecraft:written_book_content"] = v
 	}
-	// container_loot = SeededContainerLoot{loot_table, seed} — seed is
-	// an optionalFieldOf(0), which the encoder omits at the default.
+	if lock := it.ContainerLock.compound(); lock != nil {
+		comps["minecraft:lock"] = lock
+	}
 	if it.LootTable != "" {
-		cl := map[string]any{"loot_table": it.LootTable}
-		if it.LootSeed != 0 {
-			cl["seed"] = it.LootSeed
-		}
-		comps["minecraft:container_loot"] = cl
+		comps["minecraft:container_loot"] = it.containerLootNBT()
 	}
 	if it.Contents == nil {
 		return comps
@@ -823,6 +820,16 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	}
 	comps["minecraft:container"] = list
 	return comps
+}
+
+// The lock predicate and pending loot use separate compound components.
+// Share the seed omission rule with the saved item representation.
+func (it ItemStack) containerLootNBT() map[string]any {
+	fields := map[string]any{"loot_table": it.LootTable}
+	if it.LootSeed != 0 {
+		fields["seed"] = it.LootSeed
+	}
+	return fields
 }
 
 // itemNBTInner is a stack nested inside a component, where the slot is
@@ -1083,6 +1090,9 @@ func itemFromNBT(m map[string]any) ItemStack {
 		// the item command parser. Common fields come from the same decoder
 		// as item commands and direct setblock inventory tags.
 		decoded.Contents, decoded.Bundle = it.Contents, it.Bundle
+		if lock, ok := comps["minecraft:lock"].(map[string]any); ok {
+			decoded.ContainerLock, _ = newItemCustomData(lock)
+		}
 		decoded.Trim = it.Trim
 		decoded.BookWritable, decoded.BookWritten = it.BookWritable, it.BookWritten
 		decoded.normalizeWritableBook()

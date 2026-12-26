@@ -264,6 +264,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       requests, covering idle machines, controllers, sensors and signs.
       `TestPickStoredContentsParity` checks first and repeated picks
       with 53 tagged source records and nested inventory data.
+      `TestPickLocksAndLootParity` covers 18 more sources.
+      `TestCreativeStorageComponentsParity` exercises eight inbound
+      lock and loot compounds, including signed long seeds.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
       including NaN payloads. `TestStructurePacketActionsParity` covers
       all action and mode pairs, placement and corner scans.
@@ -37294,3 +37297,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickStoredContentsParity` checks 53 source records, first picks and repeat picks on both hosts. The SHA-256 digest is `5699e531e4cb84f58b3c07056ade6691b20c368d7acbc0494c59b6d752d6dc2f`. `TestPickMatchingContents` checks nested slot differences and survival relocation.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The source comparison treats empty and absent Items lists equally. Output item fields, slot bytes and held selection remain exact. Locks, pending loot, custom shelf data, head profiles and bee data need additional work.
+
+## Slice — Lock and loot components on picked and creative items (2026-12-26)
+
+- **Measured** The 26.2 server sent anonymous compounds for component 79 (lock) and 80 (container loot). Copper chests retained the empty container alongside pending loot. Vanilla accepted eight length-framed creative inputs without an inventory echo. Go discarded all eight.
+- **Implemented** The slot codec now reads and writes both components. Item persistence retains the lock predicate, and a zero loot seed is omitted on the wire and in saved item data. A creative pick copies the pending table without consuming it.
+- **Pinned** `TestPickLocksAndLootParity` compares 18 source records, first and repeated picks. `TestCreativeStorageComponentsParity` checks eight creative inventory receipts and two measured player ticks without correction. `TestStorageComponentRoundTrip` includes both signed long extremes and item save and reload.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers valid compounds. Further predicate normalization, malformed payloads, hopper loot and restoring all components on placement remain separate work.

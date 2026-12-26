@@ -34,6 +34,13 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, state world.Blo
 	if fields == nil {
 		fields = defaultPickFields(kind, state)
 	}
+	if lock, ok := fields["lock"].(map[string]any); ok {
+		stack.ContainerLock, _ = newItemCustomData(lock)
+	}
+	if table, ok := fields["LootTable"].(string); ok && table != "" {
+		stack.LootTable, _ = jigsawIdentifier(table)
+		stack.LootSeed, _ = fields["LootTableSeed"].(int64)
+	}
 	if name, ok := fields["CustomName"]; ok {
 		setItemCustomName(stack, name)
 	}
@@ -64,9 +71,9 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, state world.Blo
 	}
 	if len(fields) > 0 {
 		stack.BlockEntityData, _ = orderedItemBlockEntityData(spec.name, fields, blockEntityFieldOrder(kind))
-		if stack.BlockState != "" || stack.Name != "" || stack.Contents != nil {
-			stack.rememberComponentKeys([]string{"block_state", "block_entity_data", "custom_name", "container"})
-		}
+	}
+	if stack.BlockEntityData.Type != "" && (stack.BlockState != "" || stack.Name != "" || stack.ContainerLock != "") {
+		stack.rememberComponentKeys([]string{"block_state", "block_entity_data", "custom_name", "lock", "container", "container_loot"})
 	}
 }
 

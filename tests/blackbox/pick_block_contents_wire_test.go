@@ -55,16 +55,19 @@ func runTaggedBlockPicks(t *testing.T, player string, inputs []string, flag byte
 			name, _, _ := strings.Cut(input, "{")
 			noteUseCondition(t, p.movingBorderDriver, "if block 2 -60 0 "+name)
 			source := editorBlockTag(m, [3]int32{2, -60, 0}, nil)
-			// Empty inventories may use an empty list or omit Items. All
-			// populated slots, names, counters and other fields must match.
-			if items, ok := source["Items"].(nbt.List); ok && len(items.Items) == 0 {
-				delete(source, "Items")
-			}
 			item, body, fields := p.pickPrepared(input, flag)
 			if item == "air" {
 				t.Fatalf("%s gave no item", input)
 			}
 			p.repeat(input, flag, fields)
+			if after := editorBlockTag(m, [3]int32{2, -60, 0}, nil); !reflect.DeepEqual(source, after) {
+				t.Fatalf("%s changed source from %#v to %#v", input, source, after)
+			}
+			// Empty inventories may use an empty list or omit Items. All
+			// populated slots, names, counters and other fields must match.
+			if items, ok := source["Items"].(nbt.List); ok && len(items.Items) == 0 {
+				delete(source, "Items")
+			}
 			row := fmt.Sprintf("%v\t%s\t%s\t%x\t%v\n", source, input, item, body, fields)
 			if first != nil && first[i] != row {
 				t.Errorf("%s got %s, first server sent %s", input, row, first[i])
@@ -140,4 +143,28 @@ func TestPickStoredContentsParity(t *testing.T) {
 		`barrel{CustomName:"Shape",Items:[{Slot:0b,id:"minecraft:shulker_box",count:1,components:{"minecraft:container":[{slot:1,item:{id:"minecraft:stone",count:3}}]}}]}`,
 	}
 	runTaggedBlockPicks(t, "PickStacks", inputs, 255, "5699e531e4cb84f58b3c07056ade6691b20c368d7acbc0494c59b6d752d6dc2f")
+}
+
+func TestPickLocksAndLootParity(t *testing.T) {
+	inputs := []string{
+		`barrel{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:15L}`,
+		`shulker_box{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:15L}`,
+		`chest{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:15L}`,
+		`dispenser{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:15L}`,
+		`crafter{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:15L}`,
+		`copper_chest{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:15L}`,
+		`red_shulker_box{LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:15L}`,
+		`barrel{lock:{items:"minecraft:stone"}}`,
+		`chest{CustomName:"Rare",LootTable:"minecraft:chests/simple_dungeon",LootTableSeed:0L}`,
+		`barrel{LootTable:"minecraft:chests/abandoned_mineshaft",LootTableSeed:-7L,CustomName:"Hut"}`,
+		`shulker_box{CustomName:"Pack",LootTable:"demo:trial"}`,
+		`copper_chest{CustomName:"C",LootTable:"demo:chest",LootTableSeed:50000L}`,
+		`trapped_chest{lock:{items:"minecraft:stone"},CustomName:"T",Items:[{Slot:2b,id:"minecraft:emerald",count:17}]}`,
+		`barrel{lock:{items:"minecraft:stone"},CustomName:"B",LootTable:"demo:trial",LootTableSeed:8L}`,
+		`barrel{lock:{items:"minecraft:stone",components:{"minecraft:custom_name":"K"}}}`,
+		`beacon{lock:{items:"minecraft:stick"},CustomName:"Signal"}`,
+		`barrel{lock:{items:["minecraft:stone","minecraft:dirt"],count:2}}`,
+		`red_shulker_box{lock:{items:"minecraft:stone"},Items:[{Slot:4b,id:"minecraft:stick",count:2}]}`,
+	}
+	runTaggedBlockPicks(t, "PickLocks", inputs, 255, "fc8d4cea8196758cb831a87c4115c82c354269bcdf5dcb8e2df60659f8252dc4")
 }
