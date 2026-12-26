@@ -129,8 +129,24 @@ var (
 // equipment and game-mode abilities for the supplied damage source.
 func sessInvulnerableTo(sess *Session, src damageSource) bool {
 	typeName := src.typeName
-	if typeName == "freeze" && sess.server != nil && !sess.server.gameRuleBool("minecraft:freeze_damage") {
-		return true
+	// The four player rules follow damage type tags. Apply them at
+	// the hit so commands and environmental sources share the gate
+	// while landing statistics and other contact effects still run.
+	if s := sess.server; s != nil {
+		var rule string
+		switch {
+		case typeName == "drown":
+			rule = "minecraft:drowning_damage"
+		case typeName == "freeze":
+			rule = "minecraft:freeze_damage"
+		case isFallDamage[typeName]:
+			rule = "minecraft:fall_damage"
+		case fireDamageType(typeName):
+			rule = "minecraft:fire_damage"
+		}
+		if rule != "" && !s.gameRuleBool(rule) {
+			return true
+		}
 	}
 	if sess.invulnerable && sess.server.savedInvulnerabilityBlocks(typeName, src.cause, src.direct) {
 		return true

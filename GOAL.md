@@ -617,6 +617,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       with air and intact cake as controls. Mounted attachment scaling and
       dynamic collision shapes remain partial.
 - [~] Damage, health, death, drops, XP
+      `TestPlayerDamageRulesParity` checks 13 tagged sources and four
+      unrelated hits. `TestPlayerDamageRuleLandingParity` checks enabled
+      and disabled 12-block falls in Adventure. Four animals take damage
+      from the same sources in `TestPlayerDamageRulesMobControlParity`.
       `TestOverworldZombifyParity` follows all three unmounted conversions
       through step 360, including replacement health and nausea duration.
       `TestConvertCarryParity` checks the three replacement deadlines
@@ -36380,3 +36384,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRocketNativeHandoff` checks UUID, static position, velocity, age, original fuse 1,000,000 and Go edit 700,321 in live queries and active and stopped saves. Two verified 38-file copies carry the world from vanilla to Go and back. The second rocket expires on each receiving server and the first deletion survives the reverse transfer. `TestNativeRocketCrossingAndExpiry` checks dormancy, a detached snapshot, crossing x=16, two more reloads, expiration, opaque roots, a passenger tree and an untouched compressed neighbor and timestamp.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The attachment to a gliding player is runtime state. Unsupported item encodings, passenger rockets and other projectile types still need coverage.
+
+## Slice — Respect fall, fire, drowning and freeze damage rules (2026-12-26)
+
+- **Measured** The stock client lost health with fall damage disabled on Go. On vanilla the same 12-block drop left 20 health with the rule off and 11 with it on. The official damage type tags and factual player invulnerability checks map three sources to falls, eight to fire and one each to drowning and freezing. A wall impact, lightning, fireworks and drying out remain damaging with all four rules disabled.
+- **Implemented** Check the matching game rule at the shared player damage decision. Preserve contact effects and fall distance statistics. A blocked hit leaves the player's current damage cooldown untouched.
+- **Pinned** `TestPlayerDamageRulesParity` compares health, damage type, command feedback and exact packet order for 30 attempts with independent cooldown windows. `TestPlayerDamageRuleLandingParity` checks 20, 11 and 11 health after three consecutive drops and a 1,200 cm increase each time. `TestPlayerDamageRulesMobControlParity` checks four fresh cows at 10 then 9 health. `TestPlayerDamageRuleHurtWindow` covers a rejected stronger hit before and during a valid cooldown.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Custom damage types and replacement data pack tags remain outside this comparison. The stock client's separate pre-confirmation movement report needs its own test.

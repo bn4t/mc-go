@@ -723,6 +723,13 @@ tracked separately. To regenerate these defaults and the registry tables,
 run `go run ./tools/genregistries` with the official reports in
 `vanilla/reports` or the default `vanilla/generated/reports` directory.
 
+The player damage rules apply to environmental hits and `/damage`.
+Set `/gamerule minecraft:fall_damage false` to prevent damage from
+falls, ender pearls and stalagmites. A landing still counts toward the
+fall distance statistic. A gliding collision with a wall can still hurt.
+`fire_damage`, `drowning_damage` and `freeze_damage` likewise follow the
+corresponding damage types. These rules leave hits on mobs unchanged.
+
 Gliding works from either hand or any of the six other equipment slots
 when the item has `glider` and the matching `equippable` slot. For example,
 `/item replace entity @s armor.chest with iron_chestplate[glider={}]`
