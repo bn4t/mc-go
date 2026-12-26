@@ -487,6 +487,12 @@ as the opposite corner for one marker. With multiple matching markers
 it uses their bounds. The packet checks cover all 16 action and mode
 pairs, including unsuccessful requests and their feedback.
 
+Picking a block works across rotations, waterlogging and growth stages.
+For example, wheat gives seeds, a potted plant gives the plant and a
+candle cake gives the cake. Picking a light preserves its level. A
+creative client requesting stored block data can also receive extra
+components, with coverage varying by block entity.
+
 Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions
 with native templates, jigsaw editor/generation, test-block editors and

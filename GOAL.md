@@ -253,6 +253,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestInstanceErrorRejectionParity` cover 310 component inputs.
       `TestInstanceMessageNativeHandoff` checks three controller records
       on both servers before and after edits.
+      `TestPickBlockCatalogParity` checks ordinary picks for all 1,196
+      default block types. `TestPickBlockPropertyParity` adds 81 inputs
+      with explicit states, including each light level.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
       including NaN payloads. `TestStructurePacketActionsParity` covers
       all action and mode pairs, placement and corner scans.
@@ -37243,3 +37246,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestStructureBlockPacketFieldOrder` compares a captured DATA block in both forms. `TestStructurePacketFieldsParity` checks the 34 requests, including every flag combination, all rotation and mirror values, signed byte limits, all three name forms, string boundaries, invalid strings, repeated edits, extreme seeds and raw integrity bits. `TestStructurePacketActionsParity` checks 28 requests with feedback and block state witnesses, including all 16 action and mode pairs. `TestStructurePacketPermissionParity` checks 11 requests across permission levels, game modes and wrong targets. `TestStructurePacketFramingParity` checks 62 bodies through the socket, including redundant and overlong integers, truncations and trailing data.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Set Structure Block is checked for protocol 776. The inventory records 182 checked and 74 partial rows. The exact placement packet here uses a one-cell template. Full template placement, entity transforms and broader structure generation remain separate concerns.
+
+## Slice — block picks across the full default block catalog (2026-12-26)
+
+- **Measured** With an empty creative inventory and include-data off, the 26.2 server returned 1,183 items for 1,196 confirmed source blocks. Thirteen types had no result. Go missed 142 picks and returned wheat instead of seeds for the default wheat state. In a separate sample it differed on 81 of 112 states. The second sample exercised every block outside the placement table, all light levels and both piston head types. Light levels 0 through 14 carry component 76, while 15 uses the plain stack.
+- **Implemented** Resolve a block's owner and reuse the placement index for its ordinary item and wall variants. All 1,115 of those mappings matched the observed default picks. Handle potted plants, attached stems, candle cakes, plant bodies, filled cauldrons and piston heads separately. Keep light levels on the stack and leave the older profile's lookup unchanged.
+- **Pinned** `TestPickBlockCatalogParity` places every default block in reach under a frozen clock. It verifies the cell and an empty inventory before the request, then checks held slot, revision, window, slot body, and a numbered inventory query. The name, result and slot records have SHA-256 `290e11aebaf5bfeaaeb1e271835de272f3e0fdefbb2e529f64df97294518136b`. `TestPickBlockPropertyParity` checks 81 explicit states. `TestPickBlockStateMappings` checks all 32,366 registered state IDs against the default rules and measured exceptions in `block_pick.tsv`, including the sticky piston head and light properties.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Pick Item From Block remains partial. The full default catalog comparison covers ordinary creative picks. Additional copied block data, component-sensitive variants and open menu behavior need separate checks.

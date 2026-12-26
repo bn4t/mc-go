@@ -1317,12 +1317,17 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 		return
 	}
 	blk := sess.world().GetBlock(pos)
-	itemID, ok := world.ItemIDForBlockState(blk)
-	if !ok {
+	if sess.ver.Protocol != ProtocolVersion {
+		if itemID, ok := world.ItemIDForBlockState(blk); ok {
+			sess.pickItem(itemID)
+		}
 		return
 	}
-	stack := ItemStack{ID: itemID, Count: 1}
-	if sess.ver.Protocol == ProtocolVersion && includeData && sess.mode() == GameModeCreative {
+	stack := pickedBlockStack(blk)
+	if stack.Empty() {
+		return
+	}
+	if includeData && sess.mode() == GameModeCreative {
 		s.addPickedBlockData(sess.dimension(), pos, blk, &stack)
 	}
 	sess.pickStack(stack)
