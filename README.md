@@ -78,6 +78,9 @@ On a dimension change, the traveler loses the old bodies and markers
 after the respawn packet. The first nearby marker in the destination
 shows a chunk. It gains a precise position after the position sync.
 The traveler sees nearby players spawn on the first accepted movement.
+For a Survival portal entry the Nether and story advancement grants
+follow the Nether respawn by one player frame. The portal delay itself
+is tracked separately.
 `/waypoint modify` refreshes an existing marker immediately. Hex colors
 accept three or six digits. Resetting the color restores the team color
 when present. Switching `locator_bar` off clears the markers, and switching

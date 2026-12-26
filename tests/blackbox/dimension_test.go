@@ -20,6 +20,39 @@ import (
 	"mc-go/internal/server"
 )
 
+// A dimension transfer can carry relative position or rotation flags.
+// Keep the raw values here so the caller can verify the complete packet.
+type endCreditsPose struct {
+	pos, velocity [3]float64
+	yaw, pitch    float32
+	flags         int32
+}
+
+func decodeEndCreditsPose(t *testing.T, body []byte) endCreditsPose {
+	t.Helper()
+	r := protocol.NewPacketReader(body)
+	if _, err := r.VarInt(); err != nil {
+		t.Fatal(err)
+	}
+	var out endCreditsPose
+	for _, vec := range []*[3]float64{&out.pos, &out.velocity} {
+		for i := range vec {
+			var err error
+			if vec[i], err = r.Double(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	yaw, yawErr := r.Float()
+	pitch, pitchErr := r.Float()
+	flags, flagsErr := r.Int()
+	if yawErr != nil || pitchErr != nil || flagsErr != nil || r.Remaining() != 0 {
+		t.Fatalf("malformed Sync Position %x", body)
+	}
+	out.yaw, out.pitch, out.flags = yaw, pitch, flags
+	return out
+}
+
 // respawnFields is one decoded 776 Respawn body.
 type respawnFields struct {
 	dimType  int32

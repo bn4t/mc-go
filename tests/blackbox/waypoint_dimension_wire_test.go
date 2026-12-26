@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"testing"
+	"time"
 
 	"mc-go/conformance"
 	"mc-go/internal/protocol"
@@ -18,6 +19,9 @@ import (
 // are in scope since the old dimension can also contain generated mobs.
 func TestWaypointDimensionParity(t *testing.T) {
 	withWaypointPair(t, func(t *testing.T, w *waypointPair) {
+		// The official server can spend more than ten seconds preparing a
+		// remote Nether column. Keep both clients' packet observations active.
+		w.receiptTimeout = time.Minute
 		const buddy = "WayBuddy"
 		const tp = "commands.teleport.success.location.single"
 		const task = "chat.type.advancement.task"
@@ -87,7 +91,7 @@ func TestWaypointDimensionParity(t *testing.T) {
 		w.observe = func(f conformance.Packet) { see(0, f) }
 		flush := func() {
 			w.waitPlayerFrames("locTime", 3)
-			for _, f := range capturePlayCommand(t, w.buddy, "help", ids...) {
+			for _, f := range capturePlayCommandWithin(t, w.buddy, "help", w.receiptBudget(), ids...) {
 				see(1, f)
 			}
 			w.now()

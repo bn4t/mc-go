@@ -14,11 +14,19 @@ import (
 // Keep all evidence on the same connection, including packets arriving
 // before a command's reply or during a check of the world clock.
 type combatClock struct {
-	t       *testing.T
-	peer    *conformance.PlayClient
-	age     int64
-	observe func(conformance.Packet)
-	extra   []int32
+	t              *testing.T
+	peer           *conformance.PlayClient
+	age            int64
+	observe        func(conformance.Packet)
+	extra          []int32
+	receiptTimeout time.Duration
+}
+
+func (c *combatClock) receiptBudget() time.Duration {
+	if c.receiptTimeout > 0 {
+		return c.receiptTimeout
+	}
+	return 10 * time.Second
 }
 
 // freezeAt waits for all requested columns in completed batches, including
@@ -159,7 +167,7 @@ func (c *combatClock) playerScoreValue(objective string, args []any) int64 {
 func (c *combatClock) waitPlayerFrames(objective string, n int64) {
 	c.t.Helper()
 	frame := func() int64 { return c.playerScore(objective) }
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(c.receiptBudget())
 	target := frame() + n
 	for frame() < target {
 		if time.Now().After(deadline) {
@@ -175,7 +183,7 @@ func (c *combatClock) capture(command string) []conformance.Packet {
 	c.t.Helper()
 	ids := []int32{server.IDPlaySpawnEntity, server.IDPlayEntityMetadata, server.IDPlayEntityEvent, server.IDPlayRemoveEntity, server.IDPlayLevelEvent, server.IDPlaySetEquipment, server.IDPlayTakeItem, server.LatestVersion().IDs.PlaySound}
 
-	frames := capturePlayCommand(c.t, c.peer, command, append(ids, c.extra...)...)
+	frames := capturePlayCommandWithin(c.t, c.peer, command, c.receiptBudget(), append(ids, c.extra...)...)
 	if c.observe != nil {
 		for _, f := range frames {
 			c.observe(f)

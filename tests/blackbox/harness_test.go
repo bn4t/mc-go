@@ -156,13 +156,18 @@ func waitForNoOnlinePlayers(t *testing.T, addr string) {
 // includes the command's preceding feedback and matching Play packets.
 func capturePlayCommand(t *testing.T, peer *conformance.PlayClient, command string, ids ...int32) []conformance.Packet {
 	t.Helper()
+	return capturePlayCommandWithin(t, peer, command, 10*time.Second, ids...)
+}
+
+func capturePlayCommandWithin(t *testing.T, peer *conformance.PlayClient, command string, timeout time.Duration, ids ...int32) []conformance.Packet {
+	t.Helper()
 	if err := peer.Command(command); err != nil {
 		t.Fatal(err)
 	}
 	if err := peer.Command("list"); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
 	defer cancel()
 	var packets []conformance.Packet
 	for {
