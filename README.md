@@ -1061,6 +1061,10 @@ at a saved position or returning to Play from Configuration.
 After a mounted boat transfer to the Nether, the rider sees the boat and
 its passenger list on the first accepted movement after terrain loading.
 The server keeps the rider in the assigned seat.
+A stationary oak boat continues to send position updates every 60 ticks
+while occupied. Its forced position correction follows the first grounded
+update by 1,203 ticks. A nearby player sees no rider movement during the
+quiet ride. The separate ground change on command dismount remains open.
 
 On a clear floor, pressing Shift changes the sneaking flag one player
 frame before the crouching pose. Shift and sprint changes within

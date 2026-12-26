@@ -283,7 +283,7 @@ func TestMountedVehicleCrossDimensionCommandParity(t *testing.T) {
 
 	for _, endpoint := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(endpoint.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 75*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 			defer cancel()
 			watcher := compactSaveOpen(t, ctx, endpoint.addr, 776, watcherName)
 			defer watcher.Close()
@@ -300,7 +300,8 @@ func TestMountedVehicleCrossDimensionCommandParity(t *testing.T) {
 			waitTeleportPassengers(t, ctx, watcher, sourceID, mounted, nil)
 
 			command := "execute as " + boat + " in " + nether + " run tp @s 20.5 140 36.5 0 0"
-			sourcePackets := capturePlayCommand(t, watcher, command, server.IDPlayRemoveEntity)
+			// A new Nether destination can take longer than a short command poll.
+			sourcePackets := capturePlayCommandWithin(t, watcher, command, time.Minute, server.IDPlayRemoveEntity)
 			movingBorderReply(t, sourcePackets, "commands.teleport.success.location.single")
 
 			boatType := mustEType(t, "oak_boat")

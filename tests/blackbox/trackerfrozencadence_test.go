@@ -89,17 +89,19 @@ func TestStationaryFrozenTrackerCadenceParity(t *testing.T) {
 			camel, item := stationaryPlayerFrames{}, stationaryPlayerFrames{}
 			camelType, itemType := mustEType(t, "camel"), mustEType(t, "item")
 			deadline := time.Now().Add(15 * time.Second)
-			for {
-				for _, ev := range sink.snapshot() {
-					if ev.kind != "spawn" {
+			spawn := fmt.Sprintf("%#x:", server.IDPlaySpawnEntity)
+			for start := 0; ; {
+				for _, line := range lines[start:] {
+					raw, ok := strings.CutPrefix(line, spawn)
+					if !ok {
 						continue
 					}
-					r := protocol.NewPacketReader(ev.raw)
+					r := protocol.NewPacketReader([]byte(raw))
 					id, a := r.VarInt()
 					_, b := r.UUID()
 					typ, d := r.VarInt()
 					if a != nil || b != nil || d != nil {
-						t.Fatalf("bad spawn %x", ev.raw)
+						t.Fatalf("bad spawn %x", raw)
 					}
 					switch typ {
 					case camelType:
@@ -115,6 +117,8 @@ func TestStationaryFrozenTrackerCadenceParity(t *testing.T) {
 					t.Fatalf("missing spawns: %s", sink.health())
 				}
 				time.Sleep(10 * time.Millisecond)
+				start = len(lines)
+				lines = append(lines, sink.take()...)
 			}
 			camel.frame, item.frame = first-1, first-1
 			read := func(lines []string) { camel.read(t, lines); item.read(t, lines) }
@@ -202,34 +206,6 @@ func ftWaitSay(t *testing.T, sink *ftCadenceSink, marker string) []string {
 	return lines
 }
 
-// ftMedian returns the median of a float slice, or 0 when empty.
-func ftMedian(v []float64) float64 {
-	if len(v) == 0 {
-		return 0
-	}
-	s := append([]float64(nil), v...)
-	sort.Float64s(s)
-	if len(s)%2 == 1 {
-		return s[len(s)/2]
-	}
-	return (s[len(s)/2-1] + s[len(s)/2]) / 2
-}
-
-// ftFramePeriod derives one frame's wall duration from the periodic gaps:
-// consecutive events sit 60 frames apart, so the median gap over sixty
-// normalizes each leg's own tick rate without trusting absolute wall time.
-func ftFramePeriod(events []ftEvent) time.Duration {
-	var gaps []float64
-	for i := 1; i < len(events); i++ {
-		gaps = append(gaps, float64(events[i].at.Sub(events[i-1].at))/60)
-	}
-	if len(gaps) == 0 {
-		return 50 * time.Millisecond
-	}
-	sort.Float64s(gaps)
-	return time.Duration(gaps[len(gaps)/2])
-}
-
 // ftZeroDelta decodes a move_entity_pos body (id + three shorts + flags)
 // and reports whether the delta is exactly zero.
 func ftZeroDelta(raw []byte) bool {
@@ -262,33 +238,20 @@ func ftAbsolutePos(raw []byte) (float64, float64, float64, bool) {
 	return x, y, z, true
 }
 
-// ftEvent is one spawn or pos-family packet with the wall time it arrived.
-// Arrival time stands in for send time: both legs loop back over the same
-// host, and per-packet jitter (a few ms) is far below the 50ms frame the
-// phase assertions resolve.
-type ftEvent struct {
-	at   time.Time
-	id   int32
-	kind string
-	raw  []byte
-}
-
-// ftCadenceSink keeps the session alive (keepalive, chunk-batch, SyncPos
-// confirm — with no movement echo, so the observer stays where the teleport
-// put it) while timestamping every spawn and pos-family packet.
+// ftCadenceSink keeps the connection alive and records one ordered
+// stream for command replies, play_time updates and entity movement.
+// Confirm teleports without sending any movement.
 type ftCadenceSink struct {
 	mu        sync.Mutex
 	ids       map[int32]int
 	chat      []string
 	total     int
 	err       error
-	events    []ftEvent
 	spawnSeen map[int32]time.Time
 }
 
 func newFtCadenceSink(pr *protocol.Reader, pw *protocol.Writer) *ftCadenceSink {
 	s := &ftCadenceSink{ids: map[int32]int{}, spawnSeen: map[int32]time.Time{}}
-	posIDs := server.LatestVersion().IDs
 	go func() {
 		for {
 			p, err := pr.ReadPacket()
@@ -304,31 +267,11 @@ func newFtCadenceSink(pr *protocol.Reader, pw *protocol.Writer) *ftCadenceSink {
 			if len(p.Data) < 4096 {
 				s.chat = append(s.chat, fmt.Sprintf("%#x:%s", p.ID, string(p.Data)))
 			}
-			switch p.ID {
-			case server.IDPlaySpawnEntity:
-				r := protocol.NewPacketReader(p.Data)
-				id, a := r.VarInt()
-				if a == nil {
-					s.events = append(s.events, ftEvent{time.Now(), id, "spawn", append([]byte(nil), p.Data...)})
+			if p.ID == server.IDPlaySpawnEntity {
+				if id, err := protocol.NewPacketReader(p.Data).VarInt(); err == nil {
 					if _, seen := s.spawnSeen[id]; !seen {
 						s.spawnSeen[id] = time.Now()
 					}
-				}
-			case posIDs.PlayMoveEntityPos, posIDs.PlayMoveEntityPosRot,
-				posIDs.PlayEntityTeleportCB, posIDs.PlayMoveEntityRot:
-				r := protocol.NewPacketReader(p.Data)
-				id, a := r.VarInt()
-				if a == nil {
-					kind := "movepos"
-					switch p.ID {
-					case posIDs.PlayMoveEntityPosRot:
-						kind = "moveposrot"
-					case posIDs.PlayEntityTeleportCB:
-						kind = "absolute"
-					case posIDs.PlayMoveEntityRot:
-						kind = "moverot"
-					}
-					s.events = append(s.events, ftEvent{time.Now(), id, kind, append([]byte(nil), p.Data...)})
 				}
 			}
 			s.mu.Unlock()
@@ -358,21 +301,13 @@ func newFtCadenceSink(pr *protocol.Reader, pw *protocol.Writer) *ftCadenceSink {
 	return s
 }
 
-// snapshot returns the recorded packets in arrival order without clearing,
-// so a poll can rescan without consuming what a later window still needs.
-func (s *ftCadenceSink) snapshot() []ftEvent {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]ftEvent(nil), s.events...)
-}
-
 func (s *ftCadenceSink) spawnTime(id int32) time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.spawnSeen[id]
 }
 
-// take hands the chat log to marker waits.
+// take returns all pending packet records in order.
 func (s *ftCadenceSink) take() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

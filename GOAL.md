@@ -908,6 +908,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestRiderShiftWireParity` checks taps, held dismounts, position
       and support updates on stationary boats, minecarts and pigs.
       Both viewers must have the same vehicle and passenger before input.
+      `TestStationaryRiderTrackerCadenceParity` checks consecutive play-time
+      scores through a full boat correction and rider dismount. It checks
+      the seat lists, silent ride and return to each body's 60-tick updates.
       `TestMinecartRiderKickParity` checks both viewers across a powered
       activator exit and a second rider's forward input and release on
       unpowered track, including frozen and stepped travel.
@@ -36635,3 +36638,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCrossDimensionTeleportCommandParity` retains both rotation checks, the relative sync and mounted detachment. `TestWaypointDimensionParity` requires one nearby spawn across arrival and the first accepted movement, allowing just the observed additional Nether ordering. `TestChangeGameModeAudienceParity` keeps the mode bytes and audience checks for all 42 actions.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test changes only. The timing of early Nether pairing relative to chunk availability remains under investigation. A destination-column receipt does not check the full window.
+
+## Slice — stationary rider and boat movement on the player clock (2026-12-26)
+
+- **Measured** Arrival-time estimates missed individual vanilla updates by up to 19.45 frames in an isolated run. A single stream of scores and packets showed the boat pairing on frame 19, settling on 22 and correcting on 1225. The passenger had no body movement between the two passenger lists. Go paired on 14, settled on 17 and corrected on 1220. Both clocks continued across the dismount.
+- **Implemented** Use the rider's successive displayed play-time scores for both entities. Parse actual summon, teleport and mount replies and both complete seat lists. Remove the timing fit and redundant movement log. Allow one minute for a mounted transfer command after a cold Nether column exceeded the ten-second command deadline.
+- **Pinned** `TestStationaryRiderTrackerCadenceParity` requires every grounded zero delta through at least 21 intervals, the two boat absolutes at ages 3 and 1206, a verified teleport before mounting, 1200 occupied frames, the dismount point and the rider's original interval after dismount. `TestMountedVehicleCrossDimensionCommandParity` still requires all three syncs, a completed destination batch, Player Loaded, a ride-preserving movement and the replacement boat with its original UUID.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. No runtime change. Vanilla reported two dismount positions at the same location, first airborne and then grounded. Go reported one grounded position followed by an airborne periodic flag. These ground transitions need a separate comparison.
