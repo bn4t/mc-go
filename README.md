@@ -74,6 +74,10 @@ With the locator bar enabled, the joining player sees nearby positions,
 more distant chunks and bearings for players over 332 blocks away.
 Waypoints appear before the opening inventory. Leaving clears the marker
 before the profile disappears, including while the world is frozen.
+`/waypoint modify` refreshes an existing marker immediately. Hex colors
+accept three or six digits. Resetting the color restores the team color
+when present. Switching `locator_bar` off clears the markers, and switching
+it back on shows each player's current position and icon.
 The team display name, prefix and suffix accept styled chat components. Command
 storage also survives native world saves and restarts by namespace. Custom
 bossbars retain their settings and assigned players across native restarts.

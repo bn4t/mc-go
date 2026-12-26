@@ -43,6 +43,26 @@ func TestWaypointWithdrawal(t *testing.T) {
 	})
 }
 
+func TestWaypointHex(t *testing.T) {
+	for input, want := range map[string]string{
+		"123": "#112233", "1A5": "#11AA55", "000": "#000000",
+		"aa44f5": "#AA44F5", "-1CCFF": "#FFCCFF", "00-2CC": "#00FECC", "9900-1": "#9900FF", "+1CCFF": "#01CCFF",
+	} {
+		got, bad := waypointHex(input)
+		if bad != nil || got != want {
+			t.Errorf("hex %q got %q with error %t, want %q", input, got, bad != nil, want)
+		}
+	}
+	for input, offset := range map[string]int{
+		"#123456": 0, "1122": 4, "g1f": 3, "001Z11": 6, "123@": 3, "00FF_k": 6, "-a0": 3, "--00ff": 6,
+	} {
+		value, bad := waypointHex(input)
+		if value != "" || bad == nil || bad.fail == nil || bad.fail.token != 5 || bad.fail.off != offset {
+			t.Errorf("hex %q got %q, want rejection at token 5 offset %d", input, value, offset)
+		}
+	}
+}
+
 func TestWaypointBearing(t *testing.T) {
 	for _, row := range []struct {
 		x, z float64

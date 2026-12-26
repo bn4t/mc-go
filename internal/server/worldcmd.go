@@ -766,23 +766,34 @@ func (s *Server) runWaypoint(player string, args []string) reply {
 			}
 			switch args[3] {
 			case "reset":
-				setWaypointColor(target, "")
+				if len(args) > 4 {
+					return errToken("command.unknown.argument", 5)
+				}
+				s.editWaypoint(target, false, "")
 				return opsEchoReply(translatable("commands.waypoint.modify.color.reset"))
 			case "hex":
 				if len(args) < 5 {
 					return errTokenEnd("command.unknown.command", 5)
 				}
-				hex := args[4]
-				col := "#" + strings.ToUpper(hex)
-				setWaypointColor(target, col)
+				col, bad := waypointHex(args[4])
+				if bad != nil {
+					return *bad
+				}
+				if len(args) > 5 {
+					return errToken("command.unknown.argument", 6)
+				}
+				s.editWaypoint(target, false, col)
 				return opsEchoReply(translatable("commands.waypoint.modify.color",
-					component{color: col, text: col}))
+					component{color: col, text: col[1:]}))
 			default:
 				c := args[3]
 				if !chatColorNames[c] {
 					return errTokenEnd("argument.color.invalid", 4, c)
 				}
-				setWaypointColor(target, c)
+				if len(args) > 4 {
+					return errToken("command.unknown.argument", 5)
+				}
+				s.editWaypoint(target, false, c)
 				return opsEchoReply(translatable("commands.waypoint.modify.color",
 					component{color: c, text: c}))
 			}
@@ -792,13 +803,31 @@ func (s *Server) runWaypoint(player string, args []string) reply {
 			}
 			switch args[3] {
 			case "reset":
-				setWaypointStyle(target, "")
+				if len(args) > 4 {
+					return errToken("command.unknown.argument", 5)
+				}
+				s.editWaypoint(target, true, "")
 				return opsEchoReply(translatable("commands.waypoint.modify.style"))
 			case "set":
 				if len(args) < 5 {
 					return errTokenEnd("command.unknown.command", 5)
 				}
-				setWaypointStyle(target, args[4])
+				raw := args[4]
+				n := reslocRead(raw)
+				style, ok := reslocID(raw[:n])
+				if !ok {
+					return errToken("argument.id.invalid", 5)
+				}
+				if n < len(raw) {
+					return errTokenOff("command.expected.separator", 5, n)
+				}
+				if len(args) > 5 {
+					return errToken("command.unknown.argument", 6)
+				}
+				if strings.HasPrefix(style, ":") {
+					style = "minecraft" + style
+				}
+				s.editWaypoint(target, true, style)
 				return opsEchoReply(translatable("commands.waypoint.modify.style"))
 			}
 			return errToken("command.unknown.argument", 4)
@@ -806,6 +835,43 @@ func (s *Server) runWaypoint(player string, args []string) reply {
 		return errToken("command.unknown.argument", 3)
 	}
 	return errToken("command.unknown.argument", 1)
+}
+
+// waypointHex reads three single digits or three two-character fields.
+// A short field expands to two identical nibbles. Each long field
+// accepts a sign, with only the low byte used in the final color.
+func waypointHex(token string) (string, *reply) {
+	n := 0
+	for n < len(token) && nbtUnquotedKey(token[n:n+1]) {
+		n++
+	}
+	if n != 3 && n != 6 {
+		bad := errTokenOff("argument.hexcolor.invalid", 5, n, token[:n])
+		return "", &bad
+	}
+	width := n / 3
+	var rgb uint32
+	for start := 0; start < n; start += width {
+		part := token[start : start+width]
+		v, err := strconv.ParseInt(part, 16, 16)
+		if err != nil {
+			at := 0
+			if part[0] == '-' || part[0] == '+' || len(part) == 2 && strings.IndexByte("0123456789abcdefABCDEF", part[0]) >= 0 {
+				at++
+			}
+			bad := errTokenOff("command.exception", 5, n, fmt.Sprintf("Error at index %d in: %q", at, part))
+			return "", &bad
+		}
+		if width == 1 {
+			v *= 17
+		}
+		rgb = rgb<<8 | uint32(byte(v))
+	}
+	if n < len(token) {
+		bad := errTokenOff("command.expected.separator", 5, n)
+		return "", &bad
+	}
+	return fmt.Sprintf("#%06X", rgb), nil
 }
 
 // chatColorNames is the named-color argument set (the 16 chat colors).
@@ -817,26 +883,24 @@ var chatColorNames = map[string]bool{
 	"reset": true,
 }
 
-// setWaypointColor writes the entity's waypoint color field. A player's
-// waypoint is its session entity; a mob's lives on the Entity.
-func setWaypointColor(t *dataEntity, color string) {
-	if t.sess != nil {
-		if e, ok := t.sess.server.entities.GetPtr(t.sess.entityID.Load()); ok {
-			e.WaypointColor = color
-		}
+// An explicit icon edit removes the old marker before sending its
+// replacement, even if the requested value is unchanged. Team updates
+// use a single replacement packet instead.
+func (s *Server) editWaypoint(target *dataEntity, style bool, value string) {
+	e := target.mob
+	if p := target.sess; p != nil {
+		e, _ = s.entities.GetPtr(p.entityID.Load())
+	}
+	if e == nil {
 		return
 	}
-	t.mob.WaypointColor = color
-}
-
-func setWaypointStyle(t *dataEntity, style string) {
-	if t.sess != nil {
-		if e, ok := t.sess.server.entities.GetPtr(t.sess.entityID.Load()); ok {
-			e.WaypointStyle = style
-		}
-		return
+	s.wpRetireSource(e.ID)
+	if style {
+		e.WaypointStyle = value
+	} else {
+		e.WaypointColor = value
 	}
-	t.mob.WaypointStyle = style
+	s.wpRemakeConnections(e)
 }
 
 // waypointEntryComponent is the decorated waypoint label list carries:

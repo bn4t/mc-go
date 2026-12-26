@@ -330,7 +330,29 @@ func (s *Server) wpRemakeTeam(t *team) {
 
 // wpLocatorBar is isLocatorBarEnabledFor — the receiver's gamerule flag.
 func (s *Server) wpLocatorBar(r *Session) bool {
-	return s.gameRules["minecraft:locator_bar"] == "true"
+	return s.gameRuleBool("minecraft:locator_bar")
+}
+
+// The rule transition owns these notifications. A frozen level may
+// never run a waypoint tick between disabling and enabling the bar.
+func (s *Server) wpToggleBar(enabled bool) {
+	s.sessions.Range(func(_, value any) bool {
+		r := value.(*Session)
+		if r.state.Load() != StatePlay || !r.active.Load() {
+			return true
+		}
+		if enabled {
+			s.waypointUpdatePlayer(r)
+		} else {
+			r.wpMu.Lock()
+			for _, c := range r.wpConns {
+				s.wpSend(r, wpEncodeOp(1, c))
+			}
+			clear(r.wpConns)
+			r.wpMu.Unlock()
+		}
+		return true
+	})
 }
 
 // wpIconFor is locatorBarIcon.cloneAndAssignStyle: the /waypoint-modify

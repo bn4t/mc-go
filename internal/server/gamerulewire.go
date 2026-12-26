@@ -71,14 +71,19 @@ func (s *Server) applyWireGameRule(key, input string) (string, bool) {
 	}
 	s.rulesMu.Unlock()
 	if valid {
-		s.sendGameRuleNotifications(key, value)
+		s.sendGameRuleNotifications(key, value, current != value)
 	}
 	return value, valid
 }
 
-func (s *Server) sendGameRuleNotifications(key, value string) {
+func (s *Server) sendGameRuleNotifications(key, value string, changed bool) {
 	var event byte
 	switch key {
+	case "minecraft:locator_bar":
+		if changed {
+			s.wpToggleBar(value == "true")
+		}
+		return
 	case "minecraft:advance_time":
 		s.worldClockRuleChanged()
 		return
