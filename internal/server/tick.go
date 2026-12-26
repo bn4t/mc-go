@@ -888,6 +888,12 @@ func (s *Server) tickPlayerStatsAndHealth(sess *Session, advanceDeath bool) {
 			}
 		}
 	}
+	if sess.wpRestoreSource {
+		sess.wpRestoreSource = false
+		if e, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+			s.wpMoveSource(e, nil)
+		}
+	}
 	// One Set Health per tick, after every mutator ran, carrying the
 	// end-of-tick health/food/saturation.
 	s.flushHealth(sess)

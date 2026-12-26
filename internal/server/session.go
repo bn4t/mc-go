@@ -110,6 +110,8 @@ type Session struct {
 	// receiver).
 	wpMu    sync.Mutex
 	wpConns map[int32]*wpConn
+	// The player frame restores the accepted position after the stat updates.
+	wpRestoreSource bool // simulation owner
 	// tags holds the player's scoreboard labels for selectors and saves.
 	tagMu sync.Mutex
 	tags  []string

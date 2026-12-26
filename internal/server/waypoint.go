@@ -114,7 +114,7 @@ func (s *Server) waypointUpdatePlayer(r *Session) {
 	defer r.wpMu.Unlock()
 	// Existing connections.
 	for srcID, conn := range r.wpConns {
-		src := s.wpResolve(srcID)
+		src := s.wpResolve(srcID, r)
 		if !src.alive {
 			// untrackWaypoint: connection drop + UNTRACK.
 			s.wpSend(r, wpEncodeOp(1, conn))
@@ -125,21 +125,76 @@ func (s *Server) waypointUpdatePlayer(r *Session) {
 	}
 	// Transmitters not yet connected.
 	for _, src := range s.wpTransmitters(r) {
-		if _, ok := r.wpConns[src.id]; !ok {
-			s.wpCreateConnection(r, src)
-		}
+		s.wpCreateConnection(r, src)
 	}
 }
 
-// wpTransmitters lists the transmitting sources in the receiver's
-// dimension: living entities with waypoint_transmit_range > 0.
+// Command teleports and accepted movements reach the locator bar
+// even when the level is frozen. Each receiver has its own connection
+// type and remembers the last value sent for that source.
+func (s *Server) waypointPlayerMoved(p *Session) {
+	if p.ver.Protocol != ProtocolVersion || !p.active.Load() || !s.wpLocatorBar(p) {
+		return
+	}
+	e, ok := s.entities.GetPtr(p.entityID.Load())
+	if !ok {
+		return
+	}
+
+	s.wpMoveSource(e, nil)
+	if s.mobAttr(e, "player", "waypoint_receive_range", 0) > 0 {
+		s.waypointUpdatePlayer(p)
+	}
+}
+
+// Movement temporarily changes the source seen by observers. The
+// accepted client position remains the basis of the next frame.
+func (s *Server) wpMoveSource(e *Entity, at *[3]float64) {
+	src := s.wpSourceOf(e, nil)
+	if src.transmit <= 0 {
+		return
+	}
+	if at != nil {
+		src.setPos(*at)
+	}
+	s.sessions.Range(func(_, v any) bool {
+		r := v.(*Session)
+		if r.entityID.Load() == e.ID || !r.active.Load() || r.state.Load() != StatePlay || r.dimName() != e.Dim {
+			return true
+		}
+		forViewer := src
+		if len(e.Passengers) > 0 {
+			forViewer.passenger = s.wpSourceOf(e, r).passenger
+		}
+		r.wpMu.Lock()
+		if c := r.wpConns[e.ID]; c != nil {
+			s.wpUpdateConnection(r, forViewer, c)
+		} else {
+			s.wpCreateConnection(r, forViewer)
+		}
+		r.wpMu.Unlock()
+		return true
+	})
+}
+
+func (src *wpSource) setPos(pos [3]float64) {
+	src.pos = pos
+	src.blockPos = [3]int32{int32(math.Floor(pos[0])), int32(math.Floor(pos[1])), int32(math.Floor(pos[2]))}
+	src.chunk = [2]int32{src.blockPos[0] >> 4, src.blockPos[2] >> 4}
+}
+
+// wpTransmitters lists potential new connections while the receiver's
+// table is locked. The simulation owner reads live bodies.
 func (s *Server) wpTransmitters(r *Session) []wpSource {
 	dim := r.dimName()
 	var out []wpSource
-	all := s.entities.All()
-	for i := range all {
-		e := &all[i]
-		if e.Dim != dim {
+	for _, e := range s.entities.Live() {
+		if e.Dim != dim || e.ID == r.entityID.Load() || r.wpConns[e.ID] != nil {
+			continue
+		}
+		// Player sources have a default range. Ordinary mobs only
+		// become candidates when their transmit attribute is changed.
+		if e.Type != EntityTypePlayer && e.AttrBase["waypoint_transmit_range"] <= 0 && len(e.AttrMods["waypoint_transmit_range"]) == 0 {
 			continue
 		}
 		src := s.wpSourceOf(e, r)
@@ -151,12 +206,12 @@ func (s *Server) wpTransmitters(r *Session) []wpSource {
 }
 
 // wpResolve snapshots the connection source keyed by entity id.
-func (s *Server) wpResolve(srcID int32) wpSource {
+func (s *Server) wpResolve(srcID int32, r *Session) wpSource {
 	e, ok := s.entities.GetPtr(srcID)
 	if !ok {
 		return wpSource{id: srcID}
 	}
-	return s.wpSourceOf(e, nil)
+	return s.wpSourceOf(e, r)
 }
 
 // wpSourceOf builds the wpSource snapshot for an entity record; live
@@ -171,7 +226,7 @@ func (s *Server) wpSourceOf(e *Entity, receiver *Session) wpSource {
 	}
 	kn, _ := EntityTypeName(e.Type)
 	src.transmit = s.mobAttr(e, kn, "waypoint_transmit_range", 0)
-	if ps := s.sessionByEntityID(e.ID); ps != nil {
+	if ps := e.javaPlayer; ps != nil {
 		x, y, z, _, _, _ := ps.Pos()
 		src.pos = [3]float64{x, y, z}
 		src.spectator = ps.mode() == GameModeSpectator
@@ -183,13 +238,8 @@ func (s *Server) wpSourceOf(e *Entity, receiver *Session) wpSource {
 	} else {
 		src.pos = [3]float64{e.X, e.Y, e.Z}
 	}
-	src.blockPos = [3]int32{
-		int32(math.Floor(src.pos[0])),
-		int32(math.Floor(src.pos[1])),
-		int32(math.Floor(src.pos[2])),
-	}
-	src.chunk = [2]int32{src.blockPos[0] >> 4, src.blockPos[2] >> 4}
-	if receiver != nil {
+	src.setPos(src.pos)
+	if receiver != nil && len(e.Passengers) > 0 {
 		reID := receiver.entityID.Load()
 		// hasIndirectPassenger: the receiver rides somewhere inside the
 		// source's passenger tree.
@@ -224,7 +274,7 @@ func wpDistance(src wpSource, rx, ry, rz float64) float64 {
 
 // wpIgnore is WaypointTransmitter.doesSourceIgnoreReceiver.
 func (s *Server) wpIgnore(src wpSource, r *Session, rx, ry, rz float64) bool {
-	if r.gameMode == 3 {
+	if r.mode() == GameModeSpectator {
 		return false
 	}
 	if src.spectator || src.passenger {

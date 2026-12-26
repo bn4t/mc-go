@@ -78,6 +78,10 @@ before the profile disappears, including while the world is frozen.
 accept three or six digits. Resetting the color restores the team color
 when present. Switching `locator_bar` off clears the markers, and switching
 it back on shows each player's current position and icon.
+Walking and teleporting also update the marker while the world is frozen.
+A small move can keep the previous marker type for another block or
+chunk. For an airborne player, the bar can show the downward movement
+and return to the last position reported by the client in the same tick.
 The team display name, prefix and suffix accept styled chat components. Command
 storage also survives native world saves and restarts by namespace. Custom
 bossbars retain their settings and assigned players across native restarts.

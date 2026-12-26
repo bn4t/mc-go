@@ -63,6 +63,56 @@ func TestWaypointHex(t *testing.T) {
 	}
 }
 
+func TestWaypointMovementFrames(t *testing.T) {
+	s := simulationTestServer(t)
+	source := entityViewer(t, s, 776, "Marker")
+	viewer := entityViewer(t, s, 776, "Compass")
+	s.simulationAction(func() {
+		for _, p := range []*Session{source, viewer} {
+			p.active.Store(true)
+			e, _ := s.entities.GetPtr(p.entityID.Load())
+			e.javaPlayer = p
+			e.Living = false // as in admission
+		}
+		id := source.entityID.Load()
+		e, _ := s.entities.GetPtr(id)
+		check := func(op byte, x, y, z int32) {
+			t.Helper()
+			pkts := entityPackets(t, viewer)
+			if len(pkts) != 1 || pkts[0].id != viewer.ids().PlayWaypoint || len(pkts[0].data) == 0 || pkts[0].data[0] != op {
+				t.Fatalf("want waypoint operation %d, got %v", op, pkts)
+			}
+			if c := viewer.wpConns[id]; c == nil || c.kind != wpKindVec3i || c.lastPos != ([3]int32{x, y, z}) {
+				t.Fatalf("source marker %+v, want %d %d %d", c, x, y, z)
+			}
+		}
+		s.waypointUpdatePlayer(viewer)
+		check(0, 0, -60, 0)
+		source.setPos(-.01, -60, .5, 0, 0, true)
+		s.waypointPlayerMoved(source)
+		check(2, -1, -60, 0)
+		source.setPos(-.9, -60, .1, 0, 0, true)
+		s.waypointPlayerMoved(source)
+		if got := entityPackets(t, viewer); len(got) != 0 {
+			t.Fatalf("same block %v", got)
+		}
+		source.setPos(1.5, -59, .1, 0, 0, false)
+		s.waypointPlayerMoved(source)
+		check(0, 1, -59, 0)
+		s.wpMoveSource(e, &[3]float64{1.5, -59.08, .1})
+		check(2, 1, -60, 0)
+		if _, y, _, _, _, _ := source.Pos(); y != -59 {
+			t.Fatalf("sample moved player to %g", y)
+		}
+		s.wpMoveSource(e, nil)
+		check(2, 1, -59, 0)
+		s.waypointUpdatePlayer(viewer)
+		if got := entityPackets(t, viewer); len(got) != 0 {
+			t.Fatalf("repeated on next tick %v", got)
+		}
+	})
+}
+
 func TestWaypointBearing(t *testing.T) {
 	for _, row := range []struct {
 		x, z float64

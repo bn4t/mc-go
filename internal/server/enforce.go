@@ -138,6 +138,7 @@ func (s *Server) teleportPlayerRecordWithSyncOwned(p *playerRecord, pose, syncPo
 	// not leave the client floating over unloaded columns until its
 	// next movement packet arrives.
 	if sess := p.java; sess != nil {
+		s.waypointPlayerMoved(sess)
 		s.flushTeleportDestinationChanges(sess, pose)
 		cx, cz := chunkCenterAt(pose.X, pose.Z)
 		windowErr := s.sendWindow(sess, cx, cz)

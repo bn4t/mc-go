@@ -583,6 +583,10 @@ func (s *Server) advanceJavaTravelMotionOwned(sess *Session, e *Entity, effectFr
 		} else if moveY != 0 {
 			clippedY = s.clipPlayerVerticalMove(sess, x, y, z, moveY)
 		}
+		if clippedY != 0 && sess.ver.Protocol == ProtocolVersion && sess.active.Load() && s.wpLocatorBar(sess) {
+			s.wpMoveSource(e, &[3]float64{x, y + clippedY, z})
+			sess.wpRestoreSource = true
+		}
 		contactY += min(clippedY, 0)
 		contact := s.playerStuckBlocks(sess, [3]float64{x, y, z}, [3]float64{x, contactY, z})
 		// Powder only sticks when the move ends with the feet in it.
