@@ -242,6 +242,9 @@ A tagged living summon clamps numeric health to its loaded maximum,
 including when the tag omits the attribute list. Nonnumeric health
 uses the maximum. Zero health removes the entity from ordinary
 selectors while its saved data is still available by runtime ID.
+At one health, the client gets the initial health update after the
+spawn bundle. If every metadata field is at its default, the bundle
+has no separate metadata packet.
 Modern attributes and permanent modifiers
 also apply to the measured scale and health consumers. Class-specific
 loading remains partial. The bare summon equipment comparison checks

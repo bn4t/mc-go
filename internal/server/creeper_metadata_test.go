@@ -19,9 +19,6 @@ func TestCreeperMetadataDefaultsAndIgnition(t *testing.T) {
 		}
 	}
 	e := NewManager().Spawn(&Entity{Type: typ, Living: true, Health: 1})
-	if got := encodeLivingMetadataDirty(e, nil); len(got) != 0 {
-		t.Fatalf("native-default creeper has dirty metadata: %x", got)
-	}
 	p := entityProfile(t, 775)
 	check := func(label string, items, want []byte) {
 		t.Helper()
@@ -34,6 +31,13 @@ func TestCreeperMetadataDefaultsAndIgnition(t *testing.T) {
 		if _, err := p.projectMetadata776(typ, b.Bytes()); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// One is the defined health. Pairing omits it, but the change
+	// during construction is still due on the first tracker flush.
+	check("pairing", encodeLivingMetadata(e, nil), []byte{255})
+	check("first health", encodeLivingMetadataDirty(e, nil), []byte{9, 3, 0x3f, 0x80, 0, 0, 255})
+	if got := encodeLivingMetadataDirty(e, nil); len(got) != 0 {
+		t.Fatalf("unchanged creeper has dirty metadata: %x", got)
 	}
 	e.Ignited = true
 	check("ignition", encodeLivingMetadataDirty(e, nil), []byte{18, 8, 1, 255})

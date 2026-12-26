@@ -2390,7 +2390,9 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 	if !gravityPacked {
 		meta = withEntityBaseMetadata(meta, e, false)
 	}
-	if meta != nil {
+	// An empty initial list has only its terminator. Skip that
+	// packet without consuming the tracker's first dirty values.
+	if len(meta) > 1 {
 		var mb protocol.Buffer
 		mb.VarInt(e.ID)
 		mb.Raw(meta)

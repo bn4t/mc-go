@@ -1413,6 +1413,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestSummonHealthBoundsParity` checks the initial and edited health
   of 30 entity types. `TestSummonHealthCodecParity` checks 22 typed
   inputs, runtime ID queries, live selectors and 44 metadata packets.
+  `TestInitialHealthPacketParity` checks 14 one-health spawns and two
+  creeper controls inside and after the spawn bundle.
   `TestDedicatedFillTerrainLifetimeParity` checks temporary FULL access for a
   fill's cold interior, including a filter that matches nothing.
   `TestDedicatedEmptyPausedFillTerrainParity` checks the same coverage during
@@ -36860,3 +36862,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSummonEquipmentParity` checks 40 piglins, 48 drowned, 30 zombies, 60 pillagers and 10 skeletons on each server. It includes seven population checks, piglin baby and zombie left-handed flags, weapon counts, armor classes and patrol banners.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes a test fixture only. The earlier counts alone cannot establish the cause of either short sample. Random frequencies can differ between runs.
+
+## Slice — Empty pairing metadata on one-health entities (2026-12-26)
+
+- **Measured** The full internal run after `0e7e26fd` flagged a new health value on the first tracker flush in `TestCreeperMetadataDefaultsAndIgnition`. On the official server a one-health creeper had no metadata inside its spawn bundle, then sent index 9 with 1.0. Go also sent an empty list inside the bundle. The same extra terminator appeared on 13 more tested kinds.
+- **Implemented** Suppress the empty metadata packet during pairing. Preserve the pending first health update and all nonempty pairing lists. The creeper unit test now requires the exact initial health, then silence before ignition.
+- **Pinned** `TestInitialHealthPacketParity` records the add, spawn bundle delimiters and metadata by runtime ID. It checks every metadata body across 14 one-health summons, a two-health creeper and a one-health creeper with gravity disabled. `TestCreeperMetadataDefaultsAndIgnition` retains the ignition, fuse and projection checks.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. An initial test expected an attribute packet for every creeper. Both servers omitted untouched attributes, so the test now uses the actual bundle boundary. The health cases use frozen summons. A separate bat test is needed for the resting flag.
