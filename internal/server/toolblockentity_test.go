@@ -15,7 +15,7 @@ func TestToolBlockEntityLiveIdentity(t *testing.T) {
 		t.Fatal("missing chest setup")
 	}
 	original.openers = 5
-	s.setToolTransformBlock(d, pos, world.BlockStateMust("waxed_copper_chest"))
+	s.setBlockPreservingEntity(d, pos, world.BlockStateMust("waxed_copper_chest"))
 	if live := s.peekChest(d, pos); live != original || live.openers != 5 || live.slots[0].Count != 7 || d.beNames[pos] != "Cargo" || d.beLocks[pos]["items"] != "minecraft:stick" {
 		t.Fatal("transform replaced or altered live chest storage")
 	}
@@ -28,7 +28,7 @@ func TestToolBlockEntityLiveIdentity(t *testing.T) {
 	if statue == nil {
 		t.Fatal("missing statue setup")
 	}
-	s.setToolTransformBlock(d, pos, world.BlockStateMust("waxed_copper_golem_statue"))
+	s.setBlockPreservingEntity(d, pos, world.BlockStateMust("waxed_copper_golem_statue"))
 	if d.genericBE[pos] != statue {
 		t.Fatal("transform replaced live generic entity")
 	}

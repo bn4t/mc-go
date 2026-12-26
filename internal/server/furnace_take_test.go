@@ -33,6 +33,7 @@ func TestFurnaceTakeRecipeCraftedCriterion(t *testing.T) {
 	s.setBlockAndBroadcast("RecipeSmelter", pos, block)
 	f := s.furnaceAt(sess.dimension(), pos)
 	f.slots[furnaceInput] = ItemStack{ID: world.ItemIDs["sand"], Count: 2}
+	f.refreshCookTotal()
 	f.slots[furnaceFuel] = ItemStack{ID: world.ItemIDs["coal"], Count: 1}
 	for tick := 0; tick < 2*int(furnaceCookTicks)+2; tick++ {
 		s.furnaceTickStep()

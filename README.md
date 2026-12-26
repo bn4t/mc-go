@@ -661,6 +661,10 @@ only part of a stack merges, excess ingredients can drop at the player.
 Furnaces, blast furnaces and smokers accept single, repeated and maximum
 recipe requests. Changing recipes returns the old input and output, leaves
 the fuel in place and refreshes cooking progress for everyone watching.
+The three blocks honor saved timers, cool by two ticks when heat runs out
+without a refill, and light up on ignition. Lava leaves a bucket. A wet
+sponge can fill the bucket when it dries. A result with different components
+blocks cooking even when the item type matches.
 With no ingredients, the player grid and furnace show a ghost for each
 unlocked display. An empty crafting table previews crafting displays only.
 The furnace output test checks XP, the smelting unlock and the crafted

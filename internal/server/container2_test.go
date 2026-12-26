@@ -731,6 +731,7 @@ func TestBlastFurnaceAndSmokerSmelt(t *testing.T) {
 			t.Fatalf("%s menu = %d, want %d", tc.block, f.kind, tc.menu)
 		}
 		f.slots[furnaceInput] = ItemStack{ID: world.ItemIDs[tc.input], Count: 1}
+		f.refreshCookTotal()
 		f.slots[furnaceFuel] = ItemStack{ID: world.ItemIDs["coal"], Count: 1}
 
 		for i := int32(0); i < f.cookTicks; i++ {

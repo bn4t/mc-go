@@ -572,7 +572,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       Two-entry captures also cover the local positions used by the teleport
       and per-viewer projection tests.
       `TestHopperTransferParity` covers transfer, hopper and furnace
-      sided rules and the smoker and blast furnace fuel rate. The furnace
+      sided rules and the smoker and blast furnace fuel rate.
+      `TestFurnaceCycleParity` and `TestFurnaceLimitsParity` cover live heat,
+      cooling, completion, output capacity and container remainders. The furnace
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
       recipe id each counts it under, are compared against the real
@@ -37937,3 +37939,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestStationInteractionStatsParity` checks 27 blocks in Survival, Creative and Spectator. `TestStationRefusalStatsParity` checks 15 lock targets and seven overhead controls. `TestStationStatOrderParity` checks 14 opens and nine denials including complete score bodies. Each test starts with a chest and an unchanged statistics request.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover block menus. Actions that do not open a menu, including adding food to a campfire, have separate statistic triggers.
+
+## Slice — furnace heat, saved progress and completion (2026-12-26)
+
+- **Measured** Paired block state and block entity queries matched on all 52 initial setups. Of 156 single-tick observations, 131 disagreed. The official server decremented heat before refilling, changed the lit state only on heat transitions and finished when the incremented progress equaled the stored total. A cold furnace without input or fuel lost two ticks of positive progress, bounded by the saved total. Different result components blocked a batch.
+- **Implemented** Tick all three variants from their live fields. Keep the block entity, lock, name and facing through heat changes. A completed batch records its recipe and selects its duration for the next one. Return lava buckets, fill empty buckets on sponge completion and recognize the measured bamboo and dried kelp block durations. Direct unit setups now initialize the input timer as a normal slot write does.
+- **Pinned** `TestFurnaceCycleParity` and `TestFurnaceLimitsParity` compare 208 setup and tick rows, including inconsistent lit states, signed timers, custom components, full stacks, bucket changes and recipe counts. `TestFurnaceHeatTransitions` and `TestFurnaceCoolingAndRemainders` verify storage identity, ignition and extinction, and exact inventories.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Wire and live block observations. Fuel registry coverage, viewer deltas and progress changes on slot writes are separate checks.

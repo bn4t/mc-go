@@ -14,6 +14,7 @@ func TestFurnaceSmelts(t *testing.T) {
 	s.setBlockAndBroadcast("x", pos, furnace)
 	f := s.furnaceAt(s.dims[dimOverworld], pos)
 	f.slots[furnaceInput] = ItemStack{ID: world.ItemIDs["sand"], Count: 1}
+	f.refreshCookTotal()
 	f.slots[furnaceFuel] = ItemStack{ID: world.ItemIDs["coal"], Count: 1}
 
 	for i := 0; i < furnaceCookTicks+2; i++ {

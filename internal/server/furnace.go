@@ -1,6 +1,7 @@
 package server
 
 import (
+	"strconv"
 	"sync"
 
 	"mc-go/internal/data"
@@ -160,12 +161,14 @@ func furnaceAccepts(f *furnaceData, slot int, it ItemStack) bool {
 
 // fuelTicks is the burn duration of the common fuels.
 var fuelTicks = map[string]int32{
-	"coal":        1600,
-	"charcoal":    1600,
-	"oak_planks":  300,
-	"stick":       100,
-	"oak_log":     300,
-	"lava_bucket": 20000,
+	"coal":             1600,
+	"charcoal":         1600,
+	"oak_planks":       300,
+	"stick":            100,
+	"oak_log":          300,
+	"lava_bucket":      20000,
+	"bamboo":           50,
+	"dried_kelp_block": 4001,
 }
 
 // burnTicks is how long a fuel burns in this block. The smoker and the
@@ -350,42 +353,84 @@ func (f *furnaceData) refreshCookTotal() {
 	f.cookTotal = recipe.cookTicks
 }
 
-// smeltable reports whether the furnace's input can smelt and the
-// output has room. The recipe is this block's own recipe type, so a
-// smoker given sand has nothing to cook and a blast furnace given beef
-// has none either, though both are smelting recipes.
-func smeltable(f *furnaceData) (input ItemStack, recipe cookRecipe, result int32, ok bool) {
-	input = f.slots[furnaceInput]
+// advanceCooking mutates one furnace. The bool reports an inventory
+// change, independent of progress or the block's lit state.
+func (f *furnaceData) advanceCooking() bool {
+	if f.burn > 0 {
+		f.burn--
+	}
+	input, fuel := &f.slots[furnaceInput], &f.slots[furnaceFuel]
+	if f.burn <= 0 && (input.Empty() || fuel.Empty()) {
+		if f.cook > 0 {
+			f.cook = min(f.cookTotal, max(0, f.cook-2))
+		}
+		return false
+	}
 	if input.Empty() {
-		return ItemStack{}, cookRecipe{}, 0, false
+		f.cook = 0
+		return false
 	}
-	itemName, ok := itemNameOf(input.ID)
-	if !ok {
-		return ItemStack{}, cookRecipe{}, 0, false
+	// A present input with no matching recipe holds its timer. A
+	// blocked result on a matching recipe resets progress instead.
+	name, _ := world.ItemName(input.ID)
+	recipe, found := cookFor(f.kind, name)
+	if !found {
+		return false
 	}
-	recipe, ok = cookFor(f.kind, itemName)
-	if !ok {
-		return ItemStack{}, cookRecipe{}, 0, false
+	result, found := world.ItemID(recipe.result)
+	product := ItemStack{ID: result, Count: 1}
+	out := &f.slots[furnaceOutput]
+	if !found || (!out.Empty() && (!out.Stackable(product) || out.Count >= out.stackLimit())) {
+		f.cook = 0
+		return false
 	}
-	outID, ok := world.ItemID(recipe.result)
-	if !ok {
-		return ItemStack{}, cookRecipe{}, 0, false
+	refill := f.burn <= 0
+	if refill {
+		fuelName, _ := world.ItemName(fuel.ID)
+		f.burn = f.burnTicks(fuelTicks[fuelName])
+		f.burnTotal = f.burn
+		if f.burn <= 0 {
+			f.cook = 0
+			return false
+		}
+		if rem, ok := craftRemainderOf(fuel.ID); ok {
+			*fuel = rem
+		} else {
+			removeOne(fuel)
+		}
 	}
-	out := f.slots[furnaceOutput]
-	if !out.Empty() && (out.ID != outID || out.Count >= maxStack) {
-		return ItemStack{}, cookRecipe{}, 0, false
+	// Saved timers can differ from the recipe duration. The next
+	// batch picks up the live duration when this one finishes.
+	f.cook++
+	if f.cook != f.cookTotal {
+		return refill
 	}
-	return input, recipe, outID, true
+	f.cook, f.cookTotal = 0, recipe.cookTicks
+	if name == "wet_sponge" && itemNamed(*fuel, "bucket") {
+		*fuel = ItemStack{ID: world.ItemIDs["water_bucket"], Count: 1}
+	}
+	removeOne(input)
+	if out.Empty() {
+		*out = product
+	} else {
+		out.Count++
+	}
+	if recipe.id != "" {
+		if f.used == nil {
+			f.used = map[string]int32{}
+		}
+		f.used[recipe.id]++
+	}
+	return true
+}
+
+func (f *furnaceData) properties() [4]int32 {
+	return [4]int32{f.burn, f.burnTotal, f.cook, f.cookTotal}
 }
 
 // itemNameOf resolves an item id back to its registry name.
 func itemNameOf(id int32) (string, bool) {
-	for name, v := range world.ItemIDs {
-		if v == id {
-			return name, true
-		}
-	}
-	return "", false
+	return world.ItemName(id)
 }
 
 // furnaceTickStep advances every furnace one tick, in every dimension.
@@ -411,68 +456,23 @@ func (s *Server) furnaceTickStep() {
 // change.
 func (s *Server) furnaceTick(d *dimension, pos world.Pos, f *furnaceData) {
 	d.furnaces.mu.Lock()
-	_, recipe, result, canSmelt := smeltable(f)
-	changed := false
-	slotsDirty := false
-	if f.burn > 0 {
-		f.burn--
-		changed = true
-	}
-	if f.burn == 0 && canSmelt {
-		if fuelID := f.slots[furnaceFuel]; !fuelID.Empty() {
-			if name, ok := itemNameOf(fuelID.ID); ok {
-				if ticks, ok := fuelTicks[name]; ok {
-					ticks = f.burnTicks(ticks)
-					f.slots[furnaceFuel].Count--
-					if f.slots[furnaceFuel].Count <= 0 {
-						f.slots[furnaceFuel] = ItemStack{}
-					}
-					f.burn, f.burnTotal = ticks, ticks
-					changed = true
-					slotsDirty = true
-				}
-			}
-		}
-	}
-	// The recipe carries the time: the block's own type default where
-	// the pack leaves cookingtime unset, which is every bundled recipe.
-	cookTicks := recipe.cookTicks
-	if cookTicks <= 0 {
-		cookTicks = furnaceCookTicks
-	}
-	if canSmelt && f.burn > 0 {
-		f.cook++
-		if f.cook >= cookTicks {
-			f.cook = 0
-			if recipe.id != "" {
-				if f.used == nil {
-					f.used = map[string]int32{}
-				}
-				f.used[recipe.id]++
-			}
-			f.slots[furnaceInput].Count--
-			if f.slots[furnaceInput].Count <= 0 {
-				f.slots[furnaceInput] = ItemStack{}
-			}
-			if f.slots[furnaceOutput].Empty() {
-				f.slots[furnaceOutput] = ItemStack{ID: result, Count: 1}
-			} else {
-				f.slots[furnaceOutput].Count++
-			}
-			slotsDirty = true
-		}
-		changed = true
-	} else if f.cook != 0 {
-		f.cook = 0
-		changed = true
-	}
-	props := [4]int32{f.burn, f.burnTotal, f.cook, f.cookTotal}
+	before := f.properties()
+	slotsDirty := f.advanceCooking()
+	props := f.properties()
 	slots := f.slots
 	d.furnaces.mu.Unlock()
+	if (before[0] > 0) != (props[0] > 0) {
+		old := d.w.GetBlock(pos)
+		if isFurnaceBlock(old) {
+			if next, ok := world.WithProperty(old, "lit", strconv.FormatBool(props[0] > 0)); ok && next != old {
+				s.setBlockPreservingEntity(d, pos, next)
+			}
+		}
+	}
 	if slotsDirty {
 		s.rsContainerChanged(d, pos)
 	}
-	if !changed {
+	if !slotsDirty && before == props {
 		return
 	}
 	s.sessions.Range(func(_, v any) bool {

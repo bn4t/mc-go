@@ -55,7 +55,7 @@ func (s *Server) useToolOnBlock(sess *Session, d *dimension, pos world.Pos, face
 					return false
 				}
 				s.broadcastLevelEvent(d.name, 1009, pos, 0)
-				s.setToolTransformBlock(d, pos, next)
+				s.setBlockPreservingEntity(d, pos, next)
 				s.emitGameEvent(d, "block_change", float64(pos.X)+.5, float64(pos.Y)+.5, float64(pos.Z)+.5, sess, name)
 				s.wearSlot(sess, slot, 1)
 				sess.addItemStat(statUsed, held.ID, 1)
@@ -98,7 +98,7 @@ func (s *Server) useToolOnBlock(sess *Session, d *dimension, pos world.Pos, face
 			s.playSoundSrc(d.name, float64(pos.X)+.5, float64(pos.Y)+.5, float64(pos.Z)+.5, id, 4, 1, 1, sess)
 		}
 	}
-	s.setToolTransformBlock(d, pos, next)
+	s.setBlockPreservingEntity(d, pos, next)
 	s.emitGameEvent(d, "block_change", float64(pos.X)+.5, float64(pos.Y)+.5, float64(pos.Z)+.5, sess, target)
 	if event != 0 {
 		s.broadcastLevelEventExcept(d.name, event, pos, 0, sess)

@@ -8,9 +8,9 @@ func compatibleBlockEntityTypes(old, next world.Block) bool {
 	return hasOld && hasNext && a.name == b.name
 }
 
-// Tool state changes preserve a valid live block entity during callbacks.
+// Same-entity block state changes preserve a valid live block entity during callbacks.
 // Command replacement retains its separate storage-retirement policy.
-func (s *Server) setToolTransformBlock(d *dimension, pos world.Pos, next world.Block) {
+func (s *Server) setBlockPreservingEntity(d *dimension, pos world.Pos, next world.Block) {
 	old := d.w.GetBlock(pos)
 	preserve := compatibleBlockEntityTypes(old, next)
 	s.setSilentBlockWithEntityPolicy(d, pos, next, false, true, preserve)
