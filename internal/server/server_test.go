@@ -586,6 +586,59 @@ func readMovementChunkBatchStart(t *testing.T, next func() (protocol.Packet, err
 	}
 }
 
+// Read the actual opening window before walking out of it. A pause
+// after the roster can precede the advancement tree or the first batch.
+// Only columns delivered to this session are eligible for a forget.
+func initialMovementWindow(t *testing.T, s *Server, pr *protocol.Reader, pw *protocol.Writer, name string) func() (protocol.Packet, error) {
+	t.Helper()
+	confirmSpawnTeleport(t, pr, pw)
+	drainJoinBurst(t, pr)
+	if _, err := waitPacket(t, pr, IDPlayUpdateAdvance); err != nil {
+		t.Fatal(err)
+	}
+	next := movementPackets(pr, pw)
+	expect := func(id int32) protocol.Packet {
+		t.Helper()
+		p, err := next()
+		if err != nil || p.ID != id {
+			t.Fatalf("opening packet %#x, want %#x, error %v", p.ID, id, err)
+		}
+		return p
+	}
+	expect(IDPlaySetHealth)
+	expect(IDPlaySetExperience)
+	seen := map[[2]int32]bool{}
+	batch := func(size int) {
+		t.Helper()
+		readMovementChunkBatchStart(t, next)
+		for range size {
+			p := expect(IDPlayChunkData)
+			r := protocol.NewPacketReader(p.Data)
+			x, a := r.Int()
+			z, b := r.Int()
+			key := [2]int32{x, z}
+			if a != nil || b != nil || x < -3 || x > 3 || z < -3 || z > 3 || seen[key] {
+				t.Fatalf("bad opening column %v or duplicate at %d", key, len(seen))
+			}
+			seen[key] = true
+		}
+		end := expect(IDPlayChunkBatchDone)
+		if !bytes.Equal(end.Data, protocol.AppendVarInt(nil, int32(size))) {
+			t.Fatalf("opening batch end %x, want %d", end.Data, size)
+		}
+	}
+	batch(9)
+	expect(IDPlayUpdateAttributes)
+	var ack protocol.Buffer
+	ack.Float(maxChunkBatch)
+	if err := pw.WritePacket(IDPlayChunkBatchRecvSB, ack.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	tickMovementChunks(t, s, name)
+	batch(40)
+	return next
+}
+
 // Pipe-backed sessions have no connection tick loop. Advance one send tick
 // after the async movement window is committed and has columns to stream.
 func tickMovementChunks(t *testing.T, s *Server, name string) {
@@ -595,7 +648,7 @@ func tickMovementChunks(t *testing.T, s *Server, name string) {
 			var ready bool
 			s.simulationAction(func() {
 				session.sentMu.Lock()
-				ready = session.livePreparation == nil && len(session.pending) != 0
+				ready = session.desiredChunkRate > 0 && session.livePreparation == nil && len(session.pending) != 0
 				session.sentMu.Unlock()
 				if ready {
 					s.chunkTickStep()
@@ -615,10 +668,7 @@ func TestMovementUpdatesPos(t *testing.T) {
 	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := joinPlay(t, s, "Mover")
 	defer c.Close()
-	confirmSpawnTeleport(t, pr, pw)
-	drainJoinBurst(t, pr)
-	finishJoin(t, s, pr, pw)
-	next := movementPackets(pr, pw)
+	next := initialMovementWindow(t, s, pr, pw, "Mover")
 	sendPosRot(t, pw, 10.5, 66, -3.25, 90, 0, true)
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -822,10 +872,7 @@ func TestChunkStreamingOnMove(t *testing.T) {
 	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := joinPlay(t, s, "Walker")
 	defer c.Close()
-	confirmSpawnTeleport(t, pr, pw)
-	drainJoinBurst(t, pr)
-	finishJoin(t, s, pr, pw)
-	next := movementPackets(pr, pw)
+	next := initialMovementWindow(t, s, pr, pw, "Walker")
 	// Walk east into chunk (2,0): the window is centered there now, so
 	// the columns the old window around (0,0) did not cover stream as
 	// chunk+light pairs. Both windows come from the same rule, so the

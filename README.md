@@ -2718,6 +2718,9 @@ the next movement packet. The measured windows contain 49 columns at distance 2,
 unmodified client also verified
 1,873 columns at distance 22 before and after two teleports. Individual packet
 order, cold resends and simulation at unusual settings remain under test.
+The scripted movement tests read all 49 opening column coordinates at
+distance 2 before moving. They acknowledge the first nine and check the
+next 40 against the remaining positions in the window.
 The protocol 776 writer waits for each batch's columns before sending its
 opening marker. It combines frames in a 64 KiB buffer while retaining the
 client's requested rate, compression settings and queue limits.

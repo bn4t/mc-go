@@ -298,10 +298,7 @@ func TestForgetChunkOnFarMove(t *testing.T) {
 	s.gameRules["minecraft:respawn_radius"] = "0"
 	c, pr, pw := joinPlay(t, s, "Walker")
 	defer c.Close()
-	confirmSpawnTeleport(t, pr, pw)
-	drainJoinBurst(t, pr)
-	finishJoin(t, s, pr, pw)
-	next := movementPackets(pr, pw)
+	next := initialMovementWindow(t, s, pr, pw, "Walker")
 
 	// Jump from chunk (0,0) to chunk (10,0): the columns of the window
 	// around the new column that the old window did not hold stream as
