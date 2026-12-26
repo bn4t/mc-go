@@ -460,6 +460,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       deopped creative player and rotation from the offhand.
       TestBlockEntityPiggybackParity verifies the exact order and contents
       of three separate block updates and the sign data packet.
+      `TestSectionChangeOrderParity` checks 19 complete section update
+      bodies. `TestMixedSectionChangesParity` checks ordered sections,
+      final-state batching, signed coordinates and three recipients.
       `TestHopperTransferParity` covers transfer, hopper and furnace
       sided rules and the smoker and blast furnace fuel rate. The furnace
       family's recipe sets are the data pack's own, and what each of the
@@ -36263,3 +36266,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGlideWaterContactParity` checks 16 positions and materials, both directions of water replacement within a single player frame, nine movement and teleport cases and exact ladder flag bodies. `TestGlideSampledWater` isolates side overlap and retained contact through block edits.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers deployment and the observed ladder transition. It leaves other climbing and fluid movement cases open.
+
+## Slice — section update order and final states (2026-12-26)
+
+- **Measured** The old ascending local sort disagreed with 16 of 19 captured section bodies. The jar placed zero first and traversed the other packed X/Z/Y positions in open table order. Table growth changed that order at 25 and 49 entries. In a negative chunk the jar published sections −3, −2 and −1 in order, then the single change at section 0. A position changed back to air still appeared once.
+- **Implemented** Accumulate each section in a distinct-position table with measured expansion and iteration order. Preserve colliding entries when an immediate block update removes a single coordinate. Emit sections from low to high within each column and read final states at flush.
+- **Pinned** `TestSectionChangeOrderParity` checks every state, coordinate, count and complete body digest from two entries to 4,096. `TestMixedSectionChangesParity` groups writes in four functions and checks owner, nearby and distant streams. Unit tests cover all local positions, a wrapping collision cluster, duplicate writes and selective removal.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Section Blocks Update is checked for protocol 776. The inventory now has 171 checked entries and 85 partial. Different columns may be delivered in either order.

@@ -469,7 +469,7 @@ type Server struct {
 	// block_update, several ride section_blocks_update, with the state
 	// read at flush time. dirtyMu guards it.
 	dirtyMu     sync.Mutex
-	dirtyBlocks map[blockSectionKey]map[uint16]bool
+	dirtyBlocks map[blockSectionKey]*sectionChanges
 	// blockEvents is Level.blockEvent's queue — piston moves fire at
 	// the tail of the tick (ServerLevel.tickBlockEvents).
 	blockEvents []rsBlockEvent
@@ -551,7 +551,7 @@ func New(addr string) *Server {
 		ticks:              newTickScheduler(),
 		rng:                newRandState(0x5DEECE66D),
 		randColumns:        map[randColumnKey][]uint8{},
-		dirtyBlocks:        map[blockSectionKey]map[uint16]bool{},
+		dirtyBlocks:        map[blockSectionKey]*sectionChanges{},
 		dirtyBEs:           map[dirtyBEKey]bool{},
 	}
 	if s.ViewDistance == 0 {

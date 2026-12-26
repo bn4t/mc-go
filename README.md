@@ -1478,6 +1478,11 @@ same block still uses the time since the start. Reducing reach can
 prevent a cancel or finish from taking effect. Moving the border past
 a block after digging starts still allows an in-range finish.
 
+Within each chunk, the server sends changed sections from the bottom up.
+Repeated writes in one tick report the final state of each changed block.
+A section with one changed position uses a single block update. Larger
+batches preserve the entry order observed in 26.2, up to all 4,096 positions.
+
 Mining speed accounts for the block break speed attribute, Haste,
 Conduit Power and Mining Fatigue. A tool that speeds up mining also
 benefits from the mining efficiency attribute and Efficiency enchantment.

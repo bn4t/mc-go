@@ -171,7 +171,7 @@ func (s *Server) flushTeleportDestinationChanges(sess *Session, pose player.Pose
 		for z := floor(pose.Z - half + epsilon); z <= floor(pose.Z+half-epsilon); z++ {
 			for y := minY; y <= maxY; y++ {
 				section, local := blockChangeSlot(d, world.Pos{X: x, Y: y, Z: z})
-				if s.dirtyBlocks[section][local] {
+				if s.dirtyBlocks[section].has(local) {
 					if columns == nil {
 						columns = make(map[[2]int]bool)
 					}

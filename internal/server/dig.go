@@ -48,9 +48,9 @@ func (s *Server) broadcastBlockState(d *dimension, pos world.Pos, blk world.Bloc
 	key, lp := blockChangeSlot(d, pos)
 	s.dirtyMu.Lock()
 	if s.dirtyBlocks[key] == nil {
-		s.dirtyBlocks[key] = map[uint16]bool{}
+		s.dirtyBlocks[key] = &sectionChanges{}
 	}
-	s.dirtyBlocks[key][lp] = true
+	s.dirtyBlocks[key].add(lp)
 	s.dirtyMu.Unlock()
 }
 
@@ -79,12 +79,9 @@ func (s *Server) flushBlockStateAt(d *dimension, pos world.Pos) {
 	key, local := blockChangeSlot(d, pos)
 	s.dirtyMu.Lock()
 	section := s.dirtyBlocks[key]
-	dirty := section[local]
-	if dirty {
-		delete(section, local)
-		if len(section) == 0 {
-			delete(s.dirtyBlocks, key)
-		}
+	dirty := section.remove(local)
+	if dirty && section.count == 0 {
+		delete(s.dirtyBlocks, key)
 	}
 	s.dirtyMu.Unlock()
 	if dirty {
@@ -110,9 +107,9 @@ func (s *Server) flushBlockChanges(dim *dimension, columns map[[2]int]bool) {
 	s.dirtyMu.Lock()
 	dirty := s.dirtyBlocks
 	if dim == nil {
-		s.dirtyBlocks = map[blockSectionKey]map[uint16]bool{}
+		s.dirtyBlocks = map[blockSectionKey]*sectionChanges{}
 	} else {
-		dirty = map[blockSectionKey]map[uint16]bool{}
+		dirty = map[blockSectionKey]*sectionChanges{}
 		for key, set := range s.dirtyBlocks {
 			if key.dim == dim.name && columns[[2]int{key.x, key.z}] {
 				dirty[key] = set
@@ -121,16 +118,35 @@ func (s *Server) flushBlockChanges(dim *dimension, columns map[[2]int]bool) {
 		}
 	}
 	s.dirtyMu.Unlock()
-	for key, set := range dirty {
+
+	// Publish each column from its lowest changed section up, including
+	// singleton sections. Columns themselves can arrive in either order.
+	keys := make([]blockSectionKey, 0, len(dirty))
+	for key := range dirty {
+		keys = append(keys, key)
+	}
+	if len(keys) > 1 {
+		sort.Slice(keys, func(i, j int) bool {
+			a, b := keys[i], keys[j]
+			if a.dim != b.dim {
+				return a.dim < b.dim
+			}
+			if a.x != b.x {
+				return a.x < b.x
+			}
+			if a.z != b.z {
+				return a.z < b.z
+			}
+			return a.y < b.y
+		})
+	}
+	for _, key := range keys {
+		set := dirty[key]
 		d := s.dims[key.dim]
 		if d == nil {
 			continue
 		}
-		locals := make([]uint16, 0, len(set))
-		for lp := range set {
-			locals = append(locals, lp)
-		}
-		sort.Slice(locals, func(i, j int) bool { return locals[i] < locals[j] })
+		locals := set.positions()
 		cx, cz := key.x, key.z
 		if len(locals) == 1 {
 			lp := locals[0]
