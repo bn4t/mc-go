@@ -320,6 +320,7 @@ type Entity struct {
 	// default 30), SwellDir is ±1 (metadata idx 16), Powered doubles
 	// explosionRadius in explodeCreeper (NBT powered), Ignited is the
 	// flint/NBT fuse-light that forces swellDir +1.
+	creeper    *creeperPursuit
 	Swell      int32
 	SwellDir   int32
 	MaxSwell   int32

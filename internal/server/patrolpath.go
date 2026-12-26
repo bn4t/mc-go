@@ -92,7 +92,7 @@ func patrolRoute(start, goal world.Pos, reach float32, stand func(world.Pos) boo
 	return nil
 }
 
-func (s *Server) patrolGroundRoute(e *Entity, w *world.World, goal world.Pos) []world.Pos {
+func (s *Server) groundRoute(e *Entity, w *world.World, goal world.Pos) []world.Pos {
 	start := world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y + .5)), Z: int(math.Floor(e.Z))}
 	name, _ := EntityTypeName(e.Type)
 	reach := float32(sanitizeAttributeValue("follow_range", s.mobAttr(e, name, "follow_range", 16)))
@@ -155,23 +155,32 @@ func (s *Server) patrolPitch(e *Entity) {
 // step after a grounded zero-vertical-speed start. A completed path
 // coasts until the next goal decision.
 func (s *Server) followPatrolPath(e *Entity, w *world.World) {
-	if len(e.patrolPath) > 0 {
-		p := e.patrolPath[0]
+	scale := .7
+	if e.PatrolLeader && s.clock.count >= e.patrolWait {
+		scale = .595
+	}
+	e.patrolPath = s.walkGroundPath(e, w, e.patrolPath, scale)
+}
+
+// Move toward the next cell center. Forward input uses the same
+// attribute and turn limit for patrols and melee navigation.
+func (s *Server) walkGroundPath(e *Entity, w *world.World, path []world.Pos, scale float64) []world.Pos {
+	if len(path) > 0 {
+		p := path[0]
 		width := float32(entityBBDims(e)[0])
 		tolerance := width / 2
 		if width <= .75 {
 			tolerance = .75 - width/2
 		}
 		if math.Abs(e.X-float64(p.X)-.5) < float64(tolerance) && math.Abs(e.Z-float64(p.Z)-.5) < float64(tolerance) && math.Abs(e.Y-float64(p.Y)) < 1 {
-			e.patrolPath = e.patrolPath[1:]
+			path = path[1:]
 		}
 	}
-	if len(e.patrolPath) == 0 {
-		e.patrolPath = nil
+	if len(path) == 0 {
 		s.mobTravelStep(e, w, 0)
-		return
+		return nil
 	}
-	dest := e.patrolPath[0]
+	dest := path[0]
 	dx, dz := float64(dest.X)+.5-e.X, float64(dest.Z)+.5-e.Z
 	target := float32(commandFacingRadians(dz, dx)*float64(commandDegreesPerRadian)) - 90
 	delta := float32(math.Mod(float64(target-e.Yaw), 360))
@@ -188,10 +197,7 @@ func (s *Server) followPatrolPath(e *Entity, w *world.World) {
 	}
 	e.HeadYaw = e.Yaw
 	name, _ := EntityTypeName(e.Type)
-	scale := .7
-	if e.PatrolLeader && s.clock.count >= e.patrolWait {
-		scale = .595
-	}
 	speed := float64(float32(scale * sanitizeAttributeValue("movement_speed", s.mobAttr(e, name, "movement_speed", .25))))
 	s.mobTravelInput(e, w, speed, speed, 0, true)
+	return path
 }

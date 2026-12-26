@@ -265,14 +265,14 @@ func (s *Server) mobPatrolStep(e *Entity, d *dimension, w *world.World) bool {
 	// route even if a leader shares a new destination in the meantime.
 	waypoint := s.patrolWaypoint(e, d)
 	if e.Grounded {
-		e.patrolPath = s.patrolGroundRoute(e, w, waypoint)
+		e.patrolPath = s.groundRoute(e, w, waypoint)
 	}
 	if len(e.patrolPath) == 0 {
 		e.patrolWait = s.clock.count + 200
 		if e.Grounded {
 			alt := world.Pos{X: int(math.Floor(e.X)) + rand.Intn(16) - 8, Z: int(math.Floor(e.Z)) + rand.Intn(16) - 8}
 			_, _, alt.Y = s.spawnColumnHeights(d, alt.X, alt.Z)
-			e.patrolPath = s.patrolGroundRoute(e, w, alt)
+			e.patrolPath = s.groundRoute(e, w, alt)
 		}
 	} else if e.PatrolLeader {
 		for _, o := range party {

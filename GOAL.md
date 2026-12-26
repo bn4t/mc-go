@@ -509,6 +509,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       metadata-flag controls.
       `TestCreeperSwellParity` checks a six-block approach and blast,
       then arming and defusing on an 18-block escape.
+      `TestCreeperApproachParity` compares 155 world ticks on five
+      level routes and a wall that interrupts the fuse.
+      `TestCreeperFuseBoundaryParity` checks both sides of the
+      three and seven block thresholds.
       `TestMobFallAttributesParity` checks suspended zombies before release
       and their health after landing on stone, hay and honey.
       `TestMobLandingParticlesParity` checks 45 bodies, including particles
@@ -36955,3 +36959,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCubeDamageVoiceParity` checks the saved size, the hit, the surviving target twelve ticks later and the kill. It asserts packet ID, sound, category, coordinates and volume for each result. Separate locations and disabled entity cramming keep earlier offspring from killing a later target. `TestCubeVoiceBySize` checks the table across eight sizes per species.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This comparison excludes random pitch, jump and landing sounds and sulfur block interactions.
+
+## Slice — Creeper pursuit, braking and fuse boundaries (2026-12-26)
+
+- **Measured** The official server set mob flags to 4 before the approach. On the first arming tick it cleared those flags and sent direction 1 together. It preserved horizontal momentum and briefly retained pitch. With a stationary target six blocks away and an aligned start, a westbound creeper traveled 0.0625 on its first tick, armed on tick 24 and stopped at X 5.3380864856969685. A stone wall reversed the direction and removing the wall restored it. A stationary creeper did not arm at three blocks and stayed armed at seven. Moving the player one millionth of a block across either boundary changed the direction. Factual selector checks established the alternating cadence, one in five search chance and twenty tick path retry interval.
+- **Implemented** Use the same level ground route and per-cell steering for pursuit and patrol, preserving the patrol speed scales. Track the player and route in memory, check eye visibility and release control on the transition to swelling. Apply drag to the remaining velocity.
+- **Pinned** `TestCreeperApproachParity` waits for acquisition before releasing movement. It compares position, velocity and rotation each world tick through the stops on two axis paths, a diagonal and two speed changes. The five arming ticks are 24, 24, 44, 18 and 5. It also checks the wall and the wire order of the changes. `TestCreeperFuseBoundaryParity` verifies four distances and `TestCreeperNavigation` covers the slide and target loss. `TestCreeperSwellParity` exercises a live blast and an escape.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The runs align the selector phase after random target acquisition. Pursuit on slopes, longer obstructions, moving targets, idle behavior and the precise final location after an uncontrolled escape remain open.
