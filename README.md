@@ -126,7 +126,9 @@ each change to online members in that order. A hidden bar keeps its
 settings until it becomes visible again.
 A Wither's purple bar follows each viewer's tracking range and dimension.
 Its title reflects name changes immediately. With AI enabled its progress
-follows health on the next entity tick.
+follows health on the next entity tick. The two-viewer test waits for the
+destination chunk and completed batch in each dimension before
+checking the returning viewer's bar.
 A native world starts with a saved random sequence file. Named `/random`
 draws mark it for saving. A reset changes the live generator or defaults
 immediately. A save includes the reset only if a draw from any named

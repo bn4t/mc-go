@@ -25,10 +25,10 @@ func TestWitherBossBarParity(t *testing.T) {
 	defer tg.cleanup()
 	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
 		t.Run(host.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 210*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 300*time.Second)
 			defer cancel()
 			q := compactSaveOpen(t, ctx, host.addr, 776, actor)
-			d := &combatClock{t: t, peer: q}
+			d := &combatClock{t: t, peer: q, receiptTimeout: 45 * time.Second}
 			d.freezeAt(3, 2.5, -60, 8.5, map[[2]int32]bool{{0, 0}: true})
 			d.command("difficulty normal", "")
 			d.command("scoreboard objectives add bossTime minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
@@ -57,10 +57,49 @@ func TestWitherBossBarParity(t *testing.T) {
 					d.advance(ticks)
 				}
 				read := func() []conformance.Packet {
-					return capturePlayCommand(t, p, "help", 0x09, 0x00, server.IDPlayRespawn, server.IDPlaySpawnEntity, server.IDPlayRemoveEntity)
+					return capturePlayCommandWithin(t, p, "help", 45*time.Second, 0x09, 0x00, server.IDPlayRespawn, server.IDPlaySpawnEntity, server.IDPlayRemoveEntity, server.IDPlayChunkData, server.IDPlayChunkBatchDone, server.IDPlaySyncPos)
 				}
 				peer := read()
 				if strings.HasPrefix(cmd, "execute in ") {
+					// The observer needs the destination column before the server
+					// can pair its entities. Continue capturing both perspectives
+					// across the teleport and the corresponding chunk batch.
+					var respawn, synced, column, complete bool
+					observe := func(batch []conformance.Packet) {
+						for _, packet := range batch {
+							switch packet.ID {
+							case server.IDPlayRespawn:
+								respawn = true
+							case server.IDPlaySyncPos:
+								synced = respawn
+							case server.IDPlayChunkData:
+								r := protocol.NewPacketReader(packet.Data)
+								x, errX := r.Int()
+								z, errZ := r.Int()
+								if errX != nil || errZ != nil {
+									t.Fatal("short destination chunk")
+								}
+								if respawn && x == 0 && z == 0 {
+									column = true
+								}
+							case server.IDPlayChunkBatchDone:
+								if column {
+									complete = true
+								}
+							}
+						}
+					}
+					observe(peer)
+					deadline := time.Now().Add(45 * time.Second)
+					for !synced || !complete {
+						if time.Now().After(deadline) {
+							t.Fatalf("%s respawn %t sync %t column %t batch %t", cmd, respawn, synced, column, complete)
+						}
+						next := read()
+						observe(next)
+						peer = append(peer, next...)
+					}
+					t.Logf("%s destination column and completed batch, %d frames", cmd, len(peer))
 					sendChatWirePacket(t, p, server.IDPlayPlayerLoadedSB, nil)
 				}
 				if cmd == "tp "+observer+" 9 -60 8" || strings.HasPrefix(cmd, "execute in minecraft:overworld ") {
