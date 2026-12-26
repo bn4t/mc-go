@@ -82,13 +82,13 @@ func (s *Server) crafterSetTriggered(d *dimension, pos world.Pos, v bool) {
 	if c == nil {
 		return
 	}
-	d.containers.mu.Lock()
-	c.triggered = v
-	d.containers.mu.Unlock()
 	val := int32(0)
 	if v {
 		val = 1
 	}
+	d.containers.mu.Lock()
+	c.triggered = val
+	d.containers.mu.Unlock()
 	s.broadcastContainerProp(c, 9, val)
 }
 
@@ -436,7 +436,7 @@ func frontData(d *dimension, pos world.Pos) int32 {
 // crafting_ticks_remaining, the disabled_slots IntArray of disabled
 // indices, and the triggered int — CrafterBlockEntity.saveAdditional's
 // own fields (all unconditional).
-func crafterNBTExtra(extra map[string]any, disabled uint16, triggered bool, craftingTicks int32) {
+func crafterNBTExtra(extra map[string]any, disabled uint16, triggered, craftingTicks int32) {
 	extra["crafting_ticks_remaining"] = craftingTicks
 	dis := []int32{}
 	for i := 0; i < 9; i++ {
@@ -445,11 +445,7 @@ func crafterNBTExtra(extra map[string]any, disabled uint16, triggered bool, craf
 		}
 	}
 	extra["disabled_slots"] = dis
-	tv := int32(0)
-	if triggered {
-		tv = 1
-	}
-	extra["triggered"] = tv
+	extra["triggered"] = triggered
 }
 
 // crafterHasContainer is HopperBlockEntity.getContainerAt's found

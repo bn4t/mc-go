@@ -434,7 +434,7 @@ type containerData struct {
 	// craftingTicks the CRAFTING-state's 6-tick lifetime
 	// (CrafterBlockEntity.craftingTicksRemaining).
 	disabled      uint16
-	triggered     bool
+	triggered     int32
 	craftTicks    int32
 	craftingTicks int32
 	// anvilCost is the anvil's current level cost (Container Property
@@ -687,11 +687,7 @@ func (s *Server) sendCrafterProperties(sess *Session, w *openWindow) {
 	for i := 0; i < 9; i++ {
 		s.sendContainerProperty(sess, w.id, int16(i), int32((disabled>>uint(i))&1))
 	}
-	value := int32(0)
-	if triggered {
-		value = 1
-	}
-	s.sendContainerProperty(sess, w.id, 9, value)
+	s.sendContainerProperty(sess, w.id, 9, triggered)
 }
 
 // sendContainerMenuContent syncs a whole generic container menu.

@@ -974,36 +974,37 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 		}
 		d.containers.mu.Lock()
 		clear(c.slots)
-		itemsInto(be["Items"], c.slots)
 		s.restoreContainerFields(d, pos, be)
-		if bt, ok := nbtNumber(be["BrewTime"]); ok {
-			c.brewTime = int32(bt)
+		c.lootTable, c.lootSeed = "", 0
+		if c.spec.menu != menuBrewingStand {
+			if table, ok := be["LootTable"].(string); ok && table != "" {
+				c.lootTable, _ = jigsawIdentifier(table)
+				c.lootSeed, _ = nbtNumber(be["LootTableSeed"])
+			}
 		}
-		if fu, ok := nbtNumber(be["Fuel"]); ok {
-			c.fuel = int32(fu)
+		if c.lootTable == "" {
+			itemsInto(be["Items"], c.slots)
 		}
-		if ds, ok := nbtNumber(be["disabled_slots"]); ok {
-			c.disabled = uint16(ds)
-		} else if arr, ok := be["disabled_slots"].([]int32); ok {
-			// vanilla writes disabled_slots as an IntArray of indices.
-			for _, i := range arr {
-				if i >= 0 && i < 9 {
+		switch c.spec.menu {
+		case menuBrewingStand:
+			c.brewTime = int32(int16(nbtNumberOr(be["BrewTime"], 0)))
+			c.fuel = int32(int8(nbtNumberOr(be["Fuel"], 0)))
+			c.brewed = 0
+			if c.brewTime > 0 {
+				c.brewed = c.slots[brewIngredient].ID
+			}
+		case menuCrafter3x3:
+			// Only empty slots in the saved int array can be disabled.
+			// A new compound replaces the old lock bitmap and both counters.
+			c.disabled = 0
+			indices, _ := be["disabled_slots"].([]int32)
+			for _, i := range indices {
+				if i >= 0 && i < 9 && c.slots[i].Empty() {
 					c.disabled |= 1 << uint(i)
 				}
 			}
-		}
-		if tr, ok := nbtNumber(be["triggered"]); ok {
-			c.triggered = tr != 0
-		}
-		if ct, ok := nbtNumber(be["crafting_ticks_remaining"]); ok {
-			c.craftingTicks = int32(ct)
-		}
-		c.lootTable, c.lootSeed = "", 0
-		if lt, ok := be["LootTable"].(string); ok && lt != "" {
-			c.lootTable = lt
-			if seed, ok := be["LootTableSeed"].(int64); ok {
-				c.lootSeed = seed
-			}
+			c.triggered = nbtNumberOr(be["triggered"], 0)
+			c.craftingTicks = nbtNumberOr(be["crafting_ticks_remaining"], 0)
 		}
 		d.containers.mu.Unlock()
 	default:

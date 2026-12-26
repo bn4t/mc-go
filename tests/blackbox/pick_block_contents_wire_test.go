@@ -39,6 +39,9 @@ func (p *blockPickProbe) repeat(input string, flag byte, first map[string]any) {
 }
 
 func runTaggedBlockPicks(t *testing.T, player string, inputs []string, flag byte, digest string) {
+	runTaggedBlockSequence(t, false, player, inputs, flag, digest)
+}
+func runTaggedBlockSequence(t *testing.T, reuse bool, player string, inputs []string, flag byte, digest string) {
 	var first []string
 	runEntityReach(t, player, func(m *entityReachProbe) {
 		t := m.t
@@ -46,9 +49,16 @@ func runTaggedBlockPicks(t *testing.T, player string, inputs []string, flag byte
 		h := sha256.New()
 		var rows []string
 		for i, input := range inputs {
-			// Replace any previous block entity, even for consecutive cases
-			// with the same block type and different data.
-			p.prepare("stone")
+			// By default each case starts with a fresh block entity.
+			// Reusing the source tests replacement of previous fields.
+			if !reuse || i == 0 {
+				p.prepare("stone")
+			} else {
+				if err := p.client.Command("clear @s"); err != nil {
+					t.Fatal(err)
+				}
+				p.expectEmptyHand(input)
+			}
 			if err := p.client.Command("setblock 2 -60 0 " + input + " strict"); err != nil {
 				t.Fatal(err)
 			}
@@ -167,4 +177,40 @@ func TestPickLocksAndLootParity(t *testing.T) {
 		`red_shulker_box{lock:{items:"minecraft:stone"},Items:[{Slot:4b,id:"minecraft:stick",count:2}]}`,
 	}
 	runTaggedBlockPicks(t, "PickLocks", inputs, 255, "fc8d4cea8196758cb831a87c4115c82c354269bcdf5dcb8e2df60659f8252dc4")
+}
+
+func TestPickMachineFieldsParity(t *testing.T) {
+	inputs := []string{
+		`brewing_stand{BrewTime:19s,Fuel:8b,CustomName:"Mix"}`,
+		`brewing_stand{BrewTime:-3s,Fuel:-2b}`,
+		`brewing_stand{BrewTime:91000,Fuel:260}`,
+		`brewing_stand{BrewTime:47,Fuel:31,Items:[{Slot:0b,id:"minecraft:glass_bottle",count:1}]}`,
+		`brewing_stand{}`,
+		`brewing_stand{BrewTime:200,Fuel:270,Items:[{Slot:0b,id:"minecraft:iron_ingot",count:3}],LootTable:"demo:foo"}`,
+		`brewing_stand{BrewTime:4.5f,Fuel:19.3f}`,
+		`brewing_stand{CustomName:"Mix",Fuel:8b,BrewTime:19s}`,
+		`comparator{OutputSignal:9}`,
+		`comparator{OutputSignal:45}`,
+		`comparator{OutputSignal:-19}`,
+		`comparator{OutputSignal:77777777}`,
+		`comparator{OutputSignal:3b}`,
+		`comparator{}`,
+		`comparator{OutputSignal:4.99f}`,
+		`crafter{disabled_slots:[I;1,4,7],triggered:1,crafting_ticks_remaining:3,Items:[{Slot:8b,id:"minecraft:iron_ingot",count:2}]}`,
+		`crafter{disabled_slots:[I;2,3,3,-1,4,10,25],triggered:2,crafting_ticks_remaining:-4,Items:[{Slot:2b,id:"minecraft:paper",count:1}]}`,
+		`crafter{disabled_slots:[I;],triggered:1b,crafting_ticks_remaining:100}`,
+		`crafter{disabled_slots:[1,2,4],triggered:-1,crafting_ticks_remaining:1}`,
+		`crafter{disabled_slots:[I;2,4],LootTable:"demo:loot",LootTableSeed:55L}`,
+		`crafter{disabled_slots:[I;1,2,3,4,5,6,7,8],triggered:0,crafting_ticks_remaining:0}`,
+		`crafter{}`,
+		`crafter{disabled_slots:3,triggered:257,crafting_ticks_remaining:41}`,
+		`crafter{disabled_slots:[I;0,1],triggered:4,Items:[{Slot:0b,id:"minecraft:stone",count:1}]}`,
+		`crafter{disabled_slots:[2b,3b],triggered:200}`,
+		`crafter{disabled_slots:[L;1L,2L,3L],triggered:0}`,
+		`crafter{disabled_slots:[0,1,4],triggered:-2147483648}`,
+		`crafter{disabled_slots:[I;2,3],triggered:2,LootTable:"demo:loot",Items:[{Slot:3b,id:"minecraft:paper",count:3}]}`,
+		`crafter{disabled_slots:[I;1,4]}`,
+		`crafter{disabled_slots:[I;1,4],CustomName:"C",LootTable:"demo:trial",LootTableSeed:2L}`,
+	}
+	runTaggedBlockSequence(t, true, "PickSettings", inputs, 255, "5ecf449bf09fa1ab0461ffe655034aec057d10721e899c96bf9afdb64b758725")
 }

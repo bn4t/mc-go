@@ -91,7 +91,7 @@ func defaultPickFields(kind string, state world.Block) map[string]any {
 		return map[string]any{"Levels": int32(0)}
 	case "crafter":
 		fields := map[string]any{}
-		crafterNBTExtra(fields, 0, false, 0)
+		crafterNBTExtra(fields, 0, 0, 0)
 		return fields
 	case "campfire":
 		return map[string]any{"CookingTimes": make([]int32, 4), "CookingTotalTimes": make([]int32, 4)}

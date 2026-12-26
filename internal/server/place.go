@@ -685,7 +685,7 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 				if c := s.containerAt(d, target); c != nil {
 					d.containers.mu.Lock()
 					c.craftTicks = 4
-					c.triggered = true
+					c.triggered = 1
 					d.containers.mu.Unlock()
 				}
 			}

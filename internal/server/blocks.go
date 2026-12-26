@@ -256,9 +256,9 @@ func (s *Server) runSetblock(player string, args []string) reply {
 			}
 		}
 	}
-	if tag != nil && (isFurnaceBlock(blk) || isHopperBlock(blk)) {
-		// Placed furnaces and hoppers load their inventory and counters
-		// through the block-entity codec; the actual block owns its type.
+	machine := isFurnaceBlock(blk) || isHopperBlock(blk) || isBlockNamed(blk, "brewing_stand") || isBlockNamed(blk, "crafter") || isBlockNamed(blk, "comparator")
+	if tag != nil && machine {
+		// Load counters and slots together. The placed block owns its type.
 		be := snbtToValue(tag).(map[string]any)
 		if isHopperBlock(blk) {
 			// Replacing an existing hopper resets an omitted cooldown too.
@@ -296,7 +296,7 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	}
 	// The lectern loaded Book and Page above. Its single menu slot
 	// does not accept the inventory tag of a storage block.
-	if tag != nil && !isBlockNamed(blk, "lectern") {
+	if tag != nil && !machine && !isBlockNamed(blk, "lectern") {
 		if name, ok := tag.vals["CustomName"]; ok {
 			restoreContainerName(d, pos, snbtToValue(name))
 		}

@@ -267,6 +267,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPickLocksAndLootParity` covers 18 more sources.
       `TestCreativeStorageComponentsParity` exercises eight inbound
       lock and loot compounds, including signed long seeds.
+      `TestPickMachineFieldsParity` covers 30 tagged machine edits
+      and repeated picks, including replacement at the same position.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
       including NaN payloads. `TestStructurePacketActionsParity` covers
       all action and mode pairs, placement and corner scans.
@@ -37305,3 +37307,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickLocksAndLootParity` compares 18 source records, first and repeated picks. `TestCreativeStorageComponentsParity` checks eight creative inventory receipts and two measured player ticks without correction. `TestStorageComponentRoundTrip` includes both signed long extremes and item save and reload.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers valid compounds. Further predicate normalization, malformed payloads, hopper loot and restoring all components on placement remain separate work.
+
+## Slice — Machine settings in block edits and creative picks (2026-12-26)
+
+- **Measured** All 15 original brewing stand, comparator and crafter picks differed. A follow-up on the same block showed that a new compound clears omitted settings, narrows brew time and fuel to a short and byte, and keeps signed comparator and crafter values. The crafter accepted an int array of empty slot indices and ignored an ordinary list. Its pending loot displaced the supplied item list.
+- **Implemented** Tagged placements load settings and inventory through the native machine loader. A restored brew keeps its starting ingredient, and crafter menu property 9 and saves carry the signed trigger value. Redstone still writes zero or one.
+- **Pinned** `TestPickMachineFieldsParity` checks 30 edits with first and repeated picks, including an occupied slot, out-of-range indices, mixed numeric widths and pending loot. `TestMachineTagReplacement` compares a restored record. `TestMachineBrewResumesAfterRestore` runs an in-progress brew through completion.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The paired tests freeze world time for the command and pick observations. They do not establish full running-machine or power timing parity.

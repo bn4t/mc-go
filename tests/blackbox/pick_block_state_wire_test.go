@@ -37,6 +37,12 @@ func (p *blockPickProbe) prepare(input string) {
 		}
 	}
 	noteUseCondition(t, p.movingBorderDriver, "if block 2 -60 0 "+strings.Split(input, "{")[0])
+	p.expectEmptyHand(input)
+}
+
+func (p *blockPickProbe) expectEmptyHand(input string) {
+	t := p.t
+	t.Helper()
 	before := p.query(p.client.EntityID, nil)
 	inv, ok := before["Inventory"].(nbt.List)
 	if !ok || len(inv.Items) != 0 || before["SelectedItemSlot"] != int32(0) {
