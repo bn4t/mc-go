@@ -12,30 +12,29 @@ import (
 
 func TestFurnaceOutputAwardsParity(t *testing.T) {
 	names := []string{"FOPV", "FOPM", "FOSV", "FOSM", "FOAV", "FOAM", "FOHV", "FOHM", "FOOV", "FOOM"}
-	tg := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor(names...)}, nil)
+	tg := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "2"}, map[string]string{"ops.json": opsJSONFor(names...)}, nil)
 	defer tg.cleanup()
 	for n, mode := range []int32{0, 1, 6, 2, 40} {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
 			run := func(addr, name string) string {
-				d := newClickDriverOn(t, addr, name, "minecraft:furnace", 14, [][2]string{{"hotbar.0", "minecraft:diamond 1"}}, nil)
+				d := newClickDriverAt(t, addr, name, "minecraft:furnace", 14, [][2]string{{"hotbar.0", "minecraft:diamond 1"}}, nil, true)
+				// A quiet interval after a swap can precede the answer on a
+				// busy server. Keep every packet through a numbered reply sent
+				// after the command or click, including on a frozen tick.
+				d.clickQuery = 1
 				command := func(cmd string) {
 					sendCommand(t, d.pw, cmd)
-					settleUse(t, d.sink, func(packets []usePkt) {
+					d.awaitClickQuery(cmd, func(packets []usePkt) {
 						d.foldPkts(packets)
 						for _, p := range packets {
 							if p.id == server.IDPlaySystemChatCB {
 								t.Logf("%s command %s: %s", name, cmd, chatTextBlackbox(t, p.data))
 							}
 						}
-					}, cmd)
+					})
 				}
 				command("tick freeze")
-				off := 0
-				for _, c := range []byte(name) {
-					off = (off*31 + int(c)) & 15
-				}
-				x := 8 + 32*off
-				command(fmt.Sprintf("forceload add %d 0", x))
+				x := d.stationX
 				command(fmt.Sprintf("item replace block %d -61 0 container.0 with minecraft:diamond_ore 2", x))
 				command(fmt.Sprintf("item replace block %d -61 0 container.1 with minecraft:coal 1", x))
 				command("recipe take @s minecraft:diamond_from_smelting_diamond_ore")
@@ -57,6 +56,9 @@ func TestFurnaceOutputAwardsParity(t *testing.T) {
 				}
 				d.click("resync-cooked", 3, 0, 0, false, true)
 				t.Logf("%s cooked slots=%v state=%d", name, d.snap.menu, d.state)
+				if d.snap.menu[2] != "926#2" || d.snap.menu[30] != "926#1" {
+					t.Fatalf("%s starting stock %v", name, d.snap.menu)
+				}
 				if mode == 6 {
 					d.click("seed", 30, 0, 0, false, false)
 				}
@@ -92,22 +94,37 @@ func TestFurnaceOutputAwardsParity(t *testing.T) {
 				}
 				var award []byte
 				total := int32(-1)
-				settleUse(t, d.sink, func(packets []usePkt) {
+				totalXP := func(body []byte) int32 {
+					t.Helper()
+					r := protocol.NewPacketReader(body)
+					_, a := r.Float()
+					_, b := r.VarInt()
+					value, c := r.VarInt()
+					if a != nil || b != nil || c != nil || r.Remaining() != 0 {
+						t.Fatalf("%s experience packet %x", name, body)
+					}
+					return value
+				}
+				d.awaitClickQuery("take-output", func(packets []usePkt) {
 					d.foldPkts(packets)
 					for _, p := range packets {
 						if p.id == server.IDPlaySetExperience {
-							r := protocol.NewPacketReader(p.data)
-							_, _ = r.Float()
-							_, _ = r.VarInt()
-							total, _ = r.VarInt()
+							total = totalXP(p.data)
 						}
 						if p.id == server.IDPlayRecipeBookAdd {
 							award = append(award, p.data...)
 						}
 					}
-				}, "take-output")
-				if len(award) == 0 {
-					t.Error("furnace output did not unlock smelting recipe")
+				})
+				if got := fmt.Sprintf("%x", award); got != "01ba03020a01046901059e0701000004ea02c8013f8000002406010102690300" {
+					t.Errorf("%s smelting recipe grant %s", name, got)
+				}
+				wantOutput := "-"
+				if mode == 0 {
+					wantOutput = "926#1"
+				}
+				if d.snap.menu[2] != wantOutput {
+					t.Errorf("%s output %s want %s", name, d.snap.menu[2], wantOutput)
 				}
 				// Orbs spawn at the player's feet. Resume ticks to collect the complete
 				// two-smelt ledger even when the first right-click takes only one item.
@@ -117,10 +134,7 @@ func TestFurnaceOutputAwardsParity(t *testing.T) {
 					time.Sleep(50 * time.Millisecond)
 					for _, p := range d.sink.take() {
 						if p.id == server.IDPlaySetExperience {
-							r := protocol.NewPacketReader(p.data)
-							_, _ = r.Float()
-							_, _ = r.VarInt()
-							total, _ = r.VarInt()
+							total = totalXP(p.data)
 						}
 					}
 				}
@@ -134,22 +148,39 @@ func TestFurnaceOutputAwardsParity(t *testing.T) {
 					t.Fatal(err)
 				}
 				crafted := int32(0)
-				settleUse(t, d.sink, func(packets []usePkt) {
+				sawStats := false
+				d.awaitClickQuery("furnace-stat", func(packets []usePkt) {
 					for _, p := range packets {
 						if p.id == 0x03 {
+							if sawStats {
+								t.Fatalf("%s duplicate statistics", name)
+							}
+							sawStats = true
 							r := protocol.NewPacketReader(p.data)
-							n, _ := r.VarInt()
+							n, err := r.VarInt()
+							if err != nil || n < 0 || n > int32(r.Remaining()/3) {
+								t.Fatalf("%s statistics count %x", name, p.data)
+							}
 							for j := int32(0); j < n; j++ {
-								cat, _ := r.VarInt()
-								id, _ := r.VarInt()
-								value, _ := r.VarInt()
+								cat, a := r.VarInt()
+								id, b := r.VarInt()
+								value, c := r.VarInt()
+								if a != nil || b != nil || c != nil {
+									t.Fatalf("%s statistic %d of %d", name, j, n)
+								}
 								if cat == 1 && id == 926 {
 									crafted = value
 								}
 							}
+							if r.Remaining() != 0 {
+								t.Fatalf("%s trailing statistics bytes %x", name, p.data)
+							}
 						}
 					}
-				}, "furnace-stat")
+				})
+				if !sawStats {
+					t.Fatalf("%s did not receive statistics", name)
+				}
 				expected := int32(2)
 				if mode == 0 {
 					expected = 1

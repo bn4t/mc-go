@@ -1134,7 +1134,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   collection for player/storage/crafting menus, offhand swaps for player/chest/
   generic storage; specialized action-menu drag/collect gestures, armor restrictions,
   result callbacks and transient-menu cursor returns; furnace/hopper/brewing gestures, bottle/fuel caps and
-  furnace output XP/recipe/stat settlement; chest + window-0 click
+  furnace output XP, recipe and statistic settlement with a loaded station
+  and numbered click replies. Chest and window-0 click
   parity scripted step by step, and stale single-chest collect applied before
   a full resync. TestContainerClickParity requires the requested full
   snapshot after each chest reopen and inventory return, with a loaded
@@ -37716,3 +37717,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestRecipeBookEmptyPlayerParity, TestRecipeBookEmptyTableParity and TestRecipeBookEmptyFurnaceParity compare 4,704 requests in 294 batches against fixed 26.2 digests and the other server. Together with the populated menus, permission, timing and framing checks, this brings place_recipe and place_ghost_recipe to checked for the measured scope. The 256-packet inventory records 185 checked and 71 partial entries.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Earlier marker-only runs could leave replies for the next batch. The repeated run uses the player clock. The stock grant does not cover custom recipe data or every possible input combination.
+
+## Slice — Furnace output and recipe credit under load (2026-12-26)
+
+- **Measured** During a busy run the vanilla offhand test ended its quiet interval before the recipe grant and output update. An unchanged repeat passed. A numbered reply removed the quiet interval, but the first revised setup received a block-use acknowledgment without an open at x=392. Loading the station first allowed all five cases to finish on both servers.
+- **Implemented** Use the click driver's loaded-station setup and its observed position. Follow commands, output actions and the statistics request with numbered queries. Check both starting stacks, the exact smelting grant, the remaining result and decoded experience and statistics packets. Keep the sprint completion and XP collection receipts.
+- **Pinned** TestFurnaceOutputAwardsParity checks two XP for all five gestures. Right-click leaves one diamond and credits one craft. Quick move and collect each credit two. Hotbar and offhand swaps clear the output without crafted credit. Each case still compares the final cursor and complete menu.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes test synchronization and assertions only. The earlier missing open and late grant are retained as fixture failures.

@@ -614,6 +614,8 @@ recipe requests. Changing recipes returns the old input and output, leaves
 the fuel in place and refreshes cooking progress for everyone watching.
 With no ingredients, the player grid and furnace show a ghost for each
 unlocked display. An empty crafting table previews crafting displays only.
+The furnace output test checks XP, the smelting unlock and the crafted
+count for partial pickup, quick move, collect, hotbar and offhand swaps.
 Survival players need room to return the input. Excess output can drop.
 When ingredients are missing, the menu shows the requested preview.
 The choice among several suitable materials can differ across servers.
