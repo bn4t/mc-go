@@ -233,3 +233,87 @@ func TestFrozenLivingTeleportPairAndRemove(t *testing.T) {
 		}
 	}
 }
+
+// The stationary player must lose and regain the moving player at the
+// same boundary as the mover. Stored coordinates can lag the session.
+func TestFrozenPlayerPairDirections(t *testing.T) {
+	s := simulationTestServer(t)
+	s.ViewDistance = 3
+	s.SetFrozen(true)
+	base := entityViewer(t, s, 776, "Resident")
+	guest := entityViewer(t, s, 776, "Visitor")
+	s.simulationAction(func() {
+		a, b := base.entityID.Load(), guest.entityID.Load()
+		base.setPos(2.5, -60, 8.5, 0, 0, true)
+		guest.setPos(50.5, -60, 8.5, 0, 0, true)
+		for _, v := range []*Session{base, guest} {
+			v.info.ViewDistance = 3
+			v.sent = map[[2]int]bool{{0, 0}: true, {3, 0}: true}
+			x, y, z, _, _, _ := v.Pos()
+			v.lastTrackSect = sectOf(x, y, z)
+		}
+		body, _ := s.entities.GetPtr(b)
+		body.X = -1024
+		check := func(want bool) {
+			t.Helper()
+			if base.tracksEntity(b) != want || guest.tracksEntity(a) != want || body.X != -1024 {
+				t.Fatalf("stationary=%v moving=%v want both %v, stored X %g", base.tracksEntity(b), guest.tracksEntity(a), want, body.X)
+			}
+		}
+		s.refreshMovementTracking(guest)
+		check(true)
+		for _, x := range []float64{50.501, 50.5, 50.501, 50.5} {
+			guest.setPos(x, -60, 8.5, 0, 0, true)
+			s.playerHeadTrackingTick(guest)
+			check(x > 50.5) // Same section and no accepted move yet.
+			s.refreshMovementTracking(guest)
+			check(x == 50.5)
+			s.refreshMovementTracking(guest)
+			check(x == 50.5)
+		}
+	})
+}
+
+// The previous view extended to column 1. Column 0 remained in
+// the sent set while the previous window was being prepared.
+// Only accepted motion can make that stale column eligible again.
+func TestFrozenTeleportColumnDelivery(t *testing.T) {
+	s := simulationTestServer(t)
+	s.ViewDistance = 3
+	s.SetFrozen(true)
+	v := entityViewer(t, s, 776, "Arrival")
+	s.simulationAction(func() {
+		v.info.ViewDistance = 3
+		cow := func(x float64) *Entity {
+			return s.entities.Spawn(&Entity{Type: mustEntityType("cow"), Dim: dimOverworld, X: x, Y: -60, Z: 8.5, Living: true, Health: 10, NoAI: true})
+		}
+		old, fresh := cow(16.5), cow(8.5)
+		v.lastTrackSect = sectOf(80.5, -60, 8.5)
+		v.sent = map[[2]int]bool{{1, 0}: true, {0, 0}: true}
+		s.deferTeleportPairing(v, 80.5, 8.5)
+		v.setPos(9.5, -60, 8.5, 0, 0, true)
+		// A second teleport in the same player frame retains that limit.
+		s.deferTeleportPairing(v, 9.5, 8.5)
+		if v.beforeTeleportColumns[[2]int{0, 0}] || !v.beforeTeleportColumns[[2]int{1, 0}] {
+			t.Fatalf("old view %v", v.beforeTeleportColumns)
+		}
+		s.playerHeadTrackingTick(v)
+		if v.beforeTeleportColumns != nil || !v.tracksEntity(old.ID) || v.tracksEntity(fresh.ID) {
+			t.Fatal("teleport did not respect previous column delivery")
+		}
+		s.refreshMovementTracking(v)
+		if v.deferChunkPairing || !v.tracksEntity(old.ID) || !v.tracksEntity(fresh.ID) {
+			t.Fatal("accepted motion did not expose both columns")
+		}
+		s.refreshMovementTracking(v)
+		count := 0
+		for _, p := range entityPackets(t, v) {
+			if p.id == v.ids().PlaySpawnEntity {
+				count++
+			}
+		}
+		if count != 2 {
+			t.Fatalf("got %d spawns", count)
+		}
+	})
+}

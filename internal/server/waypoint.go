@@ -143,6 +143,10 @@ func (s *Server) wpVisitPlayer(r *Session, replace bool) {
 // even when the level is frozen. Each receiver has its own connection
 // type and remembers the last value sent for that source.
 func (s *Server) waypointPlayerMoved(p *Session) {
+	s.refreshMovementWaypoints(p, true)
+}
+
+func (s *Server) refreshMovementWaypoints(p *Session, moved bool) {
 	if p.ver.Protocol != ProtocolVersion || !p.active.Load() || !s.wpLocatorBar(p) {
 		return
 	}
@@ -151,7 +155,9 @@ func (s *Server) waypointPlayerMoved(p *Session) {
 		return
 	}
 
-	s.wpMoveSource(e, nil)
+	if moved {
+		s.wpMoveSource(e, nil)
+	}
 	if s.mobAttr(e, "player", "waypoint_receive_range", 0) > 0 {
 		s.waypointUpdatePlayer(p)
 	}
@@ -305,22 +311,21 @@ func (s *Server) wpIgnore(src wpSource, r *Session, rx, ry, rz float64) bool {
 	return wpDistance(src, rx, ry, rz) >= receive
 }
 
-// wpChunkVisible is WaypointTransmitter.isChunkVisible: the source chunk
-// is inside the receiver's tracking view — centred on the receiver's
-// chunk, radius clamp(requestedViewDistance, 2, serverViewDistance),
-// chessboard distance.
+// Measure Chebyshev distance from the most recent cache center.
 func (s *Server) wpChunkVisible(chunk [2]int32, r *Session) bool {
-	// A traveler's first destination markers precede the new view center.
-	if r.changingDimension {
-		r.sentMu.Lock()
-		centered := r.centerSet
-		r.sentMu.Unlock()
-		if !centered {
+	// Movement can refresh the connection before the replacement
+	// window gets its center. Until then the old view controls precision.
+	r.sentMu.Lock()
+	centered, cx, cz := r.centerSet, r.centerX, r.centerZ
+	r.sentMu.Unlock()
+	if !centered {
+		if r.changingDimension {
 			return false
 		}
+		rx, _, rz, _, _, _ := r.Pos()
+		cx, cz = chunkCenterAt(rx, rz)
 	}
-	rx, _, rz, _, _, _ := r.Pos()
-	rcx, rcz := int32(math.Floor(rx))>>4, int32(math.Floor(rz))>>4
+	rcx, rcz := int32(cx), int32(cz)
 	vd := r.viewRadius(s.currentViewDistance())
 	dx := chunk[0] - rcx
 	if dx < 0 {

@@ -105,6 +105,9 @@ type Session struct {
 	// Play logins and late death returns can receive columns before
 	// movement or a section change makes stationary entities visible.
 	deferChunkPairing bool
+	// Delivered columns right before the first pending frozen teleport.
+	// Only used by the simulation owner until the next player frame.
+	beforeTeleportColumns map[[2]int]bool
 	// wpConns is the session's waypoint connection table — one conn per
 	// tracked locator-bar transmitter entity id, ticked by
 	// waypointTickStep (vanilla's ServerWaypointManager row for this

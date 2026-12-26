@@ -456,10 +456,12 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// ChunkMap.updatePlayerPos re-evaluates the entity map on accepted
 	// movement, including rotation alone after a late death return.
 	s.refreshMovementTracking(sess)
-	// location_changed fires on a real position change — a same-pos
-	// resend does not retrigger frost walker (measured).
-	if x != ox || y != oy || z != oz {
-		s.waypointPlayerMoved(sess)
+	// An echo can refine the receiving player's markers after the
+	// new center arrives. Only a real step updates the source position
+	// and triggers location changes such as Frost Walker.
+	moved := x != ox || y != oy || z != oz
+	s.refreshMovementWaypoints(sess, moved)
+	if moved {
 		sess.lastPlayerAction = at
 		s.frostWalkerStep(sess, x, y, z, onGround)
 	}

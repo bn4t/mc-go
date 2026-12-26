@@ -945,6 +945,7 @@ func pruneQueue(pending [][2]int, queued map[[2]int]bool) [][2]int {
 func (sess *Session) resetChunks() {
 	sess.invalidateLivePreparationOwned()
 	sess.deferChunkPairing = false
+	sess.beforeTeleportColumns = nil
 	sess.sentMu.Lock()
 	sess.queued = nil
 	sess.sent = nil

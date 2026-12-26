@@ -122,12 +122,16 @@ func (s *Server) teleportPlayerRecordWithSyncOwned(p *playerRecord, pose, syncPo
 	if s.ShuttingDown() || p == nil || !p.active.Load() || badFloat(pose.X) || badFloat(pose.Y) || badFloat(pose.Z) || badFloat(float64(pose.Yaw)) || badFloat(float64(pose.Pitch)) {
 		return false
 	}
+	previous := p.position()
 	if trackCommand && p.java != nil && s.entities.trackCommandTeleport(p.java, pose) {
 		p.setPosition(pose)
 		p.java.supportMotionPending = supportMotionNone
 		s.publishPlayerMovedOwned(p)
 	} else {
 		s.commitPlayerPoseOwned(p, pose)
+	}
+	if p.java != nil && (pose.X != previous.X || pose.Y != previous.Y || pose.Z != previous.Z) {
+		s.waypointPlayerMoved(p.java)
 	}
 	if flags != 0 && p.java != nil && p.java.ver.Protocol == ProtocolVersion {
 		_ = s.sendSyncPosFlags(p.java, syncPose.X, syncPose.Y, syncPose.Z, syncPose.Yaw, syncPose.Pitch, flags)
@@ -138,8 +142,10 @@ func (s *Server) teleportPlayerRecordWithSyncOwned(p *playerRecord, pose, syncPo
 	// not leave the client floating over unloaded columns until its
 	// next movement packet arrives.
 	if sess := p.java; sess != nil {
-		s.waypointPlayerMoved(sess)
 		s.flushTeleportDestinationChanges(sess, pose)
+		if sess.ver.Protocol == ProtocolVersion && s.clock.isFrozen() && sectOf(previous.X, previous.Y, previous.Z) != sectOf(pose.X, pose.Y, pose.Z) {
+			s.deferTeleportPairing(sess, previous.X, previous.Z)
+		}
 		cx, cz := chunkCenterAt(pose.X, pose.Z)
 		windowErr := s.sendWindow(sess, cx, cz)
 		s.sendCenterChunk(sess, cx, cz)

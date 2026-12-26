@@ -478,10 +478,53 @@ func (s *Server) entityTrackStep() {
 	}
 }
 
+func (s *Server) deferTeleportPairing(sess *Session, x, z float64) {
+	sess.deferChunkPairing = true
+	if sess.beforeTeleportColumns != nil {
+		return
+	}
+	cx, cz := chunkCenterAt(x, z)
+	radius := sess.viewRadius(s.currentViewDistance())
+	// Old columns can outlive their view while a replacement window
+	// is being prepared. They must also be in the departing view.
+	sess.sentMu.Lock()
+	delivered := make(map[[2]int]bool, len(sess.sent))
+	for c, seen := range sess.sent {
+		if seen && chunkInTrackingView(cx, cz, radius, c[0], c[1]) {
+			delivered[c] = true
+		}
+	}
+	sess.sentMu.Unlock()
+	sess.beforeTeleportColumns = delivered
+}
+
 // After arrival the viewer can first see entities in the delivered
 // columns when the server accepts a movement, even from a passenger.
 func (s *Server) refreshMovementTracking(sess *Session) {
 	sess.deferChunkPairing = false
+	sess.beforeTeleportColumns = nil
+	e, _ := s.entities.GetPtr(sess.entityID.Load())
+	s.refreshPlayerPairs(sess, e)
+}
+
+// A movement can also put the moving player's body in or out of
+// range for a stationary viewer. Use the live session coordinates
+// without advancing the shared tracker or changing its baseline.
+func (s *Server) refreshPlayerPairs(sess *Session, e *Entity) {
+	if e != nil && sess.ver.Protocol == ProtocolVersion {
+		x, y, z, _, _, _ := sess.Pos()
+		if x != e.X || y != e.Y || z != e.Z {
+			live := *e
+			live.X, live.Y, live.Z = x, y, z
+			e = &live
+		}
+		s.sessions.Range(func(_, v any) bool {
+			if other := v.(*Session); other != sess {
+				s.evalPair(other, e)
+			}
+			return true
+		})
+	}
 	s.retrackSession(sess)
 }
 
@@ -511,6 +554,14 @@ func (s *Server) retrackSession(sess *Session) {
 			ec = &Entity{}
 			*ec = *e
 			ec.X, ec.Y, ec.Z = x, y, z
+		}
+		// New columns can arrive between a frozen teleport and this
+		// tracker pass. They become eligible on accepted movement.
+		if old := sess.beforeTeleportColumns; old != nil {
+			cx, cz := chunkCenterAt(ec.X, ec.Z)
+			if !old[[2]int{cx, cz}] && !sess.tracksEntity(ec.ID) {
+				continue
+			}
 		}
 		s.evalPair(sess, ec)
 	}

@@ -51,10 +51,14 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 	if (sess.ver.Protocol == ProtocolVersion || sess.deferChunkPairing) && s.clock.isFrozen() {
 		x, y, z, _, _, _ := sess.Pos()
 		if section := sectOf(x, y, z); section != sess.lastTrackSect {
+			if sess.ver.Protocol == ProtocolVersion {
+				e.lastSect = section
+			}
+			s.refreshPlayerPairs(sess, e)
 			sess.lastTrackSect = section
-			s.retrackSession(sess)
 		}
 	}
+	sess.beforeTeleportColumns = nil
 	if sess.riding.Load() != 0 {
 		sess.supportMotionPending = supportMotionNone
 		if !e.syncInit {

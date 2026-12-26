@@ -93,6 +93,10 @@ color and a hex color can look identical on the bar but store different
 integers in `locator_bar_icon`. Resetting both overrides omits the field.
 A world already saved without an override cannot recover it from that save.
 Walking and teleporting also update the marker while the world is frozen.
+A change of section can bring a player into view for someone standing
+still. Within the same section, accepting the next movement can change
+who sees whom. After a distant return the client can see a chunk marker
+first, then the player and a precise marker when it echoes the position.
 A summoned mob with a positive transmit range first appears on the
 locator bar on its first world tick. Range and entity data edits refresh
 its marker on the next world tick. Teleports and direct waypoint edits
