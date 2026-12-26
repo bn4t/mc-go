@@ -510,7 +510,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestCreeperSwellParity` checks a six-block approach and blast,
       then arming and defusing on an 18-block escape.
       `TestCreeperApproachParity` compares 155 world ticks on five
-      level routes and a wall that interrupts the fuse.
+      level routes and a wall that interrupts the fuse. The observer
+      stands outside look range and the player's eye height changes
+      after the first arming tick to isolate random glances.
       `TestCreeperFuseBoundaryParity` checks both sides of the
       three and seven block thresholds.
       `TestMobFallAttributesParity` checks suspended zombies before release
@@ -36967,3 +36969,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCreeperApproachParity` waits for acquisition before releasing movement. It compares position, velocity and rotation each world tick through the stops on two axis paths, a diagonal and two speed changes. The five arming ticks are 24, 24, 44, 18 and 5. It also checks the wall and the wire order of the changes. `TestCreeperFuseBoundaryParity` verifies four distances and `TestCreeperNavigation` covers the slide and target loss. `TestCreeperSwellParity` exercises a live blast and an escape.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The runs align the selector phase after random target acquisition. Pursuit on slopes, longer obstructions, moving targets, idle behavior and the precise final location after an uncontrolled escape remain open.
+
+## Slice — Separate random glances from creeper braking (2026-12-26)
+
+- **Measured** On a repeat of the westbound case, the official creeper at X 5.3417338571284425 turned its pitch to −5.408397 on tick 28 with a second player at X 3.5. Both runs still had identical position, velocity and yaw. The player look goal can independently choose a nearby player within eight blocks for a random interval.
+- **Implemented** Place the observer beyond the look radius. Keep the normal target eye height through the first arming frame, then use a scale of 0.89197534 during the coast to align the two eye heights at 1.445. Restore scale before each new approach.
+- **Pinned** `TestCreeperApproachParity` still compares both angles, all velocity and position fields and the complete arming metadata. The five arming ticks and stopping coordinates are unchanged.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This test isolates a random decision. It does not certify which player a mob will look at or when.

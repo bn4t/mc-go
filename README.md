@@ -303,7 +303,9 @@ observed swell flag. On level ground a creeper follows cell centers,
 releases forward input as it starts swelling and slides to a stop.
 It arms below three blocks and keeps the fuse lit through seven blocks
 with a clear view. Five controlled routes match position, motion and
-rotation each tick. Slopes, moving targets and the exact stop after
+rotation each tick. The comparison moves the observer out of view
+and levels the target’s eyes with the creeper during the slide to
+isolate random head movements. Slopes, moving targets and the exact stop after
 an uncontrolled escape remain open. Creeper restart checks
 cover saved flags and transient swell, including native readback of Go entity
 exports. Nonplayer scale changes

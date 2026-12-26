@@ -26,6 +26,7 @@ func TestCreeperApproachParity(t *testing.T) {
 		d.waitForEntityTicks([2]int32{0, 0})
 		d.command("gamemode survival RelPilot", "commands.gamemode.success.self")
 		d.command("gamerule minecraft:mob_drops false", "commands.gamerule.set")
+		d.command("tp RelGuest 2.5 -60 30.5", "commands.teleport.success.location.single")
 		d.command("time set 6000", "commands.time.set.absolute")
 		d.advance(21)
 		const target = "@e[tag=Chaser,limit=1]"
@@ -65,6 +66,13 @@ func TestCreeperApproachParity(t *testing.T) {
 			var metadata []string
 			var run []frame
 			for tick := 1; tick <= tc.arm+8; tick++ {
+				// While the feet coast, the head can randomly look at
+				// a nearby player. Match eye heights after the handoff
+				// so either choice has a level pitch. Keep normal scale
+				// throughout the approach and first arming tick.
+				if tick == tc.arm+1 {
+					d.command("attribute @s minecraft:scale base set 0.89197534", "commands.attribute.base_value.set.success")
+				}
 				d.advance(1)
 				if tick >= tc.arm-1 && tick <= tc.arm+1 {
 					d.waitPlayerFrames(clock, 2)
@@ -106,6 +114,7 @@ func TestCreeperApproachParity(t *testing.T) {
 				}
 			}
 			d.observe = nil
+			d.command("attribute @s minecraft:scale base set 1", "commands.attribute.base_value.set.success")
 			d.command("kill "+target, "commands.kill.success.single")
 			d.advance(21)
 		}
