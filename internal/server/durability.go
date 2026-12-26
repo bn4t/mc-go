@@ -266,28 +266,29 @@ var armorBreakEvents = map[int]byte{
 	slotArmorStart + 0: 49, // head
 }
 
-// armorWear is LivingEntity.doHurtEquipment for the four armor
-// slots: a hit that does not bypass armor costs every damageable,
-// hurt-wearable equipped item max(1, rawDamage/4) durability — the
-// raw incoming amount, before armor reduces it. A piece that
-// exhausts its durability empties the slot, snaps the break entity
-// event, and awards the item-broken statistic.
-func (s *Server) armorWear(sess *Session, src damageSource, rawDamage float32) {
-	// Vanilla's doHurtEquipment walks feet, legs, chest, head, so the
-	// break events leave in that order; the client's slot resyncs are
-	// the inventory change broadcast, which walks slots ascending.
-	s.doHurtEquipment(sess, src, rawDamage,
-		[]int{slotArmorStart + 3, slotArmorStart + 2, slotArmorStart + 1, slotArmorStart})
+// Falling blocks can wear the head twice. Apply each phase separately
+// so a broken helmet cannot wear again. Publish the final slot values
+// after the break events for this hit.
+func (s *Server) hurtPlayerArmor(sess *Session, src damageSource, amount float32) float32 {
+	var changes inventoryCommandUpdates
+	if damagesHelmet(src.typeName) && !sess.stackAt(slotArmorStart).Empty() {
+		s.doHurtEquipment(sess, src, amount, []int{slotArmorStart}, &changes)
+		amount *= 0.75
+	}
+	if !bypassesArmor(src.typeName) {
+		defense := sess.armorDefense()
+		// Break events normally walk feet to head. A helmet that already
+		// broke in the first phase precedes this pass.
+		s.doHurtEquipment(sess, src, amount, []int{slotArmorStart + 3, slotArmorStart + 2, slotArmorStart + 1, slotArmorStart}, &changes)
+		amount = reduceDamage(amount, defense, sess.armorToughness(), s.weaponBreach(src.direct))
+	}
+	if changes.slots != 0 {
+		s.broadcastCommandInventory(sess, changes)
+	}
+	return amount
 }
 
-// hurtHelmet is Player.hurtHelmet: doHurtEquipment scoped to HEAD,
-// invoked by hurtServer for the damages_helmet damage types before
-// the 0.75 absorb.
-func (s *Server) hurtHelmet(sess *Session, src damageSource, rawDamage float32) {
-	s.doHurtEquipment(sess, src, rawDamage, []int{slotArmorStart})
-}
-
-func (s *Server) doHurtEquipment(sess *Session, src damageSource, rawDamage float32, slots []int) {
+func (s *Server) doHurtEquipment(sess *Session, src damageSource, rawDamage float32, slots []int, changes *inventoryCommandUpdates) {
 	if sess.mode() == GameModeCreative || bypassesArmor(src.typeName) {
 		return
 	}
@@ -296,13 +297,14 @@ func (s *Server) doHurtEquipment(sess *Session, src damageSource, rawDamage floa
 		amount = 1
 	}
 	broke := false
-	dirty := map[int]ItemStack{}
 	for _, slot := range slots {
 		sess.invMu.Lock()
 		it := sess.inv[slot]
+		old := it
 		name, ok := world.ItemName(it.ID)
 		maxDmg, dmgOK := it.wearLimit()
-		if !ok || !dmgOK || itemEquippable[name] == 0 || itemHurtWearExempt[name] != 0 {
+		equipment, equipped := it.equipment()
+		if !ok || !dmgOK || !equipped || !equipment.DamageOnHurt {
 			sess.invMu.Unlock()
 			continue
 		}
@@ -314,19 +316,15 @@ func (s *Server) doHurtEquipment(sess *Session, src damageSource, rawDamage floa
 		} else {
 			sess.inv[slot] = it
 		}
-		dirty[slot] = sess.inv[slot]
-		sess.invState.Add(1)
+		if old != sess.inv[slot] && changes.slots&(1<<slot) == 0 {
+			changes.record(int32(itemSlotHead+slotArmorStart-slot), int16(slot), old)
+		}
 		sess.invMu.Unlock()
 
 		if empt {
 			s.broadcastEntityEvent(sess.entityID.Load(), armorBreakEvents[slot])
 			sess.addItemStat(statBroken, it.ID, 1)
 			broke = true
-		}
-	}
-	for slot := slotArmorStart; slot < slotArmorStart+4; slot++ {
-		if cur, ok := dirty[slot]; ok {
-			_ = s.sendContainerSlot(sess, int16(slot), cur)
 		}
 	}
 	if broke {

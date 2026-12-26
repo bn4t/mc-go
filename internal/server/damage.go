@@ -242,28 +242,7 @@ func (s *Server) applyPlayerHit(sess *Session, amount float32, message component
 		s.fireEntityHurtPlayer(sess, true, true)
 		return 0, false
 	}
-	// DAMAGES_HELMET types (falling_anvil/block/stalactite): hurtHelmet
-	// wears the head piece on the post-grace amount, then a flat 25%
-	// absorbs before the armor formula — vanilla runs both inside
-	// hurtServer ahead of getDamageAfterArmorAbsorb.
-	if damagesHelmet(src.typeName) {
-		sess.invMu.Lock()
-		hasHelmet := !sess.inv[slotArmorStart].Empty()
-		sess.invMu.Unlock()
-		if hasHelmet {
-			s.hurtHelmet(sess, src, amount)
-			amount *= 0.75
-		}
-	}
-	// A hit that armor can absorb wears the equipped pieces first —
-	// on the amount still standing after the i-frames delta — and is
-	// then reduced by the armor formula. The defense value is the
-	// pre-wear total: pieces that break still count for this hit.
-	if !bypassesArmor(src.typeName) {
-		defense := sess.armorDefense()
-		s.armorWear(sess, src, amount)
-		amount = reduceDamage(amount, defense, sess.armorToughness(), s.weaponBreach(src.direct))
-	}
+	amount = s.hurtPlayerArmor(sess, src, amount)
 	// getDamageAfterEnchantAbsorb: the EPF from protection-family
 	// enchantments shaves min(20, epf)/25 off what armor left standing.
 	// Only sonic_boom bypasses enchantments.

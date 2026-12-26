@@ -73,6 +73,7 @@ func (it *ItemStack) normalizeEquippable() {
 	base, ok := equipmentDefaults[name]
 	if !ok && it.Equippable == equipmentRemoved || ok && it.Equippable == base.patch() {
 		it.Equippable = ""
+		it.rememberPatchOrder(strings.ReplaceAll(it.patchOrder, string(rune(compEquippable)), ""))
 	}
 }
 

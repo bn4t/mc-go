@@ -1757,6 +1757,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   armor/5, 20) — replaces the naive 1-armor/25), armor counts pre-wear
   for its own hit, and the hurt entity event goes to third parties
   only — the attacker gets nothing, the victim Hurt Animation.
+  `TestEquippableWearParity` and `TestArmorSlotOrderParity` check
+  29 chest setups and 13 full-armor hits, including both helmet break
+  phases, exact slot revisions, break events and health.
   `TestArmorWearParity` scripts two sword hits against an armored
   victim on both servers. Enchantment toughness modifiers and
   mob-attacking-player paths remain open.
@@ -37138,3 +37141,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPlayerStackLimitsParity` sends 77 clicks with empty predictions. It checks all slot and cursor bodies, including 199 revisions, and compares the typed player inventory after each of 22 setups and every click. `TestPlayerStackLimitClicks` checks both protocol profiles with four limits, a nonmatching stack and revision wrap.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers the player menu. Individual storage and workstation transfers, recipes and machine insertion have separate paths.
+
+## Slice — publish armor wear once per changed slot (2026-12-26)
+
+- **Measured** An eight-point anvil hit wears a fresh leather helmet by two and then one. A helmet starting at damage 53 breaks in the first phase, before feet, legs and chest. Starting at 52 it breaks after the other three. The 26.2 server emits all break events before refreshing slots from head to feet. Each changed slot gets its own revision. Patched equippable items can wear without providing defense and can provide defense with hurt wear disabled.
+- **Implemented** Use the effective equippable setting and durability components for player armor. Apply both phases in order, keeping the first value of each affected slot for hidden menus. Broadcast final slot values once, including when a slot becomes empty. Keep the equippable addition in its original position when wear adds damage.
+- **Pinned** `TestEquippableWearParity` covers 29 chest setups. `TestArmorSlotOrderParity` checks the typed equipment replies, health, exact break events and slot bytes in 13 full sets. `TestArmorWearRevisionWrap` covers four updates across 32767. `TestHelmetWearParity` isolates the damage with natural regeneration disabled and waits for player frames between hits. It checks both 98% durability remaining and a real break at 2%.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Other living entities, enchantment probabilities and transitions while a storage menu is open still need separate comparisons.

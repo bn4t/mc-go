@@ -969,6 +969,11 @@ damage value on a stackable item. Creative slots accept that combination
 and enforce the supplied count limit. A nonempty count above 99 causes
 a disconnect. A positive count with air clears the slot.
 
+Armor slots use the equipped item's `damage_on_hurt` setting. A custom
+wearable can lose durability without adding defense. A falling anvil,
+block or stalactite wears a helmet first and then applies the regular
+armor wear. Each affected slot shows one final update after any breaks.
+
 Repair cost zero uses the item's default. Explicit removal with
 `[!repair_cost]` survives inventory transfers and native player saves.
 An anvil or grindstone writes a fresh repair cost when it produces an

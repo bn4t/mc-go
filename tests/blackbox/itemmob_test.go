@@ -400,28 +400,57 @@ func TestHelmetWearParity(t *testing.T) {
 		"damage @s 4 minecraft:falling_block", // hurtHelmet 1 + hurtArmor 1
 		"damage @s 3 minecraft:mob_attack",    // hurtArmor 1, no absorb
 		`item modify entity @s armor.head {"function":"minecraft:set_damage","damage":0.98}`,
-		"damage @s 8 minecraft:falling_anvil", // break: event 49, then x0.75 at armor 0
+		"damage @s 8 minecraft:falling_anvil", // 98% durability leaves damage 1 before this hit
+		"effect give @s instant_health 1 6 true",
+		`item modify entity @s armor.head {"function":"minecraft:set_damage","damage":0.02}`,
+		"damage @s 8 minecraft:falling_anvil", // damage 53 breaks on the first phase
 	}
 	dmgPath := `equipment.head.components."minecraft:damage"`
 
 	run := func(addr string) []string {
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		_ = pw.WritePacket(server.IDPlayPlayerLoadedSB, nil)
-		sink := newChatSink(pr, pw)
-		sink.setCaptureLimit(1 << 20)
-		time.Sleep(400 * time.Millisecond)
-		sendCommand(t, pw, "gamemode survival @s")
-		sendCommand(t, pw, "item replace entity @s armor.head with minecraft:leather_helmet")
-		time.Sleep(400 * time.Millisecond)
+		peer := openChatTestPeer(t, addr, "P")
+		defer peer.Close()
+		clock := &combatClock{t: t, peer: peer}
+		clock.freeze()
+		// Regeneration can tick between the three queries. Observe health
+		// loss in isolation and use player time to clear hurt immunity.
+		clock.command("gamerule minecraft:natural_health_regeneration false", "commands.gamerule.set")
+		clock.command("gamemode survival @s", "commands.gamemode.success.self")
+		clock.command("scoreboard objectives add helmetTime minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
+		clock.waitForPlayerClock("helmetTime")
+		clock.command("item replace entity @s armor.head with minecraft:leather_helmet", "commands.item.entity.set.success.single")
+		query := func(path string, missing bool) string {
+			t.Helper()
+			key := "commands.data.entity.query"
+			if missing {
+				key = "arguments.nbtpath.nothing_found"
+			}
+			for _, p := range clock.capture("data get entity @s " + path) {
+				if p.ID != server.IDPlaySystemChatCB {
+					continue
+				}
+				raw := fmt.Sprintf("%#x:%s", p.ID, p.Data)
+				if got, _, ok := componentArgs(raw); ok && got == key {
+					return raw
+				}
+			}
+			t.Fatalf("%s missing %s", path, key)
+			return ""
+		}
+		_ = query("equipment.head", false)
 		var out []string
-		for _, cmd := range legs {
-			func() { defer func() { recover() }(); sendCommand(t, pw, cmd) }()
-			time.Sleep(1200 * time.Millisecond)
-			out = append(out, dataGetLine(t, sink, pw, "@s", dmgPath))
-			out = append(out, dataGetLine(t, sink, pw, "@s", "equipment.head"))
-			out = append(out, dataGetLine(t, sink, pw, "@s", "Health"))
+		for i, cmd := range legs {
+			clock.waitPlayerFrames("helmetTime", 12)
+			key := "commands.damage.success"
+			if strings.HasPrefix(cmd, "item modify") {
+				key = "commands.item.entity.set.success.single"
+			}
+			if strings.HasPrefix(cmd, "effect give") {
+				key = "commands.effect.give.success.single"
+			}
+			clock.command(cmd, key)
+			broken := i == len(legs)-1
+			out = append(out, query(dmgPath, broken), query("equipment.head", broken), query("Health", false))
 		}
 		return out
 	}
@@ -438,10 +467,10 @@ func TestHelmetWearParity(t *testing.T) {
 			t.Errorf("leg %d:\n  vanilla %s\n  mc-go   %s", i, want[i], got[i])
 		}
 	}
-	// Anchors: leather helmet wore exactly 3+2+1 then survived; the
-	// break leg's nothing_found must show on both sides.
-	if lastNumber(want[0]) != 3 {
-		t.Fatalf("first anvil hit did not wear the helmet twice on vanilla: %q", want[0])
+	for leg, n := range []int{3, 5, 6, 1, 4, 4, 53} {
+		if v := lastNumber(want[leg*3]); v != float64(n) {
+			t.Fatalf("vanilla leg %d wear %v want %d", leg, v, n)
+		}
 	}
 }
 

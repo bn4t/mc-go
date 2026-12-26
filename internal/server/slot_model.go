@@ -49,7 +49,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		if err != nil {
 			return ItemStack{}, err
 		}
-		if (added+removed > 1 || typ == compGlider || typ == compWeapon || typ == compMaxDamage || typ == compRepairCost) && typ >= 0 && typ <= 255 {
+		if (added+removed > 1 || typ == compGlider || typ == compWeapon || typ == compEquippable || typ == compMaxDamage || typ == compRepairCost) && typ >= 0 && typ <= 255 {
 			order = append(order, byte(typ))
 		}
 		switch typ {

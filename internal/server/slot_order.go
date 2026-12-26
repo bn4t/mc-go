@@ -40,7 +40,7 @@ func (it ItemStack) keepOrderForWear() bool {
 			return false
 		}
 	}
-	return it.Glider == gliderAdded || it.Ench != "" || it.Weapon.Set || it.Limits.MaxDamage > 0 || it.RepairCost > 0
+	return it.Glider == gliderAdded || (it.Equippable != "" && it.Equippable != equipmentRemoved) || it.Ench != "" || it.Weapon.Set || it.Limits.MaxDamage > 0 || it.RepairCost > 0
 }
 
 func (it *ItemStack) rememberPatchOrder(order string) {
