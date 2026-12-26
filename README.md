@@ -54,7 +54,10 @@ while awake has no effect.
 The Statistics screen receives changed counters on each request. A
 stack drop adds its full size to the item count and one to the number
 of drop actions. Large updates preserve the order used by the 26.2
-server, including on later requests with only a few changes.
+server, including on later requests with only a few changes. A counter
+stops at 2,147,483,647. An objective tracking that statistic still gets
+the full increase. A negative value from a save increases from its
+stored value.
 
 Native world saves carry scoreboard objectives, display assignments and
 player scores, including the lock state of trigger scores. They also restore

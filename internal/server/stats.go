@@ -2,6 +2,7 @@ package server
 
 import (
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -100,9 +101,9 @@ func (st *statStore) restoreSavedStats(p playerPersist) {
 	}
 }
 
-// addStat increments one counter, ignoring negative deltas that would
-// take it below zero (vanilla clamps the same way). A changed counter
-// enters the dirty set so the next stats request reports it.
+// addStat caps the sum at the largest signed counter. A negative
+// saved value can stay negative after an award. Even a counter already
+// at the limit goes back in the next statistics response.
 func (sess *Session) addStat(category, id, delta int32) {
 	if delta == 0 || id < 0 {
 		return
@@ -110,10 +111,8 @@ func (sess *Session) addStat(category, id, delta int32) {
 	sess.statMu.Lock()
 	st := sess.ensureStats()
 	k := statKey{category, id}
-	next := st.counts[k] + delta
-	if next < 0 {
-		next = 0
-	}
+	sum := int64(st.counts[k]) + int64(delta)
+	next := int32(min(sum, math.MaxInt32))
 	if _, seen := st.counts[k]; !seen {
 		st.insertOrder = append(st.insertOrder, k)
 	}

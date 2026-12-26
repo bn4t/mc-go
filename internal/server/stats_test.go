@@ -1,6 +1,7 @@
 package server
 
 import (
+	"math"
 	"reflect"
 	"slices"
 	"testing"
@@ -80,4 +81,26 @@ func TestStatTableGrowth(t *testing.T) {
 	})
 	batch(192, 0)
 	check(batch(5, 23), []statKey{rest, item(75), play, death, item(92), item(41), item(24), item(58), worldTime, drop})
+}
+
+func TestStatIncrementCeiling(t *testing.T) {
+	sess := &Session{server: &Server{}}
+	key := statKey{statDropped, 1}
+	sess.setStat(key.category, key.id, math.MaxInt32-4)
+	for i, want := range []int32{math.MaxInt32 - 1, math.MaxInt32, math.MaxInt32} {
+		sess.addStat(key.category, key.id, 3)
+		if got := sess.stats.counts[key]; got != want {
+			t.Fatalf("drop %d value %d, want %d", i, got, want)
+		}
+	}
+	for _, start := range []int32{math.MinInt32, -7, -3, -1} {
+		sess.setStat(key.category, key.id, start)
+		sess.addStat(key.category, key.id, 3)
+		if got := sess.stats.counts[key]; got != start+3 {
+			t.Fatalf("counter %d after three items = %d, want %d", start, got, start+3)
+		}
+	}
+	if len(sess.stats.dirtyOrder) != 1 || len(sess.stats.insertOrder) != 1 {
+		t.Fatal("repeated drop added duplicate keys")
+	}
 }
