@@ -551,7 +551,8 @@ func (s *Server) runItemModify(player string, args []string) reply {
 	if len(args) <= modArg {
 		return errTokenEnd("command.unknown.command", len(args))
 	}
-	if r, ok := s.parseItemModifier(args[modArg], modTok); !ok {
+	modifier, r, ok := parseItemModifier(args[modArg], modTok)
+	if !ok {
 		return r
 	}
 	if len(args) > modArg+1 {
@@ -568,9 +569,9 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		if !ok {
 			return r
 		}
-		if worn, ok := applySetDamage(args[modArg], st); ok && worn != st {
-			s.writeItemBlock(d, pos, mustParseItemSlot(args[slotArg]), worn)
-			st = worn
+		if edited, changed := modifier.applyInPlace(st); changed && edited != st {
+			s.writeItemBlock(d, pos, mustParseItemSlot(args[slotArg]), edited)
+			st = edited
 		}
 		return opsEchoReply(translatable("commands.item.block.set.success",
 			nestedCompound{key: "", value: int32(x)},
@@ -588,9 +589,9 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		if !ok {
 			continue
 		}
-		if worn, wok := applySetDamage(args[modArg], st); wok && worn != st {
-			s.itemWrite(d, id, worn)
-			st = worn
+		if edited, changed := modifier.apply(st); changed && edited != st {
+			s.itemWrite(d, id, edited)
+			st = edited
 		}
 		applied++
 		single = d
@@ -607,242 +608,10 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		int32(applied), itemBrackets(lastSt)))
 }
 
-// A set_damage number is the fraction of durability to retain. Both
-// the remaining fraction and the new wear use single precision. For
-// example, retaining 0.8 of a 250-use tool leaves 49 points of wear.
-// The bool reports application, including a valid edit that preserves
-// the original stack. Callers compare values before writing a slot.
-func applySetDamage(tok string, st ItemStack) (ItemStack, bool) {
-	limit, wears := st.wearLimit()
-	if st.Empty() || !wears || tok == "" {
-		return st, false
-	}
-	var functions []*snbtTag
-	switch tok[0] {
-	case '{':
-		f, _, err := parseSNBTCompound(tok, 0)
-		if err != nil {
-			return st, false
-		}
-		functions = []*snbtTag{f}
-	case '[':
-		fs, _, err := parseSNBTList(tok, 0)
-		if err != nil {
-			return st, false
-		}
-		functions = fs.items
-	default:
-		return st, false
-	}
-	applied := false
-	for _, f := range functions {
-		fn := f.vals["function"]
-		if fn == nil || strings.TrimPrefix(fn.str, "minecraft:") != "set_damage" {
-			continue
-		}
-		if cond := f.vals["conditions"]; cond != nil && (cond.kind != snbtList || len(cond.items) != 0) {
-			continue
-		}
-		n := f.vals["damage"]
-		if n != nil && n.kind == snbtCompound {
-			kind := n.vals["type"]
-			if kind == nil || strings.TrimPrefix(kind.str, "minecraft:") != "constant" {
-				continue
-			}
-			n = n.vals["value"]
-		}
-		if n == nil || n.kind != snbtNumber {
-			continue
-		}
-		fraction := float32(snbtNum(n))
-		if int8(snbtNum(f.vals["add"])) != 0 {
-			fraction += 1 - float32(min(limit, max(0, st.Damage)))/float32(limit)
-		}
-		wear := (1 - min(float32(1), max(float32(0), fraction))) * float32(limit)
-		// The largest positive int rounds up to 2^31 as a float.
-		st.setDamageValue(int32(min(int64(limit), int64(wear))))
-		applied = true
-	}
-	return st, applied
-}
-
 // mustParseItemSlot maps a slot token already parsed successfully.
 func mustParseItemSlot(tok string) int32 {
 	id, _ := parseItemSlot(tok)
 	return id
-}
-
-// Parse the modifier on item modify or after a copy source. Check the
-// registry and inline forms before looking up the source stack.
-func (s *Server) parseItemModifier(tok string, tokNum int) (reply, bool) {
-	if prefix := idPrefix(tok); prefix != "" {
-		echo := echoItemID(prefix)
-		if prefix == tok {
-			return errTokenEnd("argument.resource_or_id.no_such_element", tokNum,
-				echo, "minecraft:item_modifier"), false
-		}
-		return errTokenOff("argument.resource_or_id.no_such_element", tokNum,
-			len(prefix), echo, "minecraft:item_modifier"), false
-	}
-	if strings.HasPrefix(tok, "{") {
-		return s.parseCompoundModifier(tok, tokNum)
-	}
-	if strings.HasPrefix(tok, "[") {
-		return s.parseListModifier(tok, tokNum)
-	}
-	// Neither an id nor a tag: the reader reports both failures at the
-	// end, as EXTRA shows.
-	return errTokenEnd("argument.resource_or_id.failed_to_parse", tokNum,
-		`Failed to parse either. First: Not a map: "`+tok+`"; Second: Not a list: "`+tok+`"`), false
-}
-
-// modEither wraps a bare compound's modifier failure the way the real
-// server's resource-or-nbt reader does: it tried the token as a
-// modifier and as a list, and names both failures.
-func modEither(first, canon string) string {
-	return "Failed to parse either. First: " + first + "; Second: Not a list: " + canon
-}
-
-// modFunctionID resolves a modifier's function value against the loot
-// function registry. It returns the failure's bare message: the caller
-// wraps it for a bare compound and reports it bare for a list element.
-func modFunctionID(fn *snbtTag) string {
-	if fn.kind != snbtString {
-		return "Not a string"
-	}
-	name := strings.TrimPrefix(fn.str, "minecraft:")
-	if !lootFunctionTypes[name] {
-		return "Unknown registry key in ResourceKey[minecraft:root / minecraft:loot_function_type]: " + fn.str
-	}
-	return ""
-}
-
-// modResolveID reports a modifier compound's unknown string function
-// id at the value's end, which is where the real server points when the
-// id read fine but the registry does not hold it. Deeper levels stay
-// data: only the modifier's own compound resolves.
-func modResolveID(c *snbtTag) (msg string, pos int, has bool) {
-	fn, ok := c.vals["function"]
-	if !ok || fn.kind != snbtString {
-		return "", 0, false
-	}
-	if msg := modFunctionID(fn); msg != "" {
-		return msg, fn.end, true
-	}
-	return "", 0, false
-}
-
-// Validate modeled fields after the function ID has resolved. The
-// compound and list forms report different error contexts.
-func modApplyError(c *snbtTag) string {
-	fn, ok := c.vals["function"]
-	if !ok {
-		return "No key function in MapLike[" + snbtCanon(c) + "]"
-	}
-	if fn.kind != snbtString {
-		return "Not a string"
-	}
-	name := strings.TrimPrefix(fn.str, "minecraft:")
-	if name == "set_damage" {
-		n := c.vals["damage"]
-		if n == nil {
-			return "No key damage in MapLike[" + snbtCanon(c) + "]"
-		}
-		if n.kind != snbtNumber && n.kind != snbtCompound {
-			bad := "Not a map: " + snbtCanon(n)
-			return "Failed to parse either. First: Not a number; Second: Failed to parse either. First: " + bad + "; Second: " + bad
-		}
-	}
-	if name == "set_count" {
-		if _, ok := c.vals["count"]; !ok {
-			return "No key count in MapLike[" + snbtCanon(c) + "]"
-		}
-	}
-	return ""
-}
-
-// modElementError decodes one list-element compound: an unknown string
-// id points at the value's end, everything else at the token's end.
-func modElementError(el *snbtTag) (msg string, mid bool, pos int) {
-	if m, p, has := modResolveID(el); has {
-		return m, true, p
-	}
-	if m := modApplyError(el); m != "" {
-		return m, false, 0
-	}
-	return "", false, 0
-}
-
-// parseCompoundModifier parses a bare-compound modifier: grammar
-// failures point into the token, semantic ones come wrapped.
-func (s *Server) parseCompoundModifier(tok string, tokNum int) (reply, bool) {
-	c, next, lerr := parseSNBTCompound(tok, 0)
-	if lerr != nil {
-		return snbtReply(tokNum, tok, lerr), false
-	}
-	// Junk past a closed compound is ignored: {}y decodes the {} part
-	// and fails on it, pointing past what it read.
-	if msg, pos, has := modResolveID(c); has {
-		return errTokenOffReply(tokNum, tok, pos,
-			modEither(msg, snbtCanon(c))), false
-	}
-	if fn := c.vals["function"]; fn != nil && strings.TrimPrefix(fn.str, "minecraft:") == "set_damage" {
-		if add := c.vals["add"]; add != nil && add.kind != snbtNumber {
-			return errTokenOffReply(tokNum, tok, next, "Not a number"), false
-		}
-	}
-	if msg := modApplyError(c); msg != "" {
-		return errTokenOffReply(tokNum, tok, next,
-			modEither(msg, snbtCanon(c))), false
-	}
-	return reply{}, true
-}
-
-// parseListModifier parses a list modifier: the empty list applies
-// zero functions, and each element decodes like a bare compound but
-// reports its failure bare. Elements apply last to first, which is the
-// order the real server joins their failures in.
-func (s *Server) parseListModifier(tok string, tokNum int) (reply, bool) {
-	l, next, lerr := parseSNBTList(tok, 0)
-	if lerr != nil {
-		return snbtReply(tokNum, tok, lerr), false
-	}
-	if next != len(tok) {
-		// Junk past a closed list wants the end of the argument: []x
-		// ends wanting command.expected.separator past the bracket.
-		return errTokenOff("command.expected.separator", tokNum, next), false
-	}
-	if len(l.items) == 0 {
-		return reply{}, true
-	}
-	type modFail struct {
-		msg string
-		mid bool
-		pos int
-	}
-	var fails []modFail
-	for i := len(l.items) - 1; i >= 0; i-- {
-		el := l.items[i]
-		if el.kind != snbtCompound {
-			fails = append(fails, modFail{msg: "Not a map: " + snbtCanon(el)})
-			continue
-		}
-		if msg, mid, pos := modElementError(el); msg != "" {
-			fails = append(fails, modFail{msg: msg, mid: mid, pos: pos})
-		}
-	}
-	if len(fails) == 1 && fails[0].mid {
-		return errTokenOffReply(tokNum, tok, fails[0].pos, fails[0].msg), false
-	}
-	if len(fails) > 0 {
-		msgs := make([]string, 0, len(fails))
-		for _, f := range fails {
-			msgs = append(msgs, f.msg)
-		}
-		return errTokenEnd("argument.resource_or_id.failed_to_parse", tokNum,
-			strings.Join(msgs, "; ")), false
-	}
-	return reply{}, true
 }
 
 // snbtReply renders a grammar failure at its token offset: the end of
@@ -960,10 +729,12 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 			if !ok {
 				return r
 			}
+			var modifier itemModifier
 			if len(args) > next {
 				// A token after the source parses as a modifier, the
 				// same one item modify takes.
-				if r, ok := s.parseItemModifier(args[next], next+1); !ok {
+				modifier, r, ok = parseItemModifier(args[next], next+1)
+				if !ok {
 					return r
 				}
 				if len(args) > next+1 {
@@ -974,9 +745,7 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 			if !ok {
 				return r
 			}
-			if len(args) > next {
-				st, _ = applySetDamage(args[next], st)
-			}
+			st, _ = modifier.applyInPlace(st)
 			return s.writeItemBlock(d, pos, id, st)
 		}
 		return errToken("command.unknown.argument", 7)
@@ -1016,10 +785,12 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 		if !ok {
 			return r
 		}
+		var modifier itemModifier
 		if len(args) > next {
 			// A token after the source parses as a modifier, the
 			// same one item modify takes.
-			if r, ok := s.parseItemModifier(args[next], next+1); !ok {
+			modifier, r, ok = parseItemModifier(args[next], next+1)
+			if !ok {
 				return r
 			}
 			if len(args) > next+1 {
@@ -1031,9 +802,7 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 		if !ok {
 			return r
 		}
-		if len(args) > next {
-			st, _ = applySetDamage(args[next], st)
-		}
+		st, _ = modifier.apply(st)
 		return s.writeItemTargets(targets, id, st)
 	}
 	return errToken("command.unknown.argument", 5)
@@ -1826,6 +1595,10 @@ func (s *Server) readItemSource(d *dimension, src itemSource) (ItemStack, reply,
 		if !ok {
 			r.comp = sourceError(r.comp)
 			return ItemStack{}, r, false
+		}
+		// Copying an empty block slot discards the old item identity.
+		if st.Empty() {
+			return ItemStack{}, reply{}, true
 		}
 		return st, reply{}, true
 	}

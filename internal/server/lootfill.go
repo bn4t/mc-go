@@ -371,13 +371,15 @@ func (c *lootFillCtx) shuffleAndSplit(items []ItemStack, slots int) []ItemStack 
 func (c *lootFillCtx) numInt(v any) (int32, bool) {
 	switch n := v.(type) {
 	case float64:
-		return int32(math.Floor(float64(float32(n)) + 0.5)), true
+		// Round the single-precision value first. Conversion to the
+		// signed count saturates at the ends of the Java int range.
+		return nbtFloatInt(math.Floor(float64(float32(n)) + 0.5)), true
 	case map[string]any:
 		switch n["type"] {
 		case "minecraft:uniform":
 			lo, ok1 := c.numInt(n["min"])
 			hi, ok2 := c.numInt(n["max"])
-			if !ok1 || !ok2 {
+			if !ok1 || !ok2 || hi > lo && hi-lo+1 <= 0 {
 				return 0, false
 			}
 			return mthNextInt(c.r, lo, hi), true

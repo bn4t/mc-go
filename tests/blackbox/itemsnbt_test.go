@@ -13,13 +13,9 @@ import (
 // twenty-two differential rounds against the live 26.2 server, each
 // probing the error the parser raises first and the exact cursor it
 // points at: which token a failure names, whether an overflow echoes
-// stripped digits, where a bad zero or separator wants its fix. What is
-// not here is the one thing the rounds showed mc-go cannot do yet: a
-// modifier that parses but must then run, `{function:"minecraft:set_count",
-// count:2}`, which the real server applies to the stack and mc-go only
-// accepts. Everything else the rounds tried now matches, including the
-// twenty-nine cases this suite shares with TestItemCommandParity's own
-// script, which stay there and are not repeated.
+// stripped digits, where a bad zero or separator wants its fix.
+// TestItemCountModifierParity covers successful count edits and
+// their slot effects.
 //
 // Each block resets the probed slot first, so blocks do not see each
 // other: the only block that depends on the slot's contents is round 4's

@@ -29,7 +29,7 @@ func TestDamageModifierLimits(t *testing.T) {
 		if !ok {
 			t.Fatal(tc.item)
 		}
-		got, applied := applySetDamage("{function:'set_damage',damage:"+tc.modifier+"}", it)
+		got, applied := applyTestModifier("{function:'set_damage',damage:"+tc.modifier+"}", it)
 		changed := got != it
 		if applied != tc.applied || changed != tc.changed || got.Damage != tc.damage || got.hasDamage() != it.hasDamage() || got.damageLimit() != it.damageLimit() {
 			t.Errorf("%s %s damage %d changed %t applied %t limits %+v", tc.item, tc.modifier, got.Damage, changed, applied, got.Limits)

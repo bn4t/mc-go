@@ -1469,6 +1469,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   additive repairs and inline lists. `TestModifyDamageParity` checks 51
   edits and `TestCopyDamageParity` checks 12 copy sequences through a
   player, barrel and stand. `TestItemSNBTParity` checks modifier grammar.
+  Item counts include 203 player edits and 216 copy and recovery steps.
+  These check effective stack limits, rounding, component retention and
+  the distinction between a zero-count chest slot and a copy of it.
   `TestRandomCommandWireParity` checks the operator
   and regular-player trees and the server's sequence suggestion replies.
   Named draws, resets and loot rolls check the typed native sequence file
@@ -37621,3 +37624,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBossbarPropertiesWireParity` checks both members, an excluded peer, every mask, the hidden save and the UUID on removal and reappearance. `TestBossbarPropertyMasks` checks all 64 transitions. `TestBossbarPropertyRestore` reloads a hidden edit.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. On the official server the loopback test driver calls the public `setDarkenScreen`, `setPlayBossMusic` and `setCreateWorldFog` methods on the existing bar. No fields are injected. This covers the properties packet and its effect on stored settings. Client rendering and sound playback are outside the capture.
+
+## Slice — Item count edits and copies (2026-12-26)
+
+- **Measured** The 26.2 server rounded number providers in single precision but truncated a direct numeric limit. A sequence that set 96 stone then added −34 produced 62. A zero-count chest slot disappeared from the query and could still regain its original item on a second edit. Copying the empty slot yielded air. A player slot stayed empty.
+- **Implemented** Item commands decode the modifier list before changing a slot. The same list handles count, limits and damage on the hand, an entity or a block. Counts use the loot evaluator, respect the effective stack limit after the full list and preserve components. An empty container item list uses the end tag as its element type.
+- **Pinned** `TestItemCountModifierParity` and `TestItemCountLimitParity` check 104 and 99 player commands. `TestItemCountCopyParity` and `TestItemCountRecoveryParity` inspect the command, main-hand update, inventory and chest contents across 96 and 120 steps. Unit tests include integer saturation, typed limits, malformed edits and intermediate counts.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measured providers include constants, uniform ranges with deterministic outcomes and binomial endpoints. The comparisons do not assert an unseeded random sequence. Other providers, conditions and modifier types need separate evidence.

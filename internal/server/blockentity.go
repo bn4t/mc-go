@@ -587,11 +587,13 @@ func blockEntityContainerContents(extra map[string]any, slots []ItemStack, table
 // server writes only the slots that hold something, and each entry
 // names its own slot.
 func itemsNBT(slots []ItemStack) nbt.List {
-	list := nbt.List{Elem: nbt.TagCompound}
+	// An empty NBT list carries TAG_End as the element type.
+	var list nbt.List
 	for i, it := range slots {
 		if it.Empty() {
 			continue
 		}
+		list.Elem = nbt.TagCompound
 		list.Items = append(list.Items, itemNBTSlotted(it, int8(i)))
 	}
 	return list

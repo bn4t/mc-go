@@ -1081,9 +1081,19 @@ sets the fraction of durability left. On a 250-use iron sword this leaves
 fraction is added to the remaining durability. The same modifier on
 `/item replace ... from` changes the copy. An empty conditions list
 allows the modifier to run. A successful edit that leaves the item
-unchanged keeps its slot revision. Fixed numbers, constant
-providers and lists of these edits are supported. Other providers and
-conditional loot functions remain incomplete.
+unchanged keeps its slot revision.
+
+`/item modify entity @s weapon.mainhand {function:"set_count",count:3,add:true}`
+adds three items. A list of modifiers applies in order and the final
+stack respects the item's stack limit. A direct `limit_count` value
+sets an exact count. A range such as `limit:{min:3,max:8}` leaves
+counts inside the range alone. A count of zero clears the slot. On
+a chest, a second in-place edit can raise the count again until the
+slot is replaced or reloaded. Copying the empty slot yields air.
+
+Constant, uniform and binomial values work with these modifiers.
+Conditional edits include random chance, inversion and groups of
+conditions. Other number providers and conditions remain incomplete.
 
 Repair cost zero uses the item's default. Explicit removal with
 `[!repair_cost]` survives inventory transfers and native player saves.
