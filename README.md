@@ -869,6 +869,11 @@ client plays its own sound from the damage event. Drowning, fire,
 freezing and sweet berry bushes have distinct sounds. A lethal hit
 plays the death sound.
 
+Slimes, magma cubes and sulfur cubes use different hurt and death
+sounds at their smallest size. Volume grows by 0.4 per size unit.
+Slimes and magma cubes use the hostile sound category. Sulfur cubes
+use the neutral category.
+
 The player damage rules apply to environmental hits and `/damage`.
 Set `/gamerule minecraft:fall_damage false` to prevent damage from
 falls, ender pearls and stalagmites. A landing still counts toward the

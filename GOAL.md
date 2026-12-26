@@ -1584,6 +1584,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       accepted hits, including the two ordered thorns sounds.
       `TestMobHurtDeathSoundParity` compares 84 sound sequences for
       42 types, with the hurt and death commands 12 ticks apart.
+      `TestCubeDamageVoiceParity` checks 36 individual sounds across
+      all three cube families and six saved sizes.
       `TestFireworkBoostParity` checks 21 rocket inputs in both hands,
       including cooldowns, item use, tracker data and explosion damage.
       `TestRocketFaceContactParity` checks 18 flight paths and
@@ -36945,3 +36947,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMobHurtDeathSoundParity` checks both sound sequences on each of 42 types. The comparison includes packet, sound, source, position and volume. Armor stands and the dragon have no matching hurt or death voice in this test.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This is a test change. It does not cover random pitch, enderman relocation, changing cube sizes or command result equality. The armor stand damage response still differs.
+
+## Slice — Cube hurt and death sounds by size (2026-12-26)
+
+- **Measured** At saved sizes −1 and 0 the official server used the small slime sound pair 1547 and 1546, magma cube 964 and 949, and sulfur cube 1964 and 1963. At sizes 1, 2, 3 and 5 it used 1495 and 1494, 963 and 962, and 1935 and 1933 respectively. Volume rose from 0.4 to 2.4. A zero-damage mob hit played the hurt sound.
+- **Implemented** Resolve both sounds with the live size and multiply the size by 0.4 for volume. Use the hostile source for slimes and magma cubes and neutral for sulfur cubes.
+- **Pinned** `TestCubeDamageVoiceParity` checks the saved size, the hit, the surviving target twelve ticks later and the kill. It asserts packet ID, sound, category, coordinates and volume for each result. Separate locations and disabled entity cramming keep earlier offspring from killing a later target. `TestCubeVoiceBySize` checks the table across eight sizes per species.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This comparison excludes random pitch, jump and landing sounds and sulfur block interactions.

@@ -9520,7 +9520,9 @@ var mobVoices = map[string]mobVoice{
 	"pillager":         {hurt: 1299, death: 1298, hostile: true},
 	"ghast":            {hurt: 707, death: 706, vol: 5, hostile: true},
 	"piglin":           {hurt: 1286, death: 1284, hostile: true},
-	"sulfur_cube":      {hurt: 1964, death: 1963, vol: 0.4},
+	"sulfur_cube":      {hurt: 1935, death: 1933},
+	"slime":            {hurt: 1495, death: 1494, hostile: true},
+	"magma_cube":       {hurt: 963, death: 962, hostile: true},
 	"allay":            {hurt: 3, death: 2, vol: 0.4},
 	"goat":             {hurt: 738, death: 736},
 	"strider":          {hurt: 1541, death: 1540},
@@ -9556,6 +9558,20 @@ func (v mobVoice) src() int32 {
 func mobVoiceOf(e *Entity) mobVoice {
 	name, _ := EntityTypeName(e.Type)
 	v := mobVoices[name]
+	if isCubeMob(name) {
+		size := cubeSizeOf(e)
+		v.vol = .4 * float32(size)
+		if size == 1 {
+			switch name {
+			case "slime":
+				v.hurt, v.death = 1547, 1546
+			case "magma_cube":
+				v.hurt, v.death = 964, 949
+			case "sulfur_cube":
+				v.hurt, v.death = 1964, 1963
+			}
+		}
+	}
 	if name == "goat" && e.Goat.Screaming {
 		v.hurt, v.death = 747, 745
 	}
