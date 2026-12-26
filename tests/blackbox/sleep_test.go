@@ -35,6 +35,35 @@ func pumpSleepClient(c net.Conn, pr *protocol.Reader, pw *protocol.Writer, d tim
 	}
 }
 
+// Read complete packets across terrain batches. A short socket timeout can
+// interrupt a large chunk halfway through its frame and lose the next use.
+func readSleepReceipt(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, id int32) []protocol.Packet {
+	t.Helper()
+	if err := c.SetReadDeadline(time.Now().Add(15 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	defer c.SetReadDeadline(time.Time{})
+	var out []protocol.Packet
+	for {
+		p, err := pr.ReadPacket()
+		if err != nil {
+			t.Fatalf("sleep receipt %#x after %d packets: %v", id, len(out), err)
+		}
+		if err := serviceSleepPacket(p, pw); err != nil {
+			t.Fatal(err)
+		}
+		if p.ID == server.IDPlayDisconnect {
+			t.Fatalf("sleep receipt %#x disconnected: %x", id, p.Data)
+		}
+		if p.ID == id || p.ID == server.IDPlayEntityAnimation || p.ID == server.IDPlaySystemChatCB {
+			out = append(out, p)
+		}
+		if p.ID == id {
+			return out
+		}
+	}
+}
+
 func serviceSleepPacket(p protocol.Packet, pw *protocol.Writer) error {
 	switch p.ID {
 	case server.IDPlayKeepAliveCB:
@@ -155,7 +184,10 @@ func TestSleepBedParity(t *testing.T) {
 		sinkA := newChatSinkTP(prA, pwA)
 		cB, prB, pwB := joinSleepClient(t, s.addr, "SlB")
 		defer cB.Close()
-		pumpSleepClient(cB, prB, pwB, 900*time.Millisecond, nil)
+		if err := pwB.WritePacket(server.IDPlayClientStatusSB, []byte{1}); err != nil {
+			t.Fatal(err)
+		}
+		readSleepReceipt(t, cB, prB, pwB, server.LatestVersion().IDs.PlayAwardStats)
 
 		posOf := func(name string) (x, y, z float64) {
 			l := dataGetLine(t, sinkA, pwA, "@e[type=minecraft:player,name="+name+",limit=1]", "Pos")
@@ -186,11 +218,11 @@ func TestSleepBedParity(t *testing.T) {
 
 		// --- phase 1: B sleeps alone; A stays awake so the skip never
 		// runs and B stays in bed for the whole window ---
-		var bPkts []protocol.Packet
 		sendUseItemOn(t, pwB, int32(fx), int32(fy), int32(fz), 1, 1)
-		pumpSleepClient(cB, prB, pwB, 700*time.Millisecond, func(p *protocol.Packet) {
-			bPkts = append(bPkts, *p)
-		})
+		bPkts := readSleepReceipt(t, cB, prB, pwB, server.IDPlayBlockChangedAck)
+		if ack := bPkts[len(bPkts)-1].Data; !bytes.Equal(ack, []byte{1}) {
+			t.Fatalf("%s: bed use sequence %x, want 01", s.label, ack)
+		}
 		// NBT queries while B sleeps (no 100-tick deadline — A is awake).
 		sendCommand(t, pwA, "data get entity @e[type=minecraft:player,name=SlB,limit=1] sleeping_pos")
 		sendCommand(t, pwA, "data get entity @e[type=minecraft:player,name=SlB,limit=1] SleepTimer")

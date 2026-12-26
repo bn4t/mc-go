@@ -153,7 +153,7 @@ func (s *Server) setPlayerPose(sess *Session, actual int32) {
 // health update. A key press does not force a pose change.
 func (s *Server) poseFlush(sess *Session) {
 	actual := sess.poseEmit.Swap(0) - 1
-	if actual < 0 && !sess.sharedFlagsDirty && !sess.respawnHealthDirty {
+	if actual < 0 && !sess.sharedFlagsDirty && !sess.respawnHealthDirty && sess.pendingBed == nil {
 		return
 	}
 	eid := sess.entityID.Load()
@@ -175,6 +175,10 @@ func (s *Server) poseFlush(sess *Session) {
 		b.Byte(9)   // health
 		b.VarInt(3) // float
 		b.Float(sess.health)
+	}
+	if u := sess.pendingBed; u != nil {
+		u.writePosition(&b)
+		sess.pendingBed = nil
 	}
 	b.Byte(0xFF)
 	body := b.Bytes()

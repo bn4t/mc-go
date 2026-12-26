@@ -350,7 +350,8 @@ func (s *Server) mobSyncFlush(e *Entity) {
 	// sync (deflect, summon load) emits on the next tracker tick,
 	// not the next interval boundary.
 	baseDirty := e.hasBaseMetadataChange()
-	if e.SyncCount%s.entitySyncInterval(e) == 0 || e.PosDirty || e.MetaDirty || e.NeedsSync || baseDirty || e.dismountPending {
+	bedChanged := e.javaPlayer != nil && e.javaPlayer.pendingBed != nil
+	if e.SyncCount%s.entitySyncInterval(e) == 0 || e.PosDirty || e.MetaDirty || e.NeedsSync || baseDirty || e.dismountPending || bedChanged {
 		s.mobMoveSync(e)
 	}
 	e.SyncCount++
@@ -608,6 +609,11 @@ func (s *Server) mobMoveSync(e *Entity) {
 	// not every living tick, so a stationary body stays gate-closed
 	// between interval boundaries.
 	e.NeedsSync = false
+	// Occupancy, movement, pose and head rotation are visible in that
+	// order. A folded use and wake need no synthetic zero movement.
+	if p := e.javaPlayer; p != nil && p.pendingBed != nil {
+		s.poseFlush(p)
+	}
 	yHeadB := angleByte(e.HeadYaw)
 	if mobByteDiff(yHeadB, e.lastYHeadB) >= 1 {
 		e.lastYHeadB = yHeadB

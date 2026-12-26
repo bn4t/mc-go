@@ -1211,6 +1211,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       live change from 51% to 50% with one of two players fully asleep.
       Bed entry, time since rest and wake-up match in running and frozen worlds
       across statistics requests, scoreboard objectives and a live native save.
+      `TestManualWakeWireParity` checks eight placements, the sleeper
+      and two observers, a combined use and wake, and the late timer reset.
 - [~] Crafting, recipes, recipe book (full data.Recipes table wired,
   shaped/shapeless/mirror/repairitem/transmute parity vs 26.2 measured;
   /recipe give|take + RecipeBookAdd/Remove wire-parity including the
@@ -36451,3 +36453,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDamageTypeHurtSoundParity` checks the complete filtered voice list on each listener. `TestFireworkBoostParity` and `TestFireworkRocketHitParity` retain their action, packet and state expectations after the clock handshake.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the blackbox harness changes. The missing original voice had no hit receipt, so its cause is undetermined. Sound checks cover packet IDs and order. Audio playback remains unverified.
+
+## Slice — bed entry and manual wake on player frames (2026-12-26)
+
+- **Measured** A wake request acted on its sender even with another entity ID and a negative jump value. The sleeper and a nearby observer received animation 2. Only the sleeper received the absolute position. The bed changed before pose and head rotation. South, north, east and west yielded head bytes `c0`, `3f`, `80`, `ff`. Repeating while awake produced no wake packets.
+- **Implemented** Use tracked movement for bed entry and exit, send the waking client its correction, and publish occupancy for both columns ahead of the pose and sleep position. Use the measured yaw conversion for stand-up selection and facing. Allow a single player frame to fold entry and exit. Limit animations to the player and trackers on 776.
+- **Pinned** `TestManualWakeWireParity` checks ordered payloads and player-frame receipts at eight sites including two chunk boundaries, all four facings, combined input, repeated wake, frozen and running levels, sleep timers, vertical movement and entity data. `TestSleepBedParity` now reads complete packets through the first statistics response and numbered acknowledgement so a short timeout cannot split a chunk frame.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Player Command is checked across its seven actions and framing cases. The inventory has 173 checked and 83 partial rows. Exact observer movement packet cadence while sleeping remains open. These tests do not establish all obstruction, cross-dimension or forced-wake behavior.

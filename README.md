@@ -46,7 +46,10 @@ at zero throughout sleep, including in a saved player's statistics.
 A native save made during sleep includes the current sleep timer and the
 coordinates of the bed's head. A player joining from that save wakes at the
 saved pose and releases the intact bed. Entering and leaving an intact bed
-updates both halves' occupied state.
+updates both halves' occupied state. Use Leave Bed to stand beside an intact
+bed and face it. Nearby players see the wake animation and head turn.
+The sleeper receives the position correction. Repeating the request
+while awake has no effect.
 
 Native world saves carry scoreboard objectives, display assignments and
 player scores, including the lock state of trigger scores. They also restore

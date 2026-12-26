@@ -759,6 +759,10 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 			sess.fallFlying = false
 			s.resumeFallFlyingTravelMotion(sess)
 		}
+		if u := sess.pendingBed; u != nil {
+			// Occupancy changes precede movement, metadata and the use acknowledgment.
+			s.flushBlockChanges(u.dim, map[[2]int]bool{{u.head.X >> 4, u.head.Z >> 4}: true, {u.foot.X >> 4, u.foot.Z >> 4}: true})
+		}
 		s.playerHeadTrackingAt(sess, effectFrame)
 		if sess.ver.Protocol == ProtocolVersion {
 			// Changes from input and the previous pose fit reach both

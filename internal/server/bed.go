@@ -58,8 +58,8 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 		// Vanilla emits the arm-swing animation twice for a consumed
 		// useWithoutItem — once from the interaction and once from the
 		// result echo; both ride EntityAnimation to trackers+self.
-		s.broadcastEntityAnimation(nil, sess.entityID.Load(), animSwingMainArm)
-		s.broadcastEntityAnimation(nil, sess.entityID.Load(), animSwingMainArm)
+		s.sendEntityAnimation(nil, sess.entityID.Load(), animSwingMainArm, sess.ver.Protocol == ProtocolVersion)
+		s.sendEntityAnimation(nil, sess.entityID.Load(), animSwingMainArm, sess.ver.Protocol == ProtocolVersion)
 	}
 	if occ, _ := world.StateProperty(headB, "occupied"); occ == "true" {
 		s.sendActionBar(sess, component{translate: "block.minecraft.bed.occupied"})
@@ -102,7 +102,7 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 	sess.setStat(statCustom, int32(CustomStatIDs["time_since_rest"]), 0)
 	sess.addCustomStat("sleep_in_bed", 1)
 	swing()
-	s.broadcastSleepMeta(sess, head, true)
+	s.publishBedState(sess, head, foot, true)
 	s.setBedOccupied(d, head, true)
 	s.fireSleptInBed(sess)
 	// LivingEntity.startSleeping ends with setPosToBed — the sleeper's
@@ -111,11 +111,7 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 	// sleeper's own client predicts the same snap, so no SyncPos.
 	_, _, _, yaw, pitch, og := sess.Pos()
 	bx, by, bz := float64(head.X)+0.5, float64(head.Y)+0.6875, float64(head.Z)+0.5
-	sess.setPos(bx, by, bz, yaw, pitch, og)
-	if eid := sess.entityID.Load(); eid != 0 {
-		s.entities.Update(eid, bx, by, bz, yaw, pitch, og)
-		s.broadcastEntityTeleport(sess, eid, bx, by, bz, yaw, pitch, og)
-	}
+	s.moveForBed(sess, bx, by, bz, yaw, pitch, og)
 }
 
 func withinBedReach(pos world.Pos, x, y, z float64) bool {
@@ -191,6 +187,10 @@ func (s *Server) stopSleeping(sess *Session) {
 	if !sess.sleeping.Load() {
 		return
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		const leaveBed = 2
+		s.sendEntityAnimation(nil, sess.entityID.Load(), leaveBed, true)
+	}
 	sess.sleeping.Store(false)
 	// Player.stopSleepInBed: sleepCounter = forcefulWakeUp ? 0 : 100 —
 	// the normal morning wake leaves the timer at 100 so the lying
@@ -200,8 +200,10 @@ func (s *Server) stopSleeping(sess *Session) {
 	sess.sleepingPos.Store(world.Pos{})
 	d := sess.dimension()
 	headB := d.w.GetBlock(h)
+	foot := h
 	if isBedBlock(headB) {
 		facing, _ := world.StateProperty(headB, "facing")
+		foot = bedFacingRel(h, bedFacingOpposite(facing))
 		s.setBedOccupied(d, h, false)
 		_, _, _, yaw, _, og := sess.Pos()
 		stand, ok := s.findStandUpPosition(d, h, facing, yaw)
@@ -216,20 +218,16 @@ func (s *Server) stopSleeping(sess *Session) {
 		n := math.Hypot(dx, dz)
 		newYaw := yaw
 		if n > 0 {
-			newYaw = float32(math.Mod(math.Atan2(dz/n, dx/n)*180/math.Pi-90, 360))
-			if newYaw > 180 {
-				newYaw -= 360
-			} else if newYaw < -180 {
-				newYaw += 360
-			}
+			const degrees = float64(float32(180) / float32(math.Pi))
+			newYaw = wrapDegrees32(float32(math.Atan2(dz/n, dx/n)*degrees - 90))
 		}
-		sess.setPos(sx, sy, sz, newYaw, 0, og)
-		if eid := sess.entityID.Load(); eid != 0 {
-			s.entities.Update(eid, sx, sy, sz, newYaw, 0, og)
-			s.broadcastEntityTeleport(sess, eid, sx, sy, sz, newYaw, 0, og)
-		}
+		s.moveForBed(sess, sx, sy, sz, newYaw, 0, og)
 	}
-	s.broadcastSleepMeta(sess, world.Pos{}, false)
+	s.publishBedState(sess, h, foot, false)
+	if sess.ver.Protocol == ProtocolVersion {
+		x, y, z, _, _, _ := sess.Pos()
+		_ = s.sendSyncPos(sess, x, y, z)
+	}
 }
 
 // dirStep maps a horizontal facing name to its unit step — vanilla's
@@ -265,8 +263,8 @@ func dirToYRot(d string) float64 {
 // the direction's normal.
 func isFacingAngle(dir string, yawDeg float32) bool {
 	n := dirStep[dir]
-	r := float64(yawDeg) * math.Pi / 180
-	return -math.Sin(r)*float64(n[0])+math.Cos(r)*float64(n[1]) > 0
+	r := float64(yawDeg * float32(math.Pi/180))
+	return -mthSin(r)*float32(n[0])+mthCos(r)*float32(n[1]) > 0
 }
 
 // bedWakeOffsets reproduces BedBlock's bedStandUpOffsets: the ten
@@ -622,12 +620,36 @@ func (s *Server) findSafeDismountLocation(d *dimension, p world.Pos, strict bool
 	return [3]float64{sx, sy, sz}, true
 }
 
-// broadcastSleepMeta writes the two-field entity metadata vanilla
-// emits on bed enter/leave: idx 6 pose (SLEEPING/STANDING) and idx 14
-// sleeping_pos as an optional block position.
-func (s *Server) broadcastSleepMeta(sess *Session, head world.Pos, asleep bool) {
+// A sleeping position shares the next tracker update with pose and
+// other dirty player fields. The two halves may be in separate columns.
+type bedUpdate struct {
+	dim        *dimension
+	head, foot world.Pos
+	asleep     bool
+}
+
+func (u bedUpdate) writePosition(b *protocol.Buffer) {
+	b.Byte(metaSleepingPosIndex)
+	b.Byte(metaSleepingPosType)
+	b.Bool(u.asleep)
+	if u.asleep {
+		b.Long(int64(protocol.EncodePosition(int32(u.head.X), int32(u.head.Y), int32(u.head.Z))))
+	}
+}
+
+func (s *Server) publishBedState(sess *Session, head, foot world.Pos, asleep bool) {
 	eid := sess.entityID.Load()
 	if eid == 0 {
+		return
+	}
+	u := bedUpdate{sess.dimension(), head, foot, asleep}
+	pose := int32(poseStanding)
+	if asleep {
+		pose = poseSleeping
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		s.setPlayerPose(sess, pose)
+		sess.pendingBed = &u
 		return
 	}
 	dim := sess.dimName()
@@ -635,17 +657,8 @@ func (s *Server) broadcastSleepMeta(sess *Session, head world.Pos, asleep bool) 
 	b.VarInt(eid)
 	b.Byte(metaPoseIndex)
 	b.Byte(metaPoseType)
-	if asleep {
-		b.VarInt(poseSleeping)
-	} else {
-		b.VarInt(poseStanding)
-	}
-	b.Byte(metaSleepingPosIndex)
-	b.Byte(metaSleepingPosType)
-	b.Bool(asleep)
-	if asleep {
-		b.Long(int64(protocol.EncodePosition(int32(head.X), int32(head.Y), int32(head.Z))))
-	}
+	b.VarInt(pose)
+	u.writePosition(&b)
 	b.Byte(0xFF)
 	body := b.Bytes()
 	cache := javaEntityBodyCache{}
@@ -657,6 +670,26 @@ func (s *Server) broadcastSleepMeta(sess *Session, head world.Pos, asleep bool) 
 		_ = cache.writeMetadata(other, mustEntityType("player"), body)
 		return true
 	})
+}
+
+// A bed snap uses the regular movement tracker. Only the waking
+// client also gets a position correction.
+func (s *Server) moveForBed(sess *Session, x, y, z float64, yaw, pitch float32, ground bool) {
+	sess.setPos(x, y, z, yaw, pitch, ground)
+	eid := sess.entityID.Load()
+	if eid == 0 {
+		return
+	}
+	if sess.ver.Protocol == ProtocolVersion && s.entities.trackCommandTeleport(sess, sess.position()) {
+		sess.supportMotionPending = supportMotionNone
+		if s.entities.claimPlayerTravelMotion(eid, ground) {
+			sess.supportMotionPending = supportMotionOnDescent
+		}
+		s.publishPlayerMovedOwned(&sess.playerRecord)
+		return
+	}
+	s.entities.Update(eid, x, y, z, yaw, pitch, ground)
+	s.broadcastEntityTeleport(sess, eid, x, y, z, yaw, pitch, ground)
 }
 
 func (sess *Session) sleepingPositionNBT() []int32 {

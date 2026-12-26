@@ -528,6 +528,7 @@ type Session struct {
 	// sleepingPos is the bed's head-half position while asleep —
 	// LivingEntity's sleeping_pos entity data + NBT key.
 	sleepingPos atomic.Value
+	pendingBed  *bedUpdate // simulation owner, cleared after the tracker pass
 	// blocking is the raised-shield state: set by a use-item start on a
 	// shield (either hand), cleared by the release_use_item action.
 	blocking atomic.Bool

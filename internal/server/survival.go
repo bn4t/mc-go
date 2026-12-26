@@ -1426,6 +1426,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 		sess.sharedFlagsDirty = false
 		sess.sharedFlags.Store(uint32(playerSharedFlags(sess)))
 		sess.poseEmit.Store(0)
+		sess.pendingBed = nil
 		sess.respawnHealthDirty = true
 	}
 	// The replacement starts with fresh movement and no pending hurt sync.
