@@ -1480,6 +1480,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       through owner, nearby and distant player streams.
       `TestGlideWaterContactParity` compares the edges of the player's
       fluid volume, same-frame water edits and the ladder stop.
+      `TestFireworkBoostParity` checks 21 rocket inputs in both hands,
+      including cooldowns, item use, tracker data and explosion damage.
+      `TestRocketFaceContactParity` checks 18 flight paths and
+      `TestSummonedRocketTrackingParity` follows five live launches.
       `TestDedicatedRCONExecuteFeedbackParity` checks operator echo attribution
       through `execute at` and `execute as`, both RCON broadcast settings,
       and the command-feedback rule.
@@ -36310,3 +36314,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestJoinProfileOrderParity` checks six successive overlapping connections in a frozen and then running world. It checks the update masks, counts, UUIDs, names, hat flags, profile defaults, complete row consumption and the order of objectives, display, score, position, server data and both Player Info packets.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The shared unit fixture now reads both roster packets and checks the expected existing names and UUIDs. Previously it stopped on the first populated packet, then timed out waiting for a second copy of the existing player's row. This covers offline survival joins with controlled client information. Dynamic latency is allowed. Score changes during the first player tick, waypoints and initial attribute timing are separate checks.
+
+## Slice — rocket use, launch tracking and entity contact (2026-12-26)
+
+- **Measured** On 26.2 a gliding block click repaired the two block states and acknowledged the sequence without launching a rocket. An air boost sent any configured cooldown before refreshing the survival inventory. A free launch sent only the changed slot after the block repairs. Both launches credited item use. A live summon repeated its item metadata before the launch sound. Starting inside a pig or on a stand's entry face did not detonate a stationary or departing rocket.
+- **Implemented** Separated the air and block inventory updates on protocol 776, kept Creative stacks, and applied the shared group check to block use. A fresh summon queues the stack and angle for tracking. Rocket and small fireball sweeps share the strict entry test, including the current flight age, target dimensions and edge tolerance.
+- **Pinned** `TestFireworkBoostParity` follows 21 uses and three summons through owner and viewer packets, counted player frames and controlled world steps. `TestRocketFaceContactParity` checks the detonation tick on 18 paths through pigs and stands. `TestSummonedRocketTrackingParity` verifies five running-world traces. `TestFireworkHandBroadcasts` checks two free launches in one inventory update, revision wrap and retry during cooldown.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The Adventure control uses a plain rocket. Custom placement predicates, arbitrary collision shapes and the full flight path seen by a moving viewer remain open.

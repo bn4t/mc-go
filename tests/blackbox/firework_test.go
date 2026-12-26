@@ -1,440 +1,476 @@
 package blackbox
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
+	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
-// TestFireworkBoostParity pins the firework rocket's use + entity
-// halves — measured on the 26.2 jar (FireworkRocketItem.use/useOn,
-// FireworkRocketEntity tick/explode/dealExplosionDamage):
-//
-//   - use on air is only live while the sender is fall-flying: an
-//     attached rocket spawns at the player's position with
-//     DATA_ATTACHED_TO_TARGET set (entity-data index 9,
-//     optional_unsigned_int VarInt eid+1), held leashes drop with
-//     LEAD_BREAK, the stack consumes one (creative keeps it), and
-//     ITEM_USED awards.
-//   - useOn a block is a PASS while gliding; otherwise a free rocket
-//     spawns at the click point pushed 0.15 toward the face and the
-//     stack shrinks one in EVERY gamemode.
-//   - life==0 fires the FIREWORK_ROCKET_LAUNCH ambient sound; life >
-//     lifetime explodes — entity-event 17 plus 5+2·explosions damage
-//     to the attached entity, the sqrt falloff inside 5 blocks for
-//     everyone else, then discard.
+type rocketTrace struct {
+	t                  *testing.T
+	actor, rocket, pig int32
+	state              int32
+	active             bool
+	owner, viewer      []string
+}
+
+func (w *rocketTrace) near(p conformance.Packet) {
+	r := protocol.NewPacketReader(p.Data)
+	emit := func(s string, v ...any) { w.viewer = append(w.viewer, fmt.Sprintf(s, v...)) }
+	switch p.ID {
+	case server.IDPlaySpawnEntity:
+		id, _ := r.VarInt()
+		r.Read(16)
+		kind, _ := r.VarInt()
+		if kind == 100 {
+			w.pig = id
+		}
+		if kind == 53 {
+			w.rocket = id
+			x, _ := r.Double()
+			y, _ := r.Double()
+			z, _ := r.Double()
+			emit("spawn:%g,%g,%g", x, y, z)
+		}
+	case server.IDPlayEntityMetadata:
+		id, _ := r.VarInt()
+		if id == w.rocket {
+			raw, _ := r.Read(r.Remaining())
+			emit("meta:%x", raw)
+		}
+	case server.IDPlayEntityAnimation:
+		id, _ := r.VarInt()
+		if id == w.actor {
+			emit("arm:%x", p.Data)
+		}
+	case server.IDPlaySetEquipment:
+		id, _ := r.VarInt()
+		if id != w.actor {
+			return
+		}
+		for {
+			slot, a := r.Byte()
+			start := len(p.Data) - r.Remaining()
+			_, b := readSlotBB(r)
+			if a != nil || b != nil {
+				w.t.Fatalf("rocket equipment %x: %v/%v", p.Data, a, b)
+			}
+			if slot&127 <= 1 {
+				emit("hand:%d/%x", slot&127, p.Data[start:len(p.Data)-r.Remaining()])
+			}
+			if slot&128 == 0 {
+				break
+			}
+		}
+		if r.Remaining() != 0 {
+			w.t.Fatalf("extra equipment %x", p.Data)
+		}
+	case server.IDPlayEntityEvent:
+		id, _ := r.Int()
+		if id == w.rocket {
+			raw, _ := r.Read(r.Remaining())
+			emit("event:%x", raw)
+		}
+	case server.IDPlayRemoveEntity:
+		n, _ := r.VarInt()
+		for range n {
+			id, _ := r.VarInt()
+			if id == w.rocket {
+				emit("removed")
+			}
+		}
+	case server.LatestVersion().IDs.PlaySound:
+		id, _ := r.VarInt()
+		src, _ := r.VarInt()
+		if id == 633 {
+			emit("launch:%d", src)
+		}
+	}
+}
+
+func (w *rocketTrace) self(p conformance.Packet) {
+	r := protocol.NewPacketReader(p.Data)
+	emit := func(s string, v ...any) {
+		if w.active {
+			w.owner = append(w.owner, fmt.Sprintf(s, v...))
+		}
+	}
+	switch p.ID {
+	case server.IDPlayContainerSlot, server.IDPlayContainerContent:
+		menu, a := r.VarInt()
+		next, b := r.VarInt()
+		if w.active && (menu != 0 || a != nil || b != nil || next != (w.state+1)&32767) {
+			w.t.Fatalf("inventory revision %d after %d in %x", next, w.state, p.Data)
+		}
+		w.state = next
+		if !w.active {
+			return
+		}
+		if p.ID == server.IDPlayContainerSlot {
+			slot, err := r.Short()
+			if err != nil {
+				w.t.Fatal(err)
+			}
+			// Elytra wear has its own player clock, including while frozen.
+			if slot != 6 {
+				raw, _ := r.Read(r.Remaining())
+				emit("slot:%d/%x", slot, raw)
+			}
+			return
+		}
+		n, err := r.VarInt()
+		if err != nil || n != 46 {
+			w.t.Fatalf("inventory size %d, %v", n, err)
+		}
+		emit("content")
+		for slot := 0; slot <= 46; slot++ { // Include the carried stack.
+			start := len(p.Data) - r.Remaining()
+			it, err := readSlotBB(r)
+			if err != nil {
+				w.t.Fatalf("inventory slot %d in %x: %v", slot, p.Data, err)
+			}
+			if slot == 6 {
+				if it.ID != 890 || it.Count != 1 {
+					w.t.Fatalf("unexpected chest equipment %+v", it)
+				}
+			} else if it.Count != 0 {
+				emit("cell:%d/%x", slot, p.Data[start:len(p.Data)-r.Remaining()])
+			}
+		}
+		if r.Remaining() != 0 {
+			w.t.Fatalf("inventory trailing bytes %x", p.Data)
+		}
+	case server.IDPlayBlockChangedAck, server.IDPlayDamageEvent, server.IDPlayBlockUpdateCB,
+		server.IDPlayEntityAnimation, server.IDPlaySetHealth, server.LatestVersion().IDs.PlayCooldown:
+		emit("%02x/%x", p.ID, p.Data)
+	}
+}
+
+func (w *rocketTrace) begin() {
+	w.viewer = nil
+	w.owner = nil
+	w.rocket = 0
+	w.active = true
+}
+
+// TestFireworkBoostParity uses an independently clocked viewer. Inspect
+// attachment and held item updates before permitting a single rocket tick.
 func TestFireworkBoostParity(t *testing.T) {
-	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "survival"}, map[string]string{
-		"ops.json": opsJSONFor("P", "Q"),
-	}, func(s *server.Server) {
+	const pilot, mate = "RocketPilot", "RocketMate"
+	tg := requireBlackboxFiles(t, map[string]string{
+		"gamemode": "survival", "command-spam-threshold-seconds": "0",
+		"view-distance": "3", "simulation-distance": "3",
+	}, map[string]string{"ops.json": opsJSONFor(pilot, mate)}, func(s *server.Server) {
 		s.GameMode = server.GameModeSurvival
+		s.ViewDistance = 3
 	})
 	defer tg.cleanup()
+	for _, host := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 210*time.Second)
+			defer cancel()
+			q := compactSaveOpen(t, ctx, host.addr, 776, mate)
+			d := &combatClock{t: t, peer: q}
+			d.freezeAt(3, 2.5, -60, 8.5, map[[2]int32]bool{{0, 0}: true})
+			p := compactSaveOpen(t, ctx, host.addr, 776, pilot)
 
-	spawnPrefix := fmt.Sprintf("%#x:", server.IDPlaySpawnEntity)
-	metaPrefix := fmt.Sprintf("%#x:", server.IDPlayEntityMetadata)
-	eventPrefix := fmt.Sprintf("%#x:", server.IDPlayEntityEvent)
-	soundPrefix := fmt.Sprintf("%#x:", int32(0x75))
-	healthPrefix := fmt.Sprintf("%#x:", server.IDPlaySetHealth)
+			var tx int32
+			trace := &rocketTrace{t: t, actor: p.EntityID}
+			watch, capture := trace.self, trace.near
+			d.observe = capture
+			d.extra = []int32{server.IDPlayEntityAnimation}
+			clock := &combatClock{t: t, peer: p, age: d.age, observe: watch, extra: []int32{
+				server.IDPlayContainerSlot, server.IDPlayContainerContent, server.IDPlayBlockChangedAck,
+				server.IDPlayDamageEvent, server.IDPlayBlockUpdateCB, server.IDPlayEntityAnimation,
+				server.IDPlaySetHealth, server.LatestVersion().IDs.PlayCooldown,
+			}}
+			command := clock.command
+			query := func(peer *conformance.PlayClient, fn func(conformance.Packet)) map[string]any {
+				tx++
+				requestEntityDataBB(t, peer, tx, peer.EntityID)
+				return readEntityDataBB(t, ctx, peer, tx, fn)
+			}
+			sample := func() map[string]any { return query(p, watch) }
+			flush := func() { query(q, capture) }
+			move := func(y float64, ground bool) {
+				var b protocol.Buffer
+				b.Double(8.5)
+				b.Double(y)
+				b.Double(8.5)
+				b.Bool(ground)
+				sendChatWirePacket(t, p, server.IDPlayMovePosSB, b.Bytes())
+			}
+			glide := func() {
+				var b protocol.Buffer
+				b.VarInt(p.EntityID)
+				b.VarInt(6)
+				b.VarInt(0)
+				sendChatWirePacket(t, p, server.IDPlayPlayerCommandSB, b.Bytes())
+			}
+			command("scoreboard objectives add rUsed minecraft.used:minecraft.firework_rocket", "commands.scoreboard.objectives.add.success")
+			command("scoreboard players set @s rUsed 0", "commands.scoreboard.players.set.success.single")
+			command("scoreboard objectives add rClock minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")
+			command("fill 4 -61 4 13 -61 13 stone", "commands.fill.success")
+			command("tp @s 8.5 -60 8.5 0 0", "commands.teleport.success.location.single")
+			command("item replace entity @s armor.chest with minecraft:elytra", "commands.item.entity.set.success.single")
+			command("gamerule minecraft:natural_health_regeneration false", "commands.gamerule.set")
 
-	readVarInt := func(body string, i int) (int, int) {
-		v := 0
-		for k := 0; k < 5 && i+k < len(body); k++ {
-			v |= int(body[i+k]&0x7F) << (7 * k)
-			if body[i+k]&0x80 == 0 {
-				return v, i + k + 1
-			}
-		}
-		return v, -1
-	}
-	// rocketSpawns returns (eid,x,y,z) for every add_entity whose
-	// entity-type VarInt reads 53.
-	rocketSpawns := func(lines []string) [][4]float64 {
-		var out [][4]float64
-		for _, l := range lines {
-			if !strings.HasPrefix(l, spawnPrefix) {
-				continue
-			}
-			body := l[len(spawnPrefix):]
-			eid, i := readVarInt(body, 0)
-			if i < 0 || i+16 > len(body) {
-				continue
-			}
-			et, j := readVarInt(body, i+16)
-			if j < 0 || et != 53 || j+24 > len(body) {
-				continue
-			}
-			x := math.Float64frombits(uint64(body[j])<<56 | uint64(body[j+1])<<48 | uint64(body[j+2])<<40 | uint64(body[j+3])<<32 | uint64(body[j+4])<<24 | uint64(body[j+5])<<16 | uint64(body[j+6])<<8 | uint64(body[j+7]))
-			y := math.Float64frombits(uint64(body[j+8])<<56 | uint64(body[j+9])<<48 | uint64(body[j+10])<<40 | uint64(body[j+11])<<32 | uint64(body[j+12])<<24 | uint64(body[j+13])<<16 | uint64(body[j+14])<<8 | uint64(body[j+15]))
-			z := math.Float64frombits(uint64(body[j+16])<<56 | uint64(body[j+17])<<48 | uint64(body[j+18])<<40 | uint64(body[j+19])<<32 | uint64(body[j+20])<<24 | uint64(body[j+21])<<16 | uint64(body[j+22])<<8 | uint64(body[j+23]))
-			out = append(out, [4]float64{float64(eid), x, y, z})
-		}
-		return out
-	}
-	// rocketMeta scans a metadata payload for the rocket's {9,19,
-	// varint} attached-id entry and its {10,8,byte} angle flag —
-	// vanilla packs non-defaults only, so an absent entry reads as
-	// its default (unattached / not shot at angle).
-	rocketMeta := func(lines []string) (attached int, angle int, saw bool) {
-		for _, l := range lines {
-			if !strings.HasPrefix(l, metaPrefix) {
-				continue
-			}
-			body := l[len(metaPrefix):]
-			if i := strings.Index(body, "\x09\x13"); i >= 0 {
-				if v, _ := readVarInt(body, i+2); v >= 0 {
-					attached = v
-					saw = true
+			var used int64
+			hp := float32(20)
+			mode := "survival"
+			for i, row := range []struct {
+				name                     string
+				count                    int
+				flying, block, off, star bool
+				group                    string
+				blocked                  bool
+				mode                     string
+			}{
+				{name: "floor-air", count: 2},
+				{name: "glide-block", count: 3, flying: true, block: true},
+				{name: "glide-air", count: 4, flying: true},
+				{name: "floor-block", count: 3, block: true},
+				{name: "single", count: 1, flying: true},
+				{name: "star", count: 2, flying: true, star: true},
+				{name: "other-boost", count: 2, flying: true, off: true},
+				{name: "other-free", count: 4, block: true, off: true},
+				{name: "ground-cool", count: 3, block: true, group: "g0"},
+				{name: "ground-repeat", count: 2, block: true, group: "g0"},
+				{name: "air-cool", count: 4, flying: true, group: "g0"},
+				{name: "hot-block", count: 3, block: true, group: "g0", off: true, blocked: true},
+				{name: "hot-air", count: 2, flying: true, group: "g0", blocked: true},
+				{name: "creative-air", count: 3, flying: true, mode: "creative"},
+				{name: "creative-glide-block", count: 2, flying: true, block: true},
+				{name: "creative-block", count: 1, block: true},
+				{name: "creative-cool", count: 2, flying: true, group: "g2"},
+				{name: "creative-hot", count: 1, block: true, group: "g2", blocked: true},
+				{name: "adventure-block", count: 3, block: true, mode: "adventure", blocked: true},
+				{name: "adventure-air", count: 3, flying: true},
+				{name: "spectator-block", count: 3, block: true, mode: "spectator", blocked: true},
+			} {
+				if row.mode != "" {
+					mode = row.mode
+					command("gamemode "+mode, "commands.gamemode.success.self")
 				}
-			}
-			if i := strings.Index(body, "\x0a\x08"); i >= 0 && i+2 < len(body) {
-				angle = int(body[i+2])
-				saw = true
-			}
-		}
-		return
-	}
-	rocketEvents := func(lines []string) (pops int) {
-		for _, l := range lines {
-			if !strings.HasPrefix(l, eventPrefix) {
-				continue
-			}
-			body := l[len(eventPrefix):]
-			if len(body) == 5 && body[4] == 17 {
-				pops++
-			}
-		}
-		return
-	}
-	launchSounds := func(lines []string) (n int) {
-		for _, l := range lines {
-			if !strings.HasPrefix(l, soundPrefix) {
-				continue
-			}
-			body := l[len(soundPrefix):]
-			if v, _ := readVarInt(body, 0); v == 633 { // firework_rocket.launch + 1
-				n++
-			}
-		}
-		return
-	}
+				slot := "weapon.mainhand"
+				var hand int32
+				if row.off {
+					slot = "weapon.offhand"
+					hand = 1
+				}
+				command("item replace entity @s weapon.offhand with air", "")
+				command("item replace entity @s weapon.mainhand with air", "")
+				item := "firework_rocket"
+				if row.group != "" {
+					item += "[use_cooldown={seconds:60f,cooldown_group:'minecraft:" + row.group + "'}]"
+				}
+				if row.star {
+					item += "[fireworks={flight_duration:1,explosions:[{shape:\"small_ball\",colors:[11743532]}]}]"
+				}
+				command(fmt.Sprintf("item replace entity @s %s with %s %d", slot, item, row.count), "commands.item.entity.set.success.single")
+				move(-60, true)
+				clock.waitPlayerFrames("rClock", 2)
+				if row.flying {
+					move(-58, false)
+					glide()
+				} else {
+					move(-60, true)
+				}
+				before := sample()
+				flush()
+				trace.begin()
+				var b protocol.Buffer
+				b.VarInt(hand)
+				seq := int32(101 + i)
+				if row.block {
+					b.Position(8, -61, 8)
+					b.VarInt(1)
+					b.Float(.5)
+					b.Float(1)
+					b.Float(.5)
+					b.Bool(true)
+					b.Bool(false)
+					b.VarInt(seq)
+					sendChatWirePacket(t, p, server.IDPlayUseItemOnSB, b.Bytes())
+				} else {
+					b.VarInt(seq)
+					b.Float(0)
+					b.Float(0)
+					sendChatWirePacket(t, p, server.IDPlayUseItemSB, b.Bytes())
+				}
 
-	run := func(addr, name string) []string {
-		var res []string
-		joinReady := func(player string) (*chatSink, *protocol.Writer, func()) {
-			t.Helper()
-			conn, reader, writer := joinPlayBlackboxView(t, addr, player, 2)
-			if err := conn.SetReadDeadline(time.Now().Add(60 * time.Second)); err != nil {
-				_ = conn.Close()
-				t.Fatal(err)
-			}
-			waitForWirePacket(t, reader, server.IDPlayJoinGame)
-			awaitPlayReadyBlackbox(t, name, conn, reader, writer)
-			return newChatSinkTP(reader, writer), writer, func() { conn.Close() }
-		}
-		sinkP, pwP, closeP := joinReady("P")
-		defer closeP()
-		defer func() {
-			if t.Failed() {
-				t.Logf("%s P stream: %s", name, sinkP.health())
-				logs, _ := filepath.Glob(filepath.Join(os.TempDir(), "TestFireworkBoostParity*", "*", "vanilla.log"))
-				for _, p := range logs {
-					if b, err := os.ReadFile(p); err == nil {
-						s := string(b)
-						if len(s) > 12000 {
-							s = s[len(s)-12000:]
+				start := sample()
+				clock.waitPlayerFrames("rClock", 2)
+				flush()
+				spawn := row.flying != row.block && !row.blocked
+				consume := spawn && mode != "creative"
+				count := row.count
+				if spawn {
+					used++
+				}
+				if consume {
+					count--
+				}
+				stack := func(n int) string {
+					if n == 0 {
+						return "00"
+					}
+					if row.group != "" {
+						return fmt.Sprintf("%02xf80901001a42700000010c%x", n, "minecraft:"+row.group)
+					}
+					if row.star {
+						return fmt.Sprintf("%02xf8090100450101000100b3312c000000", n)
+					}
+					return fmt.Sprintf("%02xf8090000", n)
+				}
+				var near, own []string
+				if row.block {
+					// Both the target and adjacent cell are repaired even on PASS.
+					own = append(own, "08/0000020000008fc301", "08/0000020000008fc400")
+				}
+				if spawn {
+					y := -59.85
+					var attach protocol.Buffer
+					if row.flying {
+						y = -58
+						attach.Byte(9)
+						attach.Byte(19)
+						attach.VarInt(p.EntityID + 1)
+					}
+					meta := fmt.Sprintf("meta:0807%s%xff", stack(row.count), attach.Bytes())
+					near = append(near, fmt.Sprintf("spawn:8.5,%g,8.5", y), meta, meta)
+				}
+				if spawn && row.flying && row.group != "" {
+					own = append(own, fmt.Sprintf("16/0c%xb009", "minecraft:"+row.group))
+				}
+				if consume {
+					near = append(near, fmt.Sprintf("hand:%d/%s", hand, stack(count)))
+					cell := 36 + 9*hand
+					if row.block {
+						own = append(own, fmt.Sprintf("slot:%d/%s", cell, stack(count)))
+					} else {
+						own = append(own, "content")
+						if count > 0 {
+							own = append(own, fmt.Sprintf("cell:%d/%s", cell, stack(count)))
 						}
-						t.Logf("%s vanilla.log tail:\n%s", name, s)
 					}
 				}
+				own = append(own, fmt.Sprintf("04/%02x", seq))
+				check := func(stage string) {
+					t.Helper()
+					if !slices.Equal(trace.viewer, near) || !slices.Equal(trace.owner, own) {
+						t.Fatalf("%s %s viewer %v want %v, owner %v want %v", row.name, stage, trace.viewer, near, trace.owner, own)
+					}
+				}
+				check("use")
+				if spawn {
+					d.advance(1)
+					flush()
+					near = append(near, "launch:8")
+					check("launch")
+					d.advance(32)
+					clock.age = d.age
+					near = append(near, "event:11", "removed")
+					if row.star {
+						hp = 13
+						var v protocol.Buffer
+						v.VarInt(p.EntityID)
+						v.VarInt(15)
+						v.VarInt(p.EntityID + 1)
+						v.VarInt(trace.rocket + 1)
+						v.Bool(false)
+						own = append(own, fmt.Sprintf("19/%x", v.Bytes()), "68/415000001440a00000")
+					}
+				}
+				end := sample()
+				flush()
+				check("end")
+				trace.active = false
+				flying, ground := int8(0), int8(1)
+				if row.flying {
+					flying, ground = 1, 0
+				}
+				if before["OnGround"] != ground || before["FallFlying"] != flying ||
+					start["FallFlying"] != flying || end["FallFlying"] != flying ||
+					end["Health"] != hp || clock.playerScore("rUsed") != used {
+					t.Fatalf("%s ground %v flight %v/%v/%v HP %v used %d, want %d/%d/%g/%d",
+						row.name, before["OnGround"], before["FallFlying"], start["FallFlying"],
+						end["FallFlying"], end["Health"], clock.playerScore("rUsed"), ground, flying, hp, used)
+				}
+				var result map[string]any
+				inv, _ := end["Inventory"].(nbt.List)
+				if hand == 1 {
+					eq, _ := end["equipment"].(map[string]any)
+					result, _ = eq["offhand"].(map[string]any)
+				} else if len(inv.Items) == 1 {
+					result, _ = inv.Items[0].(map[string]any)
+					if result["Slot"] != int8(0) {
+						t.Fatalf("%s held slot %v", row.name, result)
+					}
+				}
+				if count == 0 && (result != nil || len(inv.Items) != 0) || count > 0 && (result["id"] != "minecraft:firework_rocket" || result["count"] != int32(count)) {
+					t.Fatalf("%s held %v inventory %v want %d rockets", row.name, result, inv, count)
+				}
 			}
-		}()
-		sinkQ, _, closeQ := joinReady("Q")
-		defer closeQ()
-		defer func() {
-			if t.Failed() {
-				t.Logf("%s Q stream: %s", name, sinkQ.health())
+			command("gamemode survival", "commands.gamemode.success.self")
+			// A summoned rocket starts inside a stationary pig. Only the two
+			// short fuses expire on the second step. Only the star deals damage.
+			for i, s := range []string{
+				"{LifeTime:1}",
+				`{LifeTime:1,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:1,explosions:[{shape:"small_ball",colors:[11743532]}]}}}}`,
+				"{ShotAtAngle:1b,LifeTime:60}",
+			} {
+				if i == 0 {
+					command("summon minecraft:pig 4 -59 4 {NoAI:1b,NoGravity:1b}", "commands.summon.success")
+				}
+				flush()
+				trace.begin()
+				command("summon minecraft:firework_rocket 4 -59 4 "+s, "commands.summon.success")
+				clock.waitPlayerFrames("rClock", 2)
+				flush()
+				if len(trace.viewer) != 3 {
+					t.Fatalf("summon %d before first step %v", i, trace.viewer)
+				}
+				d.advance(1)
+				flush()
+				if len(trace.viewer) != 4 || trace.viewer[3] != "launch:8" {
+					t.Fatalf("summon %d first flight frame %v", i, trace.viewer)
+				}
+				d.advance(1)
+				clock.age = d.age
+				flush()
+				trace.active = false
+				var hp float32
+				if i < 2 {
+					tx++
+					requestEntityDataBB(t, p, tx, trace.pig)
+					hp, _ = readEntityDataBB(t, ctx, p, tx, watch)["Health"].(float32)
+				}
+				if i == 0 && hp != 10 || i == 1 && hp != float32(3.0845098) {
+					t.Fatalf("summon %d pig health %g", i, hp)
+				}
+				meta := []string{"080701f8090000ff", "080701f8090100450101000100b3312c000000ff", "080701f80900000a0801ff"}[i]
+				want := []string{"spawn:4.5,-59,4.5", "meta:" + meta, "meta:" + meta, "launch:8"}
+				if i < 2 {
+					want = append(want, "event:11", "removed")
+				}
+				if !slices.Equal(trace.viewer, want) {
+					t.Fatalf("summon %d events %v, want %v", i, trace.viewer, want)
+				}
 			}
-		}()
-		sinkP.take()
-		sinkQ.take()
 
-		action6 := func() {
-			var b protocol.Buffer
-			b.VarInt(0)
-			b.VarInt(6) // START_FALL_FLYING
-			b.VarInt(0)
-			if err := pwP.WritePacket(server.IDPlayPlayerCommandSB, b.Bytes()); err != nil {
-				t.Fatal(err)
-			}
-		}
-		move := func(x, y, z float64, og bool) {
-			var b protocol.Buffer
-			b.Double(x)
-			b.Double(y)
-			b.Double(z)
-			var f byte
-			if og {
-				f = 0x01
-			}
-			b.Byte(f)
-			if err := pwP.WritePacket(server.IDPlayMovePosSB, b.Bytes()); err != nil {
-				t.Fatal(err)
-			}
-		}
-		useAir := func() {
-			var b protocol.Buffer
-			b.VarInt(0) // main hand
-			b.VarInt(0) // seq
-			b.Float(0)  // yaw
-			b.Float(0)  // pitch
-			if err := pwP.WritePacket(server.IDPlayUseItemSB, b.Bytes()); err != nil {
-				t.Fatal(err)
-			}
-		}
-		useOn := func(x, y, z, face int32, cx, cy, cz float64) {
-			var b protocol.Buffer
-			b.VarInt(0)
-			b.Position(x, y, z)
-			b.VarInt(face)
-			b.Float(float32(cx))
-			b.Float(float32(cy))
-			b.Float(float32(cz))
-			b.Bool(true)  // insideBlock
-			b.Bool(false) // missed (world-border hit flag on 26.2)
-			b.VarInt(0)   // seq
-			if err := pwP.WritePacket(server.IDPlayUseItemOnSB, b.Bytes()); err != nil {
-				t.Fatal(err)
-			}
-		}
-		var sayCount int
-		say := func(cmd, marker string) bool {
-			sayCount++
-			receipt := fmt.Sprintf("ZFW-query-%d", sayCount)
-			sendCommand(t, pwP, cmd)
-			sendCommand(t, pwP, "say "+receipt)
-			return structureSaidBB(waitForExactSayBB(t, sinkQ, receipt, 10*time.Second), marker)
-		}
-
-		sendCommand(t, pwP, "scoreboard objectives add zuse minecraft.used:minecraft.firework_rocket")
-		sendCommand(t, pwP, "tp P 8 -56 8")
-		sendCommand(t, pwP, "item replace entity P armor.chest with minecraft:elytra")
-		sendCommand(t, pwP, "clear P")
-		sendCommand(t, pwP, "item replace entity P armor.chest with minecraft:elytra")
-		sendCommand(t, pwP, "give P minecraft:firework_rocket 1")
-		move(8.5, -56, 8.5, false)
-
-		// Grounded use on air is vanilla's PASS — no rocket spawns.
-		sinkQ.take()
-		useAir()
-		time.Sleep(700 * time.Millisecond)
-		if len(rocketSpawns(sinkQ.take())) == 0 {
-			res = append(res, "grounded use:quiet")
-		} else {
-			res = append(res, "grounded use:spawned")
-		}
-		if say(`execute if items entity P weapon.mainhand minecraft:firework_rocket run say ZFW-hold`, "ZFW-hold") {
-			res = append(res, "grounded keeps stack:hit")
-		} else {
-			res = append(res, "grounded keeps stack:miss")
-		}
-
-		// Deploy the glide, then use: an attached rocket spawns at the
-		// player's position, the launch sound plays, the stack
-		// consumes, ITEM_USED awards.
-		move(8.5, -56, 8.5, false)
-		action6()
-		time.Sleep(700 * time.Millisecond)
-		sinkQ.take()
-		useAir()
-		time.Sleep(500 * time.Millisecond)
-		lines := sinkQ.take()
-		spawns := rocketSpawns(lines)
-		attached, _, _ := rocketMeta(lines)
-		if len(spawns) == 1 && attached > 0 {
-			res = append(res, fmt.Sprintf("boost spawn:attached@%.1f", spawns[0][1]))
-		} else {
-			res = append(res, fmt.Sprintf("boost spawn:n=%d attached=%d", len(spawns), attached))
-		}
-		if launchSounds(lines) > 0 {
-			res = append(res, "launch sound:hit")
-		} else {
-			res = append(res, "launch sound:miss")
-		}
-		if say(`execute unless items entity P weapon.mainhand minecraft:* run say ZFW-empty`, "ZFW-empty") {
-			res = append(res, "boost consumed:hit")
-		} else {
-			res = append(res, "boost consumed:miss")
-		}
-		if say(`execute if score P zuse matches 1 run say ZFW-used`, "ZFW-used") {
-			res = append(res, "used stat:hit")
-		} else {
-			res = append(res, "used stat:miss")
-		}
-
-		// useOn while gliding falls through to the boost — the rocket
-		// spawns attached and the stack still consumes.
-		sendCommand(t, pwP, "give P minecraft:firework_rocket 1")
-		move(8.5, -58, 8.5, false)
-		action6()
-		time.Sleep(700 * time.Millisecond)
-		sinkQ.take()
-		useOn(8, -61, 8, 1, 0.5, 1.0, 0.5)
-		time.Sleep(500 * time.Millisecond)
-		if len(rocketSpawns(sinkQ.take())) == 0 {
-			res = append(res, "glide useOn:quiet")
-		} else {
-			res = append(res, "glide useOn:spawned")
-		}
-		if say(`execute if items entity P weapon.mainhand minecraft:firework_rocket run say ZFW-hold`, "ZFW-hold") {
-			res = append(res, "glide useOn keeps stack:hit")
-		} else {
-			res = append(res, "glide useOn keeps stack:miss")
-		}
-
-		// A starred boost hurts its own rider when it pops —
-		// dealExplosionDamage's attached-entity flat 5+2·n.
-		sendCommand(t, pwP, `give P minecraft:firework_rocket[minecraft:fireworks={flight_duration:1,explosions:[{shape:"small_ball",colors:[11743532]}]}] 1`)
-		move(8.5, -56, 8.5, false)
-		action6()
-		time.Sleep(700 * time.Millisecond)
-		sinkQ.take()
-		useAir()
-		time.Sleep(2600 * time.Millisecond) // flight-1 lifetime 20-31 ticks
-		lines = sinkQ.take()
-		if rocketEvents(lines) > 0 {
-			res = append(res, "boost explode:event17")
-		} else {
-			res = append(res, "boost explode:quiet")
-		}
-		// Vanilla's exploded rocket rides ~the hand offset off the
-		// rider, so its exact falloff drifts — pin hurt vs safe.
-		if nbtFloatOf(t, sinkP, pwP, "P", "Health") < 20 {
-			res = append(res, "boost self-damage:hurt")
-		} else {
-			res = append(res, "boost self-damage:safe")
-		}
-
-		// Creative still fires the boost — but consume(1, player)
-		// keeps the stack.
-		sendCommand(t, pwP, "gamemode creative P")
-		sendCommand(t, pwP, "give P minecraft:firework_rocket 1")
-		move(8.5, -56, 8.5, false)
-		action6()
-		time.Sleep(700 * time.Millisecond)
-		sinkQ.take()
-		useAir()
-		time.Sleep(500 * time.Millisecond)
-		if len(rocketSpawns(sinkQ.take())) == 1 {
-			res = append(res, "creative boost:spawned")
-		} else {
-			res = append(res, "creative boost:quiet")
-		}
-		if say(`execute if items entity P weapon.mainhand minecraft:firework_rocket run say ZFW-hold`, "ZFW-hold") {
-			res = append(res, "creative keeps stack:hit")
-		} else {
-			res = append(res, "creative keeps stack:miss")
-		}
-		// But useOn's raw shrink charges the rocket even in creative.
-		move(8.5, -60, 8.5, true)
-		time.Sleep(400 * time.Millisecond)
-		sinkQ.take()
-		useOn(8, -61, 8, 1, 0.5, 1.0, 0.5)
-		time.Sleep(500 * time.Millisecond)
-		lines = sinkQ.take()
-		if len(rocketSpawns(lines)) == 1 {
-			res = append(res, "creative useOn:spawned")
-		} else {
-			res = append(res, "creative useOn:quiet")
-		}
-		if say(`execute unless items entity P weapon.mainhand minecraft:* run say ZFW-empty`, "ZFW-empty") {
-			res = append(res, "creative useOn consumes:hit")
-		} else {
-			res = append(res, "creative useOn consumes:miss")
-		}
-		sendCommand(t, pwP, "gamemode survival P")
-
-		// Grounded useOn places a free rocket at the click + face·0.15
-		// point, unattached, not shot at angle.
-		sendCommand(t, pwP, "tp P 8 -60 8")
-		sendCommand(t, pwP, "give P minecraft:firework_rocket 1")
-		move(8.5, -60, 8.5, true)
-		time.Sleep(400 * time.Millisecond)
-		sinkQ.take()
-		useOn(8, -61, 8, 1, 0.5, 1.0, 0.5)
-		time.Sleep(500 * time.Millisecond)
-		lines = sinkQ.take()
-		spawns = rocketSpawns(lines)
-		attached, angle, _ := rocketMeta(lines)
-		if len(spawns) == 1 && attached == 0 {
-			res = append(res, fmt.Sprintf("free spawn:x%.2f", spawns[0][1]))
-		} else {
-			res = append(res, fmt.Sprintf("free spawn:n=%d attached=%d", len(spawns), attached))
-		}
-		res = append(res, fmt.Sprintf("angle flag:%d", angle))
-
-		// Summon NBT — a starless rocket pops with the event but deals
-		// no damage; a starred one hurts a pig inside its 5-block
-		// sweep; ShotAtAngle lands in entity data.
-		sendCommand(t, pwP, "effect give P minecraft:instant_health 1 10")
-		time.Sleep(500 * time.Millisecond)
-		sendCommand(t, pwP, "summon minecraft:firework_rocket 4 -59 4 {LifeTime:1}")
-		time.Sleep(600 * time.Millisecond)
-		if rocketEvents(sinkQ.take()) > 0 {
-			res = append(res, "summon pop:event17")
-		} else {
-			res = append(res, "summon pop:quiet")
-		}
-		if h := nbtFloatOf(t, sinkP, pwP, "P", "Health"); h >= 20 {
-			res = append(res, fmt.Sprintf("starless no-damage:%v", h))
-		} else {
-			res = append(res, fmt.Sprintf("starless DAMAGE:%v", h))
-		}
-		sendCommand(t, pwP, "summon minecraft:pig 4 -59 4 {NoAI:1b}")
-		sendCommand(t, pwP, `summon minecraft:firework_rocket 4 -59 4 {LifeTime:1,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{flight_duration:1,explosions:[{shape:"small_ball",colors:[11743532]}]}}}}`)
-		time.Sleep(700 * time.Millisecond)
-		if rocketEvents(sinkQ.take()) > 0 {
-			res = append(res, "starred pop:event17")
-		} else {
-			res = append(res, "starred pop:quiet")
-		}
-		// The launch jitter is unseeded RNG on both servers, so the
-		// explode position — and the sqrt falloff — drifts run to
-		// run; pin hurt vs safe, not the exact float.
-		if h := nbtFloatOf(t, sinkP, pwP, "@e[type=minecraft:pig,limit=1]", "Health"); h < 20 && h >= 0 {
-			res = append(res, "area damage:hurt")
-		} else {
-			res = append(res, fmt.Sprintf("area damage:safe %.1f", h))
-		}
-		sinkQ.take()
-		sendCommand(t, pwP, "summon minecraft:firework_rocket 4 -59 4 {ShotAtAngle:1b,LifeTime:60}")
-		time.Sleep(500 * time.Millisecond)
-		_, angle2, saw2 := rocketMeta(sinkQ.take())
-		if saw2 && angle2 == 1 {
-			res = append(res, "angle flag:1")
-		} else {
-			res = append(res, fmt.Sprintf("angle flag:%d saw=%v", angle2, saw2))
-		}
-		return res
-	}
-
-	want := run(tg.vanilla, "vanilla")
-	got := run(tg.mcgo, "mcgo")
-	_ = healthPrefix // reserved for future legs
-	if len(want) != len(got) {
-		t.Fatalf("leg count differs: vanilla=%v mcgo=%v", want, got)
-	}
-	for i := range want {
-		if want[i] != got[i] {
-			t.Errorf("leg %d: vanilla=%q mcgo=%q", i, want[i], got[i])
-		}
+		})
 	}
 }
 

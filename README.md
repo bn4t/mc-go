@@ -733,6 +733,13 @@ block deployment even when the block at the feet is dry. The height of
 the water surface matters. A ladder can end a new glide before the
 player changes pose.
 
+While gliding, use a firework rocket in the air to boost. A block click
+alone leaves it in your hand. A boost starts the rocket's configured
+cooldown, including in Creative. A launch from a block waits for any
+active cooldown to expire and leaves the item ready for the next launch.
+Creative players keep their rockets. A rocket starting inside a creature
+can fly out without hitting it.
+
 In 26.2 creative inventory packets, each added component has its own byte
 limit. The server skips padding within that limit and rejects truncated
 fields. When a type occurs more than once, the last value or removal wins.

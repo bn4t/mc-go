@@ -135,19 +135,24 @@ func rotateTowardsMovement(e *Entity, dx, dy, dz float64, f float32) {
 	e.Yaw += f * (ty - e.Yaw)
 }
 
-// Small fireballs need an entry face strictly ahead of their starting
-// point. A target surrounding the origin does not shield one downrange.
-// The level has already counted this flight frame before the sweep.
-func projectileTargetFraction(e *Entity, ox, oy, oz, x, y, z, width, height float64) (float64, bool) {
-	if e.Type != mustEntityType("small_fireball") {
-		return segmentHitsBoxT(ox, oy, oz, e.X, e.Y, e.Z, x, y, z, width, height, projectilePickMargin(e.TicksLived))
-	}
-	margin := float64(min(float32(.3), max(0, float32(e.TicksLived-2)/20)))
+// Small fireballs and rockets must cross an entry face. A box that
+// already surrounds the origin cannot shield another target downrange.
+// Both use the age of the current flight frame and float-sized hitboxes.
+func projectileEntryFraction(from, to [3]float64, ticks int32, x, y, z, width, height float64) (float64, bool) {
+	margin := float64(min(float32(.3), max(0, float32(ticks-2)/20)))
 	half := float64(float32(width)) * .5
 	low := [3]float64{x - half - margin, y - margin, z - half - margin}
 	high := [3]float64{x + half + margin, y + float64(float32(height)) + margin, z + half + margin}
-	t, face := boxEntryFace([3]float64{ox, oy, oz}, [3]float64{e.X - ox, e.Y - oy, e.Z - oz}, low, high)
+	delta := [3]float64{to[0] - from[0], to[1] - from[1], to[2] - from[2]}
+	t, face := boxEntryFace(from, delta, low, high)
 	return t, face >= 0
+}
+
+func projectileTargetFraction(e *Entity, ox, oy, oz, x, y, z, width, height float64) (float64, bool) {
+	if e.Type == mustEntityType("small_fireball") {
+		return projectileEntryFraction([3]float64{ox, oy, oz}, [3]float64{e.X, e.Y, e.Z}, e.TicksLived, x, y, z, width, height)
+	}
+	return segmentHitsBoxT(ox, oy, oz, e.X, e.Y, e.Z, x, y, z, width, height, projectilePickMargin(e.TicksLived))
 }
 
 // entitySweepHit clips each pred-matching entity's bounding box
@@ -555,6 +560,10 @@ func (s *Server) arrowTickStep() {
 			}
 		}
 		if name == "firework_rocket" {
+			// A summoned stack gets a tracker resend before the first launch.
+			if len(e.dataSync) != 0 {
+				s.mobSyncFlush(e)
+			}
 			// FireworkRocketEntity.tick runs its own whole path —
 			// launch sound, attached-entity riding, free-flight
 			// accel, fuse-end explode — none of the generic

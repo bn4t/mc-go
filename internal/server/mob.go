@@ -2205,6 +2205,12 @@ func (s *Server) broadcastFreshMob(e *Entity) {
 		return
 	}
 	s.broadcastEntitySpawn(nil, *e)
+	if e.Type == mustEntityType("firework_rocket") {
+		// The pairing bundle contains the stack. A newly summoned rocket
+		// repeats it with the angle flag on the first tracker pass.
+		e.dataSync = encodeRocketMetadata(e)
+		return
+	}
 	if cn, ok := EntityTypeName(e.Type); ok && cn == "area_effect_cloud" {
 		// The cloud's pairing dirty-pack carries only the synced
 		// entries its summon NBT touched — radius differs from the

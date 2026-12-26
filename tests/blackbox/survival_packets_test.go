@@ -2234,6 +2234,23 @@ func readSlotBBTail(r *protocol.PacketReader, count, id int32) (server.ItemStack
 				return server.ItemStack{}, 0, false, nil, terr3
 			}
 			it.Name = string(raw)
+		case 26: // use_cooldown, seconds followed by an optional group
+			seconds, err := r.Float()
+			if err != nil {
+				return server.ItemStack{}, 0, false, nil, err
+			}
+			present, err := r.Bool()
+			if err != nil {
+				return server.ItemStack{}, 0, false, nil, err
+			}
+			var group string
+			if present {
+				group, err = r.String()
+				if err != nil {
+					return server.ItemStack{}, 0, false, nil, err
+				}
+			}
+			it.UseCooldown = server.UseCooldownPatch{Seconds: seconds, Group: group}
 		case 19: // minecraft:repair_cost, VarInt payload (measured 26.2)
 			if it.RepairCost, err = r.VarInt(); err != nil {
 				return server.ItemStack{}, 0, false, nil, err

@@ -8,8 +8,8 @@ package server
 //     consumes one (creative keeps it) and ITEM_USED awards.
 //   - useOn (right-click on a block) is a PASS while gliding;
 //     otherwise a free-flight rocket spawns at the click point pushed
-//     0.15 toward the face and the stack shrinks one in EVERY gamemode
-//     (vanilla's ItemStack.shrink, not the creative-safe consume).
+//     0.15 toward the face. Successful launches award item use.
+//     Creative players keep the stack on protocol 776.
 //   - Rocket tick: life==0 fires the FIREWORK_ROCKET_LAUNCH ambient
 //     sound once; an attached rocket copies its owner's position every
 //     tick (the client's own rocket applies the acceleration); a free
@@ -127,11 +127,19 @@ func (s *Server) useFireworkBoost(sess *Session, st ItemStack, hand int32) {
 	// player holds drops — LEAD_BREAK plays only when one was held.
 	s.dropPlayerLeashes(sess)
 	s.spawnFireworkRocket(d, st, x, y, z, eid, eid)
+	if sess.ver.Protocol == ProtocolVersion {
+		s.applyUseCooldown(sess, st, "firework_rocket")
+	}
 	// ItemStack.consume(1, player): hasInfiniteMaterials keeps the
 	// stack — only non-creative modes shrink.
 	if sess.mode() != GameModeCreative {
 		_, slot := sess.stackForHand(hand)
-		s.consumeHandSlot(sess, slot, 1)
+		if sess.ver.Protocol == ProtocolVersion {
+			sess.shrinkHandSlot(slot, 1)
+			_ = s.sendInventorySnapshot(sess)
+		} else {
+			s.consumeHandSlot(sess, slot, 1)
+		}
 	}
 	sess.addItemStat(statUsed, st.ID, 1)
 }
@@ -157,26 +165,28 @@ func (s *Server) dropPlayerLeashes(sess *Session) bool {
 	return len(held) > 0
 }
 
-// consumeHandSlot shrinks a hand slot by n — vanilla's bare
-// ItemStack.shrink (creative pays too); the creative-safe paths gate
-// on the caller's mode instead.
-func (s *Server) consumeHandSlot(sess *Session, slot int16, n int32) {
+// shrinkHandSlot leaves synchronization to the caller. A successful air
+// boost refreshes the entire inventory, a block launch updates one slot.
+func (sess *Session) shrinkHandSlot(slot int16, n int32) ItemStack {
 	sess.invMu.Lock()
+	defer sess.invMu.Unlock()
 	it := sess.inv[slot]
 	it.Count -= n
 	if it.Count <= 0 {
 		it = ItemStack{}
 	}
 	sess.inv[slot] = it
+	return it
+}
+
+func (s *Server) consumeHandSlot(sess *Session, slot int16, n int32) {
+	it := sess.shrinkHandSlot(slot, n)
 	sess.invState.Add(1)
-	sess.invMu.Unlock()
 	_ = s.sendContainerSlot(sess, slot, it)
 }
 
-// useFireworkPlace is FireworkRocketItem.useOn: a gliding user gets
-// vanilla's PASS (silent); otherwise a free rocket spawns at the
-// click location pushed 0.15 toward the face and the stack shrinks
-// one regardless of gamemode.
+// A gliding client's block click passes. Only a subsequent air-use
+// packet requests a boost on protocol 776.
 func (s *Server) useFireworkPlace(sess *Session, hand int32, x, y, z int32, dx, dy, dz int32, cursor [3]float64) bool {
 	st, slot := sess.stackForHand(hand)
 	if st.Empty() {
@@ -185,17 +195,33 @@ func (s *Server) useFireworkPlace(sess *Session, hand int32, x, y, z int32, dx, 
 	if un, ok := itemNameOf(st.ID); !ok || un != "firework_rocket" {
 		return false
 	}
+	if sess.ver.Protocol == ProtocolVersion {
+		// A plain rocket grants no placement permission in Adventure.
+		// A block launch respects a cooldown but never starts one.
+		if m := sess.mode(); m == GameModeAdventure || m == GameModeSpectator || !sess.cooldownReady(st.cooldownGroup("firework_rocket")) {
+			return true
+		}
+	}
 	if sess.fallFlying {
-		// useOn returns PASS while gliding, which lets the caller's
-		// fallback run ItemStack.use — the boost fires all the same.
-		s.useFireworkBoost(sess, st, hand)
+		if sess.ver.Protocol != ProtocolVersion {
+			s.useFireworkBoost(sess, st, hand)
+		}
 		return true
 	}
 	px := float64(x) + cursor[0] + float64(dx)*0.15
 	py := float64(y) + cursor[1] + float64(dy)*0.15
 	pz := float64(z) + cursor[2] + float64(dz)*0.15
 	s.spawnFireworkRocket(sess.dimension(), st, px, py, pz, 0, sess.entityID.Load())
-	s.consumeHandSlot(sess, slot, 1)
+	if sess.ver.Protocol != ProtocolVersion {
+		s.consumeHandSlot(sess, slot, 1)
+	} else {
+		if sess.mode() != GameModeCreative {
+			sess.shrinkHandSlot(slot, 1)
+			// Client prediction repairs precede the menu broadcast and ack.
+			sess.pendingInventoryChanges.Or(1 << slot)
+		}
+		sess.addItemStat(statUsed, st.ID, 1)
+	}
 	return true
 }
 
@@ -324,16 +350,9 @@ func (s *Server) rocketHitScan(e *Entity) (hit rocketHit) {
 		hit.bx, hit.by, hit.bz, hit.axis = bx, by, bz, axis
 		hit.hx, hit.hy, hit.hz = hx, hy, hz
 	}
-	// computeMargin: the target inflation ramps 0→0.3 over the
-	// projectile's first 22 ticks.
-	margin := float64(e.RocketLife-2) / 20
-	if margin > 0.3 {
-		margin = 0.3
-	}
-	if margin < 0 {
-		margin = 0
-	}
-	best := math.MaxFloat64
+	from := [3]float64{e.X, e.Y, e.Z}
+	to := [3]float64{ex, ey, ez}
+	best := 1.0
 	var bSess *Session
 	var bMob *Entity
 	leftOwner := s.rocketOwnerLeftOwner(e)
@@ -350,10 +369,8 @@ func (s *Server) rocketHitScan(e *Entity) (hit rocketHit) {
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
-		dist := segmentBoxT(e.X, e.Y, e.Z, ex, ey, ez,
-			px-0.3-margin, py-margin, pz-0.3-margin,
-			px+0.3+margin, py+1.8+margin, pz+0.3+margin)
-		if dist >= 0 && dist < best {
+		dist, ok := projectileEntryFraction(from, to, e.TicksLived, px, py, pz, .6, 1.8)
+		if ok && dist < best {
 			best, bSess, bMob = dist, sess, nil
 		}
 		return true
@@ -367,10 +384,8 @@ func (s *Server) rocketHitScan(e *Entity) (hit rocketHit) {
 			continue
 		}
 		b := entityBBDims(m)
-		dist := segmentBoxT(e.X, e.Y, e.Z, ex, ey, ez,
-			m.X-b[0]/2-margin, m.Y-margin, m.Z-b[0]/2-margin,
-			m.X+b[0]/2+margin, m.Y+b[1]+margin, m.Z+b[0]/2+margin)
-		if dist >= 0 && dist < best {
+		dist, ok := projectileEntryFraction(from, to, e.TicksLived, m.X, m.Y, m.Z, b[0], b[1])
+		if ok && dist < best {
 			best, bSess, bMob = dist, nil, m
 		}
 	}
@@ -533,8 +548,8 @@ func (s *Server) clipCellEntry(d *dimension, p world.Pos, ox, oy, oz, ex, ey, ez
 }
 
 // segmentBoxT clips a segment against an AABB, returning the entry
-// distance along the segment or -1 on a miss — vanilla's
-// AABB.clip used by ProjectileUtil's entity scan.
+// distance along the segment or -1 on a miss. This is the block
+// shape test, which includes the segment origin.
 func segmentBoxT(sx, sy, sz, ex, ey, ez, minx, miny, minz, maxx, maxy, maxz float64) float64 {
 	dx, dy, dz := ex-sx, ey-sy, ez-sz
 	t0, t1 := 0.0, 1.0
