@@ -69,21 +69,15 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 		seq := save.seq
 		if len(args) > 3 {
 			seq = nil
-			if strings.Contains(args[3], "minecraft:equippable") {
-				steps, ok := readNBTPath(args[3], true)
-				if n := len(steps); ok && n >= 2 && steps[n-2].key == "components" && steps[n-1].key == "minecraft:equippable" {
+			if steps, ok := readNBTPath(args[3], true); ok {
+				if n := len(steps); n >= 2 && steps[n-2].key == "components" && steps[n-1].key == "minecraft:equippable" {
 					seq = equipmentFieldOrder
+				} else if passengerPath(steps) {
+					seq = passengerSaveSeq
 				}
 			}
 		}
-		var comp component
-		if m, ok := target.(map[string]any); ok {
-			comp = translatable("commands.data.entity.query",
-				tgt.nameComp(), component{extra: nbtPrettyMapSeq(m, seq), text: ""})
-		} else {
-			comp = translatable("commands.data.entity.query",
-				tgt.nameComp(), component{extra: nbtPrettyElems(target), text: ""})
-		}
+		comp := translatable("commands.data.entity.query", tgt.nameComp(), component{extra: nbtPrettyElemsSeq(target, seq), text: ""})
 		return dataQueryReply(comp, target, len(args) > 3)
 
 	case "merge":
@@ -1291,6 +1285,19 @@ func nbtDeepCopy(v any) any {
 // the shared fields — bucket order is fixed by hash, but same-bucket
 // keys come out in write order, so the pretty printer's key order
 // needs this sequence as the tie-break.
+// Only direct seat lists and their elements are saved entities. A
+// subfield such as Passengers[0].Brain has its own compound ordering.
+func passengerPath(steps []nbtPathStep) bool {
+	for i, st := range steps {
+		if (i%2 == 0 && st.key != "Passengers") || (i%2 == 1 && !st.isIndex) {
+			return false
+		}
+	}
+	return len(steps) > 0
+}
+
+var passengerSaveSeq = append([]string{"id"}, entitySaveSeq...)
+
 var entitySaveSeq = []string{
 	"Pos", "Motion", "Rotation", "fall_distance", "Fire", "Air",
 	"OnGround", "Invulnerable", "PortalCooldown",

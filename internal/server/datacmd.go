@@ -1053,10 +1053,13 @@ func nbtPretty(v any) []component {
 	return nbtPrettyElems(v)
 }
 
-func nbtPrettyElems(v any) []component {
+func nbtPrettyElems(v any) []component { return nbtPrettyElemsSeq(v, nil) }
+
+// A queried list of compounds retains the write order of each element.
+func nbtPrettyElemsSeq(v any, seq []string) []component {
 	switch t := v.(type) {
 	case map[string]any:
-		return nbtPrettyMapSeq(t, nil)
+		return nbtPrettyMapSeq(t, seq)
 	case nbt.List:
 		out := []component{{emptyKey: "["}}
 		for i, it := range t.Items {
@@ -1067,7 +1070,7 @@ func nbtPrettyElems(v any) []component {
 			case string, map[string]any:
 				out = append(out, component{emptyKey: "", forceCompound: true})
 			}
-			out = append(out, nbtPrettyElems(it)...)
+			out = append(out, nbtPrettyElemsSeq(it, seq)...)
 			if i+1 < len(t.Items) {
 				out = append(out, component{emptyKey: ","}, component{emptyKey: " "})
 			}
@@ -1075,7 +1078,7 @@ func nbtPrettyElems(v any) []component {
 		out = append(out, component{emptyKey: "]"})
 		return out
 	case []any:
-		return nbtPrettyElems(nbt.List{Elem: 0, Items: t})
+		return nbtPrettyElemsSeq(nbt.List{Elem: 0, Items: t}, seq)
 	case string:
 		// The pretty printer quotes strings with the delimiter that
 		// needs no escapes: double quotes normally, single quotes when
@@ -1139,6 +1142,8 @@ func nbtPrettyMapSeq(t map[string]any, seq []string) []component {
 			component{emptyKey: " "})
 		if child, ok := t[k].(map[string]any); ok && k == "minecraft:equippable" {
 			out = append(out, nbtPrettyMapSeq(child, equipmentFieldOrder)...)
+		} else if k == "Passengers" && slices.Contains(seq, k) {
+			out = append(out, nbtPrettyElemsSeq(t[k], passengerSaveSeq)...)
 		} else {
 			out = append(out, nbtPrettyElems(t[k])...)
 		}

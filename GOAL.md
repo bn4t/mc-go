@@ -1388,6 +1388,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestSummonPassengerIdentityParity` and `TestSummonPassengerCollisionParity`
   check nested UUID conflicts, seat order, selectors and passenger queries.
   `TestRejectedSummonIDsParity` checks gaps in the next spawn IDs.
+  `TestPassengerQueryOrderParity` compares 64 styled passenger data values,
+  including nested lists and direct and wildcard path selections.
   `TestDedicatedFillTerrainLifetimeParity` checks temporary FULL access for a
   fill's cold interior, including a filter that matches nothing.
   `TestDedicatedEmptyPausedFillTerrainParity` checks the same coverage during
@@ -36763,3 +36765,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRidingJumpWireParity` checks 28 cases through 23 frames after a start or 12 frames after an unanswered action's data reply. `TestRidingJumpClockParity` retains nine longer dry and underwater comparisons through 60 frames. `TestRidingJumpPassengerParity` covers a second seat and a returning viewer.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test changes only. These cases cover the command, sound and metadata stream. Movement under client steering and collisions needs its own comparisons.
+
+## Slice — Field order inside queried passenger records (2026-12-26)
+
+- **Measured** On 26.2, `data get entity` returned the same styled rider record in the vehicle compound, the passenger list and a direct or wildcard index. The cow record placed `Invulnerable` ahead of `FallFlying` and `ForcedAge`, `Tags` ahead of `Age`, and `fall_distance` ahead of `Air`. Alphabetical ordering broke these ties.
+- **Implemented** Preserve entity save order for ties when rendering passenger compounds, including their type ID. Pass that order through direct list items and repeated seat paths. Keep ordinary compounds, subfields and equipment component formatting separate.
+- **Pinned** `TestPassengerQueryOrderParity` compares the full decoded value components for eleven rider types and a three-level pig, cow and sheep group. Its 64 values include actual UUIDs, tags and subfields. `TestPassengerQueryPath` covers filters, indices and lookalike keys. `TestPassengerQueryOrder` checks regular and entity compounds side by side.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons cover stable inputs in a frozen world. Type-specific fields, arbitrary saved compounds and rider movement need separate evidence.

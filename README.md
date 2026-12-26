@@ -222,8 +222,10 @@ identity becomes available on removal. The same check includes nested passengers
 A rejected group leaves a gap in runtime IDs. Within one new group,
 only the first entity with a given UUID enters world selectors. Later
 copies can still appear in seat lists, passenger data and
-`execute on passengers`. Cold restore of these collisions and nonliving
-passenger loading still need coverage.
+`execute on passengers`. Entity data queries preserve the saved field
+order inside passenger lists and on indexed riders, including nested
+vehicles. Cold restore of these collisions and nonliving passenger
+loading still need coverage.
 
 Generic living summons and passengers now apply modern attributes and permanent
 modifiers, with measured scale and health consumers; class-specific loading
