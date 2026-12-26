@@ -508,6 +508,12 @@ slot locks and timers. The crafter menu reports all nine slot settings
 and the trigger state on opening.
 The repeated-pick test waits for the previous item to be cleared
 before it checks the next machine's contents.
+Shelves, chiseled bookshelves and campfires keep up to three, six
+and four items respectively. Picking with stored data also copies
+shelf alignment, the last bookshelf slot used or the campfire timers.
+When placing the item, its contents replace any saved `Items` list.
+These checks cover storage, placement and save compatibility. Shelf
+swaps, book interactions and cooking still need gameplay verification.
 
 Hand placement restores copied inventories,
 lock predicates, pending loot and supported machine settings. The

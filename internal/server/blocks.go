@@ -277,9 +277,11 @@ func (s *Server) runSetblock(player string, args []string) reply {
 		be["x"], be["y"], be["z"] = int32(x), int32(y), int32(z)
 		s.restoreBlockEntity(d, be)
 	}
-	if spec, ok := blockEntityOf(blk); tag != nil && ok && (spec.name == "minecraft:copper_golem_statue" || isSignLikeBlock(blk)) {
+	beSpec, hasEntity := blockEntityOf(blk)
+	shelfOrFire := hasEntity && shelfOrCampfireSlots(beSpec.name) > 0
+	if tag != nil && hasEntity && (shelfOrFire || beSpec.name == "minecraft:copper_golem_statue" || isSignLikeBlock(blk)) {
 		be := snbtToValue(tag).(map[string]any)
-		be["id"], be["x"], be["y"], be["z"] = spec.name, int32(x), int32(y), int32(z)
+		be["id"], be["x"], be["y"], be["z"] = beSpec.name, int32(x), int32(y), int32(z)
 		s.restoreBlockEntity(d, be)
 	}
 	if isBlockNamed(blk, "player_head") {
@@ -296,7 +298,7 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	}
 	// The lectern loaded Book and Page above. Its single menu slot
 	// does not accept the inventory tag of a storage block.
-	if tag != nil && !machine && !isBlockNamed(blk, "lectern") {
+	if tag != nil && !machine && !shelfOrFire && !isBlockNamed(blk, "lectern") {
 		if name, ok := tag.vals["CustomName"]; ok {
 			restoreContainerName(d, pos, snbtToValue(name))
 		}

@@ -274,6 +274,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       all ten initial settings before toggling a slot.
       `TestPickPlaceStorageParity` follows 38 picks through hand placement.
       `TestStoragePlacementOverridesParity` checks 15 further item inputs.
+      `TestPickShelfAndFireParity` and `TestPickPlaceShelfAndFireParity`
+      cover 20 tagged sources. `TestShelfAndFireOverridesParity` checks
+      28 direct placements. `TestShelfAndFireNativeHandoff` sends three
+      saved blocks to vanilla and six back to a fresh Go server.
       Six storage command tests cover 93 valid and 56 rejected edits
       involving locks, item predicates, component removals and pending loot.
       `TestItemContainerDefaultsParity` and `TestContainerPatchOrderParity`
@@ -37417,3 +37421,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestContainerMergeParity` checks both inventory snapshots, the successful grant, the target slot, count and entire encoded stack. `TestContainerStackIdentity` covers deep copies, changed positions and counts, different list lengths and distribution across the selected slot and offhand.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Coverage is limited to the exercised inventory grants. Other merge routes and component types remain partial.
+
+## Slice — Shelf and campfire inventories across placement and native saves (2026-12-26)
+
+- **Measured** The official server kept three shelf slots, six chiseled bookshelf slots and four campfire slots. It retained shelf alignment, the last bookshelf slot and two four-element timer arrays. Direct placement applied settings only from the matching block entity type. An absent or removed item inventory cleared the embedded Items list.
+- **Implemented** Load the appropriate fields on live edits, fresh blocks and native restoration. Limit items to the destination, pad short integer arrays and omit unrelated container fields. Preserve the remaining item values in the placed block's components. Reuse the stored-data pick path without modifying the source.
+- **Pinned** `TestPickShelfAndFireParity` and `TestPickPlaceShelfAndFireParity` check 20 sources, repeated picks and physical placement. `TestShelfAndFireOverridesParity` checks 28 hand inputs and their acknowledgments. `TestShelfAndFireNativeHandoff` verifies the actual region records and both copied save trees, then queries a cold peer in each direction. The official server writes three additional records before returning the world.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The handoff freezes ticking. It verifies saved food and timers, leaving cooking, shelf swaps, bookshelf interactions and live neighbor changes open.

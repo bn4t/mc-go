@@ -10,6 +10,10 @@ func (s *Server) applyPlacedStorage(d *dimension, pos world.Pos, state world.Blo
 	if !ok {
 		return false
 	}
+	if shelfOrCampfireSlots(spec.name) > 0 {
+		s.placeShelfOrCampfire(d, pos, spec.name, held)
+		return true
+	}
 	switch spec.name {
 	case "minecraft:chest", "minecraft:trapped_chest", "minecraft:barrel", "minecraft:shulker_box",
 		"minecraft:dispenser", "minecraft:dropper", "minecraft:crafter", "minecraft:brewing_stand",

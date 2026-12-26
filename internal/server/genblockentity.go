@@ -248,6 +248,9 @@ func (s *Server) restoreGenericBlockEntity(d *dimension, pos world.Pos, id strin
 	if d.genericBE == nil {
 		d.genericBE = map[world.Pos]*genericBlockEntity{}
 	}
+	if shelfOrCampfireSlots(id) > 0 {
+		fields = shelfOrCampfireFields(id, fields)
+	}
 	if id == "minecraft:command_block" {
 		fields = commandBlockSavedFields(fields)
 		// /data reloads the existing BlockEntity/BaseCommandBlock. An
@@ -452,6 +455,15 @@ func (s *Server) genericBEOnWrite(d *dimension, pos world.Pos, blk, old world.Bl
 		if spec, ok := blockEntityOf(blk); !ok || spec.name != g.id || nn != on {
 			delete(d.genericBE, pos)
 			g = nil
+		}
+	}
+	if g == nil && blk != old {
+		if spec, ok := blockEntityOf(blk); ok && shelfOrCampfireSlots(spec.name) > 0 {
+			if d.genericBE == nil {
+				d.genericBE = map[world.Pos]*genericBlockEntity{}
+			}
+			d.genericBE[pos] = &genericBlockEntity{id: spec.name, fields: shelfOrCampfireFields(spec.name, nil)}
+			return
 		}
 	}
 	if g == nil && isBeeNestBlock(blk) {
