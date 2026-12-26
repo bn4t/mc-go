@@ -461,12 +461,14 @@ func (s *Server) runGive(player string, args []string) reply {
 	if !ok {
 		return r
 	}
-	max := maxStackOfID(st.ID)
+	max := st.stackLimit()
+	// The hover describes one item, even when the count spans several stacks.
+	label := itemBrackets(st.withCount(1))
 	if st.Count > max*100 {
 		// commands.give.failed.toomanyitems — the cap is 100 stacks.
-		return componentReply(commandError("commands.give.failed.toomanyitems"))
+		return componentReply(commandError("commands.give.failed.toomanyitems", nestedCompound{key: "", value: max * 100}, label))
 	}
-	for remaining := st.Count; remaining > 0; {
+	for remaining := st.Count; !st.Empty() && remaining > 0; {
 		k := remaining
 		if k > max {
 			k = max
@@ -497,7 +499,7 @@ func (s *Server) runGive(player string, args []string) reply {
 	}
 	return reply{styled: true, opsEcho: true, comp: translatable("commands.give.success.single",
 		nestedCompound{key: "", value: st.Count},
-		itemBrackets(st),
+		label,
 		s.entityTargetComponent(sess),
 	)}
 }

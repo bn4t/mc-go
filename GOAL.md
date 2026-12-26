@@ -1593,6 +1593,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestEquippableWireParity` and `TestCreativeEquippableParity`
       check equipment component overrides and removals, canonical
       values, slot bytes, query text and rejected mutations.
+      `TestGiveComponentLimitsParity` checks 46 grants with counts,
+      hovers, tosses, sounds, slot bytes and the resulting inventories.
       `TestDurabilityComponentParity` checks item commands and slot bytes.
       `TestDurabilityOrderParity` checks four paths for 48 patches.
       `TestDurabilityCostParity` compares 28 hits and break events.
@@ -37087,3 +37089,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDurabilityComponentParity` compares 60 accepted commands including typed hovers, 38 errors and the unchanged control stack. `TestDurabilityOrderParity` compares 192 replies for 48 orderings. `TestDurabilityCostParity` follows 28 Survival attacks through slot changes, use counters and breaks on swords and sticks. `TestDurabilityNativeHandoff` exchanges six stacks in each direction using 37 and 38 native files. The creative tests add 53 value checks, 46 framing cases and 14 clears with air. `TestGliderLimitParity` checks flight flags on 19 setups and seven timed slot changes. Go tests cover 43 stacks in both slot profiles plus reference checksums from the integer and unit codecs.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Custom stack sizes during grants, menu transfers, machine insertion and recipe processing need separate comparisons. Custom armor, dispensers and mob wear remain open.
+
+## Slice — custom stack limits in item grants (2026-12-26)
+
+- **Measured** A 26.2 grant splits at the effective maximum stack size and fails above 100 such stacks. A grant of 207 items with a maximum of 99 yields 99, 99 and 9. A failure reports the allowed quantity. The success and failure hover both describe one item. Giving air reports the requested quantity through 100 even with a stack size override, without spawning a toss.
+- **Implemented** Use the patched limit for the grant cap, portion size and insertion into matching or empty slots. Preserve the count in air feedback and skip insertion. Distinguish a stack with explicit damage zero from one where that value is absent.
+- **Pinned** `TestGiveComponentLimitsParity` compares the typed feedback and inventory reply, every slot packet, and the order and number of item spawns and pickup sounds in 46 cases. Controls include partially filled stacks, changed limits, removed maximum damage, explicit zero, air, invalid patches and the largest positive signed count. `TestGrantStackLimits` exercises selected-hand and offhand priority. `TestGrantStackOverflow` checks the remainder through both protocol paths.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Physical pickup competition, machine insertion, menu gestures and recipe placement have separate limits and timing to verify.

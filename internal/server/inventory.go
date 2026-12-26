@@ -2063,7 +2063,7 @@ func (sess *Session) addStackToSlots(it ItemStack, allowEmptyOffhand bool) (Item
 		if !cur.Stackable(it) {
 			continue
 		}
-		room := maxStackOfID(cur.ID) - cur.Count
+		room := cur.stackLimit() - cur.Count
 		if room <= 0 {
 			continue
 		}
@@ -2084,7 +2084,7 @@ func (sess *Session) addStackToSlots(it ItemStack, allowEmptyOffhand bool) (Item
 			continue
 		}
 		put := it.Count
-		if limit := maxStackOfID(it.ID); put > limit {
+		if limit := it.stackLimit(); put > limit {
 			put = limit
 		}
 		sess.inv[sl] = it.withCount(put)

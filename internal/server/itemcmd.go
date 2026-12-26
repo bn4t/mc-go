@@ -1172,6 +1172,10 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 		return ItemStack{}, componentReply(overstackedItem(patch)), false
 	}
 	if id == 0 {
+		if giveMode {
+			// An air grant reports the requested count but never creates a stack.
+			return ItemStack{Count: count}, reply{}, true
+		}
 		return ItemStack{}, reply{}, true
 	}
 	patch.Count = count

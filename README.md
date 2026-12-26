@@ -1823,7 +1823,11 @@ admitted Java players. Players who disable server listings appear
 anonymously when selected.
 
 Commands such as `/give` and `/tp` resolve live player targets after Play
-admission. On 26.2 each fully granted stack produces a visual toss and
+admission. The `/give` limit is 100 stacks at the item's effective stack size.
+For example, `/give @s stick[max_stack_size=4] 9` grants two stacks of
+four and one extra stick in an empty inventory. Its feedback shows nine
+items and a single stick in the hover. Air grants report the quantity
+without adding an item. Each fully granted stack produces a visual toss and
 pickup sound, followed by changed slots in the active menu. In Survival,
 excess items drop for the recipient. If part of that stack fit, its slot
 updates follow the command feedback on the next player tick.

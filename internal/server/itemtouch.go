@@ -178,7 +178,7 @@ func (sess *Session) mergePickupStackLocked(it ItemStack) (ItemStack, []pickupSl
 		if !cur.Stackable(it) {
 			continue
 		}
-		n := min(it.Count, maxStackOfID(cur.ID)-cur.Count)
+		n := min(it.Count, cur.stackLimit()-cur.Count)
 		if n <= 0 {
 			continue
 		}
@@ -193,7 +193,7 @@ func (sess *Session) mergePickupStackLocked(it ItemStack) (ItemStack, []pickupSl
 		if !sess.inv[slot].Empty() {
 			continue
 		}
-		n := min(it.Count, maxStackOfID(it.ID))
+		n := min(it.Count, it.stackLimit())
 		sess.inv[slot] = it.withCount(n)
 		it.Count -= n
 		updates = append(updates, pickupSlotUpdate{slot, sess.inv[slot]})
