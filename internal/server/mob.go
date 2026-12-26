@@ -654,11 +654,8 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				if v, ok := tag.vals["Temper"]; ok {
 					e.Temper = int32(snbtNum(v))
 				}
-				if u, ok := snbtUUID(tag, "Owner"); ok {
-					e.ownerUUID = u
-					if ownerSess := s.sessionByUUID(u); ownerSess != nil {
-						e.owner = ownerSess.getName()
-					}
+				if v, ok := tag.vals["Owner"]; ok {
+					s.loadMountOwner(e, snbtToValue(v))
 				}
 			}
 			if v, ok := tag.vals["ChestedHorse"]; ok && (v.num == "1b" || v.num == "1" || v.str == "true") && chestedMountTypes[name] {

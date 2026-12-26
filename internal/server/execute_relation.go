@@ -34,6 +34,11 @@ func (s *Server) executeRelated(subject *dataEntity, relation string) []*dataEnt
 		out = append(out, &dataEntity{mob: other})
 	}
 	switch relation {
+	case "owner":
+		name, _ := EntityTypeName(e.Type)
+		if (hasTamableOwner(name) && e.tamed) || (mountScreenTypes[name] && e.mountOwnerSet) {
+			add(s.relationUUID(e, e.ownerUUID, true))
+		}
 	case "vehicle":
 		if subject.sess != nil {
 			add(subject.sess.riding.Load())
@@ -48,4 +53,16 @@ func (s *Server) executeRelated(subject *dataEntity, relation string) []*dataEnt
 		}
 	}
 	return out
+}
+
+// A saved reference may precede its target or survive it. Resolve
+// against the current entities so a removed or later reloaded target
+// cannot leave behind a stale runtime ID. Dying mobs remain eligible
+// until removal, as long as their type meets the relationship's rules.
+func (s *Server) relationUUID(source *Entity, id [16]byte, living bool) int32 {
+	target := s.commandEntityByUUID(nil, s.dimensionByName(source.Dim), id)
+	if target == nil || living && target.mob != nil && !target.mob.Living {
+		return 0
+	}
+	return entityIDOf(target)
 }

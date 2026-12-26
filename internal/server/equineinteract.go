@@ -313,6 +313,7 @@ func (s *Server) equineRideTameStep(e *Entity, name string) {
 func (s *Server) equineTameWithName(rs *Session, e *Entity, name string) {
 	e.owner = rs.getName()
 	e.ownerUUID = rs.uuid
+	e.mountOwnerSet = true
 	e.Tamed = true
 	e.MetaDirty = true // DATA_ID_FLAGS 0x02
 	e.FleeRidden = false

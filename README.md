@@ -294,7 +294,10 @@ continues to run, so the effect can expire and return even when the
 world clock stays still.
 The server also reads older owner names and numeric UUID lists on
 summon and live edit. An uncached name in offline mode uses its
-lowercase spelling to derive the owner UUID.
+lowercase spelling to derive the owner UUID. Horses, camels, llamas
+and their relatives also read these forms. Their `Owner` and `Tame`
+fields can be edited independently. Removing `Owner` clears the
+reference. An explicit all-zero UUID remains in the data.
 
 The driver of a saddled mount can trigger a jump. Horses, donkeys and
 mules rear for 20 ticks. Camels and camel husks dash after standing up.
@@ -1194,8 +1197,11 @@ player and clear leaves. `execute on vehicle`, `controller` and `passengers`
 can select a mount, its driver or each direct rider. The command keeps the
 source position and dimension until a separate modifier changes them.
 Nested seats require one step per link. The measured driver checks cover
-boats and a saddled pig with a carrot on a stick. Other vehicle families
-and the remaining entity relations still need coverage.
+boats and a saddled pig with a carrot on a stick. `execute on owner`
+selects the living owner of a wolf, cat, parrot, nautilus or horse-family
+mount by UUID, including a living mob. The command skips an absent
+owner and can find it again when it returns. Other vehicle families
+and entity relations still need coverage.
 Source rotation propagates through measured rotated/as/at
 chains and nested functions into local teleport coordinates. Measured eyes/feet
 anchors use cached player pose/scale and generated entity eye constants. Other grammar uses

@@ -90,7 +90,18 @@ func (s *Server) assignTamableOwner(e *Entity, owner [16]byte, present bool) {
 	if e.tamed != present || e.ownerUUID != owner {
 		e.MetaDirty = true
 	}
-	e.tamed, e.ownerUUID = present, owner
+	e.tamed = present
+	s.assignAnimalOwner(e, owner, present)
+}
+
+func (s *Server) loadMountOwner(e *Entity, value any) {
+	owner, present := s.tamableOwner(value)
+	e.mountOwnerSet = present
+	s.assignAnimalOwner(e, owner, present)
+}
+
+func (s *Server) assignAnimalOwner(e *Entity, owner [16]byte, present bool) {
+	e.ownerUUID = owner
 	e.owner = ""
 	if present {
 		if player := s.sessionByUUID(owner); player != nil {

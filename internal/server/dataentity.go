@@ -823,7 +823,7 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 			m["Bred"] = nbtBool(e.Bred)
 			m["EatingHaystack"] = nbtBool(e.EatingHaystack)
 			m["Temper"] = e.Temper
-			if e.ownerUUID != ([16]byte{}) {
+			if e.mountOwnerSet {
 				m["Owner"] = uuidInts(e.ownerUUID)
 			}
 			// Horse.addAdditionalSaveData writes Variant always —
@@ -1881,9 +1881,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 		// Owner is an EntityReference — a stored [I;4] uuid with no
 		// wire slot of its own.
-		if u, ok := foxTrustedUUID(save["Owner"]); ok {
-			e.ownerUUID = u
-		}
+		s.loadMountOwner(e, save["Owner"])
 	}
 	if llamaDecorTypes[name] {
 		loadLlamaTraits(e, func(key string) any { return save[key] })
@@ -2079,9 +2077,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if chestedMountTypes[name] {
 		known["Items"] = true
 	}
-	if hasTamableOwner(name) {
-		// The canonical owner is the parsed UUID. The original text or
-		// malformed list must not overwrite that value on the next save.
+	if e.Living {
+		// Pets and equines write only the parsed UUID. Other living
+		// entities discard this field, even after a successful edit.
 		known["Owner"] = true
 	}
 	if extra, ok := entitySaveExtras[name]; ok {

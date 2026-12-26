@@ -1423,6 +1423,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   execute plans share outer action/fork limits, batched predicates and ordered
   stores. `TestExecuteVehicleRelationsParity` checks the vehicle, controller
   and direct passenger forks for two players, a boat and a nested pig.
+  `TestExecuteOwnerParity` covers 14 pet and horse-family owners, five
+  negative controls, owner removal and reuse of a living entity UUID.
   Unsupported grammar, macros, returns and full syntax remain open.
 - [~] World save format: native-compatible region writes and selective updates
   have readback controls; the reader accepts every record version the real one
@@ -36713,3 +36715,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestExecuteVehicleRelationsParity` checks 65 command receipts in order, including empty branches, syntax feedback, UUID order, score queries, dimension and position checks and nested seats. `TestNetherPortalPassengerParity` can now verify the rider's vehicle after 14 player frames. `TestExecuteVehicleRelationSources` and `TestExecuteRelationFork` cover the live links, stale references, source restoration, multiplicity and the fork limit.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The earlier portal build kept the rider seated but failed its vehicle query. The paired rerun with these commands checks both. The other five relation names, more vehicle types and unsupported command grammar remain separate work.
+
+## Slice — Living owner references and mount data edits (2026-12-26)
+
+- **Measured** All five tested pets and all nine equines selected the guest by UUID, selected the pilot after replacement and lost both the reference and the branch on removal. The horse and wolf accepted cached names irrespective of case, a dashed UUID, four numeric elements including an explicit zero UUID, and the first four values from longer lists. No reference survived a malformed value. A dying mob still resolved at tick 19, disappeared at tick 20 and could be replaced by a pig with the same UUID. A boat could never become the living owner.
+- **Implemented** Resolve `execute on owner` through live player and mob UUIDs, preserving the source dimension. Restore equine ownership through the shared name and UUID reader. Track presence separately from the Tame bit and clear stale names and raw data on edits. Other living entities ignore this Owner field after an edit.
+- **Pinned** `TestExecuteOwnerParity` compares 19 kinds, replacement, removal, a later summon, a boat reference, the death boundary and reuse. The first fixture caught an independent issue where a summoned boat ignored its specified UUID. The final test copies and verifies the actual boat UUID before the negative check. `TestMountOwnerFormsParity` compares 16 value forms on both a wolf and a horse, reading the reference and running the command after each write. `TestMountOwnerReload` and `TestOwnerRelationSource` cover all nine equine load paths, cross-dimension lookup, dormant and removed entities.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Duplicate and explicit summon identities, the origin and leasher relations, combat relations and a native handoff of these edited mounts need separate coverage.

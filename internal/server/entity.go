@@ -1026,12 +1026,13 @@ type Entity struct {
 	// tick, fires the ambient voice when random.nextInt(1000) is under
 	// it, then resets to -getAmbientSoundInterval.
 	ambientSoundTime int32
-	// tamed/owner are the TamableAnimal state the tame_animal trigger
-	// consumes. ownerUUID is DATA_OWNERUUID_ID — the EntityReference
-	// uuid synced at idx19 on wolf/cat/parrot (zero = Optional.empty).
-	tamed     bool
-	owner     string
-	ownerUUID [16]byte
+	// Pets use tamed to signal the optional owner in metadata. Horse
+	// ownership is independent of the Tame flag. Both allow an explicit
+	// all-zero UUID, which is distinct from a missing reference.
+	tamed         bool
+	mountOwnerSet bool
+	owner         string
+	ownerUUID     [16]byte
 	// WitchDrink/WitchDrinkTime are Witch.aiStep's using-item state:
 	// while drinking the mainhand shows the potion and the timer
 	// counts down from the 32-tick use duration; at zero the potion's
