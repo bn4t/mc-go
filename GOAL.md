@@ -256,6 +256,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPickBlockCatalogParity` checks ordinary picks for all 1,196
       default block types. `TestPickBlockPropertyParity` adds 81 inputs
       with explicit states, including each light level.
+      `TestPickBlockComponentParity` covers all test modes, statue
+      poses and finishes, and honey levels with both data choices.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
       including NaN payloads. `TestStructurePacketActionsParity` covers
       all action and mode pairs, placement and corner scans.
@@ -37254,3 +37256,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickBlockCatalogParity` places every default block in reach under a frozen clock. It verifies the cell and an empty inventory before the request, then checks held slot, revision, window, slot body, and a numbered inventory query. The name, result and slot records have SHA-256 `290e11aebaf5bfeaaeb1e271835de272f3e0fdefbb2e529f64df97294518136b`. `TestPickBlockPropertyParity` checks 81 explicit states. `TestPickBlockStateMappings` checks all 32,366 registered state IDs against the default rules and measured exceptions in `block_pick.tsv`, including the sticky piston head and light properties.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Pick Item From Block remains partial. The full default catalog comparison covers ordinary creative picks. Additional copied block data, component-sensitive variants and open menu behavior need separate checks.
+
+## Slice — Block picks preserve selected state properties (2026-12-26)
+
+- **Measured** Ordinary 26.2 picks carry nondefault test modes, statue poses and light levels. Waterlogging is omitted. Both nest and hive give plain items at all six honey levels, while creative requests for stored data preserve nonzero levels.
+- **Implemented** The block-to-item lookup uses the resolved creative permission for honey and copies a single property only when it differs from the item default.
+- **Pinned** `TestPickBlockComponentParity` checks exact selection, slot data and queried components for 62 requests. `TestPickBlockStateMappings` checks both data choices for each state yielding an item across all 32,366 registry states.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Only the state component is covered here. Inventory behavior with open menus and additional block entity fields remain partial.

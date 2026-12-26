@@ -489,9 +489,10 @@ pairs, including unsuccessful requests and their feedback.
 
 Picking a block works across rotations, waterlogging and growth stages.
 For example, wheat gives seeds, a potted plant gives the plant and a
-candle cake gives the cake. Picking a light preserves its level. A
-creative client requesting stored block data can also receive extra
-components, with coverage varying by block entity.
+candle cake gives the cake. Picks preserve light levels, test
+block modes and copper golem statue poses. A creative player can copy
+the honey level from a hive or nest by requesting stored block data.
+Coverage of other stored components varies by block entity.
 
 Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions

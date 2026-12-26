@@ -41,7 +41,7 @@ func TestPickBlockStateMappings(t *testing.T) {
 		if name == "piston_head" && values["type"] == "sticky" {
 			want = "sticky_piston"
 		}
-		got := pickedBlockStack(state)
+		got := pickedBlockStack(state, false)
 		if want == "-" {
 			if !got.Empty() {
 				t.Fatalf("state %d %s %v yielded %d", n, name, values, got.ID)
@@ -52,14 +52,23 @@ func TestPickBlockStateMappings(t *testing.T) {
 		if !ok || got.Count != 1 || item != want {
 			t.Fatalf("state %d %s %v yielded %s x%d, want %s", n, name, values, item, got.Count, want)
 		}
-		if name == "light" {
-			level := ""
-			if values["level"] != "15" {
-				level = "level=" + values["level"]
-			}
-			if got.BlockState != level {
-				t.Fatalf("state %d level %q, want %q", n, got.BlockState, level)
-			}
+		property := ""
+		switch {
+		case name == "light" && values["level"] != "15":
+			property = "level=" + values["level"]
+		case name == "test_block" && values["mode"] != "start":
+			property = "mode=" + values["mode"]
+		case strings.HasSuffix(name, "copper_golem_statue") && values["copper_golem_pose"] != "standing":
+			property = "copper_golem_pose=" + values["copper_golem_pose"]
+		}
+		if got.BlockState != property {
+			t.Fatalf("state %d picked %q, want %q", n, got.BlockState, property)
+		}
+		if (name == "beehive" || name == "bee_nest") && values["honey_level"] != "0" {
+			property = "honey_level=" + values["honey_level"]
+		}
+		if withData := pickedBlockStack(state, true); withData.BlockState != property || withData.ID != got.ID {
+			t.Fatalf("state %d with data picked item %d, property %q, want %d, %q", n, withData.ID, withData.BlockState, got.ID, property)
 		}
 	}
 	if len(seen) != 1196 {

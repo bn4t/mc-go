@@ -9,7 +9,7 @@ import (
 // A pick starts with the owning block, regardless of the state's
 // facing, waterlogging or other placement properties. The placement
 // index includes standing and wall variants and seed-to-crop mappings.
-func pickedBlockStack(state world.Block) ItemStack {
+func pickedBlockStack(state world.Block, includeData bool) ItemStack {
 	block := bstate(state)
 	item := blockItemOf(block)
 	if item == "" {
@@ -20,10 +20,22 @@ func pickedBlockStack(state world.Block) ItemStack {
 		return ItemStack{}
 	}
 	stack := ItemStack{ID: id, Count: 1}
-	if block == "light" {
-		if level, ok := world.StateProperty(state, "level"); ok && level != "15" {
-			stack.BlockState = "level=" + level
-		}
+	// Only these non-default properties survive the round trip to an item.
+	var key, omit string
+	switch {
+	case block == "light":
+		key, omit = "level", "15"
+	case block == "test_block":
+		key, omit = "mode", "start"
+	case strings.HasSuffix(block, "copper_golem_statue"):
+		key, omit = "copper_golem_pose", "standing"
+	case includeData && (block == "bee_nest" || block == "beehive"):
+		key, omit = "honey_level", "0"
+	default:
+		return stack
+	}
+	if value, ok := world.StateProperty(state, key); ok && value != omit {
+		stack.BlockState = key + "=" + value
 	}
 	return stack
 }

@@ -262,34 +262,82 @@ func TestPickBlockPropertyParity(t *testing.T) {
 			if name == "air" {
 				continue
 			}
-			id, ok := world.ItemID(x.item)
-			if !ok {
-				t.Fatal(x.item)
-			}
-			want := blockPickPlain(id)
+			level := ""
 			if name == "light" {
-				level := strings.Split(strings.TrimPrefix(x.block, "light[level="), "]")[0]
+				level, _, _ = strings.Cut(strings.TrimPrefix(x.block, "light[level="), "]")
 				level, _, _ = strings.Cut(level, ",")
-				if level != "15" {
-					var stack protocol.Buffer
-					stack.VarInt(1)
-					stack.VarInt(id)
-					stack.VarInt(1)
-					stack.VarInt(0)
-					stack.VarInt(76)
-					stack.VarInt(1)
-					stack.String("level")
-					stack.String(level)
-					want = stack.Bytes()
-					tag := map[string]any{"minecraft:block_state": map[string]any{"level": level}}
-					if !reflect.DeepEqual(fields["components"], tag) {
-						t.Fatalf("%s components %#v", x.block, fields)
-					}
+				if level == "15" {
+					level = ""
 				}
 			}
-			if !bytes.Equal(body, want) {
-				t.Fatalf("%s slot %x, want %x", x.block, body, want)
+			p.checkState(x.block, name, body, fields, "level", level)
+		}
+	})
+}
+
+func (p *blockPickProbe) checkState(input, name string, body []byte, fields map[string]any, key, value string) {
+	t := p.t
+	t.Helper()
+	id, ok := world.ItemID(name)
+	if !ok {
+		t.Fatal(name)
+	}
+	want := blockPickPlain(id)
+	var tag any
+	if value != "" {
+		var stack protocol.Buffer
+		stack.VarInt(1)
+		stack.VarInt(id)
+		stack.VarInt(1)
+		stack.VarInt(0)
+		stack.VarInt(76)
+		stack.VarInt(1)
+		stack.String(key)
+		stack.String(value)
+		want = stack.Bytes()
+		tag = map[string]any{"minecraft:block_state": map[string]any{key: value}}
+	}
+	if !reflect.DeepEqual(fields["components"], tag) || !bytes.Equal(body, want) {
+		t.Fatalf("%s components %#v and slot %x, want %#v and %x", input, fields, body, tag, want)
+	}
+}
+
+func TestPickBlockComponentParity(t *testing.T) {
+	runEntityReach(t, "PickStates", func(m *entityReachProbe) {
+		p := blockPickProbe{entityReachProbe: m, state: 1}
+		check := func(block, key, value, extra, want string, flag byte) {
+			input := block + "[" + key + "=" + value + extra + "]"
+			name, body, fields := p.pick(input, flag)
+			if name != block {
+				p.t.Fatalf("%s with flag %d gave %s", input, flag, name)
 			}
+			p.checkState(input, name, body, fields, key, want)
+		}
+		for _, mode := range []string{"log", "fail", "accept"} {
+			check("test_block", "mode", mode, "", mode, 0)
+		}
+		check("test_block", "mode", "start", "", "", 0)
+		for _, wax := range []string{"", "waxed_"} {
+			for _, weather := range []string{"", "exposed_", "weathered_", "oxidized_"} {
+				statue := wax + weather + "copper_golem_statue"
+				for _, pose := range []string{"sitting", "running", "star"} {
+					check(statue, "copper_golem_pose", pose, "", pose, 0)
+				}
+				check(statue, "copper_golem_pose", "standing", "", "", 0)
+			}
+		}
+		for _, block := range []string{"bee_nest", "beehive"} {
+			for _, level := range []string{"0", "1", "2", "3", "4", "5"} {
+				check(block, "honey_level", level, "", "", 0)
+				want := level
+				if level == "0" {
+					want = ""
+				}
+				check(block, "honey_level", level, "", want, 255)
+			}
+		}
+		for _, flag := range []byte{0, 1} {
+			check("light", "level", "8", ",waterlogged=true", "8", flag)
 		}
 	})
 }

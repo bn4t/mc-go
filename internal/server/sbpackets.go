@@ -1323,11 +1323,12 @@ func (s *Server) handlePickItemFromBlock(sess *Session, p protocol.Packet) {
 		}
 		return
 	}
-	stack := pickedBlockStack(blk)
+	includeData = includeData && sess.mode() == GameModeCreative
+	stack := pickedBlockStack(blk, includeData)
 	if stack.Empty() {
 		return
 	}
-	if includeData && sess.mode() == GameModeCreative {
+	if includeData {
 		s.addPickedBlockData(sess.dimension(), pos, blk, &stack)
 	}
 	sess.pickStack(stack)
