@@ -99,7 +99,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		return nil
 	}
 	switch typ {
-	case compGlider:
+	case compGlider, compUnbreakable:
 		// A unit component has no bytes after the type ID.
 		return nil
 	case compEquippable:
@@ -137,7 +137,7 @@ func (t *slotProjector) component(r *protocol.PacketReader, b *protocol.Buffer, 
 		b.VarInt(kind)
 		b.VarInt(duration)
 		return nil
-	case compDamage, compRepairCost, compBaseColor, compOminousBottleAmplifier, compMapID, compMapPost, compDye, compRarity, compSalmonSize, compAxolotlVariant, compTropicalPattern, compTropicalBaseColor, compTropicalPatternColor:
+	case compMaxStackSize, compMaxDamage, compDamage, compRepairCost, compBaseColor, compOminousBottleAmplifier, compMapID, compMapPost, compDye, compRarity, compSalmonSize, compAxolotlVariant, compTropicalPattern, compTropicalBaseColor, compTropicalPatternColor:
 		return integer()
 	case compDyedColor, compMapColor:
 		return fixed(4)

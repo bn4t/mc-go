@@ -139,6 +139,11 @@ func (t *slotProjector) stackTail(r *protocol.PacketReader, b *protocol.Buffer, 
 	if err != nil {
 		return err
 	}
+	// The creative stack codec bounds a nonempty stack before the
+	// handler considers the item's own limit. Air decodes as empty.
+	if untrusted && t.source.protocol == ProtocolVersion && targetID != 0 && count > 99 {
+		return fmt.Errorf("slot: creative count %d exceeds 99", count)
+	}
 	b.VarInt(targetID)
 	if template {
 		count, err = slotWireCount(r, 127)

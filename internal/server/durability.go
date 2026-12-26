@@ -65,7 +65,7 @@ func (s *Server) wearStackWithUpdate(sess *Session, damage int32, lookup func() 
 	}
 	it := *target
 	name, ok := world.ItemName(it.ID)
-	maxDmg, dmgOK := damageableItems[name]
+	maxDmg, dmgOK := it.wearLimit()
 	if !ok || !dmgOK {
 		sess.invMu.Unlock()
 		return
@@ -73,7 +73,7 @@ func (s *Server) wearStackWithUpdate(sess *Session, damage int32, lookup func() 
 	// The integer sum can wrap for a command-supplied wear cost.
 	// Read the current damage within the item's limits, then clamp
 	// the signed result when writing it back.
-	it.Damage = max(0, min(maxDmg, it.Damage)+unbreakingReduce(it, name, damage))
+	it.setDamageValue(min(maxDmg, it.Damage) + unbreakingReduce(it, name, damage))
 	empt := it.Damage >= maxDmg
 	if empt {
 		*target = ItemStack{}
@@ -301,12 +301,12 @@ func (s *Server) doHurtEquipment(sess *Session, src damageSource, rawDamage floa
 		sess.invMu.Lock()
 		it := sess.inv[slot]
 		name, ok := world.ItemName(it.ID)
-		maxDmg, dmgOK := damageableItems[name]
+		maxDmg, dmgOK := it.wearLimit()
 		if !ok || !dmgOK || itemEquippable[name] == 0 || itemHurtWearExempt[name] != 0 {
 			sess.invMu.Unlock()
 			continue
 		}
-		it.Damage += unbreakingReduce(it, name, amount)
+		it.setDamageValue(min(maxDmg, it.Damage) + unbreakingReduce(it, name, amount))
 		var empt bool
 		if it.Damage >= maxDmg {
 			sess.inv[slot] = ItemStack{}

@@ -31,13 +31,9 @@ type ItemStack struct {
 	ID         int32
 	Count      int32
 	patchOrder string // canonical component IDs for ordered additions and removals
-	// Damage is the minecraft:damage component value (the max wears
-	// the item to nothing), absent when zero: vanilla omits
-	// damage:0, so a fresh tool reads back bare. RepairCost is the
-	// minecraft:repair_cost component, zero by default. Explicit removal is a distinct patch.
-	// Both are plain values so ItemStack stays comparable with ==,
-	// which the inventory tests and the change-detection paths rely
-	// on.
+	// Damage and RepairCost are plain values so stacks stay comparable.
+	// Limits distinguishes inherited damage, explicit zero and removal.
+	Limits            ItemLimits       `json:"limits,omitzero"`
 	Damage            int32            `json:"damage,omitempty"`
 	RepairCost        int32            `json:"repair_cost,omitempty"`
 	RepairCostRemoved bool             `json:"repair_cost_removed,omitempty"`
@@ -245,7 +241,7 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 		return false
 	}
 	return it.Bundle == other.Bundle && it.Contents == nil && other.Contents == nil &&
-		it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
+		it.Limits == other.Limits && it.Damage == other.Damage && it.RepairCost == other.RepairCost &&
 		it.RepairCostRemoved == other.RepairCostRemoved &&
 		it.SwingType == other.SwingType && it.SwingDuration == other.SwingDuration &&
 		it.SwingSet == other.SwingSet && it.SwingRemoved == other.SwingRemoved &&
@@ -460,7 +456,16 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	if it.Bundle != "" {
 		add++
 	}
-	if it.Damage != 0 {
+	if it.Limits.MaxStackSize > 0 {
+		add++
+	}
+	if it.Limits.MaxDamage > 0 {
+		add++
+	}
+	if it.addsDamage() {
+		add++
+	}
+	if it.Limits.Unbreakable {
 		add++
 	}
 	if it.RepairCost != 0 {
@@ -586,6 +591,15 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 	}
 	b.VarInt(add)
 	var removed int32
+	if it.Limits.MaxStackSize < 0 {
+		removed++
+	}
+	if it.Limits.MaxDamage < 0 {
+		removed++
+	}
+	if it.Limits.DamageRemoved {
+		removed++
+	}
 	if it.RepairCostRemoved {
 		removed++
 	}
@@ -619,9 +633,20 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(compBundleContents)
 		writeBundleContents(b, it)
 	}
-	if it.Damage != 0 {
+	if it.Limits.MaxStackSize > 0 {
+		b.VarInt(compMaxStackSize)
+		b.VarInt(it.Limits.MaxStackSize)
+	}
+	if it.Limits.MaxDamage > 0 {
+		b.VarInt(compMaxDamage)
+		b.VarInt(it.Limits.MaxDamage)
+	}
+	if it.addsDamage() {
 		b.VarInt(compDamage)
 		b.VarInt(it.Damage)
+	}
+	if it.Limits.Unbreakable {
+		b.VarInt(compUnbreakable)
 	}
 	if it.Name != "" {
 		// Component NBT uses the shared modified-UTF8 codec, including
@@ -908,6 +933,15 @@ func writeDefaultSlotPatch(b *protocol.Buffer, it ItemStack) {
 		b.VarInt(it.SwingType)
 		b.VarInt(it.SwingDuration)
 	}
+	if it.Limits.MaxStackSize < 0 {
+		b.VarInt(compMaxStackSize)
+	}
+	if it.Limits.MaxDamage < 0 {
+		b.VarInt(compMaxDamage)
+	}
+	if it.Limits.DamageRemoved {
+		b.VarInt(compDamage)
+	}
 	if it.RepairCostRemoved {
 		b.VarInt(compRepairCost)
 	}
@@ -1059,10 +1093,31 @@ func readSlotComponent(r *protocol.PacketReader, it *ItemStack, typ int32) error
 			return err
 		}
 		it.SwingType, it.SwingDuration, it.SwingSet = kind, duration, true
-	case compDamage: // minecraft:damage, VarInt payload (measured 26.2)
-		if it.Damage, err = r.VarInt(); err != nil {
+	case compMaxStackSize, compMaxDamage, compDamage:
+		n, err := r.VarInt()
+		if err != nil {
 			return err
 		}
+		switch typ {
+		case compMaxStackSize:
+			if n < 1 || n > 99 {
+				return &componentFailure{codec: true}
+			}
+			it.Limits.MaxStackSize = n
+		case compMaxDamage:
+			if n < 1 {
+				return &componentFailure{codec: true}
+			}
+			it.Limits.MaxDamage = n
+		case compDamage:
+			if n < 0 {
+				return &componentFailure{codec: true}
+			}
+			it.Damage = n
+			it.Limits.ZeroDamage = n == 0
+		}
+	case compUnbreakable:
+		it.Limits.Unbreakable = true
 	case compBlockEntityData:
 		id, err := r.VarInt()
 		if err != nil {

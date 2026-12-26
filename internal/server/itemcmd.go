@@ -453,9 +453,7 @@ func stackHoverComponents(st ItemStack) map[string]any {
 			m["minecraft:enchantments"] = ench
 		}
 	}
-	if st.Damage != 0 {
-		m["minecraft:damage"] = st.Damage
-	}
+	st.addLimitsTo(m)
 	st.Glider.addToComponents(m)
 	st.Weapon.addToComponents(m)
 	st.UseCooldown.addToComponents(m)
@@ -1072,7 +1070,7 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 		}
 		// The stack's own cap is a parse-time failure on the real
 		// server: it fires before any target's slot is consulted.
-		if !st.Empty() && st.Count > maxStackOfID(st.ID) {
+		if !st.Empty() && st.Count > st.stackLimit() {
 			return componentReply(overstackedItem(st))
 		}
 		return s.writeItemTargets(targets, id, st)
@@ -1148,6 +1146,11 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 		}
 		patch = st
 	}
+	patch.ID = id
+	patch.normalizeLimits()
+	if patch.damageLimit() > 0 && patch.stackLimit() > 1 {
+		return ItemStack{}, componentReply(commandError("arguments.item.malformed", "Item cannot be both damageable and stackable")), false
+	}
 	count := int32(1)
 	if len(args) > ai+1 {
 		n, ok := parseItemCount(args[ai+1])
@@ -1165,13 +1168,12 @@ func (s *Server) parseItemStackMode(args []string, itemTok int, giveMode bool) (
 			return ItemStack{}, errToken("command.unknown.argument", itemTok+2), false
 		}
 	}
-	if count > maxStackOfID(id) && !giveMode {
-		return ItemStack{}, componentReply(overstackedItem(ItemStack{ID: id, Count: count})), false
+	if count > patch.stackLimit() && !giveMode {
+		return ItemStack{}, componentReply(overstackedItem(patch)), false
 	}
 	if id == 0 {
 		return ItemStack{}, reply{}, true
 	}
-	patch.ID = id
 	patch.Count = count
 	patch.normalizeWritableBook()
 	patch.normalizeSwingAnimation()
@@ -1215,6 +1217,7 @@ func itemEnchantmentMap(tag *snbtTag) (string, bool) {
 func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 	var it ItemStack
 	seenBlockEntity, seenRepairCost := false, false
+	seenLimits := make(map[string]bool)
 	entryOffset := 0
 	entries := splitComponents(patch)
 	for _, entry := range entries {
@@ -1235,6 +1238,13 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", blockEntityComponent)), false
 			}
 			seenBlockEntity = true
+		}
+		switch component {
+		case "max_stack_size", "max_damage", "damage", "unbreakable":
+			if seenLimits[component] {
+				return ItemStack{}, componentReply(commandError("arguments.item.component.repeated", "minecraft:"+component)), false
+			}
+			seenLimits[component] = true
 		}
 		if component == "repair_cost" {
 			if seenRepairCost {
@@ -1259,8 +1269,13 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 		}
 		if strings.HasPrefix(entry, "!") {
 			switch strings.TrimPrefix(strings.TrimPrefix(entry, "!"), "minecraft:") {
+			case "max_stack_size":
+				it.Limits.MaxStackSize = -1
+			case "max_damage":
+				it.Limits.MaxDamage = -1
 			case "damage":
-				it.Damage = 0
+				it.Limits.DamageRemoved = true
+			case "unbreakable": // No item has unbreakable by default.
 			case "repair_cost":
 				it.RepairCostRemoved = true
 			case "custom_name":
@@ -1372,15 +1387,10 @@ func parseItemPatch(patch string, tokNum int) (ItemStack, reply, bool) {
 				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:repair_cost", detail), false
 			}
 			it.RepairCost = n
-		case "damage":
-			if vtag.kind != snbtNumber {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
+		case "max_stack_size", "max_damage", "damage", "unbreakable":
+			if detail := it.setItemLimit(component, vtag); detail != "" {
+				return ItemStack{}, errTokenOff("arguments.item.component.malformed", tokNum, start+len(key)+1, "minecraft:"+component, detail), false
 			}
-			n, cerr := strconv.Atoi(strings.TrimRight(vtag.num, "bBsSiIlLfFdD"))
-			if cerr != nil {
-				return ItemStack{}, errToken("argument.item.components.expected", tokNum), false
-			}
-			it.Damage = int32(n)
 		case "custom_name":
 			value := snbtToValue(vtag)
 			if failure := componentInvalid(value); failure != nil {
@@ -1978,7 +1988,7 @@ func (s *Server) writeItemBlock(d *dimension, pos world.Pos, id int32, st ItemSt
 	// The payload is validated before the target is touched, so the cap
 	// check lives in the item parse; this stays as a safety net for
 	// stacks that never went through one.
-	if !st.Empty() && st.Count > maxStackOfID(st.ID) {
+	if !st.Empty() && st.Count > st.stackLimit() {
 		return componentReply(overstackedItem(st))
 	}
 	var old ItemStack
@@ -2032,7 +2042,7 @@ func overstackedItem(st ItemStack) component {
 	name := mustItemName(st.ID)
 	return commandError("arguments.item.overstacked",
 		nestedCompound{key: "", value: "minecraft:" + name},
-		nestedCompound{key: "", value: maxStackOfID(st.ID)})
+		nestedCompound{key: "", value: st.stackLimit()})
 }
 
 // mobItemSlot reports whether the slot exists on a LivingEntity: the

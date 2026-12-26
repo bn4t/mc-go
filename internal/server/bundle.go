@@ -201,6 +201,7 @@ func bundleContentsFromNBT(v any) (string, error) {
 				return "", fmt.Errorf("bundle: unmodeled component")
 			}
 			patch.ID, patch.Count = id, child.Count
+			patch.normalizeLimits()
 			child = patch
 		}
 		items = append(items, child)

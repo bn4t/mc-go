@@ -7,9 +7,8 @@ import (
 	"mc-go/internal/protocol"
 )
 
-// Order is wire metadata. Only remember an order that would actually
-// change the patch. Ordinary single-component stacks stay on the direct
-// encoder, and equal stacks can still merge regardless of insertion order.
+// Commands can interleave additions and removals. Keep the order for
+// packet encoding and query formatting, independently of merge identity.
 func (it *ItemStack) rememberComponentKeys(keys []string) {
 	if len(keys) < 2 && !it.keepOrderForWear() {
 		return
@@ -29,19 +28,29 @@ func (it *ItemStack) rememberComponentKeys(keys []string) {
 	it.rememberPatchOrder(string(order))
 }
 
-// Keep the original additions for equipment that can acquire
-// damage after the first flight or successful enchanted strike.
+// A first hit or flight appends damage after the existing additions.
 func (it ItemStack) keepOrderForWear() bool {
-	return it.Damage == 0 && (it.Glider == gliderAdded || it.Ench != "" || it.Weapon.Set)
+	return it.Damage == 0 && !it.Limits.DamageRemoved && (it.Glider == gliderAdded || it.Ench != "" || it.Weapon.Set || it.Limits.MaxDamage > 0 || it.RepairCost > 0)
 }
 
 func (it *ItemStack) rememberPatchOrder(order string) {
 	if it.keepOrderForWear() {
+		// Explicit damage zero on a fresh tool equals the default and
+		// does not reserve a position for later wear.
+		if !it.Limits.ZeroDamage {
+			order = strings.ReplaceAll(order, string(rune(compDamage)), "")
+		}
 		it.patchOrder = order
 		return
 	}
 	it.patchOrder = ""
 	if len(order) < 2 {
+		return
+	}
+	// Removals follow additions on the wire but retain their position
+	// in a saved component map. Two keys can share a bucket.
+	if it.Limits != (ItemLimits{}) {
+		it.patchOrder = order
 		return
 	}
 	var defaultPatch, ordered protocol.Buffer

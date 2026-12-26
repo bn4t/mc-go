@@ -1057,9 +1057,16 @@ func nbtPrettyElems(v any) []component { return nbtPrettyElemsSeq(v, nil) }
 
 // A queried list of compounds retains the write order of each element.
 func nbtPrettyElemsSeq(v any, seq []string) []component {
+	return queryItemOrders(nil).elements(v, seq)
+}
+
+func (o queryItemOrders) elements(v any, seq []string) []component {
 	switch t := v.(type) {
 	case map[string]any:
-		return nbtPrettyMapSeq(t, seq)
+		if seq == nil {
+			seq = o.keys(t)
+		}
+		return o.compound(t, seq)
 	case nbt.List:
 		out := []component{{emptyKey: "["}}
 		for i, it := range t.Items {
@@ -1070,7 +1077,7 @@ func nbtPrettyElemsSeq(v any, seq []string) []component {
 			case string, map[string]any:
 				out = append(out, component{emptyKey: "", forceCompound: true})
 			}
-			out = append(out, nbtPrettyElemsSeq(it, seq)...)
+			out = append(out, o.elements(it, seq)...)
 			if i+1 < len(t.Items) {
 				out = append(out, component{emptyKey: ","}, component{emptyKey: " "})
 			}
@@ -1078,7 +1085,7 @@ func nbtPrettyElemsSeq(v any, seq []string) []component {
 		out = append(out, component{emptyKey: "]"})
 		return out
 	case []any:
-		return nbtPrettyElemsSeq(nbt.List{Elem: 0, Items: t}, seq)
+		return o.elements(nbt.List{Elem: 0, Items: t}, seq)
 	case string:
 		// The pretty printer quotes strings with the delimiter that
 		// needs no escapes: double quotes normally, single quotes when
@@ -1114,9 +1121,9 @@ func nbtPrettyElemsSeq(v any, seq []string) []component {
 	return []component{{emptyKey: strconv.Itoa(0)}}
 }
 
-// nbtPrettyMapSeq renders a compound in HashMap bucket order — seq is
+// compound renders a compound in HashMap bucket order — seq is
 // the write order for same-bucket ties (nil = alphabetical fallback).
-func nbtPrettyMapSeq(t map[string]any, seq []string) []component {
+func (o queryItemOrders) compound(t map[string]any, seq []string) []component {
 	out := []component{{emptyKey: "{"}}
 	var keys []string
 	if seq != nil {
@@ -1141,19 +1148,19 @@ func nbtPrettyMapSeq(t map[string]any, seq []string) []component {
 			component{emptyKey: ":"},
 			component{emptyKey: " "})
 		if child, ok := t[k].(map[string]any); ok && k == "minecraft:equippable" {
-			out = append(out, nbtPrettyMapSeq(child, equipmentFieldOrder)...)
+			out = append(out, o.compound(child, equipmentFieldOrder)...)
 		} else if child, ok := t[k].(map[string]any); ok && k == "Pose" && slices.Contains(seq, "Passengers") {
-			out = append(out, nbtPrettyMapSeq(child, standLimbs[:])...)
+			out = append(out, o.compound(child, standLimbs[:])...)
 		} else if k == "CustomName" && slices.Contains(seq, "Passengers") || (k == "extra" || k == "with") && slices.Equal(seq, nameComponentSeq) {
-			out = append(out, nbtPrettyElemsSeq(t[k], nameComponentSeq)...)
+			out = append(out, o.elements(t[k], nameComponentSeq)...)
 		} else if child, ok := t[k].(map[string]any); ok && k == "DisplayState" && slices.Contains(seq, "Passengers") {
-			out = append(out, nbtPrettyMapSeq(child, entityStateSeq)...)
+			out = append(out, o.compound(child, entityStateSeq)...)
 		} else if child, ok := t[k].(map[string]any); ok && k == "Properties" && slices.Equal(seq, entityStateSeq) {
-			out = append(out, nbtPrettyMapSeq(child, statePropertiesSeq(child))...)
+			out = append(out, o.compound(child, statePropertiesSeq(child))...)
 		} else if k == "Passengers" && slices.Contains(seq, k) {
-			out = append(out, nbtPrettyElemsSeq(t[k], passengerSaveSeq)...)
+			out = append(out, o.elements(t[k], passengerSaveSeq)...)
 		} else {
-			out = append(out, nbtPrettyElems(t[k])...)
+			out = append(out, o.elements(t[k], nil)...)
 		}
 		if i+1 < len(keys) {
 			out = append(out, component{emptyKey: ","}, component{emptyKey: " "})

@@ -86,7 +86,7 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 				}
 			}
 		}
-		comp := translatable("commands.data.entity.query", tgt.nameComp(), component{extra: nbtPrettyElemsSeq(target, seq), text: ""})
+		comp := translatable("commands.data.entity.query", tgt.nameComp(), component{extra: save.orders.elements(target, seq), text: ""})
 		return dataQueryReply(comp, target, len(args) > 3)
 
 	case "merge":
@@ -409,14 +409,16 @@ func (d *dataEntity) nameComp() component {
 // vanilla's saveWithoutId puts the keys, which breaks ties when two
 // keys share a HashMap bucket (the pretty printer's key order).
 type entitySave struct {
-	m   map[string]any
-	seq []string
+	m      map[string]any
+	seq    []string
+	orders queryItemOrders
 }
 
 // saveMap produces the entity's editable compound.
 func (d *dataEntity) saveMap(now int64, ents *Manager) entitySave {
 	if d.sess != nil {
-		return entitySave{m: playerSaveMap(d.sess, now, ents)}
+		orders := make(queryItemOrders)
+		return entitySave{m: orders.playerSave(d.sess, now, ents), orders: orders}
 	}
 	return entitySaveMap(d.mob, now, ents)
 }
@@ -2497,6 +2499,10 @@ func nbtTruth(v any) bool {
 // The full player save (inventory, abilities, recipes, ...) stays a
 // gap — path gets and mutations resolve on the modeled fields.
 func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
+	return queryItemOrders(nil).playerSave(sess, now, ents)
+}
+
+func (o queryItemOrders) playerSave(sess *Session, now int64, ents *Manager) map[string]any {
 	x, y, z, yaw, pitch, onGround := sess.Pos()
 	// Measured Entity.saveWithoutId: mounted saved Pos centers X/Z on
 	// the direct vehicle, while preserving the rider's actual Y.
@@ -2624,7 +2630,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	equip := map[string]any{}
 	add := func(key string, st ItemStack) {
 		if !st.Empty() {
-			equip[key] = itemNBT(st)
+			equip[key] = o.item(st, itemNBT(st))
 		}
 	}
 	held := sess.inv[invSlotForHotbar(sess.held.Load())]
@@ -2639,9 +2645,9 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 		m["equipment"] = equip
 	}
 	if !held.Empty() {
-		m["SelectedItem"] = itemNBT(held)
+		m["SelectedItem"] = o.item(held, itemNBT(held))
 	}
-	m["Inventory"] = playerInventoryNBT(&sess.inv)
+	m["Inventory"] = o.inventory(&sess.inv)
 	// While mounted, Entity.saveWithoutId adds RootVehicle:
 	// {Entity: the vehicle's full save — id included — Attach:
 	// the vehicle's UUID int-array}. Player passengers never appear
@@ -2666,7 +2672,7 @@ func playerSaveMap(sess *Session, now int64, ents *Manager) map[string]any {
 	ender := nbt.List{Elem: nbt.TagCompound}
 	for i, it := range sess.ender {
 		if !it.Empty() {
-			ender.Items = append(ender.Items, itemNBTSlotted(it, int8(i)))
+			ender.Items = append(ender.Items, o.item(it, itemNBTSlotted(it, int8(i))))
 		}
 	}
 	m["EnderItems"] = ender

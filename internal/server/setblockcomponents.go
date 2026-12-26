@@ -47,6 +47,7 @@ func modeledItemComponents(base ItemStack, components map[string]any) ItemStack 
 	patch.CustomData = base.CustomData
 	patch.normalizeWritableBook()
 	patch.normalizeSwingAnimation()
+	patch.normalizeLimits()
 	patch.normalizeWeapon()
 	patch.normalizeUseCooldown()
 	patch.normalizeEquippable()

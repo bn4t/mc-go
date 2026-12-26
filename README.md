@@ -950,6 +950,17 @@ durability points per hit. A cost of zero still counts a weapon use.
 `disable_blocking_for_seconds` in slots and saves. The effect of this
 value on a blocking player remains unverified.
 
+Item commands and creative slots recognize `max_stack_size`,
+`max_damage`, `damage` and `unbreakable`. For example,
+`/item replace entity @s weapon.mainhand with stick[max_stack_size=1,max_damage=12,damage=0,weapon={}]`
+creates a stick that wears by one point per successful hit. Both damage
+components must be present for wear. `[!damage]` removes a sword's initial
+zero, and `[unbreakable={}]` prevents wear without removing either value.
+Removing `max_stack_size` gives a limit of one. Commands reject a maximum
+damage value on a stackable item. Creative slots accept that combination
+and enforce the supplied count limit. A nonempty count above 99 causes
+a disconnect. A positive count with air clears the slot.
+
 Repair cost zero uses the item's default. Explicit removal with
 `[!repair_cost]` survives inventory transfers and native player saves.
 An anvil or grindstone writes a fresh repair cost when it produces an

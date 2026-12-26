@@ -101,6 +101,10 @@ func playerMotionForSave(sess *Session, ents *Manager) [3]float64 {
 // indexed /data paths as well as entity queries and saved player files.
 // Armor and the offhand are written separately under equipment.
 func playerInventoryNBT(slots *[slotCount]ItemStack) nbt.List {
+	return queryItemOrders(nil).inventory(slots)
+}
+
+func (o queryItemOrders) inventory(slots *[slotCount]ItemStack) nbt.List {
 	inv := nbt.List{Elem: nbt.TagCompound}
 	for index := 0; index < slotHotbarStart; index++ {
 		slot := index
@@ -108,7 +112,7 @@ func playerInventoryNBT(slots *[slotCount]ItemStack) nbt.List {
 			slot += slotHotbarStart
 		}
 		if it := slots[slot]; !it.Empty() {
-			inv.Items = append(inv.Items, itemNBTSlotted(it, int8(index)))
+			inv.Items = append(inv.Items, o.item(it, itemNBTSlotted(it, int8(index))))
 		}
 	}
 	return inv

@@ -296,6 +296,7 @@ func parseAdvancementDisplay(raw any) (*advancementDisplay, error) {
 				return nil, fmt.Errorf("unsupported advancement icon component")
 			}
 			patch.ID, patch.Count = display.icon.ID, display.icon.Count
+			patch.normalizeLimits()
 			display.icon = patch
 		}
 	}

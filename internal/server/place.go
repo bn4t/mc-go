@@ -168,8 +168,7 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 		canonical := protocol.NewPacketReader(projected.Bytes())
 		stack, err = readCanonicalSlot(canonical, 0)
 		var failure *componentFailure
-		// Only the final value in the patch is subject to the item's
-		// nonnegative repair cost constraint.
+		// Check numeric bounds only on the final values in the patch.
 		if errors.As(err, &failure) || stack.RepairCost < 0 {
 			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
 			return
@@ -191,7 +190,7 @@ func (s *Server) handleCreativeSlot(sess *Session, p protocol.Packet) {
 	}
 	if stack.Empty() {
 		stack = ItemStack{}
-	} else if stack.Count > maxStackOfID(stack.ID) {
+	} else if stack.Count > stack.stackLimit() {
 		return
 	}
 	if slot < 0 {

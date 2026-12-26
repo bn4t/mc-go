@@ -12,13 +12,21 @@ import (
 // preceding shape projector has already bounded all data. Unsupported semantic
 // payloads reject instead of silently losing custom data during creative ingress.
 func readCanonicalSlot(r *protocol.PacketReader, depth int) (ItemStack, error) {
-	count, err := slotWireCount(r, 127)
+	count, err := slotWireCount(r, 1<<31-1)
 	if err != nil || count == 0 {
 		return ItemStack{}, err
 	}
 	id, err := r.VarInt()
 	if err != nil {
 		return ItemStack{}, err
+	}
+	// The projector has already checked the nonempty count limit.
+	// A positive count with air still carries a complete patch and clears
+	// the target, even when the original count exceeds the byte range.
+	if id == 0 {
+		count = 0
+	} else if count > 127 {
+		return ItemStack{}, fmt.Errorf("slot: count %d exceeds 127", count)
 	}
 	return readCanonicalStackTail(r, ItemStack{ID: id, Count: count}, depth)
 }
@@ -41,7 +49,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		if err != nil {
 			return ItemStack{}, err
 		}
-		if (added > 1 || typ == compGlider || typ == compWeapon) && typ >= 0 && typ <= 255 {
+		if (added+removed > 1 || typ == compGlider || typ == compWeapon || typ == compMaxDamage || typ == compRepairCost) && typ >= 0 && typ <= 255 {
 			order = append(order, byte(typ))
 		}
 		switch typ {
@@ -279,10 +287,20 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 		if err != nil {
 			return ItemStack{}, err
 		}
-		if removed > 1 && typ >= 0 && typ <= 255 {
+		if added+removed > 1 && typ >= 0 && typ <= 255 {
 			order = append(order, byte(typ))
 		}
 		switch typ {
+		case compMaxStackSize:
+			it.Limits.MaxStackSize = -1
+		case compMaxDamage:
+			it.Limits.MaxDamage = -1
+		case compDamage:
+			it.Damage = 0
+			it.Limits.ZeroDamage = false
+			it.Limits.DamageRemoved = true
+		case compUnbreakable:
+			it.Limits.Unbreakable = false
 		case compRepairCost:
 			it.RepairCostRemoved = true
 		case compCustomData:
@@ -322,6 +340,7 @@ func readCanonicalStackTail(r *protocol.PacketReader, it ItemStack, depth int) (
 	}
 	it.normalizeWritableBook()
 	it.normalizeSwingAnimation()
+	it.normalizeLimits()
 	it.normalizeWeapon()
 	it.normalizeUseCooldown()
 	it.normalizeEquippable()

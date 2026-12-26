@@ -661,9 +661,7 @@ func itemComponentsNBT(it ItemStack) map[string]any {
 	// Vanilla serializes the durability and enchantment components
 	// into the stack's NBT as minecraft:damage (int) and
 	// minecraft:enchantments (flat name->level map).
-	if it.Damage > 0 {
-		comps["minecraft:damage"] = it.Damage
-	}
+	it.addLimitsTo(comps)
 	if it.RepairCostRemoved {
 		comps["!minecraft:repair_cost"] = map[string]any{}
 	} else if it.RepairCost > 0 {

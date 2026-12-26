@@ -121,6 +121,12 @@ func (p hashedSlotPrediction) matches(actual ItemStack) bool {
 	}
 	for _, kind := range p.removed {
 		switch {
+		case kind == compMaxStackSize && actual.Limits.MaxStackSize < 0:
+			actual.Limits.MaxStackSize = 0
+		case kind == compMaxDamage && actual.Limits.MaxDamage < 0:
+			actual.Limits.MaxDamage = 0
+		case kind == compDamage && actual.Limits.DamageRemoved:
+			actual.Limits.DamageRemoved = false
 		case kind == compRepairCost && actual.RepairCostRemoved:
 			actual.RepairCostRemoved = false
 		case kind == compWritableBook && actual.BookWritableRemoved:
@@ -148,10 +154,29 @@ func (p hashedSlotPrediction) matches(actual ItemStack) bool {
 
 func (it *ItemStack) takePredictionChecksum(kind int32) (uint32, bool) {
 	switch kind {
+	case compMaxStackSize:
+		n := it.Limits.MaxStackSize
+		if n <= 0 {
+			return 0, false
+		}
+		it.Limits.MaxStackSize = 0
+		return slotIntChecksum(n), true
+	case compMaxDamage:
+		n := it.Limits.MaxDamage
+		if n <= 0 {
+			return 0, false
+		}
+		it.Limits.MaxDamage = 0
+		return slotIntChecksum(n), true
 	case compDamage:
-		n := it.Damage
+		n, set := it.Damage, it.addsDamage()
 		it.Damage = 0
-		return slotIntChecksum(n), n != 0
+		it.Limits.ZeroDamage = false
+		return slotIntChecksum(n), set
+	case compUnbreakable:
+		set := it.Limits.Unbreakable
+		it.Limits.Unbreakable = false
+		return slotMapChecksum(nil), set
 	case compGlider:
 		added := it.Glider == gliderAdded
 		it.Glider = 0

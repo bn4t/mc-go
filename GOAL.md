@@ -1593,6 +1593,12 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestEquippableWireParity` and `TestCreativeEquippableParity`
       check equipment component overrides and removals, canonical
       values, slot bytes, query text and rejected mutations.
+      `TestDurabilityComponentParity` checks item commands and slot bytes.
+      `TestDurabilityOrderParity` checks four paths for 48 patches.
+      `TestDurabilityCostParity` compares 28 hits and break events.
+      `TestDurabilityNativeHandoff` checks six stacks in each direction.
+      `TestCreativeAirCountParity` checks 14 clears through 2,147,483,647.
+      `TestGliderLimitParity` checks 19 custom flight setups.
       `TestWeaponComponentParity` checks patches, item hovers and errors.
       `TestWeaponCostParity` checks use, wear and break events.
       `TestWeaponNativeHandoff` exchanges four typed stacks in both directions.
@@ -37073,3 +37079,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWeaponComponentParity` compares 35 ordered slot updates and clears, selected items and typed hovers, then 16 errors with a stone control. `TestWeaponCostParity` compares 12 Survival hits, including sticks, overflow and break events. The creative tests add 14 framing cases and nine value checks. `TestWeaponNativeHandoff` moves four hotbar stacks from vanilla to Go and four changed stacks back. The Go tests cover both slot profiles and nine reference component checksums.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Activation against a blocking player, spear attacks and ranged use need separate checks.
+
+## Slice — stack limits, damage presence and unbreakable items (2026-12-26)
+
+- **Measured** The stack size and maximum damage tables agree with all 1,537 official reports. All 84 tools and other items with maximum damage in the 26.2 reports also have damage zero. Adding zero to a stick is observable. Removing damage or maximum damage, or adding unbreakable, prevents wear. The command parser rejects simultaneous maximum damage and a stack limit above one. Creative slots can carry both. The nonempty stack count ceiling of 99 precedes the item limit and trailing-byte checks. An air stack still clears its slot with the largest positive signed count. In player query replies, component names in the same map bucket follow patch insertion order, even when a removal precedes a value.
+- **Implemented** Represent inherited, added and removed limits independently of the stored damage. Apply effective limits to item commands, creative slots and wear on weapons and gliders. Preserve overrides through slot conversion, prediction, native item compounds and snapshots. Keep per-item key order in player queries, including paths into individual components. Group additions and removals separately on the wire.
+- **Pinned** `TestDurabilityComponentParity` compares 60 accepted commands including typed hovers, 38 errors and the unchanged control stack. `TestDurabilityOrderParity` compares 192 replies for 48 orderings. `TestDurabilityCostParity` follows 28 Survival attacks through slot changes, use counters and breaks on swords and sticks. `TestDurabilityNativeHandoff` exchanges six stacks in each direction using 37 and 38 native files. The creative tests add 53 value checks, 46 framing cases and 14 clears with air. `TestGliderLimitParity` checks flight flags on 19 setups and seven timed slot changes. Go tests cover 43 stacks in both slot profiles plus reference checksums from the integer and unit codecs.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Custom stack sizes during grants, menu transfers, machine insertion and recipe processing need separate comparisons. Custom armor, dispensers and mob wear remain open.

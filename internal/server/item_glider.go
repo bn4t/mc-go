@@ -36,7 +36,6 @@ func (it *ItemStack) canGlideIn(slot string) bool {
 	if !ok || spec.Slot != slot {
 		return false
 	}
-	name, _ := itemNameOf(it.ID)
-	limit, wears := damageableItems[name]
+	limit, wears := it.wearLimit()
 	return !wears || it.Damage < limit-1
 }
