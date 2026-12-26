@@ -323,6 +323,11 @@ and their relatives also read these forms. Their `Owner` and `Tame`
 fields can be edited independently. Removing `Owner` clears the
 reference. An explicit all-zero UUID remains in the data.
 
+An owned wolf with no saved attributes starts at eight health points
+and keeps its attribute list empty. A wild wolf records its maximum
+health of eight. Removing an owner, or loading an invalid owner, sets
+that base after the wolf reads its health from the supplied attributes.
+
 A stick interaction makes an untamed horse rear for 20 world ticks.
 Feeding it wheat opens its mouth for 30 ticks and adds three temper points
 in the tested survival interaction. These timers pause with the world.

@@ -23,7 +23,7 @@ func applyRawLivingSummonAttributes(e *Entity, tag *snbtTag) bool {
 	}
 	if list := tag.vals["attributes"]; list != nil && list.kind == snbtList {
 		applyPackedAttrs(e, snbtToValue(list))
-	} else if !cube {
+	} else if !cube && name != "wolf" {
 		return false
 	}
 	loadedMax := effectiveMobAttributeMaxHealth(e)
@@ -31,9 +31,19 @@ func applyRawLivingSummonAttributes(e *Entity, tag *snbtTag) bool {
 	if health, present := tag.vals["Health"]; present {
 		e.Health = max(float32(0), min(float32(snbtNum(health)), loadedMax))
 	}
-	// Tamable class loading follows LivingEntity's Health read: a wild wolf
-	// can initially retain Health40 while its effective maximum is already8.
-	if wild, ok := tamableWildHealth[name]; ok && tag.vals["Owner"] == nil {
+	e.MaxHealth = effectiveMobAttributeMaxHealth(e)
+	return true
+}
+
+// Read Health against the supplied maximum before restoring a wild
+// wolf's base. A decoded owner keeps the loaded attributes untouched,
+// including an empty list. Removing that owner creates the wild entry.
+func (e *Entity) finishTamableHealthLoad(name string) {
+	wild, ok := tamableWildHealth[name]
+	if !ok {
+		return
+	}
+	if !e.tamed {
 		if e.AttrBase == nil {
 			e.AttrBase = map[string]float64{}
 		}
@@ -41,7 +51,6 @@ func applyRawLivingSummonAttributes(e *Entity, tag *snbtTag) bool {
 		e.markAttrDirty("max_health")
 	}
 	e.MaxHealth = effectiveMobAttributeMaxHealth(e)
-	return true
 }
 
 func effectiveMobAttributeMaxHealth(e *Entity) float32 {

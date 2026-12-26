@@ -38,7 +38,8 @@ var horseAttrRolls = map[string][]string{
 // summonAttrTouches applies the attribute-instance side effects of a
 // /summon: vanilla's AttributeMap packs only instances that were
 // touched. max_health is touched for tamables (setTame re-asserts the
-// wild base) and movement_speed for the zombie family (its setBaby
+// wild base). A tagged wolf defers that decision until its owner
+// has been decoded. Also touch zombie movement_speed (its setBaby
 // path runs outside finalizeSpawn). init is true only when the summon
 // carried no NBT argument — vanilla then calls Mob.finalizeSpawn, which
 // rolls follow_range's random_spawn_bonus, the zombie family's
@@ -48,7 +49,7 @@ var horseAttrRolls = map[string][]string{
 // living tick (the travel read), which only happens inside simulation
 // distance.
 func summonAttrTouches(e *Entity, name string, init bool) {
-	if _, ok := tamableWildHealth[name]; ok {
+	if _, ok := tamableWildHealth[name]; ok && init {
 		e.markAttrTouched("max_health")
 	}
 	if mobZombieFamily(name) {

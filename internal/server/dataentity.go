@@ -1577,19 +1577,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		owner, present := s.tamableOwner(save["Owner"])
 		s.assignTamableOwner(e, owner, present)
 	}
-	// Frozen raw/live/cold wolf probes read Health against loaded attributes
-	// before the untamed class reset: max40/Health100 initially becomes
-	// Health40 with effective max8, then an admitted frame caps it to8.
-	if wild, ok := tamableWildHealth[name]; ok && save["Owner"] == nil {
-		if e.AttrBase == nil {
-			e.AttrBase = map[string]float64{}
-		}
-		e.AttrBase["max_health"] = wild
-		e.markAttrDirty("max_health")
-	}
-	if name == "wolf" && (save["Owner"] == nil || e.tamed) {
-		e.MaxHealth = effectiveMobAttributeMaxHealth(e)
-	}
+	e.finishTamableHealthLoad(name)
 	if v, ok := save["CustomName"]; ok && v != nil {
 		var cs string
 		var comp bool

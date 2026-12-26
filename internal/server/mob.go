@@ -1414,6 +1414,7 @@ func (s *Server) loadTaggedMob(d *dimension, e *Entity, name string, tag *snbtTa
 		owner, present := s.tamableOwner(snbtToValue(v))
 		s.assignTamableOwner(e, owner, present)
 	}
+	e.finishTamableHealthLoad(name)
 	// TamableAnimal.readAdditionalSaveData's Sitting byte —
 	// also sets the pose on load.
 	if v, ok := tag.vals["Sitting"]; ok {

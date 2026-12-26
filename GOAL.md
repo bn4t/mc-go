@@ -540,6 +540,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       explicitly present zero UUID and the separate sitting flag.
       `TestTamableOwnerFormsParity` compares 37 owner inputs and the
       canonical UUID or missing field after replacement and live edits.
+      `TestWolfSavedAttributesParity`, `TestWolfMalformedOwnerHealthParity`
+      and `TestOwnedWolfPassengerParity` check attribute creation, the order
+      of the wild health reset, and three full nested rider records.
       `TestCollarValueParity` checks 30 summons and 26 edits, with both
       pairing packets and the exact metadata changes on two pet types.
       `TestNautilusNativeHandoff` checks aquatic mount menus across
@@ -36794,3 +36797,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCollarValueParity` checks 30 initial colors, 26 edits and 80 metadata packets with intervening player frames. `TestSeatNativeHandoff` checks the original boat, llama, cat and sheep in vanilla and Go, edits three riders, creates a second group in Go, then reads both groups in vanilla. It checks each copied world, both active and stopped Go saves, live owner and vehicle relations, nested UUIDs, seat order, region coordinates and absence of loose rider roots. `TestCollarColorCodec` and `TestNativeRiderCollarReload` exercise codec and import paths directly.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Both trees use distinct UUIDs with AI disabled. This transfer leaves duplicate-UUID restoration, moving mounts and arbitrary passenger types open.
+
+## Slice — Wolf health and owner decoding (2026-12-26)
+
+- **Measured** A frozen owned wolf without attributes saved an empty list. Go added a maximum health entry. Vanilla created that entry on a wild wolf and on owner removal, then retained it on reassignment. With maximum 20 and Health 40 the first read was 20 even when a malformed owner led to a saved base of 8. Reloading that record clamped health to 8.
+- **Implemented** Defer the tagged wolf’s wild base until after resolving its owner. Read health against the supplied maximum first. Share the wild reset between summons, rider creation, edits and native loads. Preserve the existing attribute list for a valid owner, including the zero UUID.
+- **Pinned** `TestWolfSavedAttributesParity` checks 12 inputs before attribute commands, after an unrelated edit, on owner removal and on reassignment. `TestWolfMalformedOwnerHealthParity` checks eight forms around a custom base and invalid replacement. `TestOwnedWolfPassengerParity` compares three rider records. `TestWolfSavedAttributeInstances` inspects health, effective maximum and instance creation directly.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover frozen load order and rider data. Wild and tamed AI, live profile lookup and other tamable species remain separate.
