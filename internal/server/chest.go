@@ -198,6 +198,8 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 		kind = 5
 		title = "container.chestDouble"
 	}
+	blockName, _ := world.StateOwner(d.w.GetBlock(pos))
+	defer sess.recordMenuUse(blockName)
 	if s.containerLocked(sess, d, title, positions...) {
 		return
 	}
@@ -219,7 +221,6 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 		}
 	}
 	id := sess.beginContainer(false)
-	blockName, _ := world.StateOwner(d.w.GetBlock(pos))
 	w := &openWindow{chestBlockName: blockName, id: id, pos: pos, dim: d, chest: ch, chestOther: other, chestFirstPos: first, chestOtherPos: second, kind: kind}
 	sess.windowMu.Lock()
 	sess.initializeWindowLocked(w, 0)
@@ -232,14 +233,6 @@ func (s *Server) openChest(sess *Session, pos world.Pos) {
 	b.Raw(namedMenuTitle(title, customName))
 	_ = sess.write(sess.ids().PlayOpenScreen, b.Bytes())
 	s.sendChestContent(sess)
-	if sess.mode() != GameModeSpectator {
-		name, _ := world.StateOwner(d.w.GetBlock(pos))
-		if name == "trapped_chest" {
-			sess.addCustomStat("trigger_trapped_chest", 1)
-		} else {
-			sess.addCustomStat("open_chest", 1)
-		}
-	}
 }
 
 // mountScreenTypes is the AbstractHorse family — sneak-interacting a

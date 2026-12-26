@@ -1194,6 +1194,10 @@ four moving players, and cold four-client joins with exact terrain readback.
   keys, names, denial recipients, window numbers and spectator use.
   TestBeaconNativeHandoff includes a custom key tag and a stock tag.
   TestStorageLockParity checks 15 storage variants.
+  TestStationInteractionStatsParity and TestStationRefusalStatsParity
+  check menu numbers, statistics and acknowledgments across modes,
+  locks and obstructions. TestStationStatOrderParity checks the sidebar
+  update after menu initialization or the denial message.
   TestStoragePresenceLocksParity checks named keys and default components.
   TestStorageKeyLimitsParity checks custom stack and durability limits. TestDoubleChestLockParity
   covers both keys, the shared title and sound. TestStorageLootLockParity
@@ -37925,3 +37929,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestGameTestHighlightBoundsParity`, `TestGameTestPointOrderParity`, `TestGameTestPointGrowthParity` and `TestGameTestPointCollisionParity` check 179 command results, including the 16-byte packet after feedback and its absence on misses. Unit tests cover creation, edits, removal, section reuse and collisions.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The protocol inventory now counts 189 checked and 67 partial rows. The highlight packet has direct, redirected, suppressed and denied controls. Lookup order after a world restart and much denser sections remain outside these live tests.
+
+## Slice — workstation and storage interaction statistics (2026-12-26)
+
+- **Measured** On 26.2, a failed key still counted and used up one window number. A blocked lid did neither. Spectators received no credit and could not open an Ender Chest. The displayed objective changed after the menu contents and properties or the lock overlay, before the use acknowledgment. The stock client also showed the missing crafting table count when switching servers.
+- **Implemented** Award each block's custom statistic after handling the open or lock denial. Share anvil and shulker counters across variants, distinguish the dispenser and dropper and check access above Ender Chests. Preserve zero credit for enchanting tables, crafters and empty lecterns.
+- **Pinned** `TestStationInteractionStatsParity` checks 27 blocks in Survival, Creative and Spectator. `TestStationRefusalStatsParity` checks 15 lock targets and seven overhead controls. `TestStationStatOrderParity` checks 14 opens and nine denials including complete score bodies. Each test starts with a chest and an unchanged statistics request.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover block menus. Actions that do not open a menu, including adding food to a campfire, have separate statistic triggers.

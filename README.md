@@ -1643,7 +1643,11 @@ accept the held item. Joining or splitting the chest keeps each half's
 name and key. Spectators can inspect locked items once loot has been
 generated. A spectator or a failed key leaves unopened loot untouched.
 Closed shulker boxes check the half block in front of the lid before
-trying the key.
+trying the key. A locked container can still count toward the
+player's interaction statistic. A chest or shulker box with a blocked
+lid gives no credit. Spectators earn no interaction credit and cannot
+open an Ender Chest. A solid block above an Ender Chest also prevents
+opening it.
 
 Beacons scan ten cells per tick. Clear glass, stained glass and bedrock
 let the beam through. Stone and tinted glass block it. An obstruction

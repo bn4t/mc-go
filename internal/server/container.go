@@ -586,6 +586,7 @@ func (s *Server) openContainer(sess *Session, pos world.Pos) {
 	if c.spec.shulker && s.shulkerLidBlocked(sess.dimension(), pos, c) {
 		return
 	}
+	defer sess.recordMenuUse(c.block)
 	if c.spec.acceptsLock() && s.containerLocked(sess, sess.dimension(), c.spec.title, pos) {
 		return
 	}
@@ -1517,13 +1518,22 @@ func (s *Server) openBlockMenu(sess *Session, blk world.Block, pos world.Pos) bo
 	case isChestBlock(blk):
 		s.openChest(sess, pos)
 	case isEnderChestBlock(blk):
+		above := world.Pos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
+		if sess.mode() == GameModeSpectator || rsConductor(sess.dimension().w.GetBlock(above)) {
+			return true
+		}
 		s.openEnderChest(sess, pos)
+		sess.recordMenuUse("ender_chest")
 	case isHopperBlock(blk):
 		s.openHopper(sess, pos)
+		sess.recordMenuUse("hopper")
 	case isCraftingTableBlock(blk):
 		s.openCraftingTable(sess, pos)
+		sess.recordMenuUse("crafting_table")
 	case isFurnaceBlock(blk):
 		s.openFurnace(sess, pos)
+		name, _ := world.StateOwner(blk)
+		sess.recordMenuUse(name)
 	case isContainerBlock(blk):
 		// A lectern opens according to its has_book state. If the book
 		// payload is absent the next menu validity check closes it.
@@ -1535,6 +1545,42 @@ func (s *Server) openBlockMenu(sess *Session, blk world.Block, pos world.Pos) bo
 		return false
 	}
 	return true
+}
+
+// An ordinary use earns credit even if the lock rejects the held
+// item. Check physical access first and publish the menu or denial
+// before updating any sidebar objective. Spectators can inspect many
+// of these menus without earning the corresponding statistic.
+func (sess *Session) recordMenuUse(block string) {
+	if sess.mode() == GameModeSpectator {
+		return
+	}
+	var key string
+	switch block {
+	case "chest":
+		key = "open_chest"
+	case "trapped_chest":
+		key = "trigger_trapped_chest"
+	case "ender_chest":
+		key = "open_enderchest"
+	case "barrel":
+		key = "open_barrel"
+	case "dispenser", "dropper", "hopper":
+		key = "inspect_" + block
+	case "brewing_stand":
+		key = "interact_with_brewingstand"
+	case "anvil", "chipped_anvil", "damaged_anvil":
+		key = "interact_with_anvil"
+	case "crafting_table", "furnace", "blast_furnace", "smoker", "beacon", "lectern",
+		"cartography_table", "stonecutter", "loom", "grindstone", "smithing_table":
+		key = "interact_with_" + block
+	default:
+		if block != "shulker_box" && !strings.HasSuffix(block, "_shulker_box") {
+			return
+		}
+		key = "open_shulker_box"
+	}
+	sess.addCustomStat(key, 1)
 }
 
 // --- brewing stand -------------------------------------------------
