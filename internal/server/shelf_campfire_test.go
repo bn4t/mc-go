@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"mc-go/internal/nbt"
+	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
 
@@ -99,5 +100,67 @@ func TestShelfAndCampfireSnapshots(t *testing.T) {
 		if d.genericBE[pos] != nil {
 			t.Fatal("stale block entity")
 		}
+	}
+}
+
+func TestPickedShelfComponents(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	d := s.dims[dimOverworld]
+	pos := world.Pos{X: 8, Y: -60, Z: 8}
+	state := mkBlockState(t, "oak_shelf", nil)
+	d.w.SetBlock(pos, state)
+	var previous ItemStack
+	var encoded []byte
+	for i, source := range []string{
+		`oak_shelf[custom_name="Here",lock={items:"stick"},container=[{slot:0,item:"stone"}],container_loot={loot_table:"demo:one"}]`,
+		`oak_shelf[container_loot={loot_table:"demo:one"},container=[{slot:0,item:"stone"}],lock={items:"stick"},custom_name="Here"]`,
+	} {
+		held, _, ok := s.parseItemStack([]string{source}, 1)
+		if !ok || !s.applyPlacedStorage(d, pos, state, held) {
+			t.Fatalf("failed placement %s", source)
+		}
+		before, _ := s.blockEntitySaveMap(d, pos)
+		picked := pickedBlockStack(state, true)
+		s.addPickedBlockData(d, pos, state, &picked)
+		if picked.Name != "Here" || picked.LootTable != "demo:one" || picked.ContainerLock == "" || picked.containedAt(0).ID != world.ItemIDs["stone"] {
+			t.Fatalf("missing components %v", itemNBT(picked))
+		}
+		if got := picked.BlockEntityData.compound(); !reflect.DeepEqual(got, map[string]any{"align_items_to_bottom": int8(0)}) {
+			t.Fatalf("unconsumed data %v", got)
+		}
+		after, _ := s.blockEntitySaveMap(d, pos)
+		if !reflect.DeepEqual(before, after) {
+			t.Fatal("picked stack changed shelf")
+		}
+		var b protocol.Buffer
+		writeSlot(&b, picked)
+		if i > 0 && (!samePickItem(previous, picked) || bytes.Equal(encoded, b.Bytes())) {
+			t.Fatal("component order and value not independent")
+		}
+		previous, encoded = picked, b.Bytes()
+	}
+	empty := ItemStack{ID: world.ItemIDs["oak_shelf"], Count: 1}
+	if !s.applyPlacedStorage(d, pos, state, empty) {
+		t.Fatal("plain shelf skipped")
+	}
+	s.addPickedBlockData(d, pos, state, &empty)
+	if empty.Name != "" || empty.Contents != nil || empty.ContainerLock != "" || empty.LootTable != "" || d.genericBE[pos].componentOrder != "" {
+		t.Fatal("previous stack leaked into fresh shelf")
+	}
+}
+
+func TestPlacedComponentOrderFilter(t *testing.T) {
+	it := ItemStack{patchOrder: string([]byte{compBlockEntityData, compCustomData, compContainer, compBlockState, compRepairCost, compCustomName})}
+	saved := map[string]any{
+		"minecraft:custom_name": "Label",
+		"minecraft:custom_data": map[string]any{"x": int32(3)},
+	}
+	order := it.retainedComponentOrder(saved)
+	if order != string([]byte{compCustomData, compCustomName}) {
+		t.Fatalf("retained component IDs %x", order)
+	}
+	if it.retainedComponentOrder(nil) != "" {
+		t.Fatal("kept consumed components")
 	}
 }

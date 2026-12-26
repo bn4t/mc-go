@@ -83,4 +83,7 @@ func (s *Server) placeShelfOrCampfire(d *dimension, pos world.Pos, id string, he
 		data["components"] = components
 	}
 	s.restoreBlockEntity(d, data)
+	if g := d.genericBE[pos]; g != nil && g.id == id && len(components) > 0 {
+		g.componentOrder = held.retainedComponentOrder(components)
+	}
 }

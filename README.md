@@ -512,6 +512,9 @@ Shelves, chiseled bookshelves and campfires keep up to three, six
 and four items respectively. Picking with stored data also copies
 shelf alignment, the last bookshelf slot used or the campfire timers.
 When placing the item, its contents replace any saved `Items` list.
+A stored-data pick on a placed shelf or campfire also returns the
+item's retained components, including custom names, enchantments,
+locks and loot. Their relative order survives live placement.
 These checks cover storage, placement and save compatibility. Shelf
 swaps, book interactions and cooking still need gameplay verification.
 

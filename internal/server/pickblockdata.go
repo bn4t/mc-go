@@ -34,6 +34,19 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, state world.Blo
 	if fields == nil {
 		fields = defaultPickFields(kind, state)
 	}
+	// These blocks consume the inventory but leave the other item
+	// components in a separate compound. The saved fields are a copy.
+	if shelfOrCampfireSlots(spec.name) > 0 {
+		if c, ok := fields["components"].(map[string]any); ok && len(c) > 0 {
+			delete(c, containerComponent)
+			delete(c, "!"+containerComponent)
+			delete(c, "minecraft:block_entity_data")
+			delete(c, "minecraft:block_state")
+			originalState := stack.BlockState
+			*stack = modeledItemComponents(*stack, c)
+			stack.BlockState = originalState
+		}
+	}
 	if lock, ok := fields["lock"].(map[string]any); ok {
 		stack.ContainerLock, _ = newContainerLockData(lock)
 	}
@@ -71,7 +84,11 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, state world.Blo
 	if len(fields) > 0 {
 		stack.BlockEntityData, _ = orderedItemBlockEntityData(spec.name, fields, blockEntityFieldOrder(kind))
 	}
-	if stack.BlockEntityData.Type != "" && (stack.BlockState != "" || stack.Name != "" || stack.ContainerLock != "") {
+	if g := d.genericBE[pos]; g != nil && shelfOrCampfireSlots(spec.name) > 0 {
+		// The typed data precedes the retained components. The inventory
+		// is appended in its own position after them.
+		stack.rememberPatchOrder(string([]byte{compBlockState, compBlockEntityData}) + g.componentOrder)
+	} else if stack.BlockEntityData.Type != "" && (stack.BlockState != "" || stack.Name != "" || stack.ContainerLock != "") {
 		stack.rememberComponentKeys([]string{"block_state", "block_entity_data", "custom_name", "lock", "container", "container_loot"})
 	}
 }

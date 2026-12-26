@@ -278,6 +278,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       cover 20 tagged sources. `TestShelfAndFireOverridesParity` checks
       28 direct placements. `TestShelfAndFireNativeHandoff` sends three
       saved blocks to vanilla and six back to a fresh Go server.
+      `TestPickPlacedShelfComponentsParity` covers 26 placements,
+      inventory reads, tagged picks and repeated selection.
       Six storage command tests cover 93 valid and 56 rejected edits
       involving locks, item predicates, component removals and pending loot.
       `TestItemContainerDefaultsParity` and `TestContainerPatchOrderParity`
@@ -37429,3 +37431,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPickShelfAndFireParity` and `TestPickPlaceShelfAndFireParity` check 20 sources, repeated picks and physical placement. `TestShelfAndFireOverridesParity` checks 28 hand inputs and their acknowledgments. `TestShelfAndFireNativeHandoff` verifies the actual region records and both copied save trees, then queries a cold peer in each direction. The official server writes three additional records before returning the world.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The handoff freezes ticking. It verifies saved food and timers, leaving cooking, shelf swaps, bookshelf interactions and live neighbor changes open.
+
+## Slice — Picking retained components from a placed shelf or campfire (2026-12-26)
+
+- **Measured** Two official runs agreed on 20 hand inputs. In a further six cases, reversing the command's component order preserved the saved values but changed the returned slot bytes. The typed block data came first and the inventory followed the retained components.
+- **Implemented** Read the remaining item components from a copy of the block tag. Preserve their live order separately from the saved fields. Exclude consumed values when retaining the sequence. Reconstruct the inventory from the block's actual occupied positions.
+- **Pinned** `TestPickPlacedShelfComponentsParity` checks the inventory before use, the block query, selected slot, revision and entire returned stack after clearing the hand. A repeated pick selects the existing stack and leaves the source intact. Unit tests distinguish component equality from order and check replacement with a plain shelf.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The order check covers live placement. Native persistence of the original insertion order and additional component codecs remain open.

@@ -44,6 +44,9 @@ import (
 type genericBlockEntity struct {
 	id     string         // the saved id ("minecraft:mob_spawner")
 	fields map[string]any // the saved fields without the id/x/y/z frame
+	// Live placement retains the relative order of item components for
+	// a subsequent pick. A native components compound has no such field.
+	componentOrder string
 	// testTriggered is transient TestBlockEntity activation, never native data.
 	testTriggered bool
 }

@@ -59,7 +59,10 @@ func (it *ItemStack) rememberPatchOrder(order string) {
 	}
 	// Removals follow additions on the wire but retain their position
 	// in a saved component map. Two keys can share a bucket.
-	if it.Limits != (ItemLimits{}) {
+	// A shelf or campfire can consume the contents and append them
+	// again after the other components. Even an initially canonical
+	// order can matter when the inventory moves to the end.
+	if it.Limits != (ItemLimits{}) || it.Contents != nil {
 		it.patchOrder = order
 		return
 	}
@@ -137,4 +140,23 @@ func reorderSlotPatch(b *protocol.Buffer, patch []byte, order string) bool {
 	}
 	b.Raw(out.Bytes())
 	return true
+}
+
+// Only retain keys present in the placed block. The block may have
+// consumed an item field or moved it into its own saved data.
+func (it ItemStack) retainedComponentOrder(components map[string]any) string {
+	if it.patchOrder == "" || len(components) == 0 {
+		return ""
+	}
+	names := builtinDomain(ProtocolVersion, "minecraft:data_component_type").names
+	var order strings.Builder
+	for i := 0; i < len(it.patchOrder); i++ {
+		id := int(it.patchOrder[i])
+		if id < len(names) {
+			if _, ok := components[names[id]]; ok {
+				order.WriteByte(byte(id))
+			}
+		}
+	}
+	return order.String()
 }

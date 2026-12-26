@@ -106,3 +106,75 @@ func TestShelfAndFireOverridesParity(t *testing.T) {
 		}
 	})
 }
+
+// Input order can change the picked component bytes even when the
+// queried block entities agree. Bind the full byte sequence for each case.
+func TestPickPlacedShelfComponentsParity(t *testing.T) {
+	inputs := []string{
+		`oak_shelf[container=[{slot:2,item:{id:"paper",count:3}},{slot:3,item:{id:"stick",count:4}}],custom_name="Outer"]`,
+		`oak_shelf[lock={items:"stick"},container_loot={loot_table:"demo:box",seed:8L}]`,
+		`chiseled_bookshelf[container=[{slot:5,item:{id:"paper",count:3}},{slot:6,item:{id:"stick",count:4}}],custom_name="Outer"]`,
+		`chiseled_bookshelf[lock={items:"stick"},container_loot={loot_table:"demo:box",seed:8L}]`,
+		`campfire[container=[{slot:3,item:{id:"paper",count:3}},{slot:4,item:{id:"stick",count:4}}],custom_name="Outer"]`,
+		`campfire[lock={items:"stick"},container_loot={loot_table:"demo:box",seed:8L}]`,
+		`soul_campfire[container=[{slot:3,item:{id:"paper",count:3}},{slot:4,item:{id:"stick",count:4}}],custom_name="Outer"]`,
+		`soul_campfire[lock={items:"stick"},container_loot={loot_table:"demo:box",seed:8L}]`,
+		`oak_shelf[custom_name="Label",repair_cost=2,enchantments={sharpness:1},custom_data={x:4},block_state={waterlogged:"false"}]`,
+		`oak_shelf[block_entity_data={id:"shelf",components:{"minecraft:custom_name":"Inner","minecraft:repair_cost":4}}]`,
+		`oak_shelf[max_stack_size=4,!repair_cost,container=[{slot:0,item:{id:"stone",count:2}}]]`,
+		`oak_shelf[custom_name="In",lock={items:"stick"},container=[{slot:0,item:"stone"}],container_loot={loot_table:"demo:one"}]`,
+		`chiseled_bookshelf[custom_name="Label",repair_cost=2,enchantments={sharpness:1},custom_data={x:4},block_state={waterlogged:"false"}]`,
+		`chiseled_bookshelf[block_entity_data={id:"chiseled_bookshelf",components:{"minecraft:custom_name":"Inner","minecraft:repair_cost":4}}]`,
+		`chiseled_bookshelf[max_stack_size=4,!repair_cost,container=[{slot:0,item:{id:"stone",count:2}}]]`,
+		`chiseled_bookshelf[custom_name="In",lock={items:"stick"},container=[{slot:0,item:"stone"}],container_loot={loot_table:"demo:one"}]`,
+		`campfire[custom_name="Label",repair_cost=2,enchantments={sharpness:1},custom_data={x:4},block_state={waterlogged:"false"}]`,
+		`campfire[block_entity_data={id:"campfire",components:{"minecraft:custom_name":"Inner","minecraft:repair_cost":4}}]`,
+		`campfire[max_stack_size=4,!repair_cost,container=[{slot:0,item:{id:"stone",count:2}}]]`,
+		`campfire[custom_name="In",lock={items:"stick"},container=[{slot:0,item:"stone"}],container_loot={loot_table:"demo:one"}]`,
+		`oak_shelf[custom_data={x:4},enchantments={sharpness:1},repair_cost=2,custom_name="Label",block_state={waterlogged:"false"}]`,
+		`oak_shelf[container_loot={loot_table:"demo:one"},container=[{slot:0,item:"stone"}],lock={items:"stick"},custom_name="In"]`,
+		`chiseled_bookshelf[custom_data={x:4},enchantments={sharpness:1},repair_cost=2,custom_name="Label",block_state={waterlogged:"false"}]`,
+		`chiseled_bookshelf[container_loot={loot_table:"demo:one"},container=[{slot:0,item:"stone"}],lock={items:"stick"},custom_name="In"]`,
+		`campfire[custom_data={x:4},enchantments={sharpness:1},repair_cost=2,custom_name="Label",block_state={waterlogged:"false"}]`,
+		`campfire[container_loot={loot_table:"demo:one"},container=[{slot:0,item:"stone"}],lock={items:"stick"},custom_name="In"]`,
+	}
+	runPlacedBlockRepicks(t, "ShelfReclaim", inputs, "94b2a6332a7cc2c7ff61682c3f130d1cd50ff036ab79772499d02a3bb3b856bf")
+}
+
+func runPlacedBlockRepicks(t *testing.T, player string, inputs []string, digest string) {
+	runEntityReach(t, player, func(m *entityReachProbe) {
+		t := m.t
+		m.command("setblock 2 -61 0 stone strict")
+		noteUseCondition(t, m.movingBorderDriver, "if block 2 -61 0 stone")
+		sum := sha256.New()
+		for i, input := range inputs {
+			m.command("clear @s")
+			m.command("setblock 2 -60 0 air strict")
+			movingBorderReply(t, m.command("item replace entity @s weapon.mainhand with "+input), "commands.item.entity.set.success.single")
+			block, _, _ := strings.Cut(input, "[")
+			before := m.query(m.client.EntityID, nil)
+			if inv, ok := before["Inventory"].(nbt.List); !ok || len(inv.Items) != 1 || before["SelectedItemSlot"] != int32(0) {
+				t.Fatalf("%s inventory %v", input, inv)
+			}
+			sendHeldNoteHeadUse(t, m.ctx, m.client, [3]int32{2, -61, 0}, 1, [3]float32{.5, 1, .5}, int32(i+1), func(conformance.Packet) {})
+			noteUseCondition(t, m.movingBorderDriver, "if block 2 -60 0 "+block)
+			placed := editorBlockTag(m, [3]int32{2, -60, 0}, nil)
+			movingBorderReply(t, m.command("clear @s"), "commands.clear.success.single")
+			// Six inventory revisions per case, including the reconciled cursor.
+			p := blockPickProbe{entityReachProbe: m, state: int32(6*i + 4)}
+			p.expectEmptyHand(input)
+			item, body, fields := p.pickPrepared(input, 1)
+			if item != block {
+				t.Fatalf("%s returned %s", input, item)
+			}
+			p.repeat(input, 1, fields)
+			if again := editorBlockTag(m, [3]int32{2, -60, 0}, nil); !reflect.DeepEqual(placed, again) {
+				t.Fatalf("%s changed after pick", input)
+			}
+			fmt.Fprintf(sum, "%s\t%v\t%v\t%v\t%x\n", input, before["Inventory"], placed, fields, body)
+		}
+		if got := fmt.Sprintf("%x", sum.Sum(nil)); got != digest {
+			t.Fatalf("placed item components digest %s, want %s", got, digest)
+		}
+	})
+}
