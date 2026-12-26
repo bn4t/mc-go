@@ -636,6 +636,9 @@ entrance and, in the Overworld, for daylight and dry weather. A bee
 bringing nectar back raises the honey level on its scheduled exit.
 Nearby fire can force bees out at night or through a blocked entrance.
 Other stored entity types stay in the hive.
+Tree features such as `super_birch_bees` and `fancy_oak_bees` can
+place a south-facing nest with a clear exit. Each generated nest
+starts with two or three occupants and individual stay timers.
 Either empty hand can extinguish a lit candle while preserving the stack's
 candle count. An occupied hand retains its usual item interaction.
 A candle cake can be extinguished with an upper empty-hand hit. A hungry

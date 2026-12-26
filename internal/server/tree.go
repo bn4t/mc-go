@@ -2,10 +2,11 @@ package server
 
 import (
 	"math"
-
-	"mc-go/internal/world"
 	"strconv"
 	"strings"
+
+	"mc-go/internal/nbt"
+	"mc-go/internal/world"
 )
 
 // Tree growth — SaplingBlock.randomTick / advanceTree /
@@ -58,7 +59,7 @@ const (
 	decorJungleVines // trunk_vine + leave_vine{0.25} (mega jungle)
 	decorPaleMoss    // pale_moss{ground .8, leaves .15, trunk .4} hangers
 	decorMangrove    // {leave_vine .125, attached_to_leaves propagule, beehive .01}
-	decorBeehive     // beehive only at beehiveP — the BEES_005 flower variants
+	decorBeehive     // beehive only at beehiveP
 )
 
 // foliageAttach is one FoliageAttachment: the cell the canopy centers
@@ -99,7 +100,7 @@ type treeShape struct {
 	crownMin, crownMax       int        // mega_pine_foliage_placer's crown_height uniform
 	flowers                  *treeShape // TreeGrower flowers variant (BEES_005 specs)
 	fancyFlowers             bool       // flowers on the secondary roll → fancy + beehive
-	beehiveP                 float64    // decorBeehive's decorator probability
+	beehiveP                 float32    // decorBeehive's decorator probability
 	bendMin, bendMax         int        // BendingTrunkPlacer bend_length U{min..max}
 	minLeafLevel             int        // BendingTrunkPlacer min_height_for_leaves
 	spreadRadius             int        // random_spread radius → ±U{0..r}-U{0..r}
@@ -427,7 +428,11 @@ func (s *Server) growTree(d *dimension, pos world.Pos, blk world.Block) {
 	case shape.secondary != nil && roll < shape.secondaryChance:
 		grew = s.treeFeature(d, pos, *shape.secondary)
 	case roll < shape.fancyChance:
-		grew = s.fancyOakFeature(d, pos, flowery && shape.fancyFlowers)
+		var chance float32
+		if flowery && shape.fancyFlowers {
+			chance = 0.05
+		}
+		grew = s.fancyOakFeature(d, pos, chance)
 	case flowery && shape.flowers != nil:
 		grew = s.treeFeature(d, pos, *shape.flowers)
 	default:
@@ -523,15 +528,36 @@ func (s *Server) quadGrow(d *dimension, pos world.Pos, blk world.Block, shape tr
 func (s *Server) placeFeatureName(d *dimension, name string, pos world.Pos) bool {
 	switch name {
 	case "fancy_oak":
-		return s.fancyOakFeature(d, pos, false)
+		return s.fancyOakFeature(d, pos, 0)
+	case "fancy_oak_bees":
+		return s.fancyOakFeature(d, pos, 1)
+	case "fancy_oak_bees_002":
+		return s.fancyOakFeature(d, pos, 0.02)
 	case "fancy_oak_bees_005":
-		return s.fancyOakFeature(d, pos, true)
+		return s.fancyOakFeature(d, pos, 0.05)
 	case "azalea_tree":
 		return s.treeFeature(d, pos, azaleaShape)
 	case "rooted_azalea_tree":
 		return s.rootedAzaleaFeature(d, pos)
 	case "oak", "birch", "spruce", "acacia", "cherry", "dark_oak":
 		return s.treeFeature(d, pos, treeShapes[name+"_sapling"])
+	case "oak_bees_002":
+		shape := oakBeesShape
+		shape.beehiveP = 0.02
+		return s.treeFeature(d, pos, shape)
+	case "birch_bees_0002", "birch_bees_002", "super_birch_bees", "super_birch_bees_0002":
+		shape := birchBeesShape
+		shape.beehiveP = 0.002
+		if strings.HasPrefix(name, "super_") {
+			shape.randB = 6
+		}
+		switch name {
+		case "birch_bees_002":
+			shape.beehiveP = 0.02
+		case "super_birch_bees":
+			shape.beehiveP = 1
+		}
+		return s.treeFeature(d, pos, shape)
 	case "oak_bees_005":
 		return s.treeFeature(d, pos, oakBeesShape)
 	case "birch_bees_005":
@@ -1402,7 +1428,7 @@ func (s *Server) placeTreeLeaf(d *dimension, p world.Pos, leafState world.Block,
 // tree to as little as 4 cells, and a clipped fancy oak still grows
 // (unlike the main feature which fails when it can't reach its full
 // sampled height).
-func (s *Server) fancyOakFeature(d *dimension, pos world.Pos, bees bool) bool {
+func (s *Server) fancyOakFeature(d *dimension, pos world.Pos, beehiveP float32) bool {
 	treeHeight := 3 + s.rng.intn(12) + s.rng.intn(1)
 	if pos.Y < d.minY+1 || pos.Y+treeHeight+1 > d.minY+d.height {
 		return false
@@ -1456,9 +1482,8 @@ func (s *Server) fancyOakFeature(d *dimension, pos world.Pos, bees bool) bool {
 			}
 		}
 	}
-	// fancy_oak_bees_005's decorators = [beehive .05].
-	if bees {
-		s.beehiveDecor(d, logs, leaves, 0.05)
+	if beehiveP > 0 {
+		s.beehiveDecor(d, logs, leaves, beehiveP)
 	}
 	s.treeLeafDistances(d, logs, leaves)
 	return true
@@ -2570,8 +2595,8 @@ func (s *Server) attachedPropagules(d *dimension, leaves []world.Pos) {
 
 // beehiveDecor places a nest in the chosen row beside the trunk.
 // Java's decorator context orders logs and leaves by height.
-func (s *Server) beehiveDecor(d *dimension, logs, leaves []world.Pos, p float64) {
-	if s.rng.nextDouble() >= p || len(logs) == 0 {
+func (s *Server) beehiveDecor(d *dimension, logs, leaves []world.Pos, p float32) {
+	if len(logs) == 0 || s.rng.nextFloat() >= p {
 		return
 	}
 	lowestLog, highestLog := logs[0].Y, logs[0].Y
@@ -2594,7 +2619,12 @@ func (s *Server) beehiveDecor(d *dimension, logs, leaves []world.Pos, p float64)
 		if lp.Y != y {
 			continue
 		}
+		// Generated nests always face south. North of this log, the
+		// entrance would be inside the trunk.
 		for _, dir := range horizDirs {
+			if dir.Z < 0 {
+				continue
+			}
 			candidates = append(candidates, world.Pos{X: lp.X + dir.X, Y: lp.Y, Z: lp.Z + dir.Z})
 		}
 	}
@@ -2603,11 +2633,20 @@ func (s *Server) beehiveDecor(d *dimension, logs, leaves []world.Pos, p float64)
 		candidates[i], candidates[j] = candidates[j], candidates[i]
 	}
 	for _, cp := range candidates {
-		if !isAirCell(d.w.GetBlock(cp)) {
+		front := cp
+		front.Z++
+		if !isAirCell(d.w.GetBlock(cp)) || !isAirCell(d.w.GetBlock(front)) {
 			continue
 		}
-		if nb, ok := world.BlockStateOf("bee_nest", nil); ok {
+		if nb, ok := world.BlockStateOf("bee_nest", map[string]string{"facing": "south"}); ok {
 			s.setNaturalBlock(d, cp, nb)
+			bees := nbt.List{Elem: nbt.TagCompound, Items: make([]any, 2+s.rng.intn(2))}
+			for i := range bees.Items {
+				record := defaultBeeRecord()
+				record["ticks_in_hive"] = int32(s.rng.intn(599))
+				bees.Items[i] = record
+			}
+			s.restoreGenericBlockEntity(d, cp, hiveBlockID, map[string]any{"bees": bees})
 		}
 		return
 	}

@@ -139,7 +139,7 @@ func (s *Server) tryHiveRelease(d *dimension, pos world.Pos, state world.Block, 
 	e.Stung = nbtTruth(data["HasStung"])
 	e.HasNectar = nbtTruth(data["HasNectar"])
 	if !e.BeeFlowerPosSet && g != nil {
-		if flower, ok := g.fields["flower_pos"].([]int32); ok && len(flower) == 3 && float32(s.rng.next()>>40)*(1.0/(1<<24)) < 0.9 {
+		if flower, ok := g.fields["flower_pos"].([]int32); ok && len(flower) == 3 && s.rng.nextFloat() < 0.9 {
 			e.BeeFlowerPos, e.BeeFlowerPosSet = [3]int32(flower), true
 		}
 	}

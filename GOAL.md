@@ -536,7 +536,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       cover fire spread/decay, cactus/sugar cane/bamboo/chorus column growth,
       selected sapling growth, snow-layer melting and frosted ice
       (TestFireSpreadParity, TestColumnGrowthParity, TestSaplingParity,
-      TestSnowMeltParity, TestFrostedIceParity). `TestPrecipitationParity`
+      TestSnowMeltParity, TestFrostedIceParity). `TestGeneratedHiveParity`
+      checks nine tree features, including tall birches and fancy oaks.
+      Occupied nests are queried before and after a simulation tick.
+      `TestPrecipitationParity`
       checks ice, snow accumulation, water and powder snow cauldrons,
       and adjacent biome controls after equal world ticks. This is scoped coverage,
       not complete random-growth or weather parity. Cave-vine offspring fruit
@@ -37562,3 +37565,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestHiveLootParity` compares 12 blocks under both tools. `TestHiveItemHoverParity` adds nine item commands. Both check window slot bytes, feedback and inventory NBT. `TestNestSilkCopyParity` now also checks three records on the ground item, including health, nectar, tags and durations. Unit tests include a tick before removal and packet encoding for protocols 775 and 776.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover the built-in nest and hive tables. Arbitrary loot functions, component combinations and complete tooltip parity remain open.
+
+## Slice — bee nests on placed trees (2026-12-26)
+
+- **Measured** Twelve tall birches and twelve fancy oaks on 26.2 produced 22 south-facing nests with 57 bees and no honey. Two short oaks left no nest. The configured features supply the trunk ranges and probabilities. Factual branch and constant checks confirm the south exit needs air, north of the supporting log is excluded, and generated bees use a minimum of 600 ticks and independent starting values from 0 to 598.
+- **Implemented** Populate the nest block entity during decoration and retain it through saves, picks and the occupant clock. Check entrance clearance before writing the block. Support seven additional configured features across oak, fancy oak, birch and tall birch. Reuse the float draw for the optional flower position on a released bee.
+- **Pinned** `TestGeneratedHiveParity` observes block and section changes on 23 placements across nine features. It checks the support, exit, honey, typed occupant list and one-step timer change. `TestTreeHiveClearance` isolates each available side and blocks all three. `TestTreeHiveReload` checks restoration and resumed ticking.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The tree probes check placement constraints. Shared seeded layouts, leaf litter variants and complete natural world generation remain open.

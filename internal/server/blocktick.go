@@ -54,6 +54,11 @@ func (r *randState) intn(n int) int {
 	return int(r.next() % uint64(n))
 }
 
+// nextFloat samples the 24 bits used by a float-valued probability.
+func (r *randState) nextFloat() float32 {
+	return float32(r.next()>>40) * (1.0 / (1 << 24))
+}
+
 // nextDouble returns a uniform value in [0, 1) — Java's 53-bit
 // RandomSource.nextDouble.
 func (r *randState) nextDouble() float64 {

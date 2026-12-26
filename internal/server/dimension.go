@@ -83,10 +83,8 @@ type dimension struct {
 	comparatorOut map[world.Pos]int
 	// pendingNotes indexes this level's queued playback under simulation ownership.
 	pendingNotes map[world.Pos]struct{}
-	// bees is a nest or hive's occupant count — the block entity's
-	// Bees list length, tracked only as a count because the trigger
-	// that reads it (bee_nest_destroyed's num_bees_inside) sees no
-	// more than that.
+	// bees indexes occupied nests and hives for ticking, debug output
+	// and advancement checks. The block entities hold the full records.
 	bees map[world.Pos]int32
 	// sculk is every sculk sensor block entity's vibration state —
 	// the VibrationSystem$Data plus the saved last frequency. Entries
