@@ -542,10 +542,7 @@ func noUnchangedSlot(id int32) component {
 	return commandError("commands.item.target.no_changes", id)
 }
 
-// runItem implements vanilla's /item surface: replace ... with,
-// replace ... from, and the modify form, whose only modifier in a world
-// without data packs is an unknown one. Token indexes count the command
-// name as token 0, like every other command's fail marks.
+// Token positions count the command name as zero in both item forms.
 func (s *Server) runItem(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
@@ -631,11 +628,6 @@ func (s *Server) runItemModify(player string, args []string) reply {
 	if len(args) > modArg+1 {
 		return errToken("command.unknown.argument", modTok+1)
 	}
-	// The modifier applied no functions, so the stack is unchanged and
-	// the reply names what the slot holds. The one exception is a
-	// bare set_damage compound, which wears the stack the way the
-	// real server does (see applySetDamage): without it no
-	// damage-varying setup survives a round trip.
 	d := s.dimOf(player)
 	if args[1] == "block" {
 		x, y, z, bad := s.itemBlockPos(player, args)
@@ -658,8 +650,7 @@ func (s *Server) runItemModify(player string, args []string) reply {
 			itemBrackets(st)))
 	}
 	id := mustParseItemSlot(args[slotArg])
-	// A modify writes nothing, so a slot no target carries fails with
-	// no_changes naming only the slot: container.40 ends there.
+	// Report no_changes when no target provides this slot.
 	applied := 0
 	var single *dataEntity
 	var lastSt ItemStack
@@ -687,56 +678,60 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		int32(applied), itemBrackets(lastSt)))
 }
 
-// applySetDamage wears st as a bare `{"function":"set_damage",
-// "damage":f}` compound does on the real server, reporting whether it
-// applied. The fraction is damage-relative: 0.5 on a 250-max pick
-// reads back 125, 0.0 wears it to nothing (damage == max), 1.0
-// repairs it flat. Six fractions measured on vanilla 26.2 (0.0,
-// 0.1, 0.2, 0.5, 0.8, 0.9 -> 250, 225, 200, 125, 49, 25) pin the
-// arithmetic exactly: damage truncates (1-f)*max in 32-bit floats,
-// which is the only rounding that fits 0.8 -> 49 and 0.1 -> 225 at
-// once. Fractions outside 0..1 clamp (unmeasured), a missing or
-// unparsable damage stays a no-op success, and so does a compound
-// carrying anything besides function and damage (conditions the
-// engine cannot evaluate), a list modifier, an empty stack, or an
-// item with no durability.
+// A set_damage number is the fraction of durability to retain. Both
+// the remaining fraction and the new wear use single precision. For
+// example, retaining 0.8 of a 250-use tool leaves 49 points of wear.
 func applySetDamage(tok string, st ItemStack) (ItemStack, bool) {
-	if !strings.HasPrefix(tok, "{") || st.Empty() {
+	limit, wears := st.wearLimit()
+	if st.Empty() || !wears || tok == "" {
 		return st, false
 	}
-	c, _, lerr := parseSNBTCompound(tok, 0)
-	if lerr != nil {
+	var functions []*snbtTag
+	switch tok[0] {
+	case '{':
+		f, _, err := parseSNBTCompound(tok, 0)
+		if err != nil {
+			return st, false
+		}
+		functions = []*snbtTag{f}
+	case '[':
+		fs, _, err := parseSNBTList(tok, 0)
+		if err != nil {
+			return st, false
+		}
+		functions = fs.items
+	default:
 		return st, false
 	}
-	fn, ok := c.vals["function"]
-	if !ok || fn.kind != snbtString ||
-		strings.TrimPrefix(fn.str, "minecraft:") != "set_damage" {
-		return st, false
+	initial := st
+	for _, f := range functions {
+		fn := f.vals["function"]
+		if fn == nil || strings.TrimPrefix(fn.str, "minecraft:") != "set_damage" {
+			continue
+		}
+		if cond := f.vals["conditions"]; cond != nil && (cond.kind != snbtList || len(cond.items) != 0) {
+			continue
+		}
+		n := f.vals["damage"]
+		if n != nil && n.kind == snbtCompound {
+			kind := n.vals["type"]
+			if kind == nil || strings.TrimPrefix(kind.str, "minecraft:") != "constant" {
+				continue
+			}
+			n = n.vals["value"]
+		}
+		if n == nil || n.kind != snbtNumber {
+			continue
+		}
+		fraction := float32(snbtNum(n))
+		if int8(snbtNum(f.vals["add"])) != 0 {
+			fraction += 1 - float32(min(limit, max(0, st.Damage)))/float32(limit)
+		}
+		wear := (1 - min(float32(1), max(float32(0), fraction))) * float32(limit)
+		// The largest positive int rounds up to 2^31 as a float.
+		st.setDamageValue(int32(min(int64(limit), int64(wear))))
 	}
-	if len(c.vals) != 2 {
-		return st, false
-	}
-	dmg, ok := c.vals["damage"]
-	if !ok || dmg.kind != snbtNumber {
-		return st, false
-	}
-	f, err := strconv.ParseFloat(strings.TrimRight(dmg.num,
-		"bBsSiIlLfFdD"), 64)
-	if err != nil {
-		return st, false
-	}
-	if f < 0 {
-		f = 0
-	}
-	if f > 1 {
-		f = 1
-	}
-	maxDmg, ok := damageableItems[mustItemName(st.ID)]
-	if !ok {
-		return st, false
-	}
-	st.Damage = int32((1 - float32(f)) * float32(maxDmg))
-	return st, true
+	return st, st != initial
 }
 
 // mustParseItemSlot maps a slot token already parsed successfully.
@@ -745,12 +740,8 @@ func mustParseItemSlot(tok string) int32 {
 	return id
 }
 
-// parseItemModifier parses the modifier of `item modify` or the token
-// trailing a from-source. An id the item_modifier registry does not
-// hold fails naming it; anything else parses as NBT for a loot
-// function to apply. ok reports the modifier applied no functions -
-// the only appliable modifier in a world without data packs is the
-// empty list - so the target stack is unchanged.
+// Parse the modifier on item modify or after a copy source. Check the
+// registry and inline forms before looking up the source stack.
 func (s *Server) parseItemModifier(tok string, tokNum int) (reply, bool) {
 	if prefix := idPrefix(tok); prefix != "" {
 		echo := echoItemID(prefix)
@@ -809,12 +800,8 @@ func modResolveID(c *snbtTag) (msg string, pos int, has bool) {
 	return "", 0, false
 }
 
-// modApplyError decodes one parsed compound as a modifier: the missing
-// function key, a function value that is not a string, or set_count
-// without its count. An unknown string id is resolved separately, at
-// the value's end. Anything else would apply, which needs a
-// loot-function engine mc-go does not have, so the caller treats it as
-// a no-op success. It returns "" when the modifier would apply.
+// Validate modeled fields after the function ID has resolved. The
+// compound and list forms report different error contexts.
 func modApplyError(c *snbtTag) string {
 	fn, ok := c.vals["function"]
 	if !ok {
@@ -824,6 +811,16 @@ func modApplyError(c *snbtTag) string {
 		return "Not a string"
 	}
 	name := strings.TrimPrefix(fn.str, "minecraft:")
+	if name == "set_damage" {
+		n := c.vals["damage"]
+		if n == nil {
+			return "No key damage in MapLike[" + snbtCanon(c) + "]"
+		}
+		if n.kind != snbtNumber && n.kind != snbtCompound {
+			bad := "Not a map: " + snbtCanon(n)
+			return "Failed to parse either. First: Not a number; Second: Failed to parse either. First: " + bad + "; Second: " + bad
+		}
+	}
 	if name == "set_count" {
 		if _, ok := c.vals["count"]; !ok {
 			return "No key count in MapLike[" + snbtCanon(c) + "]"
@@ -856,6 +853,11 @@ func (s *Server) parseCompoundModifier(tok string, tokNum int) (reply, bool) {
 	if msg, pos, has := modResolveID(c); has {
 		return errTokenOffReply(tokNum, tok, pos,
 			modEither(msg, snbtCanon(c))), false
+	}
+	if fn := c.vals["function"]; fn != nil && strings.TrimPrefix(fn.str, "minecraft:") == "set_damage" {
+		if add := c.vals["add"]; add != nil && add.kind != snbtNumber {
+			return errTokenOffReply(tokNum, tok, next, "Not a number"), false
+		}
 	}
 	if msg := modApplyError(c); msg != "" {
 		return errTokenOffReply(tokNum, tok, next,
@@ -1040,6 +1042,9 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 			if !ok {
 				return r
 			}
+			if len(args) > next {
+				st, _ = applySetDamage(args[next], st)
+			}
 			return s.writeItemBlock(d, pos, id, st)
 		}
 		return errToken("command.unknown.argument", 7)
@@ -1093,6 +1098,9 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 		st, r, ok := s.readItemSource(d, src)
 		if !ok {
 			return r
+		}
+		if len(args) > next {
+			st, _ = applySetDamage(args[next], st)
 		}
 		return s.writeItemTargets(targets, id, st)
 	}

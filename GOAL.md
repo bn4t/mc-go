@@ -1365,11 +1365,11 @@ four moving players, and cold four-client joins with exact terrain readback.
 ### Server
 - [~] Multithreaded session/tick/world-shard model
 - [~] Full command tree (Brigadier) parity: `/item replace` (with/from,
-  block/entity) and `item modify` (registry ids, loot-function SNBT;
-  bare set_damage compounds apply, damage truncating (1-f)*max in
-  float32) match the real server reply for reply (`TestItemCommandParity`),
-  and the whole modifier grammar is pinned case for case
-  (`TestItemSNBTParity`). `TestRandomCommandWireParity` checks the operator
+  block/entity) and `item modify` support fixed `set_damage` fractions,
+  additive repairs and inline lists. `TestModifyDamageParity` checks 46
+  edits and `TestCopyDamageParity` checks 12 copy sequences through a
+  player, barrel and stand. `TestItemSNBTParity` checks modifier grammar.
+  `TestRandomCommandWireParity` checks the operator
   and regular-player trees and the server's sequence suggestion replies.
   Named draws, resets and loot rolls check the typed native sequence file
   across clean saves, resets before a pending save and cold handoffs.
@@ -37149,3 +37149,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEquippableWearParity` covers 29 chest setups. `TestArmorSlotOrderParity` checks the typed equipment replies, health, exact break events and slot bytes in 13 full sets. `TestArmorWearRevisionWrap` covers four updates across 32767. `TestHelmetWearParity` isolates the damage with natural regeneration disabled and waits for player frames between hits. It checks both 98% durability remaining and a real break at 2%.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Other living entities, enchantment probabilities and transitions while a storage menu is open still need separate comparisons.
+
+## Slice — apply damage modifiers to effective item durability (2026-12-26)
+
+- **Measured** The 26.2 command uses the fraction left, rounded through single precision. With 137 of 250 points spent, adding 0.25 leaves 74 spent. Removing damage or maximum damage, or setting unbreakable, makes this modifier a successful no-op. A valid modifier after a copy source changes the destination alone.
+- **Implemented** Resolve the effective durability and wear eligibility before editing. Apply fixed numbers and constant providers in list order. Clamp the retained fraction and handle the largest positive integer without wrapping. Preserve zero damage on custom tools. Reject malformed additions at the observed command cursor and keep the slot unchanged on a no-op.
+- **Pinned** `TestModifyDamageParity` checks full typed replies including error hints, selected items and 33 slot updates for 46 edits. `TestCopyDamageParity` compares 12 sequences from player to barrel to stand and back, including a separate barrel edit. `TestDamageModifierLimits` covers 14 arithmetic and component cases.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Other number providers, conditions and the full loot-function registry need separate measurements.

@@ -974,6 +974,14 @@ wearable can lose durability without adding defense. A falling anvil,
 block or stalactite wears a helmet first and then applies the regular
 armor wear. Each affected slot shows one final update after any breaks.
 
+`/item modify entity @s weapon.mainhand {function:"set_damage",damage:0.8}`
+sets the fraction of durability left. On a 250-use iron sword this leaves
+49 points of damage after single-precision rounding. With `add:true` the
+fraction is added to the remaining durability. The same modifier on
+`/item replace ... from` changes the copy. Fixed numbers, constant
+providers and lists of these edits are supported. Other providers and
+conditional loot functions remain incomplete.
+
 Repair cost zero uses the item's default. Explicit removal with
 `[!repair_cost]` survives inventory transfers and native player saves.
 An anvil or grindstone writes a fresh repair cost when it produces an
