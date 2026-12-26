@@ -96,6 +96,29 @@ func TestCommandMathPublicSamples(t *testing.T) {
 		t.Fatalf("incomplete census%d/%d", sine, trig)
 	}
 }
+
+// Combining the source with each scaled axis separately loses low
+// bits, including in the coordinates carried by Damage Event. Origins
+// include the half-block centering of integral X/Z in execute positioned.
+func TestLocalOffsetRounding(t *testing.T) {
+	for _, tc := range []struct {
+		origin   [3]float64
+		rotation [2]float32
+		args     string
+		want     [3]float64
+	}{
+		{[3]float64{10.5, -60, .5}, [2]float32{}, "^1 ^2 ^3", [3]float64{11.5, -58, 3.5000000000000004}},
+		{[3]float64{.5, 0, .5}, [2]float32{33.5, -17.5}, "^1.75 ^-2.125 ^9.7", [3]float64{-3.4989909293029733, 0.8894603175032534, 9.713308338088924}},
+		{[3]float64{121.5, 30.75, 88.5}, [2]float32{97, 31}, "^4 ^5 ^6", [3]float64{113.35189916070848, 31.945640621463525, 91.52963943643175}},
+	} {
+		p := tc.origin
+		x, y, z := tpResolveSourceCoords(strings.Fields(tc.args), p[0], p[1], p[2], tc.rotation)
+		if got := [3]float64{x, y, z}; got != tc.want {
+			t.Errorf("%s relative to %v at %v gave %v, want %v", tc.args, p, tc.rotation, got, tc.want)
+		}
+	}
+}
+
 func TestCommandLocalBasisPublicSamples(t *testing.T) {
 	count := 0
 	seen := map[[2]uint32]uint8{}

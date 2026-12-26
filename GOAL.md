@@ -617,6 +617,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       with air and intact cake as controls. Mounted attachment scaling and
       dynamic collision shapes remain partial.
 - [~] Damage, health, death, drops, XP
+      `TestDamageSourceWireParity` checks 51 built-in types and 43
+      source coordinates or errors. `TestDamageEventAudienceParity`
+      checks the victim, two observers and multi-byte source IDs.
       `TestPlayerDamageRulesParity` checks 13 tagged sources and four
       unrelated hits. `TestPlayerDamageRuleLandingParity` checks enabled
       and disabled 12-block falls in Adventure. Four animals take damage
@@ -36420,3 +36423,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRocketFlightPacketsParity` compares five rockets through five world steps. A long-lived one leaves range at step four. `TestBoostRocketTrackerParity` checks the pilot and observer streams against six exact positions, with packed velocities and angles from the frozen entity state. `TestArrowFrameTrackerCount` covers frozen, paced, running and standalone ticks.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The live boost depends on intervening player frames. The packet tests isolate state changes from the independent periodic zero-delta refresh. They leave arbitrary interleaving with other entity types open.
+
+## Slice — Resolve damage origins in the active command context (2026-12-26)
+
+- **Measured** The 51 standard damage types used their registry ordinals. With `at`, vanilla resolved relative offsets from the position established by `execute` and used the executor's eye height for local positions when anchored to eyes. Go always started at the sender and rejected carets. Two cases still differed by one rounding step after parsing. The 26.2 local-position calculation adds the completed local offset to the origin.
+- **Implemented** Parse the source vector in the active command frame. Accumulate forward, upward and sideways contributions before adding the origin. Leave ordinary absolute and relative teleport syntax unchanged.
+- **Pinned** `TestDamageSourceWireParity` compares feedback and whole event payloads for all types and 43 location cases. `TestLocalOffsetRounding` pins three exact vectors. `TestDamageEventAudienceParity` checks source IDs above 127, an observer who tracks both attackers but cannot see the victim, and a player exactly 32 blocks away.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measurement also found a different command reply on a weaker repeat hit even though both sides suppressed its damage packet. That case has separate coverage pending. Custom registries are outside this sample.

@@ -600,17 +600,9 @@ func (s *Server) runDamage(player string, args []string) reply {
 				}
 				return errToken("command.unknown.argument", 8)
 			}
-			bx, by, bz := float64(0), float64(0), float64(0)
-			if sender != nil {
-				bx, by, bz, _, _, _ = sender.Pos()
-			}
-			for i := 0; i < 3; i++ {
-				base := []float64{bx, by, bz}[i]
-				v, err := parseDouble(args[4+i], base, i != 1)
-				if err != nil {
-					return errToken("parsing.double.expected", 5+i)
-				}
-				atPos[i] = v
+			atPos, rep = s.parseSourcePosition(s.commandSourceSnapshot(player), args[4:], 5, false)
+			if rep != nil {
+				return *rep
 			}
 			hasAt = true
 		case "by":

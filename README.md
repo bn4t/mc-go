@@ -723,6 +723,11 @@ tracked separately. To regenerate these defaults and the registry tables,
 run `go run ./tools/genregistries` with the official reports in
 `vanilla/reports` or the default `vanilla/generated/reports` directory.
 
+`/damage` accepts absolute, relative (`~`) and local (`^`) source
+positions after `at`. For example, `/execute anchored eyes run damage @s 1
+generic at ^ ^ ^1` places the source one block in front of the executor's
+eyes. Attach an entity source with `by` and a separate cause with `from`.
+
 The player damage rules apply to environmental hits and `/damage`.
 Set `/gamerule minecraft:fall_damage false` to prevent damage from
 falls, ender pearls and stalagmites. A landing still counts toward the

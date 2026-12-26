@@ -519,9 +519,12 @@ func tpResolveSourceCoords(toks []string, bx, by, bz float64, rotation [2]float3
 				amts[i], _ = strconv.ParseFloat(toks[i][1:], 64)
 			}
 		}
-		return bx + left[0]*amts[0] + up[0]*amts[1] + fwd[0]*amts[2],
-			by + left[1]*amts[0] + up[1]*amts[1] + fwd[1]*amts[2],
-			bz + left[2]*amts[0] + up[2]*amts[1] + fwd[2]*amts[2]
+		// Build the local offset before adding the source position. The
+		// addition order is observable in the low bits of wire doubles.
+		offset := func(axis int) float64 {
+			return fwd[axis]*amts[2] + up[axis]*amts[1] + left[axis]*amts[0]
+		}
+		return bx + offset(0), by + offset(1), bz + offset(2)
 	}
 	x, _ = parseDouble(toks[0], bx, true)
 	y, _ = parseDouble(toks[1], by, false)
