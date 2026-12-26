@@ -105,6 +105,9 @@ func readTeleport(t *testing.T, pr *protocol.Reader, who string) (id int32, x, y
 		if err != nil {
 			t.Fatalf("%s teleport stream: %v", who, err)
 		}
+		if p.ID == IDPlayRemoveEntity {
+			t.Fatalf("%s lost pairing before movement: %x", who, p.Data)
+		}
 		if p.ID != IDPlayEntityTeleportCB {
 			continue
 		}
@@ -163,6 +166,9 @@ func readRemove(t *testing.T, pr *protocol.Reader, who string) []int32 {
 // moves teleport for Bob, and Bob's leave removes his entity for Alice.
 func TestPlayerVisibilityOverWire(t *testing.T) {
 	s := New("unused")
+	// Both players start at (0.5, -60, 0.5). Leave the opening batch
+	// unacknowledged to test which columns are eligible for tracking.
+	s.gameRules["minecraft:respawn_radius"] = "0"
 	ready := func(pr *protocol.Reader, pw *protocol.Writer) {
 		t.Helper()
 		sync, err := waitPacket(t, pr, IDPlaySyncPos)
@@ -176,8 +182,28 @@ func TestPlayerVisibilityOverWire(t *testing.T) {
 		if err := pw.WritePacket(IDPlayTeleportConfirmSB, protocol.AppendVarInt(nil, id)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := waitPacket(t, pr, IDPlayChunkBatchDone); err != nil {
-			t.Fatal(err)
+		seen := make(map[[2]int32]bool)
+		for {
+			p, err := pr.ReadPacket()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.ID == IDPlayChunkBatchDone {
+				break
+			}
+			if p.ID != IDPlayChunkData {
+				continue
+			}
+			r := protocol.NewPacketReader(p.Data)
+			x, a := r.Int()
+			z, b := r.Int()
+			if a != nil || b != nil {
+				t.Fatalf("bad column coordinates %v %v", a, b)
+			}
+			seen[[2]int32{x, z}] = true
+		}
+		if !seen[[2]int32{0, 0}] || !seen[[2]int32{1, 0}] || seen[[2]int32{-2, 0}] {
+			t.Fatalf("unexpected opening columns %v", seen)
 		}
 	}
 	ca, pra, pwa := joinPlay(t, s, "Alice")
@@ -205,6 +231,9 @@ func TestPlayerVisibilityOverWire(t *testing.T) {
 		t.Fatalf("bob entity id = %d", bobID)
 	}
 
+	if _, err := waitPacket(t, pra, LatestVersion().IDs.PlayBundleDelimiter); err != nil {
+		t.Fatal(err)
+	}
 	// Bob starts tracking existing players on his first accepted movement.
 	if err := pwb.WritePacket(IDPlayMoveStatusSB, []byte{1}); err != nil {
 		t.Fatal(err)
@@ -233,7 +262,34 @@ func TestPlayerVisibilityOverWire(t *testing.T) {
 		t.Fatalf("teleport = %d %v,%v,%v, want %d 20.5,66,8.5", tid, tx, ty, tz, aliceID)
 	}
 
-	// Bob leaves; Alice's tracker drops his entity.
+	// Stay within 32 blocks in both directions. Bob only has column 1
+	// of the two targets, so Alice disappears in -2 and returns in 1.
+	sendPosRot(t, pwa, -19.5, 66, 8.5, 0, 0, true)
+	if lost := readRemove(t, prb, "bob loses alice"); len(lost) != 1 || lost[0] != aliceID {
+		t.Fatalf("lost %v, want Alice %d", lost, aliceID)
+	}
+	sendPosRot(t, pwa, 20.5, 66, 8.5, 0, 0, true)
+	id, kind, uuid, x, y, z := readSpawn(t, prb, "bob sees alice return")
+	if id != aliceID || kind != EntityTypePlayer || uuid != aliceUUID || x != -19.5 || y != 66 || z != 8.5 {
+		t.Fatalf("return id=%d type=%d uuid=%x at %v %v %v", id, kind, uuid, x, y, z)
+	}
+
+	// A new observer gets the tracker's previous position. This pipe
+	// server has no game loop, so advance Alice through a tracker interval.
+	s.simulationAction(func() {
+		player := s.sessionForEntityID(aliceID)
+		if player == nil {
+			t.Fatal("Alice left before tracker update")
+		}
+		for range 2 {
+			s.playerHeadTrackingTick(player)
+		}
+	})
+	tid, tx, ty, tz = readTeleport(t, prb, "bob sees alice update")
+	if tid != aliceID || tx != 20.5 || ty != 66 || tz != 8.5 {
+		t.Fatalf("tracker update %d %v %v %v", tid, tx, ty, tz)
+	}
+	// Bob leaves and Alice's tracker drops his entity.
 	_ = cb.Close()
 	removed := false
 	for i := 0; i < 60 && !removed; i++ {

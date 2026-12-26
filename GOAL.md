@@ -251,6 +251,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       ranges and typed selector tooltips.
       `TestGroundedPlayerTrackerParity` checks relative observer packets and
       head rotation on accepted grounded protocol 776 player moves.
+      `TestPlayerVisibilityOverWire` checks both sides of a delivered
+      column boundary within range, including removal and return.
+      `TestMovingPlayerPairPositionParity` checks the spawn and next
+      position, rotation and head packets on eight returns to range.
       `TestStationaryPlayerTrackerCadenceParity` checks the grounded and
       airborne positions after a teleport, the uninterrupted 60-frame
       schedule and the next absolute position after 802 frames.
@@ -36662,3 +36666,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** All 17 standalone `TestMcGoOnly` cases ran in the focused probe. `TestMcGoOnlyDimensionEntityScope` verifies the destination column and completed batch, the applied position in the Nether, and continued absence of that body on the observer through a time update and an entity query. `TestLatencyBroadcast` drives the 601-tick boundary directly.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This slice changes test clients only. The in-process checks complement the two-server tests for teleport acknowledgment, departure and latency. They do not establish full dimension or transport parity.
+
+## Slice — Visibility at the edge of the first batch (2026-12-26)
+
+- **Measured** The fixed move to (20.5, 66, 8.5) landed outside the second client's opening batch on seven of 14 randomized joins in the frozen-pairs build. All seven sent Remove Entities, and the other seven sent the expected position. The old test skipped the removal and timed out. Both outcomes occurred inside the 32-block range. On 26.2, returning to a viewer's 48-block range sent the previous tracked position and angles in Add Entity. The next packet moved that body, with an absolute correction for both 9.75-block returns.
+- **Implemented** The Go connection test sets the spawn radius to zero. It checks the actual coordinates in both opening batches, leaves the batches outstanding and treats removal during the first move as a failure. It advances a tracker interval after reappearance because the pipe server has no tick loop. No server code changed.
+- **Pinned** `TestPlayerVisibilityOverWire` retains the join, profile, movement and disconnect assertions. It also sends Alice to (−19.5, 66, 8.5) in the undelivered column, checks the exact removed ID, then verifies her return to the delivered column by ID, type, UUID and position. `TestMovingPlayerPairPositionParity` checks the complete removal, spawn, six relative moves with rotation, two absolute moves and eight head turns in two-client tests on both servers. Each move has a player clock and an authoritative position check.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. A shorter three-frame wait sometimes caught the previous head angle. The six-frame checks cover settled poses. Interleaved head turns and the timing of the next chunk batch remain separate.

@@ -70,6 +70,11 @@ position correction. Its player list contains existing players in join order,
 followed by its own profile. When a player leaves, nearby players see
 the departure notice, then the body disappears and the player list updates.
 Players outside tracking range receive the notice and list update.
+Nearby players can see a moving player in a column their client has
+received. Moving into an undelivered column removes the body from view.
+Returning to a delivered column brings it back with the same identity.
+The receiving client sees the previous tracked position first, followed
+by the movement to the current position.
 With the locator bar enabled, the joining player sees nearby positions,
 more distant chunks and bearings for players over 332 blocks away.
 Waypoints appear before the opening inventory. Leaving clears the marker
