@@ -45,7 +45,7 @@ func parseBlockTagPredicate(token string, tokenIndex int) (*blockTagPredicate, *
 		for cursor < len(token) && token[cursor] != ']' {
 			cursor = snbtSkipWhitespace(token, cursor)
 			propertyStart := cursor
-			name, next, err := readBlockPropertyString(token, cursor)
+			name, next, err := readCommandString(token, cursor)
 			if err != nil {
 				return fail(err.key, err.pos, err.with...)
 			}
@@ -58,7 +58,7 @@ func parseBlockTagPredicate(token string, tokenIndex int) (*blockTagPredicate, *
 			}
 			cursor = snbtSkipWhitespace(token, cursor+1)
 			lastValue = cursor
-			value, next, err := readBlockPropertyString(token, cursor)
+			value, next, err := readCommandString(token, cursor)
 			if err != nil {
 				return fail(err.key, err.pos, err.with...)
 			}
@@ -98,9 +98,9 @@ func parseBlockTagPredicate(token string, tokenIndex int) (*blockTagPredicate, *
 	return out, nil
 }
 
-// Block-state strings use Brigadier quoting, whose escapes are only the
-// current delimiter and backslash, rather than SNBT's richer escape syntax.
-func readBlockPropertyString(text string, start int) (string, int, *snbtError) {
+// Brigadier strings in player arguments and block state properties allow
+// escapes for the current delimiter and the backslash itself.
+func readCommandString(text string, start int) (string, int, *snbtError) {
 	if start >= len(text) || text[start] != '"' && text[start] != '\'' {
 		end := start
 		for end < len(text) && isBareChar(text[end]) {

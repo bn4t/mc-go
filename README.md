@@ -599,6 +599,12 @@ both signed originals in the same inventory.
 A Java 26.2 left click carrying an older revision also applies to the live
 crafting grid or cartography table's additional-input slot, then refreshes
 the menu.
+Use `/recipe give` and `/recipe take` with a player name or a selector
+such as `@a`. Players receive updates only for displays that change.
+The success message reports the requested recipe count and the targets.
+`/execute store result` counts changed displays across players. For
+example, unlocking map cloning for two new recipients returns 16.
+
 The 26.2 recipe book shows a ghost recipe when ingredients run short
 at the crafting table or in the player's 2×2 grid. The table centers a
 one-column or one-row pattern. Both menus check the full ingredient list

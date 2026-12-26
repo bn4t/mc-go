@@ -2913,19 +2913,21 @@ func parseSelector(tok string, tokIdx int) (selectorSpec, *reply) {
 	switch spec.variable {
 	case 'e', 'a', 'p', 'r', 's', 'n':
 	default:
-		return bad("command.unknown.argument", 0)
+		return bad("argument.entity.selector.unknown", 1, string([]rune(tok)[:2]))
 	}
 	rest := tok[2:]
 	if rest == "" {
 		return spec, nil
 	}
-	if len(rest) < 2 || rest[0] != '[' || rest[len(rest)-1] != ']' {
+	if rest[0] != '[' {
 		return bad("command.unknown.argument", 0)
 	}
 	// The failMark offset is measured from the whole input; the
 	// selector is one token, so the reported offset is the index of
 	// the bad text inside it.
-	inner := rest[1 : len(rest)-1]
+	// Report an invalid option before a missing closing bracket. Keep
+	// byte offsets relative to the untrimmed selector for error contexts.
+	inner, closed := strings.CutSuffix(rest[1:], "]")
 	parts, offs, ok := splitSelectorArgs(inner)
 	if !ok {
 		return bad("command.unknown.argument", 2)
@@ -2933,14 +2935,16 @@ func parseSelector(tok string, tokIdx int) (selectorSpec, *reply) {
 	singleUsed := map[string]bool{}
 	typeSeen := false
 	for pi, part := range parts {
+		skip := snbtSkipWhitespace(part, 0)
+		part = strings.TrimSpace(part[skip:])
 		if part == "" {
 			continue
 		}
-		optOff := 2 + 1 + offs[pi] // tok index of the option's key
+		optOff := 3 + offs[pi] + skip
 		eq := strings.Index(part, "=")
 		key := part
 		if eq >= 0 {
-			key = part[:eq]
+			key = strings.TrimSpace(part[:eq])
 		}
 		// Vanilla resolves the option name before it ever looks for
 		// the `=`: an unknown name errors options.unknown, a known
@@ -2951,8 +2955,9 @@ func parseSelector(tok string, tokIdx int) (selectorSpec, *reply) {
 		if eq < 0 {
 			return bad("argument.entity.options.valueless", optOff, key)
 		}
-		val := part[eq+1:]
-		voff := optOff + eq + 1 // tok index of val's first byte
+		start := snbtSkipWhitespace(part, eq+1)
+		val := part[start:]
+		voff := optOff + start
 		neg := strings.HasPrefix(val, "!")
 		negFree := val
 		if neg {
@@ -3223,6 +3228,9 @@ func parseSelector(tok string, tokIdx int) (selectorSpec, *reply) {
 			}
 			spec.preds = append(spec.preds, val)
 		}
+	}
+	if !closed {
+		return bad("argument.entity.options.unterminated", len(tok))
 	}
 	return spec, nil
 }

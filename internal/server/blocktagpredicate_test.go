@@ -53,7 +53,7 @@ func TestBlockTagPredicateParserFailures(t *testing.T) {
 			t.Errorf("invalid accepted%s", spec)
 		}
 	}
-	value, next, err := readBlockPropertyString(`"a\\b"`, 0)
+	value, next, err := readCommandString(`"a\\b"`, 0)
 	if err != nil || value != "a\\b" || next != 6 {
 		t.Fatalf("quoted backslash value%q next%d err%v", value, next, err)
 	}

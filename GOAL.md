@@ -1386,8 +1386,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       and two observers, a combined use and wake, and the late timer reset.
 - [~] Crafting, recipes, recipe book (full data.Recipes table wired,
   shaped/shapeless/mirror/repairitem/transmute parity vs 26.2 measured;
-  /recipe give|take + RecipeBookAdd/Remove wire-parity including the
-  1568-entry give-all blob; smithing table menu, mapextending,
+  /recipe give|take and per-recipient add and remove packets including
+  the 1,568-entry grant, multiple players with different books, command
+  result counts and invalid arguments. Coverage also includes the
+  smithing table menu, mapextending,
   bannerduplicate, bookcloning, shielddecoration, firework_rocket/
   firework_star/firework_star_fade all measured + differential-pinned;
   decorated_pot (pot_decorations assemble), crafting_dye (applyDyes
@@ -37725,3 +37727,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** TestFurnaceOutputAwardsParity checks two XP for all five gestures. Right-click leaves one diamond and credits one craft. Quick move and collect each credit two. Hotbar and offhand swaps clear the output without crafted credit. Each case still compares the final cursor and complete menu.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes test synchronization and assertions only. The earlier missing open and late grant are retained as fixture failures.
+
+## Slice — Recipe commands with independent player books (2026-12-26)
+
+- **Measured** On 26.2 a command that changes one of two selected books still reports two players. A wildcard names all 1,585 recipes in the reply. Stored results count changed displays instead. Granting map cloning to both players returned 16, adding all remaining entries after map cloning and gold blocks returned 3,118 and taking everything returned 3,136. The original two-player script differed at 44 of 57 steps, including consequences of earlier missed changes and two missing operator notices from `/execute as`.
+- **Implemented** Resolve the complete player selection, then build a private ordered delta for each changed book. Give credit and clear highlights per recipient, return the total changed display count, and fail when nothing changed. Parse names, quotes, key prefixes and trailing arguments before changing either book. Accept spaces around selector options and retain error offsets for malformed input. Use the same player argument rules in `/spawnpoint`.
+- **Pinned** TestRecipeBookTargetsParity, TestRecipeBookArgumentsParity, TestRecipeBookPlayerNamesParity and TestRecipeBookQuotedNamesParity check 139 commands against both connections, with exact hashes for grants, removals and reply components. TestRecipeCommandDisplays checks ordered map IDs, duplicate suppression and independent seen flags. Measurements used live packets and the action names and reply keys in RecipeCommand and ServerRecipeBook from the inner 26.2 jar (SHA-1 `86765a5899bd9c96461036a628796b4245715058`).
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Operator notifications between execute forks have separate evidence. This comparison uses the built-in recipe list and a two-player selection. Mixed client protocols and custom recipes remain outside it.

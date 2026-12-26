@@ -7,32 +7,80 @@ import (
 	"mc-go/internal/protocol"
 )
 
-// runRecipe implements /recipe give|take <targets> <recipe|*>: it adds
-// or removes recipe-book entries on the target session, emitting the
-// RecipeBookAdd/Remove packets vanilla does and replying with the same
-// translatable components.
+// A command reports the requested recipe count and the selected players,
+// while the numeric result counts displays that actually changed. A single
+// map cloning grant, for example, can contribute eight per player.
 func (s *Server) runRecipe(player string, args []string) reply {
+	if len(args) == 0 {
+		return errTokenEnd("command.unknown.command", 0)
+	}
+	give := args[0] == "give"
+	if !give && args[0] != "take" {
+		return errToken("command.unknown.argument", 1)
+	}
+	if len(args) < 2 {
+		return errTokenEnd("command.unknown.command", len(args))
+	}
+	// A malformed target fails during parsing. An empty match fails
+	// only once the complete command, including the key, has parsed.
+	targets, bad := s.namedPlayerTargets(player, args[1], 2)
+	if bad != nil && bad.fail != nil {
+		return *bad
+	}
 	if len(args) < 3 {
 		return errTokenEnd("command.unknown.command", len(args))
 	}
-	verb := args[0]
-	if verb != "give" && verb != "take" {
-		return errToken("command.unknown.argument", 1)
+	all := args[2] == "*"
+	var key string
+	if !all {
+		end := reslocRead(args[2])
+		var ok bool
+		key, ok = reslocID(args[2][:end])
+		if !ok {
+			return errToken("argument.id.invalid", 3)
+		}
+		if end < len(args[2]) {
+			return errTokenOff("command.expected.separator", 3, end)
+		}
+		if strings.HasPrefix(key, ":") {
+			key = "minecraft" + key
+		}
 	}
-	target := s.resolveTarget(player, args[1])
-	if target == nil {
-		return componentReply(commandError("argument.entity.notfound.player"))
+	if len(args) > 3 {
+		return errToken("command.unknown.argument", 4)
 	}
-	name := strings.TrimPrefix(args[2], "minecraft:")
-
-	if name == "*" {
-		return s.recipeAll(target, verb == "give")
+	if bad != nil {
+		return *bad
 	}
-	idx, ok := recipeIndex[name]
-	if !ok {
-		return errToken("recipe.notFound", 3, args[2])
+	start, end := 0, len(data.Recipes)
+	if !all {
+		idx, ok := recipeIndex[strings.TrimPrefix(key, "minecraft:")]
+		if !ok {
+			return componentReply(commandError("recipe.notFound", key))
+		}
+		start, end = idx, idx+1
 	}
-	return s.recipeOne(target, idx, verb == "give")
+	changed := 0
+	for _, sess := range targets {
+		changed += changeRecipeBook(sess, give, start, end)
+	}
+	if changed == 0 {
+		return recipeFailure(give)
+	}
+	count := int32(end - start)
+	if all && targets[0].ver.Protocol == 775 {
+		count = java775RecipeCount
+	}
+	prefix := "commands.recipe." + args[0] + ".success."
+	var msg component
+	if len(targets) == 1 {
+		msg = translatable(prefix+"single", nestedCompound{key: "", value: count}, s.entityTargetComponent(targets[0]))
+	} else {
+		msg = translatable(prefix+"multiple", count, int32(len(targets)))
+	}
+	r := opsEchoReply(msg)
+	r.result, r.hasResult = changed, true
+	return r
 }
 
 // recipeIndex maps recipe names to their data.Recipes index.
@@ -44,112 +92,47 @@ var recipeIndex = func() map[string]int {
 	return m
 }()
 
-// recipeOne handles give/take of a single recipe. Special recipes and
-// already-settled unlocks fail the whole command, as vanilla does.
-func (s *Server) recipeOne(sess *Session, idx int, give bool) reply {
-	r := data.Recipes[idx]
-	if !recipeBookable(r) || len(recipeDisplayIDsForSession(sess, idx)) == 0 {
-		return recipeFailure(give)
-	}
-	if give {
-		newly := sess.unlockRecipe(idx)
-		if !newly {
-			return recipeFailure(give)
+// Emit one private delta per changed book, preserving display order.
+// Some special recipes have no book entries. The legacy protocol can
+// also omit a recipe from the canonical catalogue.
+func changeRecipeBook(sess *Session, give bool, start, end int) int {
+	var entries protocol.Buffer
+	changed := 0
+	for i := start; i < end; i++ {
+		r := data.Recipes[i]
+		if !recipeBookable(r) {
+			continue
 		}
-		sess.grantRecipeCriterion(idx)
-		var b protocol.Buffer
-		var entries protocol.Buffer
-		n := recipeEntryForSession(sess, &entries, idx, recipeGiveFlags(r))
-		b.VarInt(int32(n))
-		b.Raw(entries.Bytes())
-		b.Bool(false)
-		sess.write(sess.ids().PlayRecipeBookAdd, b.Bytes())
-	} else {
-		if !sess.lockRecipe(idx) {
-			return recipeFailure(give)
-		}
-		s.writeRecipeRemove(sess, idx)
-	}
-	return s.recipeReply(sess, give, 1)
-}
-
-// recipeAll handles give/take *. Every bookable recipe is re-sent with
-// the notify flag only for the ones the book did not yet know; the
-// command fails when nothing changed.
-func (s *Server) recipeAll(sess *Session, give bool) reply {
-	var changed int
-	var b protocol.Buffer
-	var n int32
-	var ids []int32
-	for i, r := range data.Recipes {
-		if !recipeBookable(r) || len(recipeDisplayIDsForSession(sess, i)) == 0 {
+		ids := recipeDisplayIDsForSession(sess, i)
+		if len(ids) == 0 {
 			continue
 		}
 		if give {
 			if !sess.unlockRecipe(i) {
-				// already-known recipes are skipped entirely
 				continue
 			}
 			sess.grantRecipeCriterion(i)
-			changed++
-			n += int32(recipeEntryForSession(sess, &b, i, recipeGiveFlags(r)))
-			continue
-		}
-		if sess.lockRecipe(i) {
-			changed++
-			ids = append(ids, recipeDisplayIDsForSession(sess, i)...)
+			changed += recipeEntryForSession(sess, &entries, i, recipeGiveFlags(r))
+		} else if sess.lockRecipe(i) {
+			for _, id := range ids {
+				entries.VarInt(id)
+			}
+			changed += len(ids)
 		}
 	}
 	if changed == 0 {
-		return recipeFailure(give)
+		return 0
 	}
+	var packet protocol.Buffer
+	packet.VarInt(int32(changed))
+	packet.Raw(entries.Bytes())
 	if give {
-		var pkt protocol.Buffer
-		pkt.VarInt(n)
-		pkt.Raw(b.Bytes())
-		pkt.Bool(false)
-		sess.write(sess.ids().PlayRecipeBookAdd, pkt.Bytes())
+		packet.Bool(false)
+		sess.write(sess.ids().PlayRecipeBookAdd, packet.Bytes())
 	} else {
-		var pkt protocol.Buffer
-		pkt.VarInt(int32(len(ids)))
-		for _, id := range ids {
-			pkt.VarInt(id)
-		}
-		sess.write(IDPlayRecipeBookRemove, pkt.Bytes())
+		sess.write(IDPlayRecipeBookRemove, packet.Bytes())
 	}
-	count := int32(len(data.Recipes))
-	if p, err := sess.javaProfile(); err == nil && p.version.Protocol == 775 {
-		count = java775RecipeCount
-	}
-	reply := s.recipeReply(sess, give, count)
-	reply.result = changed
-	return reply
-}
-
-// writeRecipeRemove sends RecipeBookRemove (0x4B): a count and the
-// display ids of every display the recipe produced.
-func (s *Server) writeRecipeRemove(sess *Session, idx int) {
-	ids := recipeDisplayIDsForSession(sess, idx)
-	var b protocol.Buffer
-	b.VarInt(int32(len(ids)))
-	for _, id := range ids {
-		b.VarInt(id)
-	}
-	sess.write(IDPlayRecipeBookRemove, b.Bytes())
-}
-
-// recipeReply builds the shared success component: the translatable
-// key takes the processed recipe count and the player entity.
-func (s *Server) recipeReply(sess *Session, give bool, n int32) reply {
-	key := "commands.recipe.give.success.single"
-	if !give {
-		key = "commands.recipe.take.success.single"
-	}
-	reply := opsEchoReply(translatable(key,
-		nestedCompound{key: "", value: n},
-		s.entityTargetComponent(sess)))
-	reply.result, reply.hasResult = int(n), true
-	return reply
+	return changed
 }
 
 func recipeFailKey(give bool) string {

@@ -121,7 +121,7 @@ func (s *Server) runSpawnpoint(player string, args []string) reply {
 		targets = []*Session{source.executor.sess}
 	} else {
 		var bad *reply
-		targets, bad = s.spawnpointTargets(player, args[0])
+		targets, bad = s.namedPlayerTargets(player, args[0], 1)
 		if bad != nil {
 			bad.hasResult = bad.fail == nil
 			return *bad
@@ -147,17 +147,26 @@ func (s *Server) runSpawnpoint(player string, args []string) reply {
 	return r
 }
 
-func (s *Server) spawnpointTargets(player, token string) ([]*Session, *reply) {
+func (s *Server) namedPlayerTargets(player, token string, index int) ([]*Session, *reply) {
 	if strings.HasPrefix(token, "@") {
-		entities, bad := s.selectPlayersBySelector(s.findSessionByName(player), token, 1)
+		entities, bad := s.selectPlayersBySelector(s.findSessionByName(player), token, index)
 		if bad != nil {
 			return nil, bad
 		}
 		return playerArgumentSessions(entities)
 	}
-	name := unquote(token)
+	name, end, err := readCommandString(token, 0)
+	if err != nil {
+		return nil, errp(errTokenOff(err.key, index, err.pos, err.with...))
+	}
 	if _, uuid := commandEntityUUID(name); uuid {
 		return nil, errp(errToken("argument.player.entities", 0))
+	}
+	if name == "" || len(utf16Of(name)) > 16 {
+		return nil, errp(errToken("argument.entity.invalid", index))
+	}
+	if end < len(token) {
+		return nil, errp(errTokenOff("command.expected.separator", index, end))
 	}
 	if target := s.findSessionByName(name); target != nil {
 		return []*Session{target}, nil
