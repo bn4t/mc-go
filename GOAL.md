@@ -1474,6 +1474,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   the distinction between a zero-count chest slot and a copy of it.
   Item modifiers also cover score targets, storage paths, sums and
   nested sequences in 334 cases across five comparisons.
+  Another 122 checks cover value and score conditions, stored zeros,
+  missing entries and switching only the executor or position.
   `TestRandomCommandWireParity` checks the operator
   and regular-player trees and the server's sequence suggestion replies.
   Named draws, resets and loot rolls check the typed native sequence file
@@ -37650,3 +37652,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestItemNumberFormsParity`, `TestItemNumberSourceParity`, `TestItemProviderPathParity` and `TestItemFunctionIDParity` compare 286 edits, including slot bytes, typed feedback and inventory. `TestItemScoreOwnerParity` checks another 48 replies across three destinations, four input choices and four providers. The previous server differed in 249 of the 334 observations. `TestItemNumberSources` and `TestItemSequenceAtomicity` cover typed reads and rejected groups.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The separate enchantment-level and environment-attribute surveys still contain mismatches. Additional conditions and world-dependent number providers need their own comparisons.
+
+## Slice — Item value and entity score conditions (2026-12-26)
+
+- **Measured** A numeric range of 6.8 matched 6 while a provider value of 6.8 matched 7. Inverted intervals failed both endpoint tests. In `entity_scores`, a stored zero matched zero and a missing score failed. An empty map matched the executor but failed for a missing attacker. The same player slot saw the controller's score of 13 under `execute at` and the stand's score of 23 under `execute as`.
+- **Implemented** Counts and predicates share the range reader. Bounds on both sides are inclusive. Score conditions check entity presence, require every named score and release the scoreboard lock before evaluating any bound that reads another score.
+- **Pinned** `TestItemScoreConditionParity`, `TestItemScoreRangesParity` and `TestItemScoreBindingParity` compare 35, 67 and 20 responses, including ordered changes to the held slot, hover components, diagnostics and inventory snapshots. The prior server mismatched 69 of those 122 cases. `TestItemRangePredicates` and `TestItemScoreConditionSource` also cover a neutral command source and a nonplayer holder.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons cover item commands and the measured predicate forms. Other loot contexts and condition types still require separate verification.

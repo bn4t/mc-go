@@ -151,22 +151,14 @@ func scoreModifierNumber(n *snbtTag) (any, modifierIssue) {
 		return nil, issue
 	}
 	return itemNumber(func(src modifierSource) (int32, float32) {
-		s, holder := src.server, name
+		holder := name
 		if isContext {
-			if name != "this" || s == nil {
-				return 0, 0
-			}
-			holder = s.scoreHolderName(src.player, "@s")
+			holder = src.entityHolder(name)
 			if holder == "" {
 				return 0, 0
 			}
 		}
-		if s == nil {
-			return 0, 0
-		}
-		s.board.mu.Lock()
-		score := scoreValue(s.board.scores[holder][objective])
-		s.board.mu.Unlock()
+		score, _ := src.score(holder, objective)
 		v := float32(score) * scale
 		return roundedLootNumber(v), v
 	}), modifierIssue{}
@@ -177,16 +169,9 @@ func modifierScoreTarget(n *snbtTag) (string, bool, string) {
 	if target == nil {
 		return "", false, missingModField(n, "target")
 	}
-	context := func(name string) string {
-		switch name {
-		case "this", "attacker", "direct_attacker", "attacking_player", "interacting_entity", "target_entity":
-			return ""
-		}
-		return "Unknown element name:" + name
-	}
 	first, second := "Not a string", ""
 	if target.kind == snbtString {
-		if first = context(target.str); first == "" {
+		if first = modifierEntityName(target.str); first == "" {
 			return target.str, true, ""
 		}
 	}
@@ -203,7 +188,7 @@ func modifierScoreTarget(n *snbtTag) (string, bool, string) {
 				var name string
 				name, msg = modifierString(target, "target")
 				if msg == "" {
-					msg = context(name)
+					msg = modifierEntityName(name)
 				}
 				if msg == "" {
 					return name, true, ""

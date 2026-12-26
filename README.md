@@ -1098,8 +1098,12 @@ providers, sums, scores and command storage. A score with `target:"this"`
 belongs to the command executor, including when copying from a block.
 Storage paths need a single numeric match. An absent value or multiple
 matches give zero. A nested `sequence` applies its functions in order
-before the final stack limit. Conditions include random chance, inversion
-and groups. Other providers and conditions remain incomplete.
+before the final stack limit. Conditions include random chance, inversion,
+groups, `value_check` and `entity_scores`. A score condition needs an
+existing score for each objective, even if the range includes zero.
+`execute as` changes the holder for `this`. `execute at` changes the
+location and keeps the holder. Other providers and conditions remain
+incomplete.
 
 Repair cost zero uses the item's default. Explicit removal with
 `[!repair_cost]` survives inventory transfers and native player saves.

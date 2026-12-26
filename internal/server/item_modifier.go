@@ -13,10 +13,11 @@ import (
 type itemModifier []itemOperation
 
 type itemOperation struct {
-	name                string
-	value, lower, upper any
-	add                 bool
-	conditions          []itemCondition
+	name       string
+	value      any
+	limit      itemNumberRange
+	add        bool
+	conditions []itemCondition
 }
 
 type itemCondition func(*lootFillCtx) bool
@@ -59,23 +60,9 @@ next:
 			}
 			st.Count = n
 		case "limit_count":
-			n := max(int32(0), st.Count)
-			if fixed, ok := f.value.(int32); ok {
-				n = fixed
-			}
-			if f.lower != nil {
-				v, ok := c.numInt(f.lower)
-				if !ok {
-					continue
-				}
-				n = max(n, v)
-			}
-			if f.upper != nil {
-				v, ok := c.numInt(f.upper)
-				if !ok {
-					continue
-				}
-				n = min(n, v)
+			n, ok := f.limit.clamp(&c, max(int32(0), st.Count))
+			if !ok {
+				continue
 			}
 			st.Count = n
 		case "set_damage":
@@ -238,7 +225,7 @@ func decodeItemOperation(tag *snbtTag) (itemModifier, modifierIssue) {
 			}
 		}
 	case "limit_count":
-		issue = op.decodeRange(tag)
+		op.limit, issue = modifierRangeField(tag, "limit")
 	default:
 		return nil, modifierIssue{}
 	}
@@ -266,30 +253,6 @@ func joinModifierIssues(a, b string) string {
 		return a
 	}
 	return a + "; " + b
-}
-
-func (op *itemOperation) decodeRange(tag *snbtTag) modifierIssue {
-	n := tag.vals["limit"]
-	if n == nil {
-		return modFailure(missingModField(tag, "limit"))
-	}
-	if n.kind == snbtNumber {
-		op.value, _ = nbtCodecInt(snbtToValue(n))
-		return modifierIssue{}
-	}
-	if n.kind != snbtCompound {
-		return modFailure("Failed to parse either. First: Not a number; Second: Not a map: " + snbtCanon(n))
-	}
-	var lo, hi modifierIssue
-	if v := n.vals["min"]; v != nil {
-		op.lower, lo = modifierNumber(v)
-	}
-	if v := n.vals["max"]; v != nil {
-		op.upper, hi = modifierNumber(v)
-	}
-	issue := combineModIssues(hi, lo)
-	issue.bare = true
-	return issue
 }
 
 func modifierConditions(tag *snbtTag) ([]itemCondition, modifierIssue) {
@@ -350,6 +313,10 @@ func typedModifierCondition(n *snbtTag) (itemCondition, modifierIssue) {
 	case "survives_explosion", "killed_by_player":
 		// /item supplies neither an explosion radius nor a killer.
 		return func(*lootFillCtx) bool { return name == "survives_explosion" }, modifierIssue{}
+	case "value_check":
+		return itemValueCheck(n)
+	case "entity_scores":
+		return itemEntityScoreCheck(n)
 	case "random_chance":
 		p, issue := modifierField(n, "chance")
 		return func(c *lootFillCtx) bool {
