@@ -1324,7 +1324,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestStatisticsTableParity` covers all nine categories on login,
   signed starting values, the upper bound and independent score awards.
   Stats persist in the data file; item-break (broken) is emitted when
-  a tool's durability is exhausted — pinned by TestToolWearParity —
+  a tool's durability is exhausted. `TestToolWearParity` follows three dirt
+  pickups, a torch and a sword hit on the player clock,
+  including the main-hand break event,
   and the exotic distance buckets (vehicle ride stats, water arms,
   tick-physics jump/fall) are pinned by TestMoveStatParity)
 - [~] Player data persistence: position, dimension, inventory, ender chest,
@@ -37032,3 +37034,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestArmorStandAttackParity` exercises 13 attacks in survival, creative, adventure and spectator modes, including markers, visibility, small stands, invulnerability, repeated item metadata and exact slot revisions. `TestArmorStandSweepParity` checks nine complete particle packets, including fractional angles, signed zero and a broken sword. `TestArmorStandEnchantedAttackParity` checks the fire timer, motion, wear order and exhaustion. `TestStandAttackWear` exercises menu state wrap and `TestStandAttackDamageScore` retains the previous total.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measured targets are stationary stands. Moving contact, grouped sweep victims, spear jabs, other weapon overrides and combinations of enchantments need separate traces.
+
+## Slice — Tool wear and melee replay readiness (2026-12-26)
+
+- **Measured** On a cold official join the first dig captured the original 128-damage pick and the sword installation. It recorded no mining stats. A separate first swing yielded no hit at all. With both clients loaded and positions confirmed, the pick reached 129, stayed there for the torch, reached 130 and then broke with event 47. The charged sweep left two pigs at 5 and 9 health.
+- **Implemented** Tests only. Confirm the held items, fixed positions and pig spawns. Read score replies during mining and observe player time after each attack sound. Keep collecting changes during the waits.
+- **Pinned** `TestToolWearParity` compares five phases of slot changes, events and ordered stats, with explicit pickup and break controls. `TestCritSweepParity` requires the five measured sound groups, a two-target sweep and single-target critical, weak, sprinting and fist hits. It retains the particle, animation, damage and health comparisons.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Elapsed time statistic values remain variable. The partially recharged swing still uses a health interval. An extra Go motion packet on an overlapping weak hit remains under investigation.

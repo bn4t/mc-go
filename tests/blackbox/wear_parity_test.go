@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -172,6 +173,30 @@ func drainWear(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Write
 	}
 }
 
+// Keep recording inventory and entity changes while the player timer
+// advances. The command reply acts as an ordered barrier for each read.
+func waitWearFrames(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, pos *[3]float64, po *wearObs, sp map[int32]int32, clock string, n int32) {
+	t.Helper()
+	start := int32(-1)
+	for deadline := time.Now().Add(18 * time.Second); time.Now().Before(deadline); {
+		frame := int32(-1)
+		po.playerFrame = &frame
+		sendCommand(t, pw, "scoreboard players get @s "+clock)
+		drainWear(t, c, pr, pw, pos, 5*time.Second, po, sp)
+		po.playerFrame = nil
+		if frame >= 0 {
+			if start < 0 {
+				start = frame
+			}
+			if frame >= start+n {
+				return
+			}
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	t.Fatalf("%s missing %d wear frames after %d", clock, n, start)
+}
+
 // runWearScenario executes the tool-wear script on one target: mine
 // dirt twice, mine a torch (instant: no wear, still a use), mine one
 // more dirt to break the pickaxe, then hit a summoned pig with a
@@ -180,17 +205,36 @@ func runWearScenario(t *testing.T, addr, name string) []wearObs {
 	t.Helper()
 	c, pr, pw := joinPlayBlackbox(t, addr, name)
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(120 * time.Second))
+	if err := c.SetDeadline(time.Now().Add(150 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	drainToJoinBlackbox(t, name, pr)
+	awaitPlayReadyBlackbox(t, name, c, pr, pw)
 	var pos [3]float64
 	obs := wearObs{}
 
-	// Setup: known spot, a damaged pick and a fresh sword.
-	drainWear(t, c, pr, pw, &pos, 1200*time.Millisecond, &obs, nil)
+	// Drain setup packets and actions against an advancing scoreboard.
+	// Keep every slot, event and statistic in its original phase.
+	sendCommand(t, pw, "scoreboard objectives add WearClock minecraft.custom:minecraft.play_time")
+	wait := func(po *wearObs, sp map[int32]int32, n int32) {
+		t.Helper()
+		waitWearFrames(t, c, pr, pw, &pos, po, sp, "WearClock", n)
+	}
+	wait(&obs, nil, 2)
 	sendCommand(t, pw, "tp @s 6 -60 2 0 0")
-	drainWear(t, c, pr, pw, &pos, 400*time.Millisecond, &obs, nil)
+	wait(&obs, nil, 8)
+	if pos != ([3]float64{6.5, -60, 2.5}) {
+		t.Fatalf("%s setup position %v", name, pos)
+	}
+	if err := sendMovePosRot(pw, pos[0], pos[1], pos[2]); err != nil {
+		t.Fatal(err)
+	}
 	sendCommand(t, pw, "item replace entity @s hotbar.0 with minecraft:stone_pickaxe[minecraft:damage=128]")
 	sendCommand(t, pw, "item replace entity @s hotbar.1 with minecraft:stone_sword")
-	drainWear(t, c, pr, pw, &pos, 400*time.Millisecond, &obs, nil)
+	wait(&obs, nil, 8)
+	if !slices.Contains(obs.slots, "36=951#1[d128]") || !slices.Contains(obs.slots, "37=949#1") {
+		t.Fatalf("%s missing tools in slots %v", name, obs.slots)
+	}
 
 	x, y, z := int(math.Floor(pos[0])), int(math.Floor(pos[1])), int(math.Floor(pos[2]))
 	// All dirt digs mine the same adjacent cell, walled on three
@@ -203,7 +247,7 @@ func runWearScenario(t *testing.T, addr, name string) []wearObs {
 	sendCommand(t, pw, fmt.Sprintf("setblock %d %d %d dirt", x, y, z+1))
 	sendCommand(t, pw, fmt.Sprintf("setblock %d %d %d dirt", x, y, z+4))
 	sendCommand(t, pw, fmt.Sprintf("setblock %d %d %d torch", x, y+1, z+4))
-	drainWear(t, c, pr, pw, &pos, 400*time.Millisecond, &obs, nil)
+	wait(&obs, nil, 8)
 
 	var phases []wearObs
 	dig := func(bx, by, bz int, resetDirt bool) {
@@ -213,21 +257,25 @@ func runWearScenario(t *testing.T, addr, name string) []wearObs {
 		if bz == z+1 {
 			// Step toward the drop — close enough to reach every toss
 			// landing, short of overlapping the block being mined.
-			_ = sendMovePosRot(pw, pos[0], pos[1], float64(z)+0.6)
+			if err := sendMovePosRot(pw, pos[0], pos[1], float64(z)+0.6); err != nil {
+				t.Fatal(err)
+			}
 		}
-		// The dig takes ~15 ticks and the drop's pickup delay another
-		// 10 before it lands in the inventory; 2s covers both.
-		drainWear(t, c, pr, pw, &pos, 1200*time.Millisecond, &po, nil)
+		// The dig needs about 15 ticks and the drop waits another
+		// ten before pickup. Keep the original two movement phases.
+		wait(&po, nil, 24)
 		if bz == z+1 {
-			_ = sendMovePosRot(pw, pos[0], pos[1], float64(z)+0.5)
+			if err := sendMovePosRot(pw, pos[0], pos[1], float64(z)+0.5); err != nil {
+				t.Fatal(err)
+			}
 		}
-		drainWear(t, c, pr, pw, &pos, 800*time.Millisecond, &po, nil)
+		wait(&po, nil, 16)
 		po.stats = drainStats(t, c, pr, pw, &pos, 5*time.Second)
 		if resetDirt {
 			// Restore the adjacent dirt for the next phase; the
 			// command traffic folds into this phase's drain tail.
 			sendCommand(t, pw, fmt.Sprintf("setblock %d %d %d dirt", x, y, z+1))
-			drainWear(t, c, pr, pw, &pos, 300*time.Millisecond, &po, nil)
+			wait(&po, nil, 6)
 		}
 		phases = append(phases, po)
 	}
@@ -246,7 +294,7 @@ func runWearScenario(t *testing.T, addr, name string) []wearObs {
 	sendCommand(t, pw, "summon minecraft:pig ~ ~ ~")
 	sp := map[int32]int32{}
 	po := wearObs{}
-	drainWear(t, c, pr, pw, &pos, 1500*time.Millisecond, &po, sp)
+	wait(&po, sp, 30)
 	pigType, _ := server.EntityTypeID("pig")
 	pigEID := sp[pigType]
 	if pigEID == 0 {
@@ -257,7 +305,7 @@ func runWearScenario(t *testing.T, addr, name string) []wearObs {
 	if err := pw.WritePacket(server.IDPlayAttackSB, atk.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	drainWear(t, c, pr, pw, &pos, 1200*time.Millisecond, &po, nil)
+	wait(&po, nil, 24)
 	po.stats = drainStats(t, c, pr, pw, &pos, 5*time.Second)
 	phases = append(phases, po)
 	return phases
@@ -283,6 +331,16 @@ func TestToolWearParity(t *testing.T) {
 	}()
 
 	want := runWearScenario(t, tg.vanilla, "WearV")
+	for i, slots := range [][]string{
+		{"36=951#1[d129]", "38=55#1"}, nil, {"36=951#1[d130]", "38=55#2"}, {"36=-", "38=55#3"}, {"37=949#1[d1]"},
+	} {
+		if !slices.Equal(want[i].slots, slots) {
+			t.Fatalf("vanilla phase %d slots %v, want %v", i, want[i].slots, slots)
+		}
+	}
+	if !slices.Equal(want[3].evs, []int32{47}) {
+		t.Fatalf("missing main-hand break %v", want[3].evs)
+	}
 	got := runWearScenario(t, tg.mcgo, "WearM")
 	compareWearObs(t, "self", want, got)
 }

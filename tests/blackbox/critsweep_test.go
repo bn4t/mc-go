@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"net"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -15,12 +16,13 @@ import (
 // health metadata, animate actions (vanilla's crit marker), which
 // entities took a damage event, and entity motion.
 type csObs struct {
-	sounds    []int32 // sound_event registry ids (attack subset)
-	particles []int32 // particle registry ids
-	animates  [][2]int32
-	damaged   []int32
-	health    map[int32]float32
-	motion    map[int32][3]float64
+	afterAttack int32
+	sounds      []int32 // sound_event registry ids (attack subset)
+	particles   []int32 // particle registry ids
+	animates    [][2]int32
+	damaged     []int32
+	health      map[int32]float32
+	motion      map[int32][3]float64
 }
 
 // drainAttack collects the post-swing packets on one conn: attack
@@ -29,6 +31,9 @@ type csObs struct {
 // entity motion.
 func drainAttack(t *testing.T, c net.Conn, pr *protocol.Reader, d time.Duration, ph *csObs) {
 	t.Helper()
+	// Keep reading until the acknowledged attack has crossed a known
+	// number of player frames, including its tracker aftermath.
+	var seen int32
 	deadline := time.Now().Add(d)
 	for time.Now().Before(deadline) {
 		_ = c.SetReadDeadline(time.Now().Add(time.Until(deadline)))
@@ -37,6 +42,24 @@ func drainAttack(t *testing.T, c net.Conn, pr *protocol.Reader, d time.Duration,
 			return
 		}
 		switch p.ID {
+		case server.IDPlayUpdateScore:
+			if ph.afterAttack == 0 || len(attackSounds(ph.sounds)) == 0 {
+				continue
+			}
+			r := protocol.NewPacketReader(p.Data)
+			who, a := r.String()
+			key, b := r.String()
+			_, c := r.VarInt()
+			if a != nil || b != nil || c != nil {
+				t.Fatal("malformed attack clock")
+			}
+			if who == "CAtt" && key == "AttackClock" {
+				seen++
+				if seen >= ph.afterAttack {
+					ph.afterAttack = 0
+					return
+				}
+			}
 		case 0x75, 0x74: // sound, sound_entity: Holder<SoundEvent> = id+1
 			r := protocol.NewPacketReader(p.Data)
 			if id, err := r.VarInt(); err == nil {
@@ -129,24 +152,32 @@ func runCritSweepScenario(t *testing.T, addr, victim, attacker string) []csObs {
 	defer cv.Close()
 	_ = ca.SetDeadline(time.Now().Add(120 * time.Second))
 	_ = cv.SetDeadline(time.Now().Add(120 * time.Second))
+	// Wait for both Play clients, including their loaded acknowledgments,
+	// before moving them or starting the attack clock.
+	join := waitForWirePacket(t, pra, server.IDPlayJoinGame)
+	attackerEID, err := protocol.NewPacketReader(join.Data).Int()
+	if err != nil || attackerEID <= 0 {
+		t.Fatal("missing attacker id")
+	}
+	awaitPlayReadyBlackbox(t, attacker, ca, pra, pwa)
+	drainToJoinBlackbox(t, victim, prv)
+	awaitPlayReadyBlackbox(t, victim, cv, prv, pwv)
 	var posA, posV [3]float64
 	obsA, obsV := wearObs{}, wearObs{}
-
-	drainWear(t, cv, prv, pwv, &posV, 1200*time.Millisecond, &obsV, nil)
-	spA := map[int32]int32{}
-	drainWear(t, ca, pra, pwa, &posA, 1200*time.Millisecond, &obsA, spA)
-	var attackerEID int32
-	for eid, sp := range obsV.spawnedPos {
-		if int32(sp[0]) == server.EntityTypePlayer {
-			attackerEID = eid
-		}
-	}
-
+	sendCommand(t, pwa, "scoreboard objectives add AttackClock minecraft.custom:minecraft.play_time")
+	sendCommand(t, pwa, "scoreboard objectives setdisplay sidebar AttackClock")
 	sendCommand(t, pwv, "tp @s 20 -60 20 0 0")
 	sendCommand(t, pwa, "tp @s 4 -60 2 -90 0")
-	drainWear(t, cv, prv, pwv, &posV, 800*time.Millisecond, &obsV, nil)
-	drainWear(t, ca, pra, pwa, &posA, 800*time.Millisecond, &obsA, nil)
-	// Ground the attacker: a real client confirms the teleport with a
+	wait := func(n int32, spawn map[int32]int32) {
+		t.Helper()
+		waitWearFrames(t, ca, pra, pwa, &posA, &obsA, spawn, "AttackClock", n)
+	}
+	wait(8, nil)
+	waitWearFrames(t, cv, prv, pwv, &posV, &obsV, nil, "AttackClock", 2)
+	if posA != ([3]float64{4.5, -60, 2.5}) || posV != ([3]float64{20.5, -60, 20.5}) {
+		t.Fatalf("missing setup teleports %v, %v", posA, posV)
+	}
+	// Ground the attacker. A real client confirms the teleport with a
 	// position packet, and onGround gates the crit/sweep branches.
 	movePos := func(x, y, z float64, ground bool) {
 		var b protocol.Buffer
@@ -192,17 +223,24 @@ func runCritSweepScenario(t *testing.T, addr, victim, attacker string) []csObs {
 		pigIdx++
 		sendCommand(t, pwa, "summon minecraft:pig "+ftoa(x)+" -60 "+ftoa(z)+" {NoAI:1b}")
 		sp := map[int32]int32{}
-		drainWear(t, ca, pra, pwa, &posA, 900*time.Millisecond, &obsA, sp)
+		wait(18, sp)
 		eid := sp[pigType]
 		if eid == 0 {
 			t.Fatalf("%s: pig %d never spawned", addr, pigIdx)
 		}
 		return eid
 	}
+	collect := func(frames int32) csObs {
+		po := csObs{afterAttack: frames}
+		drainAttack(t, ca, pra, 12*time.Second, &po)
+		if po.afterAttack > 0 {
+			t.Fatalf("missing %d attack frames after sounds %v", frames, po.sounds)
+		}
+		return po
+	}
 	swing := func(eid int32) csObs {
 		attack(eid)
-		po := csObs{}
-		drainAttack(t, ca, pra, 700*time.Millisecond, &po)
+		po := collect(14)
 		drainAttack(t, cv, prv, 150*time.Millisecond, &csObs{})
 		return po
 	}
@@ -213,51 +251,52 @@ func runCritSweepScenario(t *testing.T, addr, victim, attacker string) []csObs {
 	// the victim's bbox inflated by (1, 0.25, 1) AND inside 3 blocks of
 	// the attacker — vanilla's two sweep gates.
 	equip("minecraft:stone_sword")
-	time.Sleep(400 * time.Millisecond)
+	wait(8, nil)
+	if !slices.Contains(obsA.slots, "36=949#1") {
+		t.Fatalf("missing sword %v", obsA.slots)
+	}
 	victimPig := freshPig(7, 2)
 	freshPig(6, 3) // neighbor: inside the box and 3 blocks
 	phases = append(phases, swing(victimPig))
-	time.Sleep(600 * time.Millisecond)
+	wait(12, nil)
 
 	// crit: rise then descend so fallDistance > 0 at contact; the hit
 	// lands while still airborne (landing would reset the distance).
 	critPig := freshPig(5, 3)
 	movePos(4.5, -59.3, 2.5, false)
-	time.Sleep(120 * time.Millisecond)
+	wait(2, nil)
 	movePos(4.5, -59.7, 2.5, false)
-	time.Sleep(120 * time.Millisecond)
+	wait(2, nil)
 	phases = append(phases, swing(critPig))
 	movePos(4.5, -60, 2.5, true)
-	time.Sleep(600 * time.Millisecond)
+	wait(12, nil)
 
 	// weak: the second swing lands mid-recharge on a fresh pig (a
 	// re-hit on the same pig would die to the invulnerability window
 	// before weak damage is ever possible).
 	weakA := freshPig(6, 4)
 	weakB := freshPig(5, 4)
-	time.Sleep(400 * time.Millisecond)
+	wait(8, nil)
 	attack(weakA)
-	obs0 := csObs{}
-	drainAttack(t, ca, pra, 280*time.Millisecond, &obs0) // opener aftermath drains here
+	_ = collect(5)
 	attack(weakB)
-	po := csObs{}
-	drainAttack(t, ca, pra, 700*time.Millisecond, &po)
+	po := collect(14)
 	drainAttack(t, cv, prv, 150*time.Millisecond, &csObs{})
 	phases = append(phases, po)
-	time.Sleep(700 * time.Millisecond)
+	wait(14, nil)
 
 	// sprint knockback: sprint flag set, charged sword hit — vanilla
 	// stops the swing being a sweep when sprinting.
 	sprint(1)
-	time.Sleep(150 * time.Millisecond)
+	wait(3, nil)
 	phases = append(phases, swing(freshPig(7, 3)))
 	sprint(2)
-	time.Sleep(600 * time.Millisecond)
+	wait(12, nil)
 
 	// strong: charged fist hit while standing — not a sword, so the
 	// strong sound plays instead of a sweep.
 	equip("minecraft:air")
-	time.Sleep(700 * time.Millisecond)
+	wait(14, nil)
 	phases = append(phases, swing(freshPig(5, 3.4)))
 	return phases
 }
@@ -296,6 +335,10 @@ func TestCritSweepParity(t *testing.T) {
 	for i := range want {
 		w, g := want[i], got[i]
 		ws, gs := attackSounds(w.sounds), attackSounds(g.sounds)
+		expected := [][]int32{{1306}, {1302}, {1307}, {1303, 1305}, {1305}}
+		if !sameI32(ws, expected[i]) || len(w.health) != []int{2, 1, 1, 1, 1}[i] {
+			t.Fatalf("%s missing vanilla hit sounds=%v health=%v", names[i], ws, w.health)
+		}
 		t.Logf("%s vanilla sounds=%v particles=%v animates=%v damaged=%v health=%v motion=%v",
 			names[i], ws, w.particles, w.animates, w.damaged, w.health, w.motion)
 		t.Logf("%s mc-go   sounds=%v particles=%v animates=%v damaged=%v health=%v motion=%v",

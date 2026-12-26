@@ -2300,6 +2300,10 @@ captures each hit through its command reply and steps the world 12
 ticks before the kill. It also exercises four fish and a small sulfur
 cube.
 
+The tool-wear and attack replays confirm the player's position and
+equipment before acting. They follow player time through the digs and
+swings and check the main-hand break event, attack sounds and health.
+
 Differential blackbox tests boot mc-go and the vanilla jar and compare wire
 behavior using scripted protocol clients. The suite also exercises mc-go
 directly in tests that need a single runtime. Oracle comparisons skip with
