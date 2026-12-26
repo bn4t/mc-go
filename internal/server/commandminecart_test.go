@@ -1,6 +1,12 @@
 package server
 
-import "testing"
+import (
+	"bytes"
+	"strings"
+	"testing"
+
+	"mc-go/internal/protocol"
+)
 
 func TestCommandMinecartSyncedCallbacks(t *testing.T) {
 	s, _ := randSim(t)
@@ -84,5 +90,35 @@ func TestCommandMinecartNativePersistence(t *testing.T) {
 	got = entitySaveMap(cart, restarted.gameTime(), restarted.entities).m
 	if got["LastOutput"] != nil || got["LastExecution"] != nil {
 		t.Fatal("hidden loaded fields were resurrected")
+	}
+}
+
+// The same command can be sent as a change or during initial pairing.
+// UTF-8 byte count and the number of UTF-16 code units differ here.
+func TestCommandMinecartUnicodeMetadata(t *testing.T) {
+	for _, value := range []string{
+		strings.Repeat("a", 32765) + "💠",
+		strings.Repeat("漢", 21845),
+		strings.Repeat("漢", 32767),
+	} {
+		var want protocol.Buffer
+		want.Byte(13)
+		want.Byte(4)
+		want.VarInt(int32(len(value)))
+		want.Raw([]byte(value))
+		want.Byte(255)
+		e := &Entity{Type: mustEntityType("command_block_minecart")}
+		commandMinecartFields(e)["Command"] = value
+		commandMinecartUpdated(e)
+		prepareMinecartMetadata(e)
+		if !bytes.Equal(e.dataSync, want.Bytes()) {
+			t.Fatalf("change length %d want %d", len(e.dataSync), want.Len())
+		}
+		if got := encodeMinecartMetadata(e, "command_block_minecart"); !bytes.Equal(got, want.Bytes()) {
+			t.Fatalf("pairing length %d want %d", len(got), want.Len())
+		}
+		if e.commandCart.commandDirty || e.commandCart.outputDirty {
+			t.Fatal("command still dirty")
+		}
 	}
 }

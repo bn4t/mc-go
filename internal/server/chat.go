@@ -17,7 +17,7 @@ import (
 func textComponentContent(text string) []byte {
 	var buf bytes.Buffer
 	if err := nbt.WriteUnnamed(&buf, text); err != nil {
-		// Cannot happen for a string; fall back to an empty string tag.
+		// Outside System Chat, use an empty tag if a literal cannot fit.
 		buf.Reset()
 		buf.WriteByte(nbt.TagString)
 		buf.Write([]byte{0, 0})
@@ -600,9 +600,19 @@ func (s *Server) sendSystemChatComponent(sess *Session, c component) {
 // component, shared by the single-session reply and the admin
 // broadcast.
 func systemChatBody(c component) []byte {
-	var b protocol.Buffer
-	b.Raw(c.content())
-	b.Bool(false) // overlay
+	var b bytes.Buffer
+	if err := c.writeContent(&b); err != nil {
+		// A legal 32767-unit command may exceed the 65535-byte NBT
+		// limit. The server reports the failed delivery with a short
+		// colored preview of the rendered message.
+		units := nbt.UTF16Units(c.plain())
+		preview := component{text: nbt.StringFromUTF16(units[:min(256, len(units))]), color: "yellow"}
+		warning := translatable("multiplayer.message_not_delivered", preview)
+		warning.color = "red"
+		b.Reset()
+		b.Write(warning.content())
+	}
+	b.WriteByte(0) // overlay
 	return b.Bytes()
 }
 

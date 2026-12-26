@@ -191,7 +191,7 @@ func encodeMinecartMetadata(e *Entity, name string) []byte {
 	if e.commandCart != nil && e.commandCart.command != "" {
 		b.Byte(13)
 		b.Byte(4)
-		b.String(e.commandCart.command)
+		writeJavaString(&b, e.commandCart.command)
 	}
 	if e.commandCart != nil && !reflect.DeepEqual(e.commandCart.output, "") {
 		b.Byte(14)
@@ -225,7 +225,7 @@ func prepareMinecartMetadata(e *Entity) {
 	if data != nil && data.commandDirty {
 		b.Byte(13)
 		b.Byte(4)
-		b.String(data.command)
+		writeJavaString(&b, data.command)
 		data.commandDirty = false
 	}
 	if data != nil && data.outputDirty {

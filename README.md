@@ -461,6 +461,13 @@ ticks with the world frozen. The item sends its first absolute position
 at tick 8,000. Both entities continue sending zero deltas every 60 ticks
 unless an absolute update occupies that tick.
 
+Command block and minecart editors accept commands up to 32,767 UTF-16
+units. Minecart viewers receive the full command, including multi-byte
+text, when tracking begins or the data changes. If a command exceeds
+65,535 bytes in modified UTF-8, the server shows a delivery warning
+with a short preview. A region save writes an empty string for that
+field. An operator can still replace the live command.
+
 Recent measured coverage includes command-block execution and editors,
 command-minecart activator rails, structure-block save/load and redstone actions
 with native templates, jigsaw editor/generation, test-block editors and

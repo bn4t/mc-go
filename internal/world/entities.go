@@ -87,7 +87,7 @@ func encodeEntityChunk(c [2]int32, list []map[string]any, codec RegionCodec) ([]
 		"Entities":    nbt.List{Elem: nbt.TagCompound, Items: items},
 	}
 	var raw bytes.Buffer
-	if err := nbt.WriteNamed(&raw, "", root); err != nil {
+	if err := nbt.WriteRegion(&raw, root); err != nil {
 		return nil, err
 	}
 	return codec.compressRecordPayload(raw.Bytes())

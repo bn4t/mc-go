@@ -239,6 +239,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       boundary. `TestTestBlockPacketParity` checks all four modes and
       exact state and data updates. `TestTestBlockEncodingParity` checks
       both viewers, a remote operator and the region string limit.
+      `TestCommandBlockPacketParity` and `TestCommandCartPacketParity`
+      cover modes, flags, typed replies and tracker updates.
+      `TestCommandEditorOverflowParity` checks both saved command
+      fields and verifies that shorter edits restore tag queries.
       Structure, jigsaw, test-block
       and test-instance controller/built-in RUN workflows and client frame-end
       movement have measured coverage. Startup custom GameTest registries and
@@ -37186,3 +37190,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** all 36 clicks in `TestQuickCraftStorageParity` and 17 in `TestQuickCraftGridParity`. The chest check requires one inventory return matching the stack on the cursor before replacing the hotbar contents. Both grid checks include an attempted result-slot selection and a four-cell distribution.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire status for Container Click stays partial. The new receipts apply to these drag sequences.
+
+## Slice — command editor replies, minecart tracking and region saves (2026-12-26)
+
+- **Measured** The 26.2 server accepts 32,767 UTF-16 units in either editor. A 65,535-byte command reached a new minecart viewer even after an edit with command blocks disabled. A command containing 32,767 copies of 漢 produced a 98,301-byte string in the live metadata. At 65,536 modified UTF-8 bytes the chat reply changed to a red `multiplayer.message_not_delivered` with a yellow preview of the first 256 rendered units. The preview can end on the first half of a surrogate pair. A flushed region stored an empty string for both command fields. Live queries remained silent until replacement. The previous Go server sent a four-byte empty reply, emitted truncated cart metadata and failed to flush the oversized cart.
+- **Implemented** Use the packet string writer for command changes and initial tracking. Propagate component encoding failures to the System Chat writer so it can encode a short preview. Use the region string fallback in entity chunks, preserving the strict network and standalone NBT writers.
+- **Pinned** `TestCommandBlockFramingParity` and `TestCommandCartFramingParity` check 18 and 13 inputs. `TestCommandBlockPacketParity` checks 38 edits with all 24 mode and flag combinations, and `TestCommandCartPacketParity` checks 17 edits and every tracking byte. The permission tests check 16 block and 24 entity requests. `TestCommandCartPairingParity` waits for destination chunk delivery, batch completion and movement before requiring the cached data on a second connection. `TestCommandEditorOverflowParity` checks three oversized commands, both region files and recovery. `TestSystemChatStringLimit` and `TestCommandMinecartUnicodeMetadata` exercise both writers directly.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Set Command Block and Set Command Minecart are checked for protocol 776. The inventory records 178 checked and 78 partial rows. Execution timing, translated previews outside these messages and other tracker types retain separate coverage.

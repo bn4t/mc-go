@@ -448,14 +448,18 @@ func namedMenuTitle(key string, name any) []byte {
 // A plain literal stays a TAG_String root, the compact form vanilla
 // also uses for unstyled text.
 func (c component) content() []byte {
-	if c.isPlain() {
-		return textComponentContent(c.text)
-	}
 	var buf bytes.Buffer
-	if err := nbt.WriteUnnamed(&buf, c.nested()); err != nil {
+	if err := c.writeContent(&buf); err != nil {
 		return textComponentContent(c.text)
 	}
 	return buf.Bytes()
+}
+
+func (c component) writeContent(buf *bytes.Buffer) error {
+	if c.isPlain() {
+		return nbt.WriteUnnamed(buf, c.text)
+	}
+	return nbt.WriteUnnamed(buf, c.nested())
 }
 
 // componentsNBT renders a list of components as its NBT list tag.
