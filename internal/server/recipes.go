@@ -213,13 +213,8 @@ func matchDecoratedPot(r *data.Recipe, names []string, filled []bool, boxH, boxW
 	return out, true
 }
 
-// matchRepair handles crafting_special_repairitem. canCombine
-// (measured): same item, count 1 each, both carrying MAX_DAMAGE and
-// DAMAGE. assemble builds a FRESH stack of the item — nothing else
-// of the patch survives — sets MAX_DAMAGE to the pair's max, damage
-// to max(0, i5-(rem1+rem2+i5·5%)) (remaining = max-damage), and
-// updateEnchantments keeps only CURSE-tagged enchantments, merged
-// at the max level of either stack.
+// Repair uses each input's own durability components. Unbreakable
+// prevents wear in use but leaves the tool eligible for this recipe.
 func matchRepair(g craftGrid, filled []bool) (ItemStack, bool) {
 	var a, b ItemStack
 	n := 0
@@ -237,15 +232,19 @@ func matchRepair(g craftGrid, filled []bool) (ItemStack, bool) {
 	if n != 2 || a.ID != b.ID || a.Count != 1 || b.Count != 1 {
 		return ItemStack{}, false
 	}
-	max := MaxDamageOfID(a.ID)
-	if max <= 0 {
+	left, right := a.damageLimit(), b.damageLimit()
+	if left == 0 || right == 0 || !a.hasDamage() || !b.hasDamage() {
 		return ItemStack{}, false
 	}
-	i8 := max - a.Damage + max - b.Damage + max*5/100
-	dmg := max - i8
-	if dmg < 0 {
-		dmg = 0
+	// The result takes the larger maximum. Read each damage value within
+	// its own bounds and keep the signed 32-bit arithmetic of the bonus.
+	limit := max(left, right)
+	remaining := left - min(left, max(0, a.Damage)) + (right - min(right, max(0, b.Damage)))
+	result := ItemStack{ID: a.ID, Count: 1}
+	if limit != MaxDamageOfID(a.ID) {
+		result.Limits.MaxDamage = limit
 	}
+	result.setDamageValue(limit - (remaining + limit*5/100))
 	curses := map[string]int{}
 	for _, st := range []ItemStack{a, b} {
 		for _, e := range grindstoneEnchEntries(grindstoneEnchOf(st)) {
@@ -254,7 +253,8 @@ func matchRepair(g craftGrid, filled []bool) (ItemStack, bool) {
 			}
 		}
 	}
-	return ItemStack{ID: a.ID, Count: 1, Damage: dmg, Ench: grindstoneWriteEnch(curses)}, true
+	result.Ench = grindstoneWriteEnch(curses)
+	return result, true
 }
 
 // matchImbue handles crafting_imbue (tipped_arrow): the whole 3x3

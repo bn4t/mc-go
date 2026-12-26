@@ -1405,6 +1405,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   The hand-crafting checks follow all six clicks through revision 18.
   The recipe scripts verify the opening slots and check consumed and
   refused inputs, including cake and stackable modified tools.
+  Repair checks cover custom maxima, absent and explicit zero damage,
+  bounded wear, unbreakable tools, retained curses and integer overflow.
   Player grid result pickups check crafted statistics with both buttons,
   empty and occupied cursors, stale state, exact fits and refusals.
   Table controls cover storage and grid swaps, throws, creative clones,
@@ -37855,3 +37857,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCraftingTablePackets` and `TestTableHandCraftWireParity` check the full six-click sequence. `TestCraftRecipeParity` checks the cake, three empty buckets, cleared cells and refused stack. `TestRecipeIngredientLimitsParity` checks oversized commands against a retained item. `TestRecipeIngredientSlotDecoder` checks six captured patches and every truncated prefix.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The legal two-item stack also lacks maximum damage. Its refusal alone cannot isolate the recipe's count check.
+
+## Slice — repair with per-item durability (2026-12-26)
+
+- **Measured** Of 102 hand-crafted table checkpoints across 17 pairs, 39 differed when repair used the item default. In vanilla, tools with 2 of 93 and 18 of 247 uses left produced 32 of 247 in either order. A stick with an explicit zero damage value could repair a second custom stick. Omitting the component prevented repair. The signed 32-bit bonus and remaining-durability sums also affected the maximum integer cases.
+- **Implemented** The two crafting grids check each input's count and durability components, clamp damage to its own maximum and preserve the larger maximum on the fresh item. Explicit zero survives on a custom item with no default damage. Unbreakable does not prevent pairing and is absent from the result.
+- **Pinned** `TestRepairComponentTableParity` compares the slot and cursor frames for the two lifts, two placements, result pickup and storage, including four refusals and 13 captured output patches. `TestRepairComponentInputs` isolates the stack count and exercises both orientations. `TestPlayerRepairExplicitZero` checks the small grid preview, pickup and consumption.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are crafting-grid rules. Anvil repair, material costs, and durability loss during other interactions have separate checks.

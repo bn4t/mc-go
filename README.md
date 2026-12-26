@@ -626,6 +626,10 @@ Shelves need an empty row between the two rows of stripped wood. Dyeing
 a bundle or shulker box its current color leaves the result slot empty.
 For cake, place one milk bucket in each top-row cell. Taking the cake
 leaves three empty buckets in that row.
+Repairing two items of the same type in either grid uses each item's
+remaining durability, plus 5% of the larger maximum rounded down. The
+result takes that larger maximum and keeps curses. Both single items
+need damage and maximum damage components, even for custom tools.
 Shift-clicking a crafting table result merges existing stacks first,
 then fills the last free hotbar slot and works backwards. If only part
 of the result fits, the rest drops and the crafted statistic counts
