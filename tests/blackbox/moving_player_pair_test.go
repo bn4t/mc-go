@@ -15,7 +15,7 @@ import (
 // Moving into range pairs a body at the last tracker position. The
 // following movement takes the observer from that base to the new pose.
 func TestMovingPlayerPairPositionParity(t *testing.T) {
-	withWaypointPair(t, func(t *testing.T, w *waypointPair) {
+	withWaypointColumns(t, [][2]int32{{2, 0}, {3, 0}}, func(t *testing.T, w *waypointPair) {
 		const buddy = "WayBuddy"
 		for i, c := range []*conformance.PlayClient{w.peer, w.buddy} {
 			if err := c.Move(2.5+6*float64(i), -60, 8.5, 0, 0, true); err != nil {
@@ -25,13 +25,6 @@ func TestMovingPlayerPairPositionParity(t *testing.T) {
 		for _, name := range []string{locatorBase, buddy} {
 			w.command("attribute "+name+" minecraft:gravity base set 0", "commands.attribute.base_value.set.success")
 		}
-		w.command("tp WayBuddy 48.5 -60 8.5 0 0", "commands.teleport.success.location.single")
-		w.flush()
-		if err := w.buddy.Move(48.5, -60, 8.5, 0, 0, true); err != nil {
-			t.Fatal(err)
-		}
-		w.waitPlayerFrames("locTime", 7)
-		w.flush()
 		ids := server.LatestVersion().IDs
 		other := w.buddy.EntityID
 		w.extra = []int32{ids.PlayEntityTeleportCB, ids.PlayMoveEntityPos, ids.PlayMoveEntityPosRot, ids.PlayMoveEntityRot, ids.PlayRotateHead}
@@ -65,6 +58,44 @@ func TestMovingPlayerPairPositionParity(t *testing.T) {
 					frames = append(frames, p)
 				}
 			}
+		}
+		// Require the destination in both streams. A command response
+		// alone can precede the first observer update in the new column.
+		w.flush()
+		w.command("tp WayBuddy 48.5 -60 8.5 0 0", "commands.teleport.success.location.single")
+		var synced bool
+		for _, f := range capturePlayCommandWithin(t, w.buddy, "help", w.receiptBudget(), server.IDPlaySyncPos) {
+			if f.ID == server.IDPlaySyncPos {
+				got := decodeEndCreditsPose(t, f.Data)
+				if synced || got.pos != [3]float64{48.5, -60, 8.5} || got.flags != 0 {
+					t.Fatalf("arrival %+v", got)
+				}
+				synced = true
+			}
+		}
+		if !synced {
+			t.Fatal("missing initial position sync")
+		}
+		if err := w.buddy.Move(48.5, -60, 8.5, 0, 0, true); err != nil {
+			t.Fatal(err)
+		}
+		w.waitPlayerFrames("locTime", 7)
+		var visible bool
+		for _, f := range frames {
+			if f.ID == server.IDPlayRemoveEntity {
+				visible = false
+				continue
+			}
+			if f.ID == ids.PlayEntityTeleportCB {
+				x, y, z, ok := ftAbsolutePos(f.Data)
+				if !ok {
+					t.Fatal("short initial position")
+				}
+				visible = x == 48.5 && y == -60 && z == 8.5
+			}
+		}
+		if !visible {
+			t.Fatalf("unconfirmed starting body %v", frames)
 		}
 		step := func(x float64, yaw float32) {
 			t.Helper()

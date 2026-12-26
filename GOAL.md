@@ -254,7 +254,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestPlayerVisibilityOverWire` checks both sides of a delivered
       column boundary within range, including removal and return.
       `TestMovingPlayerPairPositionParity` checks the spawn and next
-      position, rotation and head packets on eight returns to range.
+      position, rotation and head packets on eight returns to range after
+      both the owner and observer confirm the starting position.
       `TestStationaryPlayerTrackerCadenceParity` checks the grounded and
       airborne positions after a teleport, the uninterrupted 60-frame
       schedule and the next absolute position after 802 frames.
@@ -36694,3 +36695,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestStationaryRiderTrackerCadenceParity` checks the two command receipts and seat changes, exact positions and velocities from an oak boat on level ground and the 60-frame updates following the 1,200-frame ride. `TestCommandSeatTrackerOrder` covers both interval phases and three ID arrangements. `TestRiderShiftSeatUpdate` retains removal and list replacement controls.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The observed ID order covers fresh trackers. Removal history, dimension reentry, several riders exiting on the same frame and dismounts over moving terrain need separate measurement.
+
+## Slice — Starting position before a range exit (2026-12-26)
+
+- **Measured** One 26.2 archive check did not see the first removal. The test had observed only the central column and a command reply before the move. It could not establish whether the observer had the destination column or was still tracking the player. This run is inconclusive.
+- **Implemented** The two-client setup can now require additional columns and a completed batch on each server. The range test requires columns (0, 0), (2, 0) and (3, 0), the absolute teleport on the moving player's connection and the initial position packet on the observer's connection. It keeps the existing movement and packet assertions.
+- **Pinned** `TestMovingPlayerPairPositionParity` passed all eight exits and returns with those checks against the same Go build and vanilla. The last setup receipt is at (48.5, −60, 8.5) before leaving the 48-block range.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Test setup only. The independent 60-frame zero move still has its own packet check.

@@ -32,6 +32,10 @@ type waypointPair struct {
 
 func withWaypointPair(t *testing.T, run func(*testing.T, *waypointPair)) {
 	t.Helper()
+	withWaypointColumns(t, nil, run)
+}
+func withWaypointColumns(t *testing.T, columns [][2]int32, run func(*testing.T, *waypointPair)) {
+	t.Helper()
 	const mate = locatorBase
 	tg := requireBlackboxFiles(t, map[string]string{"gamemode": "survival", "command-spam-threshold-seconds": "0", "view-distance": "3", "simulation-distance": "3"}, map[string]string{"ops.json": opsJSONFor(mate)}, func(s *server.Server) {
 		s.GameMode = server.GameModeSurvival
@@ -46,7 +50,11 @@ func withWaypointPair(t *testing.T, run func(*testing.T, *waypointPair)) {
 			defer cancel()
 			q := compactSaveOpen(t, ctx, host.addr, 776, mate)
 			d := &combatClock{t: t, peer: q}
-			d.freezeAt(3, 2.5, -60, 8.5, map[[2]int32]bool{{0, 0}: true})
+			needed := map[[2]int32]bool{{0, 0}: true}
+			for _, pos := range columns {
+				needed[pos] = true
+			}
+			d.freezeAt(3, 2.5, -60, 8.5, needed)
 			d.command("gamerule minecraft:respawn_radius 0", "commands.gamerule.set")
 			d.command("setworldspawn 8 -60 8", "commands.setworldspawn.success")
 			d.command("scoreboard objectives add locTime minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success")

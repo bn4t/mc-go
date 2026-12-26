@@ -74,7 +74,9 @@ Nearby players can see a moving player in a column their client has
 received. Moving into an undelivered column removes the body from view.
 Returning to a delivered column brings it back with the same identity.
 The receiving client sees the previous tracked position first, followed
-by the movement to the current position.
+by the movement to the current position. The two-client movement test
+checks the starting position on both connections after the boundary
+columns have arrived.
 With the locator bar enabled, the joining player sees nearby positions,
 more distant chunks and bearings for players over 332 blocks away.
 Waypoints appear before the opening inventory. Leaving clears the marker
