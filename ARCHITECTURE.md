@@ -978,6 +978,12 @@ deadline, configurable before startup. The budgets include the active
 write. Enqueue never waits for a socket or queue space; exceeding a budget
 closes that client because omitting ordered game-state packets would make
 its view inconsistent. Cleanup releases queued payloads and wakes readers.
+The first 128 packet slots, or the packet limit if lower, reside in
+the handoff channel. Bursts use additional 128-slot pages on demand.
+While pages are pending, new packets always join the last page. The
+writer refills the empty channel in FIFO order and releases drained
+pages. An open chunk batch can cross a page boundary before any of
+its packets retire. Active writes still count towards both budgets.
 Compression changes use the same FIFO. The protocol writer serializes
 complete frames, including threshold changes, and rejects short writes.
 A single frame uses a reusable header and a separate payload write.

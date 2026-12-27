@@ -611,16 +611,17 @@ type Session struct {
 	sendCh chan sendPkt
 	// outMu serializes admission and retirement. Limits include the packet
 	// currently being written, so dequeuing cannot hide retained bytes.
-	outMu          sync.Mutex
-	outPackets     int
-	outBytes       int64
-	outTerminal    bool
-	outPacketLimit int
-	outByteLimit   int64
-	writeTimeout   time.Duration
-	done           chan struct{}
-	closeOnce      sync.Once
-	wg             sync.WaitGroup
+	outMu             sync.Mutex
+	outPackets        int
+	outFirst, outLast *outboundPage
+	outBytes          int64
+	outTerminal       bool
+	outPacketLimit    int
+	outByteLimit      int64
+	writeTimeout      time.Duration
+	done              chan struct{}
+	closeOnce         sync.Once
+	wg                sync.WaitGroup
 	// closing marks a session whose disconnect was issued — kicked or
 	// answered-closed — so name lookups stop resolving it before the
 	// socket finishes tearing down.

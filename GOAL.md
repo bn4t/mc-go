@@ -39634,3 +39634,42 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   medians were 1.76, 1.29 and 3.08 ms with 300,312 B per pass versus
   at most 312 B per check. The phase used CPUs 0–3, measured inputs
   only, and did not improve further at four workers.
+
+## Slice — On-demand capacity behind the outbound handoff channel (2026-12-27)
+
+- **Measured** — The default 4,096-packet limit also reserved a
+  full handoff channel on every connection. In four 400 ms runs of
+  BenchmarkOutboundStorage at GOMAXPROCS 4 this allocated 393,328 B
+  per channel. The official chunk batch, threshold and reentry traces
+  require ordered writes even when control packets interrupt a burst.
+- **Implemented** — Reserve at most 128 slots and allocate further
+  pages only on overflow. Enqueue behind every older page. Refill
+  an empty channel on retirement and before waiting for the rest of
+  an open chunk batch. Keep writing and paged packets charged to the
+  original packet and byte limits. Release drained pages on success
+  and on failure.
+- **Pinned** — TestOutboundPageTurnover, TestOutboundPageLimits,
+  TestOutboundPageChunkBoundary and TestOutboundPageConcurrency
+  cover refill order, compression, a split batch, concurrent producers,
+  both admission limits and cleanup. Initial allocation was 13,680 B
+  per channel, a reduction of 379,648 B, or about 362 MiB for 1,000
+  idle connections. This excludes payloads and later overflow pages.
+  All 98 selected server cases and a four-client gameplay check passed
+  under the race detector on the combined preflight.
+  In the 256-client workload at view 2 and spacing 16, the paged preflight
+  used 364 MB peak RSS and completed 399 ticks in 20 seconds. All 256 clients
+  stayed connected, but 26 block changes were skipped and 164 of 5,092
+  completed after the window. There were 3,533 unprocessed movements at
+  the snapshot. With the full channel the earlier preflight peaked at
+  562 MB and skipped no changes. Block p95 rose from 289 to 806 ms and
+  the process ran 37 collections instead of 20. Both measurements pinned
+  the server and clients to CPUs 0–3 with a 3,500 MiB soft limit and CPU
+  profiling. They are individual observations with uncontrolled host load
+  and do not isolate a latency effect or demonstrate capacity.
+  In separate 16-second trials without the profiler, 160 clients at
+  the same distance, spacing and memory settings sustained 20 TPS on
+  CPUs 0, 0–1 and 0–3. Block p95 was 1,006, 127 and 69 ms. One core
+  skipped 113 actions and had 96 outstanding moves. Two and four
+  skipped none, with zero and three moves outstanding. Process use
+  averaged 0.93, 1.16 and 1.53 cores including clients. These are
+  individual runs on a shared host.

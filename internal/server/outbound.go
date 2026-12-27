@@ -39,7 +39,7 @@ func (sess *Session) initOutbound() {
 			sess.writeTimeout = s.WriteTimeout
 		}
 	}
-	sess.sendCh = make(chan sendPkt, sess.outPacketLimit)
+	sess.sendCh = make(chan sendPkt, min(sess.outPacketLimit, outboundPageSize))
 }
 
 // closeQueue aborts outbound work and unblocks both network goroutines. The
@@ -118,20 +118,16 @@ func (sess *Session) enqueue(pkt sendPkt) error {
 	if byteLimit <= 0 {
 		byteLimit = defaultOutboundBytes
 	}
-	if sess.outPackets < packetLimit && pkt.charge <= byteLimit-sess.outBytes {
-		select {
-		case sess.sendCh <- pkt:
-			sess.outPackets++
-			sess.outBytes += pkt.charge
-			if pkt.closeAfter {
-				sess.outTerminal = true
-				sess.state.Store(stateDisconnecting)
-				sess.closing.Store(true)
-			}
-			sess.outMu.Unlock()
-			return nil
-		default:
+	if sess.outPackets < packetLimit && pkt.charge <= byteLimit-sess.outBytes && sess.pushOutboundLocked(pkt) {
+		sess.outPackets++
+		sess.outBytes += pkt.charge
+		if pkt.closeAfter {
+			sess.outTerminal = true
+			sess.state.Store(stateDisconnecting)
+			sess.closing.Store(true)
 		}
+		sess.outMu.Unlock()
+		return nil
 	}
 	// Seal admission before releasing the lock so no producer can queue a
 	// later packet after an earlier packet was rejected.
@@ -157,6 +153,7 @@ func (sess *Session) retireOutbound(pkt sendPkt) {
 	sess.outMu.Lock()
 	sess.outPackets--
 	sess.outBytes -= charge
+	sess.refillOutboundLocked()
 	sess.outMu.Unlock()
 	if f := pkt.future; f != nil {
 		f.mu.Unlock()
@@ -226,6 +223,13 @@ func (sess *Session) writeLoop() {
 				full := len(batch) >= maxPlayWriteGroup || len(sess.sendCh) == 0
 				if batch[0].chunkStart {
 					full = pkt.id == sess.ver.IDs.PlayChunkBatchDone || len(batch) >= maxChunkBatch+2
+					// Only an open chunk batch waits for another packet
+					// without first retiring the ones it already has.
+					if !full && len(sess.sendCh) == 0 {
+						sess.outMu.Lock()
+						sess.refillOutboundLocked()
+						sess.outMu.Unlock()
+					}
 				}
 				if full {
 					if !sess.writeGroup(batch) {
