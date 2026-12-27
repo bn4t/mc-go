@@ -1209,6 +1209,7 @@ type Entity struct {
 	arrowCrit      bool
 	arrowSent      shaftMetadata
 	arrowPierce    int32
+	arrowPassed    []int32 // runtime IDs touched by this piercing flight
 	arrowSound     string
 	arrowItem      string
 	// fishing is non-nil on a fishing_bobber: the per-hook catch state

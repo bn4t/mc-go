@@ -8,6 +8,7 @@ package server
 // projectile killing-blow advancements fire off real state.
 
 import (
+	"cmp"
 	"math"
 	"math/rand"
 	"strings"
@@ -227,22 +228,46 @@ func shaftBoxEntry(from, to [3]float64, ticks int32, x, y, z, width, height floa
 	return t, contact, true
 }
 
-// entitySweepHit clips each pred-matching entity's bounding box
-// against the projectile's tick movement segment and returns the
-// closest hit with its segment t — ProjectileUtil's
-// getHitResultOnMoveVector picks the closest clip, so callers
-// compare t across candidate sets to find the one entity hit
-// vanilla would land.
-func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(t *Entity, name string) bool) (*Entity, float64, [3]float64) {
+// Body and player contacts share the same fraction along the
+// clipped flight segment. The point can lie off that segment for
+// a shaft that only reached the expanded collision box.
+type projectileContact struct {
+	mob    *Entity
+	player *Session
+	at     float64
+	point  [3]float64
+}
+
+func (a projectileContact) id() int32 {
+	if a.mob != nil {
+		return a.mob.ID
+	}
+	return a.player.entityID.Load()
+}
+
+func compareProjectileContacts(a, b projectileContact) int {
+	if a.at != b.at {
+		return cmp.Compare(a.at, b.at)
+	}
+	if a.mob != nil && b.mob != nil {
+		return compareSectionEntries(a.mob, b.mob)
+	}
+	if a.mob != nil {
+		return -1
+	}
+	if b.mob != nil {
+		return 1
+	}
+	return cmp.Compare(a.id(), b.id())
+}
+
+func (s *Server) scanProjectileEntities(e *Entity, ox, oy, oz float64, pred func(*Entity, string) bool, visit func(projectileContact)) {
 	s.entities.mu.RLock()
 	targets := make([]*Entity, 0, len(s.entities.byID))
 	for _, t := range s.entities.byID {
 		targets = append(targets, t)
 	}
 	s.entities.mu.RUnlock()
-	var best *Entity
-	var at [3]float64
-	bt := 2.0
 	for _, t := range targets {
 		if t.ID == e.ID || t.Dim != e.Dim {
 			continue
@@ -272,61 +297,74 @@ func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(t *Enti
 				}
 			}
 		}
-		if !hit || t0 > bt || t0 == bt && best != nil && compareSectionEntries(t, best) >= 0 {
-			continue
+		if hit {
+			visit(projectileContact{mob: t, at: t0, point: point})
 		}
-		best, bt, at = t, t0, point
 	}
-	return best, bt, at
 }
 
-// A projectile may cross several bodies in one step. Select the first
-// entry along the already clipped segment, then place the projectile
-// at that point before any damage, splash or explosion is evaluated.
-// Players have a separate pose-aware box held by the session.
-func (s *Server) firstProjectileBody(e *Entity, ox, oy, oz float64, includePlayers bool) (*Entity, *Session) {
+func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(*Entity, string) bool) (*Entity, float64, [3]float64) {
+	best := projectileContact{at: 2}
+	s.scanProjectileEntities(e, ox, oy, oz, pred, func(c projectileContact) {
+		if compareProjectileContacts(c, best) < 0 {
+			best = c
+		}
+	})
+	return best.mob, best.at, best.point
+}
+
+func (s *Server) scanProjectileBodies(e *Entity, ox, oy, oz float64, includePlayers bool, visit func(projectileContact)) {
 	shaft := shaftType(e.Type)
 	if shaft && e.tridentDealt {
-		return nil, nil
+		return
 	}
-	mob, at, point := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, kind string) bool {
+	s.scanProjectileEntities(e, ox, oy, oz, func(t *Entity, kind string) bool {
 		if t.ID == e.arrowShooter || t.Type == EntityTypePlayer || t.Dying {
 			return false
 		}
 		return t.Living || (shaft && entityTypeInTag(kind, "redirectable_projectile"))
-	})
-	var player *Session
-	if includePlayers {
-		fireball := e.Type == mustEntityType("fireball") || e.Type == mustEntityType("small_fireball")
-		s.sessions.Range(func(_, v any) bool {
-			p := v.(*Session)
-			if p.state.Load() != StatePlay || !p.spawned.Load() || p.dead || p.dimName() != e.Dim || p.mode() == GameModeSpectator {
-				return true
-			}
-			if (shaft || fireball) && p.mode() == GameModeCreative {
-				return true
-			}
-			if p.entityID.Load() == e.arrowShooter && (!fireball || !e.LeftOwner) {
-				return true
-			}
-			x, y, z, _, _, _ := p.Pos()
-			half, h := s.playerCollisionDims(&p.playerRecord)
-			if shaft {
-				from, to := [3]float64{ox, oy, oz}, [3]float64{e.X, e.Y, e.Z}
-				if a, q, hit := shaftBoxEntry(from, to, e.TicksLived, x, y, z, 2*half, h); hit && a < at {
-					at, player, mob, point = a, p, nil, q
-				}
-			} else if a, hit := projectileTargetFraction(e, ox, oy, oz, x, y, z, 2*half, h); hit && a < at {
-				at, player, mob = a, p, nil
-				point = [3]float64{ox + (e.X-ox)*a, oy + (e.Y-oy)*a, oz + (e.Z-oz)*a}
-			}
+	}, visit)
+	if !includePlayers {
+		return
+	}
+	fireball := e.Type == mustEntityType("fireball") || e.Type == mustEntityType("small_fireball")
+	s.sessions.Range(func(_, v any) bool {
+		p := v.(*Session)
+		if p.state.Load() != StatePlay || !p.spawned.Load() || p.dead || p.dimName() != e.Dim || p.mode() == GameModeSpectator {
 			return true
-		})
+		}
+		if (shaft || fireball) && p.mode() == GameModeCreative {
+			return true
+		}
+		if p.entityID.Load() == e.arrowShooter && (!fireball || !e.LeftOwner) {
+			return true
+		}
+		x, y, z, _, _, _ := p.Pos()
+		half, h := s.playerCollisionDims(&p.playerRecord)
+		if shaft {
+			from, to := [3]float64{ox, oy, oz}, [3]float64{e.X, e.Y, e.Z}
+			if a, q, hit := shaftBoxEntry(from, to, e.TicksLived, x, y, z, 2*half, h); hit {
+				visit(projectileContact{player: p, at: a, point: q})
+			}
+		} else if a, hit := projectileTargetFraction(e, ox, oy, oz, x, y, z, 2*half, h); hit {
+			q := [3]float64{ox + (e.X-ox)*a, oy + (e.Y-oy)*a, oz + (e.Z-oz)*a}
+			visit(projectileContact{player: p, at: a, point: q})
+		}
+		return true
+	})
+}
+
+func (s *Server) firstProjectileBody(e *Entity, ox, oy, oz float64, includePlayers bool) (*Entity, *Session) {
+	best := projectileContact{at: 2}
+	s.scanProjectileBodies(e, ox, oy, oz, includePlayers, func(c projectileContact) {
+		if compareProjectileContacts(c, best) < 0 {
+			best = c
+		}
+	})
+	if best.at < 2 {
+		e.X, e.Y, e.Z = best.point[0], best.point[1], best.point[2]
 	}
-	if mob != nil || player != nil {
-		e.X, e.Y, e.Z = point[0], point[1], point[2]
-	}
-	return mob, player
+	return best.mob, best.player
 }
 
 // deflectAimProjectile is ProjectileDeflection.AIM_DEFLECT plus
@@ -775,6 +813,8 @@ func (s *Server) arrowTickStep() {
 			if s.shaftImpact(e, name, ox, oy, oz) {
 				continue
 			}
+			// The wall backoff uses the last contact's direction.
+			mvx, mvy, mvz = e.MotionX, e.MotionY, e.MotionZ
 			if !bounce {
 				e.advanceShaft(name)
 			}
@@ -917,9 +957,6 @@ func (s *Server) arrowTickStep() {
 			bx, by, bz := contact.pos.X, contact.pos.Y, contact.pos.Z
 			axis := int(contact.face.axis() - 'x')
 			hx, hy, hz := contact.loc[0], contact.loc[1], contact.loc[2]
-			// The tick's movement delta — onHitBlock's backoff reads
-			// its per-axis signum before the delta zeroes below.
-			mvx, mvy, mvz := e.X-ox, e.Y-oy, e.Z-oz
 			e.MotionX, e.MotionY, e.MotionZ = 0, 0, 0
 			if d := s.dimensionByName(e.Dim); d != nil {
 				s.emitGameEvent(d, "projectile_land", hx, hy, hz, nil, "")
@@ -991,6 +1028,7 @@ func (s *Server) arrowTickStep() {
 			e.arrowShake = 7
 			e.arrowCrit = false
 			e.arrowPierce = 0
+			e.arrowPassed = nil
 			if d := s.dimensionByName(e.Dim); d != nil {
 				e.arrowStuckBlock = d.w.GetBlock(contact.pos)
 				e.arrowHasBlock = true
@@ -1191,18 +1229,15 @@ func segmentHitsBox(sx, sy, sz, ex, ey, ez, bx, by, bz, w, h, m float64) bool {
 	return hit
 }
 
-// Stop at the first face. The rebound sets next tick's velocity.
-// On a body or redirectable target, a trident loses another
-// factor of ten in the horizontal plane.
-func (e *Entity) reboundShaftAt(kind string, p [3]float64, scale float64) {
-	e.X, e.Y, e.Z = p[0], p[1], p[2]
+// Apply the reversal immediately. A later contact in this same
+// segment reads the reduced speed. Air drag still runs just once.
+func (e *Entity) reverseShaft(kind string, scale float64) {
 	h := scale
 	if kind == "trident" && scale == .1 {
 		h = .01
 	}
 	e.MotionX, e.MotionY, e.MotionZ = -h*e.MotionX, -scale*e.MotionY, -h*e.MotionZ
 	e.Yaw += 170 + rand.Float32()*20
-	e.advanceShaft(kind)
 	e.NeedsSync = true
 }
 

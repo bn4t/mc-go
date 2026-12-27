@@ -21,6 +21,7 @@ func (s *Server) loadProjectileFlight(e *Entity, save map[string]any) {
 	}
 	if shaftType(e.Type) {
 		e.arrowDamage, e.arrowDamageSet = nbtDouble(save["damage"])
+		e.arrowPierce = int32(int8(itemSavedShort(save["PierceLevel"], 0)))
 	}
 	// Numeric flags narrow through a floored signed byte.
 	e.LeftOwner = int8(itemSavedShort(save["LeftOwner"], 0)) != 0

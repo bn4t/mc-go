@@ -767,9 +767,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			if cv, ok := tag.vals["crit"]; ok && (cv.num == "1b" || cv.num == "1" || cv.str == "true") {
 				e.arrowCrit = true
 			}
-			if pv, ok := tag.vals["PierceLevel"]; ok {
-				e.arrowPierce = int32(snbtNum(pv))
-			}
 			if sv, ok := tag.vals["SoundEvent"]; ok && sv.str != "" {
 				e.arrowSound = strings.TrimPrefix(sv.str, "minecraft:")
 			}

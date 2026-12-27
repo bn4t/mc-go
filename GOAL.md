@@ -1517,6 +1517,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Two-villager tests check 54 arrow and trident lanes for
       victim order, damage credit, health, impulse and removal.
       Spent tridents have 32 in-ground frames and five moving cases.
+      Piercing tests check 44 flights with up to four villagers and
+      twelve live edits that return the shaft to the launch point.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
@@ -38765,3 +38767,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestShaftLivingContactParity` compares 54 two-villager flights including reversed insertion order, origins inside the near target, invulnerability, grazing shots, absent owners and precision boundaries. `TestTridentSpentParity` checks four grounding timelines and five flight cases. Unit tests cover repeat contact, numeric flags, owner credit and damage thresholds.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases cover one impact in a step. Multiple contacts after a rejected hit, piercing, spectral effect duration and loyalty returns need separate checks.
+
+## Slice — piercing shots across bodies, ticks and live edits (2026-12-27)
+
+- **Measured** The official server delivered two damage events for a level-one arrow crossing two villagers. A third contact removed the shaft before another damage event. The same limit applied over three separate steps. A rejected hit reversed the impulse and reduced the damage of a later contact. Moving the arrow back after twelve stationary ticks retained the identities of previously hit villagers. A level-one trident stopped dealing damage after one contact and continued to the end of the segment.
+- **Implemented** Order intersections along the clipped flight. Record each distinct body for a piercing arrow and clear the list on block impact. Apply drag and gravity once after all contacts. Use the latest velocity for the wall offset. Normalize numeric piercing edits to a signed byte and keep raw command values from hiding live damage or trident state. The initial edit test read back 257 where the official server returned 1b.
+- **Pinned** `TestShaftPiercingParity` checks 44 paths for shot and body IDs, damage and removal order, health, survival and block embedding. `TestShaftPiercingEditParity` checks twelve rewinds with changed levels and prior victims. Unit tests cover exhaustion on a later tick, rebound damage, signed levels and saved values.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The cases use stationary villagers. Returning tridents, crossbow enchantment launches, effect durations and interactions with mixed projectile types need more evidence.

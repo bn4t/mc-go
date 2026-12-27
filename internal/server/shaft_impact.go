@@ -3,6 +3,7 @@ package server
 import (
 	"math"
 	"math/rand"
+	"slices"
 )
 
 func (e *Entity) arrowBaseDamage() float64 {
@@ -23,61 +24,100 @@ func (e *Entity) shaftDamage() float32 {
 	return float32(math.Ceil(max(0, min(math.MaxInt32, amount))))
 }
 
-// The nearest contact determines the whole step, including a
-// deflection. A trident can keep moving after its one body hit.
+// Clip once, before any damage changes a velocity or removes an
+// entity. An ordinary shaft stops at the nearest face. A piercing
+// shaft completes the segment and can still lodge in its end block.
 func (s *Server) shaftImpact(e *Entity, kind string, ox, oy, oz float64) bool {
-	target, player := s.firstProjectileBody(e, ox, oy, oz, true)
-	if target == nil && player == nil {
+	var hits []projectileContact
+	s.scanProjectileBodies(e, ox, oy, oz, true, func(c projectileContact) {
+		if !slices.Contains(e.arrowPassed, c.id()) {
+			hits = append(hits, c)
+		}
+	})
+	if len(hits) == 0 {
 		return false
 	}
-	at := [3]float64{e.X, e.Y, e.Z}
-	if target != nil {
-		name, _ := EntityTypeName(target.Type)
-		if target.ID != e.LastDeflectedBy && entityTypeInTag(name, "deflects_projectiles") {
-			e.reboundShaftAt(kind, at, .5)
-			e.LastDeflectedBy = target.ID
-			s.playSoundEntity(e.Dim, target.ID, 199, 5, 1, 1, nil)
+	slices.SortFunc(hits, compareProjectileContacts)
+	piercing := e.arrowPierce > 0
+	if !piercing {
+		p := hits[0].point
+		e.X, e.Y, e.Z = p[0], p[1], p[2]
+	}
+	for _, hit := range hits {
+		if hit.mob != nil {
+			name, _ := EntityTypeName(hit.mob.Type)
+			if hit.mob.ID != e.LastDeflectedBy && entityTypeInTag(name, "deflects_projectiles") {
+				e.reverseShaft(kind, .5)
+				e.LastDeflectedBy = hit.mob.ID
+				s.playSoundEntity(e.Dim, hit.mob.ID, 199, 5, 1, 1, nil)
+				break
+			}
+		}
+		// A level-one shaft survives its second hit. It vanishes
+		// when a third distinct body is reached, before damage.
+		if piercing && kind != "trident" {
+			if len(e.arrowPassed) > int(e.arrowPierce) {
+				s.removeShaft(e)
+				return true
+			}
+			e.arrowPassed = append(e.arrowPassed, hit.id())
+		}
+		accepted := s.strikeShaftTarget(e, kind, hit)
+		if kind == "trident" {
+			e.tridentDealt = true
+			e.reverseShaft(kind, .1)
+			break
+		}
+		if !accepted {
+			e.reverseShaft(kind, .1)
+		} else if !piercing {
+			s.removeShaft(e)
 			return true
 		}
-		if entityTypeInTag(name, "redirectable_projectile") {
-			s.deflectRedirectable(e, target)
-			if kind == "trident" {
-				e.tridentDealt = true
-			}
-			e.reboundShaftAt(kind, at, .1)
-			return true
+	}
+	if !piercing {
+		e.advanceShaft(kind)
+	}
+	return !piercing
+}
+
+func (s *Server) removeShaft(e *Entity) {
+	s.entities.Remove(e.ID)
+	s.broadcastEntityRemove([]int32{e.ID})
+}
+
+func (s *Server) strikeShaftTarget(e *Entity, kind string, hit projectileContact) bool {
+	if hit.mob != nil {
+		if name, _ := EntityTypeName(hit.mob.Type); entityTypeInTag(name, "redirectable_projectile") {
+			s.deflectRedirectable(e, hit.mob)
+			return false
 		}
 	}
 	damageType := "arrow"
 	if kind == "trident" {
 		damageType = "trident"
-		e.tridentDealt = true
 	}
 	shooter := s.sessionByEntityID(e.arrowShooter)
 	damage := e.shaftDamage()
 	var accepted bool
-	if player != nil {
-		accepted = s.shaftHitsPlayer(e, player, shooter, damageType, damage)
+	if hit.player != nil {
+		accepted = s.shaftHitsPlayer(e, hit.player, shooter, damageType, damage)
 	} else {
-		accepted = s.shaftHitsMob(e, target, shooter, damageType, damage)
+		accepted = s.shaftHitsMob(e, hit.mob, shooter, damageType, damage)
 	}
+	p := hit.point
 	if d := s.dimensionByName(e.Dim); d != nil {
-		s.emitGameEvent(d, "projectile_land", e.X, e.Y, e.Z, nil, "")
+		s.emitGameEvent(d, "projectile_land", p[0], p[1], p[2], nil, "")
 	}
 	if kind == "trident" {
 		if accepted {
-			s.channelingStrike(e.arrowShooter, e, e.X, e.Y, e.Z)
+			s.channelingStrike(e.arrowShooter, e, p[0], p[1], p[2])
 		}
-		e.reboundShaftAt(kind, at, .1)
 		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, 1625, 6, 1, 1, nil)
-	} else if !accepted {
-		e.reboundShaftAt(kind, at, .1)
-	} else {
+	} else if accepted {
 		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, 85, 6, 1, 1.2/(rand.Float32()*.2+.9), nil)
-		s.entities.Remove(e.ID)
-		s.broadcastEntityRemove([]int32{e.ID})
 	}
-	return true
+	return accepted
 }
 
 // Without a resolved owner the shaft occupies both slots in the

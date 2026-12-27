@@ -1115,6 +1115,13 @@ away. It can then lodge in a block without hurting another target.
 `DealtDamage` records that state. A trident embedded for six ticks
 also becomes spent, independent of its saved lifetime.
 
+A piercing arrow with level one can hit two distinct targets.
+It keeps flying until it hits a block or reaches a third target.
+Raising the level in flight lets it hit more targets. Moving the
+same arrow back along the line does not let it hit earlier targets
+again. A rejected hit reverses the velocity used for later hits
+within that step. A trident still damages just one target.
+
 A fast wind charge can hit a player, mob or large fireball between
 ticks. The burst starts at the first face it enters before a wall.
 A charge starting inside one target can still strike another farther

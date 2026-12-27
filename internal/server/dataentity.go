@@ -2110,6 +2110,14 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if usesProjectileFlight(name) {
 		known["Item"], known["item"] = true, true
 		known["Owner"], known["LeftOwner"], known["HasBeenShot"] = true, true, true
+		if shaftType(e.Type) {
+			// A raw command value would shadow the saved byte or
+			// double, and could hide a trident's next impact.
+			known["PierceLevel"], known["damage"] = true, true
+			if name == "trident" {
+				known["DealtDamage"] = true
+			}
+		}
 		if name == "wither_skull" {
 			known["dangerous"] = true
 		}
