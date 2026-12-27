@@ -577,14 +577,12 @@ func (sess *Session) setMenuStack(slot int, it ItemStack) {
 		}
 		if w.furnace != nil {
 			w.dim.furnaces.mu.Lock()
-			w.furnace.slots[slot] = it
-			if slot == furnaceInput {
-				// Writing the input slot is what makes the real server
-				// recompute the cook total: a player dropping an item in
-				// is one of the three ways it happens.
-				w.furnace.refreshCookTotal()
-			}
+			old := w.furnace.slots[slot]
+			w.furnace.writeSlot(slot, it)
 			w.dim.furnaces.mu.Unlock()
+			if !menuRemoteStackEqual(old, it) {
+				sess.server.queueMenuBlockSlot(w.dim, w.pos, slot, old, sess)
+			}
 			sess.server.rsContainerChanged(w.dim, w.pos)
 			return
 		}

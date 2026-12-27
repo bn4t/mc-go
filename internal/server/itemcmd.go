@@ -1740,10 +1740,7 @@ func (s *Server) assignItemBlock(d *dimension, pos world.Pos, id int32, st ItemS
 		f := s.furnaceAt(d, pos)
 		d.furnaces.mu.Lock()
 		old = f.slots[id]
-		f.slots[id] = st
-		if id == furnaceInput {
-			f.refreshCookTotal()
-		}
+		f.writeSlot(int(id), st)
 		d.furnaces.mu.Unlock()
 	case isHopperBlock(blk):
 		h := s.hopperAt(d, pos)

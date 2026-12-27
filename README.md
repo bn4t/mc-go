@@ -671,6 +671,10 @@ rounding down. Custom fuel tags are outside this comparison.
 An open furnace sends only changed slots and timers as cooking advances.
 Each player gets an independent sequence of slot revisions, including when
 joining a smelt in progress.
+Adding more of the same input preserves cooking progress. Replacing it with
+a different item or changing its components starts a new batch. A hopper
+can insert an empty bucket from the side. A hopper below takes the result
+first, then an empty or water-filled bucket if it has room.
 With no ingredients, the player grid and furnace show a ghost for each
 unlocked display. An empty crafting table previews crafting displays only.
 The furnace output test checks XP, the smelting unlock and the crafted

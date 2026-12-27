@@ -343,31 +343,44 @@ func (s *Server) sendFurnaceProperties(sess *Session, w *openWindow, initial boo
 	}
 }
 
-// refreshCookTotal recomputes the cook total from what is in the input
-// slot. The real server does this when the input slot is *written* -
-// through a menu click, a hopper, or a command - and not at any other
-// time, which is what makes the field look sticky:
-//
-//   - a furnace given an item with no recipe for its own recipe type
-//     reads 200, the real server's own fallback for a recipe it cannot
-//     find, and so does one whose input has just been emptied: measured
-//     with a furnace holding stone, then beef, then coal, and finally
-//     emptied by a command, each writing the input slot;
-//   - a furnace that smelts its own input down to nothing keeps the
-//     recipe's time instead: a smoker given two beef, cooked through
-//     while still burning, reads 100 and not 200, because the smelting
-//     path shrinks the stack in place rather than writing the slot;
-//   - a furnace whose input a *hopper* fills reads 200 for beef even
-//     though nothing has ticked yet: the insert is a slot write, and
-//     this is the path the hopper test measures;
-//   - a world load does not recompute it: a furnace saved with 0 and an
-//     input that has a recipe still reads 0 when the world comes back.
-//
-// The time itself is the recipe's, which for the furnace family is the
-// recipe type's own default, since the data pack leaves cookingtime
-// unset: 200 for smelting, 100 for blasting and smoking. An item the
-// recipe type has no recipe for reads 200 whatever the block is - a
-// smoker holding stone reads 200 and not its own 100.
+// Automation inserts through the top into the input. The side slot
+// accepts fuel and one empty bucket. A second bucket is refused.
+func (s *Server) insertFurnaceStack(d *dimension, pos world.Pos, above bool, moving *ItemStack) bool {
+	f := s.furnaceAt(d, pos)
+	slot := furnaceInput
+	if !above {
+		slot = furnaceFuel
+	}
+	d.furnaces.mu.Lock()
+	old := f.slots[slot]
+	next := old
+	allowed := above || isFuelItem(moving.ID) || (old.Empty() && itemNamed(*moving, "bucket"))
+	changed := allowed && insertStack(&next, moving)
+	if changed {
+		f.writeSlot(slot, next)
+	}
+	d.furnaces.mu.Unlock()
+	if changed {
+		s.queueMenuBlockSlot(d, pos, slot, old, nil)
+	}
+	return changed
+}
+
+// An external input write starts a new batch unless both stacks
+// contain the same item and components. Counts can change without
+// disturbing a saved duration. An explicit empty write always resets
+// both fields. Cooking and NBT loads update the slots directly.
+func (f *furnaceData) writeSlot(slot int, it ItemStack) {
+	old := f.slots[slot]
+	f.slots[slot] = it
+	if slot == furnaceInput && !old.Stackable(it) {
+		f.cook = 0
+		f.refreshCookTotal()
+	}
+}
+
+// A new input uses the recipe's duration. Empty or unrecognized
+// inputs fall back to 200 even in smokers and blast furnaces.
 func (f *furnaceData) refreshCookTotal() {
 	f.cookTotal = furnaceNoRecipeTicks
 	input := f.slots[furnaceInput]

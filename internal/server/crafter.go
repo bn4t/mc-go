@@ -490,23 +490,7 @@ func (s *Server) crafterAddStack(d *dimension, target, from world.Pos, moving *I
 		slotsInsert(chest.slots[:], moving)
 		return true
 	case isFurnaceBlock(blk):
-		f := s.furnaceAt(d, target)
-		d.furnaces.mu.Lock()
-		defer d.furnaces.mu.Unlock()
-		// Same sided rules the hopper path uses: input from above,
-		// fuel slot otherwise — and only fuel.
-		slot := furnaceInput
-		if from.Y <= target.Y {
-			slot = furnaceFuel
-			if !isFuelItem(moving.ID) {
-				return true
-			}
-		}
-		before := moving.Count
-		insertStack(&f.slots[slot], moving)
-		if moving.Count != before && slot == furnaceInput {
-			f.refreshCookTotal()
-		}
+		s.insertFurnaceStack(d, target, from.Y > target.Y, moving)
 		return true
 	default:
 		c := s.containerAt(d, target)

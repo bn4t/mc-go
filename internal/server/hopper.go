@@ -495,7 +495,7 @@ func (s *Server) hopperPush(d *dimension, pos, target world.Pos, h *hopperData) 
 		one := h.slots[i]
 		one.Count = 1
 		if !s.hopperInsert(d, target, pos, one) {
-			return false
+			continue
 		}
 		removeOne(&h.slots[i])
 		return true
@@ -513,7 +513,7 @@ func (s *Server) hopperPull(d *dimension, pos world.Pos, h *hopperData) bool {
 	// refusing its items later would already have consumed latent loot.
 	full := true
 	for _, item := range h.slots {
-		if item.Empty() || item.Count < maxStackOfID(item.ID) {
+		if item.Empty() || item.Count < item.stackLimit() {
 			full = false
 			break
 		}
@@ -555,28 +555,7 @@ func (s *Server) hopperInsert(d *dimension, target, from world.Pos, one ItemStac
 		moving := one
 		return slotsInsert(chest.slots[:], &moving)
 	case isFurnaceBlock(blk):
-		f := s.furnaceAt(d, target)
-		d.furnaces.mu.Lock()
-		defer d.furnaces.mu.Unlock()
-		// A hopper above a furnace fills its input slot with anything at
-		// all, coal included; a hopper beside or below it may only fill
-		// the fuel slot, and only with fuel. Both are the real server's
-		// own sided rules - its slot 2 is never filled by a hopper.
-		slot := furnaceInput
-		if from.Y <= target.Y {
-			slot = furnaceFuel
-			if !isFuelItem(one.ID) {
-				return false
-			}
-		}
-		moving := one
-		inserted := insertStack(&f.slots[slot], &moving)
-		if inserted && slot == furnaceInput {
-			// A hopper filling the input is a slot write like any other,
-			// and the real server recomputes the cook total from it.
-			f.refreshCookTotal()
-		}
-		return inserted
+		return s.insertFurnaceStack(d, target, from.Y > target.Y, &one)
 	default:
 		c := s.containerAt(d, target)
 		if c == nil {
@@ -619,15 +598,7 @@ func (s *Server) hopperTakeOne(d *dimension, pos world.Pos, accept func(ItemStac
 		s.unpackBlockContainerLoot(d, pos, chest.slots[:], &chest.lootTable, &chest.lootSeed, nil)
 		return slotsTakeOne(chest.slots[:], accept)
 	case isFurnaceBlock(blk):
-		f := d.furnaces.furnaces[pos]
-		if f == nil {
-			return false
-		}
-		d.furnaces.mu.Lock()
-		defer d.furnaces.mu.Unlock()
-		// Only the result leaves a furnace, whatever side the hopper is
-		// on: the input and the fuel are the furnace's own business.
-		return slotsTakeOne(f.slots[furnaceOutput:furnaceOutput+1], accept)
+		return s.pullFurnaceItem(d, pos, accept)
 	default:
 		c := d.containers.containers[pos]
 		if c == nil {
@@ -638,6 +609,31 @@ func (s *Server) hopperTakeOne(d *dimension, pos world.Pos, accept func(ItemStac
 		s.unpackBlockContainerLoot(d, pos, c.slots, &c.lootTable, &c.lootSeed, nil)
 		return slotsTakeOne(c.slots, accept)
 	}
+}
+
+// Try the output first. If the destination refuses it, a returned
+// bucket can still leave through the bottom face on this transfer.
+func (s *Server) pullFurnaceItem(d *dimension, pos world.Pos, accept func(ItemStack) bool) bool {
+	d.furnaces.mu.Lock()
+	if f := d.furnaces.furnaces[pos]; f != nil {
+		for _, slot := range [...]int{furnaceOutput, furnaceFuel} {
+			old := f.slots[slot]
+			if old.Empty() {
+				continue
+			}
+			if slot == furnaceFuel && !itemNamed(old, "bucket") && !itemNamed(old, "water_bucket") {
+				continue
+			}
+			if accept(old) {
+				removeOne(&f.slots[slot])
+				d.furnaces.mu.Unlock()
+				s.queueMenuBlockSlot(d, pos, slot, old, nil)
+				return true
+			}
+		}
+	}
+	d.furnaces.mu.Unlock()
+	return false
 }
 
 // slotsTakeOne finds the first stack a hopper may take out of slots and
@@ -704,10 +700,10 @@ func insertStack(dst *ItemStack, moving *ItemStack) bool {
 		*moving = ItemStack{}
 		return true
 	}
-	if !dst.Stackable(*moving) || dst.Count >= maxStackOfID(dst.ID) {
+	if !dst.Stackable(*moving) || dst.Count >= dst.stackLimit() {
 		return false
 	}
-	room := maxStackOfID(dst.ID) - dst.Count
+	room := dst.stackLimit() - dst.Count
 	move := moving.Count
 	if move > room {
 		move = room

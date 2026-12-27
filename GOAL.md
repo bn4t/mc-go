@@ -579,6 +579,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       each variant, including 280 fuels and the faster blocks' rounding.
       `TestFurnaceTickWireParity` and `TestFurnaceTickViewersParity` compare
       active menu revisions, timer deltas, late opens and reopens.
+      `TestFurnaceTimerWriteParity`, `TestFurnaceHopperSidesParity`,
+      `TestFurnaceHopperOptionsParity` and `TestFurnaceCrafterFeedParity`
+      cover input identity, hopper choices, bucket returns and crafter feeds.
       The furnace
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
@@ -37968,3 +37971,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFurnaceTickWireParity` compares six opens, six quiet frames and 42 active steps. `TestFurnaceTickViewersParity` adds eight shared-menu observations, including an empty bucket filling with water, a late open and a reopen. `TestFurnaceViewerDeltas` covers wraparound and silent repeat flushes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Paired protocol 776 captures and block entity reads. Click predictions, automated transfers and unloaded containers need separate coverage.
+
+## Slice — furnace input identity, hopper choices and crafter feeds (2026-12-27)
+
+- **Measured** A saved 13 of 42 tick timer survived a count change, even with custom components. New ingredients and empty input writes cleared progress. Of 144 paired hopper observations, 44 differed. Vanilla tried later hopper slots, stopped at component stack limits, accepted one empty bucket from the side and allowed a bucket or water bucket to leave from below if the result could not transfer. A powered crafter inserted planks on tick four and could ignite a furnace on that tick.
+- **Implemented** Share input identity checks across commands, clicks and automated insertion. Keep count-only writes on the same batch. Route hopper and crafter insertion through the same sided checks, publish slot changes to viewers, and try the output before a bucket on extraction. Honor stack limits in hopper fullness and merging, and keep searching when the first source is refused.
+- **Pinned** `TestFurnaceTimerWriteParity` compares 60 command snapshots. `TestFurnaceHopperSidesParity` and `TestFurnaceHopperOptionsParity` compare 48 setups before movement, after one tick and at the next transfer. `TestFurnaceCrafterFeedParity` checks 40 snapshots from ten powered crafters. Unit tests cover distinct input components, empty writes and queued changes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Wire queries and single-step clock observations. Fixtures place the furnace first. Other ticking orders, long hopper chains and item drops outside the observed containers remain separate.
