@@ -1337,6 +1337,12 @@ Play admission initializes the player entity's body pitch, body yaw and head
 yaw from its session pose. For a restored player, owner Sync Position carries
 the saved float angles. Existing and later observers receive the packed angles
 in Add Entity.
+
+The spawn encoder selects movement state with the canonical entity type.
+Only the transmitted type and type-specific data use the viewer's registry.
+A player without an active tracker uses live coordinates. Pairing a new
+viewer at that position leaves the shared movement baseline intact.
+
 For a supported takeoff, the player body records the effective jump impulse.
 Sprint adds a horizontal impulse and Jump Boost increases the vertical
 velocity. Accepted jumps record the jump statistic and charge Survival and

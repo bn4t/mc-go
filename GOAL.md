@@ -39673,3 +39673,26 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   skipped none, with zero and three moves outstanding. Process use
   averaged 0.93, 1.16 and 1.53 cores including clients. These are
   individual runs on a shared host.
+
+## Slice — Live player poses independent of the receiver registry (2026-12-27)
+
+- **Measured** — The measured spawn fixtures, frozen player and
+  living motion comparisons keep the receiver's registry separate
+  from the shared movement baseline. TestPlayerSpawnCanonicalPosition
+  reproduced a mismatch in the 775 projection. Using wire type 155
+  for classification applied a stale non-player position to a player
+  without an active body tracker. The 776 cases already passed.
+- **Implemented** — Project type and falling-block state as wire
+  scalars. Resolve position, rotation and velocity on the canonical
+  body. Pair at live coordinates without copying a Java player or
+  latching its next movement baseline. Preserve initial pairing on
+  the real entity, unusual detached bindings, passenger order and
+  out-of-range removals.
+- **Pinned** — TestPlayerSpawnCanonicalPosition checks bound, riding,
+  detached and unbound poses on both profiles. TestLivePlayerPairingPose
+  verifies initial and established live spawns leave the shared movement
+  pending. All 32 focused cases passed.
+  BenchmarkLivePlayerPairing used 8,752 B and 14 allocations per
+  operation in both builds (three alternating 50,000-operation runs
+  on one CPU). Timings overlapped at 11.0–18.5 and 9.9–29.3 µs with
+  19–38% CPU steal. These samples establish no throughput gain.

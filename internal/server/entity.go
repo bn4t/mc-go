@@ -2087,11 +2087,16 @@ func (m *Manager) Count() int {
 // type, position, LpVec3 velocity, rotation, head yaw, data. Field
 // order and types follow the 776 protocol docs.
 func encodeSpawn(e *Entity) []byte {
+	return encodeSpawnAt(e, e.Type, e.Data, e.X, e.Y, e.Z)
+}
+
+// Only the type and data fields are in the target wire domain. Pose,
+// velocity and rotation depend on the canonical entity and its tracker.
+func encodeSpawnAt(e *Entity, typeID, data int32, x, y, z float64) []byte {
 	var b protocol.Buffer
 	b.VarInt(e.ID)
 	b.UUID(e.UUID)
-	b.VarInt(e.Type)
-	x, y, z := e.X, e.Y, e.Z
+	b.VarInt(typeID)
 	// LpVec3 carries the actual velocity. The old 1/8000 shorts
 	// lose small launches and wrap fast ones.
 	vx, vy, vz := e.MotionX, e.MotionY, e.MotionZ
@@ -2124,7 +2129,7 @@ func encodeSpawn(e *Entity) []byte {
 	b.Byte(xRot)
 	b.Byte(yRot)
 	b.Byte(head)
-	b.VarInt(e.Data)
+	b.VarInt(data)
 	return b.Bytes()
 }
 
@@ -2414,6 +2419,12 @@ func (s *Server) flushVehicleMetadata(e *Entity) {
 // tracked-entity pairing step. Vanilla's addPairing collects the whole
 // stream into one ClientboundBundlePacket — bundle_delimiter bookends.
 func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
+	return s.sendPairingAt(sess, e, e.X, e.Y, e.Z, true)
+}
+
+// A live player preview may supply a position without advancing the
+// shared tracker or latching the next movement origin on the body.
+func (s *Server) sendPairingAt(sess *Session, e *Entity, x, y, z float64, latch bool) error {
 	profile, err := sess.javaProfile()
 	if err != nil {
 		sess.closeQueue()
@@ -2425,7 +2436,7 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 			s.resolveProjectileOwner(e)
 		}
 	}
-	spawn, err := profile.encodeSpawn(e)
+	spawn, err := profile.encodeSpawnAt(e, x, y, z)
 	if err != nil {
 		sess.closeQueue()
 		return err
@@ -2437,7 +2448,7 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 	if err := sess.write(sess.ids().PlaySpawnEntity, spawn); err != nil && first == nil {
 		first = err
 	}
-	if !e.syncInit {
+	if latch && !e.syncInit {
 		// Pairing latches the send baseline (ServerEntity.broadcast):
 		// position packets for unticked entities measure from the
 		// spawned spot, not wherever the entity happens to sit when a

@@ -31,7 +31,7 @@ func (s *Server) refreshIndexedPairs(sess *Session, body *Entity) bool {
 	var previous [32]int32
 	peers, ids := s.sessions.trackingNeighbors(sess, x, z, span, body.ID, localPeers[:0], previous[:0])
 	cx, cz := chunkCenterAt(x, z)
-	var target *Entity
+	livePose := x != body.X || y != body.Y || z != body.Z
 	for _, peer := range peers {
 		viewer := peer.q
 		vx, vz := chunkCenterAt(peer.pos[0], peer.pos[2])
@@ -42,15 +42,11 @@ func (s *Server) refreshIndexedPairs(sess *Session, body *Entity) bool {
 			continue
 		}
 		if !peer.seesMover {
-			if target == nil {
-				target = body
-				if x != body.X || y != body.Y || z != body.Z {
-					live := *body
-					live.X, live.Y, live.Z = x, y, z
-					target = &live
-				}
+			if livePose {
+				s.pairLivePlayer(viewer, body, x, y, z)
+			} else {
+				s.pairEnt(viewer, body)
 			}
-			s.pairEnt(viewer, target)
 		}
 	}
 
@@ -86,9 +82,7 @@ func (s *Server) refreshIndexedPairs(sess *Session, body *Entity) bool {
 			continue
 		}
 		if !peer.seenByMover {
-			live := *e
-			live.X, live.Y, live.Z = px, py, pz
-			s.pairEnt(sess, &live)
+			s.pairLivePlayer(sess, e, px, py, pz)
 		}
 	}
 	for _, e := range objects {
@@ -122,7 +116,22 @@ func (sess *Session) canRefreshPair(id int32, x, z float64) bool {
 	return old[[2]int{cx, cz}] || sess.tracksEntity(id)
 }
 
-// Only a new pairing needs a detached player body for sendEntityTo.
+// Java player pairing reads metadata, equipment and attributes without
+// changing the body. Pass only the live pose to the spawn encoder. An
+// unusual binding that could run a different pairing path still uses a
+// detached copy, so it cannot resolve an owner or change a boss bar on
+// the registered body.
+func (s *Server) pairLivePlayer(viewer *Session, body *Entity, x, y, z float64) {
+	if body.Type == EntityTypePlayer && body.javaPlayer != nil && !body.HasProjOwner && body.Item.ID == 0 && body.witherBar == nil {
+		viewer.setTracked(body.ID, true)
+		_ = s.sendPairingAt(viewer, body, x, y, z, false)
+		return
+	}
+	live := *body
+	live.X, live.Y, live.Z = x, y, z
+	s.pairEnt(viewer, &live)
+}
+
 // Reading the live pose must never consume the shared tracker baseline.
 func (s *Server) evalLivePair(viewer *Session, body *Entity, x, y, z float64) {
 	tracked := viewer.tracksEntity(body.ID)
@@ -133,8 +142,6 @@ func (s *Server) evalLivePair(viewer *Session, body *Entity, x, y, z float64) {
 		return
 	}
 	if !tracked {
-		live := *body
-		live.X, live.Y, live.Z = x, y, z
-		s.pairEnt(viewer, &live)
+		s.pairLivePlayer(viewer, body, x, y, z)
 	}
 }

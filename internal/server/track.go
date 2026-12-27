@@ -585,21 +585,15 @@ func (s *Server) retrackSession(sess *Session) {
 		return true
 	})
 	for _, e := range ents {
-		ec := e
-		if os, ok := livePos[e.ID]; ok {
-			x, y, z, _, _, _ := os.Pos()
-			ec = &Entity{}
-			*ec = *e
-			ec.X, ec.Y, ec.Z = x, y, z
-		}
 		// New columns can arrive between a frozen teleport and this
 		// tracker pass. They become eligible on accepted movement.
-		if old := sess.beforeTeleportColumns; old != nil {
-			cx, cz := chunkCenterAt(ec.X, ec.Z)
-			if !old[[2]int{cx, cz}] && !sess.tracksEntity(ec.ID) {
-				continue
+		if os, ok := livePos[e.ID]; ok {
+			x, y, z, _, _, _ := os.Pos()
+			if sess.canRefreshPair(e.ID, x, z) {
+				s.evalLivePair(sess, e, x, y, z)
 			}
+		} else if sess.canRefreshPair(e.ID, e.X, e.Z) {
+			s.evalPair(sess, e)
 		}
-		s.evalPair(sess, ec)
 	}
 }

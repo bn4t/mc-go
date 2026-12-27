@@ -26,26 +26,29 @@ func canonicalEntityKey(entityType int32) (string, error) {
 	return domain.names[entityType], nil
 }
 
-// encodeSpawn projects the detached pairing values. Entity.Type and Data stay
+// encodeSpawn projects the two wire values. Entity.Type and Data stay
 // untouched; Data is a legacy 776 block-state scalar only for falling blocks.
 func (p *javaProfile) encodeSpawn(entity *Entity) ([]byte, error) {
+	return p.encodeSpawnAt(entity, entity.X, entity.Y, entity.Z)
+}
+
+func (p *javaProfile) encodeSpawnAt(entity *Entity, x, y, z float64) ([]byte, error) {
 	typeID, err := p.projectBuiltinRegistryID("minecraft:entity_type", entity.Type)
 	if err != nil {
 		return nil, err
 	}
-	copy := *entity
-	copy.Type = typeID
+	data := entity.Data
 	name, err := canonicalEntityKey(entity.Type)
 	if err != nil {
 		return nil, err
 	}
 	if name == "minecraft:falling_block" {
-		copy.Data, err = p.projectBlockState776(entity.Data)
+		data, err = p.projectBlockState776(entity.Data)
 		if err != nil {
 			return nil, err
 		}
 	}
-	return encodeSpawn(&copy), nil
+	return encodeSpawnAt(entity, typeID, data, x, y, z), nil
 }
 
 func (p *javaProfile) projectBlockState776(wire int32) (int32, error) {
