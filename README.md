@@ -1820,7 +1820,11 @@ are supported. Tab selection uses the loaded definitions, including hidden
 roots, custom namespaces and built-in overrides. A known child or displayless
 definition clears the selection. Unknown IDs and closing the screen leave it
 unchanged. Icon counts and reward XP follow measured native JSON integer
-coercion, including fractions and overflow wrapping. Custom tick criteria support
+coercion, including fractions and overflow wrapping. Location triggers observe the live
+biome even after a biome edit. Plain biome lists share one lookup per
+player check. Additional conditions and biome tags use the player predicate
+evaluator. Placement and item-on-block triggers select listeners by block
+from the active definitions. Custom tick criteria support
 measured player mode/level, flags, NBT, equipment, location/biome and boolean
 conditions, plus advancement completion and individual criterion requirements.
 The player `input` predicate reads forward, backward, left, right, jump,

@@ -34,7 +34,7 @@ type advMeta struct {
 	experience int32  // rewards.experience, paid only on completion transition
 	kills      []killCond
 	deaths     []killCond    // entity_killed_player — conditions apply to the killer
-	locs       []locCond     // location — only biome checks are modeled
+	locs       []locCond     // location — checks run once per 20 player ticks
 	hurts      []hurtCond    // player_hurt_entity — a player dealt damage
 	ehurts     []ehurtCond   // entity_hurt_player — a player took damage
 	inv        []invCond     // inventory_changed — an item reached inventory
@@ -86,14 +86,9 @@ type advMeta struct {
 	spears     []spearCond     // spear_mobs — a jab's distinct-stabbed count
 }
 
-// locCond is a location trigger criterion reduced to its biome check:
-// the flat world is the_void throughout, so biomes is the only condition
-// mc-go can satisfy. Anything else (structures, stepping_on, dimension,
-// equipment on the player predicate) leaves the criterion locked.
 type locCond struct {
 	crit       string
-	biomes     map[string]bool
-	impossible bool
+	conditions any
 }
 
 // killCond is one criterion's player_killed_entity condition reduced to
@@ -394,7 +389,7 @@ func parseGameAdvs(definitions map[string]map[string]any) map[string]*advMeta {
 				case "minecraft:spear_mobs":
 					m.spears = append(m.spears, parseSpearCond(cname, cm["conditions"]))
 				case "minecraft:location":
-					m.locs = append(m.locs, parseLocCond(cname, cm["conditions"]))
+					m.locs = append(m.locs, locCond{cname, cm["conditions"]})
 				case "minecraft:hero_of_the_village":
 					m.heros = append(m.heros, parseSleepCond(cname, cm["conditions"]))
 				case "minecraft:raid_omen":
@@ -619,95 +614,6 @@ func (s *Server) firePlayerKilledEntityDamage(sess *Session, victimType string, 
 				continue
 			}
 			sess.grantGameCriterion(meta, kc.crit)
-		}
-	}
-}
-
-// parseLocCond reduces a location criterion to its biome set.
-// conditions.player lists entity_properties predicates on `this`; only
-// predicate.location.biomes is interpreted.
-func parseLocCond(cname string, conds any) locCond {
-	lc := locCond{crit: cname, biomes: map[string]bool{}}
-	cm, ok := conds.(map[string]any)
-	if !ok {
-		lc.impossible = true
-		return lc
-	}
-	ents, _ := cm["player"].([]any)
-	for _, ev := range ents {
-		em, _ := ev.(map[string]any)
-		if c, _ := em["condition"].(string); c != "minecraft:entity_properties" {
-			lc.impossible = true
-			continue
-		}
-		if e, _ := em["entity"].(string); e != "" && e != "this" {
-			lc.impossible = true
-			continue
-		}
-		pred, _ := em["predicate"].(map[string]any)
-		for k, v := range pred {
-			if k != "minecraft:location" {
-				lc.impossible = true
-				continue
-			}
-			loc, _ := v.(map[string]any)
-			for lk, lv := range loc {
-				switch lk {
-				case "biomes":
-					switch bv := lv.(type) {
-					case string:
-						lc.biomes[strings.TrimPrefix(bv, "minecraft:")] = true
-					case []any:
-						for _, sv := range bv {
-							if bs, ok := sv.(string); ok {
-								lc.biomes[strings.TrimPrefix(bs, "minecraft:")] = true
-							}
-						}
-					default:
-						lc.impossible = true
-					}
-				default:
-					lc.impossible = true
-				}
-			}
-		}
-	}
-	if len(lc.biomes) == 0 {
-		lc.impossible = true
-	}
-	return lc
-}
-
-// dimBiome is the single biome a flat dimension reports everywhere —
-// mc-go's generated terrain is flat per dimension, so a location check
-// reduces to the dimension's fixed biome.
-func dimBiome(dimName string) string {
-	switch dimName {
-	case "minecraft:overworld":
-		return "the_void"
-	case "minecraft:the_nether":
-		return "nether_wastes"
-	case "minecraft:the_end":
-		return "the_end"
-	}
-	return ""
-}
-
-// fireLocation runs the location trigger, which vanilla ticks per
-// player every 20 ticks (ServerPlayer tickCount % 20). Each flat
-// dimension reports its single biome; criteria asking for anything
-// else stay locked.
-func (s *Server) fireLocation(sess *Session) {
-	biome := dimBiome(sess.dimName())
-	if biome == "" {
-		return
-	}
-	for _, meta := range s.gameAdvTable() {
-		for _, lc := range meta.locs {
-			if lc.impossible || !lc.biomes[biome] {
-				continue
-			}
-			sess.grantGameCriterion(meta, lc.crit)
 		}
 	}
 }
@@ -1039,13 +945,8 @@ func parsePlacedCond(cname string, conds any) placedCond {
 
 // firePlacedBlock grants placed_block criteria for one placed block.
 func (s *Server) firePlacedBlock(sess *Session, blockName string) {
-	for _, meta := range s.gameAdvTable() {
-		for _, pc := range meta.placed {
-			if pc.impossible || pc.block != blockName {
-				continue
-			}
-			sess.grantGameCriterion(meta, pc.crit)
-		}
+	for _, c := range s.advEvents().place[blockName] {
+		sess.grantGameCriterion(c.meta, c.crit)
 	}
 }
 
@@ -1175,12 +1076,9 @@ func addUsedOnBlocks(dst map[string]bool, v any) {
 // successful use-on-block interaction: the clicked block's name and
 // the used item's name must each satisfy their sets.
 func (s *Server) fireItemUsedOnBlock(sess *Session, blockName, itemName string) {
-	for _, meta := range s.gameAdvTable() {
-		for _, uc := range meta.usedOn {
-			if uc.impossible || !uc.blocks[blockName] || !uc.toolItems[itemName] {
-				continue
-			}
-			sess.grantGameCriterion(meta, uc.crit)
+	for _, c := range s.advEvents().use[blockName] {
+		if c.tools[itemName] {
+			sess.grantGameCriterion(c.meta, c.crit)
 		}
 	}
 }

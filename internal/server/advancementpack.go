@@ -20,6 +20,7 @@ type advancementRegistry struct {
 	attached    map[string]bool
 	tickers     map[string]map[string]advancementPlayerPredicate
 	enterBlocks map[string]bool
+	events      *advancementEvents
 }
 
 func (s *Server) gameAdvTable() map[string]*advMeta {
@@ -128,6 +129,7 @@ func (s *Server) loadAdvancementPacks() {
 	finishAdvancementDisplayWires(reg)
 	prepareAdvancementTickPredicates(reg)
 	reg.enterBlocks = indexGameEnterBlocks(reg.entries)
+	reg.events = indexAdvancementEvents(reg.entries)
 
 	s.advancementPack = reg
 }
@@ -165,7 +167,8 @@ func validPackAdvancement(raw map[string]any) bool {
 		if !ok || !packAdvancementTriggers[normalizeID(trigger)] {
 			return false
 		}
-		if normalizeID(trigger) == "minecraft:tick" {
+		switch normalizeID(trigger) {
+		case "minecraft:tick", "minecraft:location":
 			if _, err := compileAdvancementTickPredicate(criterion["conditions"]); err != nil {
 				return false
 			}

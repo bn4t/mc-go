@@ -1618,7 +1618,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   queries are covered in the seven grid comparisons. With default inputs,
   full menu snapshots cover 1,103 displays per grid and 116 cooking
   displays in the furnace. Both grids reject all 32 unchanged colors.
-- [~] Advancements (`TestPackAdvancementTabSelectionParity` checks private
+- [~] Advancements (`TestLocationTriggerBiomeParity` checks live location
+  conditions, biome edits, conjunction, revocation and re-award through
+  custom rewards during freeze. `TestPackAdvancementTabSelectionParity` checks private
   selection and clearing for startup pack roots, children, missing parents,
   overrides and unknown IDs across screen closes. Recipe advancements: recipe_unlocked,
   inventory_changed, enter_block and the tick trigger all grant, the
@@ -39247,3 +39249,25 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   Keep the neutral avatar and official placement comparisons.
   BenchmarkPlacementCrowdedWorld exercises a clear cell among 1,000 bodies
   and reported zero heap allocations per check on Linux/amd64 Go 1.27.3.
+
+## Slice — Resolve live location criteria and index frequent advancement checks (2026-12-27)
+
+- **Measured** — TestLocationTriggerBiomeParity on vanilla 26.2
+  (Temurin 25.0.5+8, SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a)
+  checks seven reward functions over four phases during freeze. Vanilla
+  met all 28 expectations. The prior server met 10. It ignored edits,
+  merged conjunctive conditions and missed unconditional triggers and
+  direct player predicates. Both negative controls also receive a
+  command grant to prove their definitions and functions loaded.
+- **Implemented** — Index literal biome, placement and item-on-block
+  listeners after applying pack overrides. Sample the current zoomed
+  biome at the player's feet. Compile other location conditions with
+  the existing player predicate evaluator. Check active listeners before
+  granting rewards. Skip completed criteria until revocation.
+- **Pinned** — Recheck all 28 expectations and both command grants.
+  TestAdvancementLocationIndex covers negative coordinates, tags, lists,
+  additional requirements and independent registries.
+  TestAdvancementBlockEventIndex compares every built-in placement and
+  tool combination. TestAdvancementLocationCompletion checks listener
+  retirement. Retain the official placement, compass, reward, travel
+  and tick predicate comparisons. Unmodeled predicates remain incomplete.
