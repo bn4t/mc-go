@@ -111,6 +111,7 @@ type openWindow struct {
 	chestCloseDone               bool
 	chestFirstPos, chestOtherPos world.Pos
 	furnace                      *furnaceData
+	furnaceTimes                 [4]int32
 	craft                        *craftTable
 	hopper                       *hopperData
 	container                    *containerData
@@ -607,7 +608,7 @@ func (sess *Session) setMenuStack(slot int, it ItemStack) {
 		// A selection-only change is invisible to other viewers. Queuing
 		// it could echo another viewer's own click at the next flush.
 		if !menuRemoteStackEqual(old, it) {
-			sess.server.queueMenuBlockSlot(w.dim, pos, local, old, 0, sess)
+			sess.server.queueMenuBlockSlot(w.dim, pos, local, old, sess)
 		}
 		sess.server.rsContainerChanged(w.dim, pos)
 	case slot < container+27:

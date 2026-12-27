@@ -71,7 +71,6 @@ type furnaceBookEdit struct {
 	previous              map[int]ItemStack
 	drops                 []ItemStack
 	preview, blockChanged bool
-	spent, total          int32
 }
 
 func (sess *Session) editFurnaceRecipe(w *openWindow, recipe data.Recipe, all bool) (furnaceBookEdit, bool) {
@@ -93,7 +92,7 @@ func (sess *Session) editFurnaceRecipe(w *openWindow, recipe data.Recipe, all bo
 	if !ok {
 		return furnaceBookEdit{}, false
 	}
-	edit := furnaceBookEdit{previous: make(map[int]ItemStack), preview: count == 0, spent: f.cook, total: f.cookTotal}
+	edit := furnaceBookEdit{previous: make(map[int]ItemStack), preview: count == 0}
 	before := f.slots
 	old := sess.inv
 	for _, slot := range []int{furnaceInput, furnaceOutput} {
@@ -156,14 +155,6 @@ func (s *Server) placeFurnaceRecipe(sess *Session, w *openWindow, index int, dis
 			if slot < furnaceSlots || menu == w {
 				pending.remember(slot, old)
 			}
-		}
-		if !pending.hasFurnaceCook {
-			pending.hasFurnaceCook = true
-			pending.furnaceCook = edit.spent
-		}
-		if !pending.hasFurnaceCookTotal {
-			pending.hasFurnaceCookTotal = true
-			pending.furnaceCookTotal = edit.total
 		}
 		return true
 	})

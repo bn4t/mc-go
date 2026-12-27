@@ -287,7 +287,8 @@ func (s *Server) openFurnace(sess *Session, pos world.Pos) {
 	}
 	id := sess.beginContainer(false)
 	sess.windowMu.Lock()
-	sess.initializeWindowLocked(&openWindow{id: id, pos: pos, dim: d, furnace: f, kind: f.kind}, 0)
+	w := &openWindow{id: id, pos: pos, dim: d, furnace: f, kind: f.kind}
+	sess.initializeWindowLocked(w, 0)
 	// Furnaces emit no container_open — no ContainerOpenersCounter.
 	sess.windowMu.Unlock()
 
@@ -297,7 +298,7 @@ func (s *Server) openFurnace(sess *Session, pos world.Pos) {
 	b.Raw(namedMenuTitle(f.title, d.beNames[pos]))
 	_ = sess.write(sess.ids().PlayOpenScreen, b.Bytes())
 	s.sendFurnaceContent(sess)
-	s.sendFurnaceProperties(sess)
+	s.sendFurnaceProperties(sess, w, true)
 }
 
 // sendFurnaceContent syncs the furnace menu.
@@ -320,24 +321,25 @@ func (s *Server) sendFurnaceContent(sess *Session) {
 	_ = sess.write(sess.ids().PlayContainerContent, b.Bytes())
 }
 
-// sendFurnaceProperties syncs the burn/cook indicators.
-func (s *Server) sendFurnaceProperties(sess *Session) {
+// Each viewer gets all four properties on open. Compare the next
+// player frame against that viewer's last values, including any
+// changes from commands or recipe placement while the world is frozen.
+func (s *Server) sendFurnaceProperties(sess *Session, w *openWindow, initial bool) {
 	sess.windowMu.Lock()
-	w := sess.window
-	sess.windowMu.Unlock()
-	if w == nil || w.furnace == nil {
+	if sess.window != w {
+		sess.windowMu.Unlock()
 		return
 	}
 	w.dim.furnaces.mu.Lock()
-	f := w.furnace
-	props := [4]int32{f.burn, f.burnTotal, f.cook, f.cookTotal}
+	props := w.furnace.properties()
 	w.dim.furnaces.mu.Unlock()
+	previous := w.furnaceTimes
+	w.furnaceTimes = props
+	sess.windowMu.Unlock()
 	for i, v := range props {
-		var b protocol.Buffer
-		b.VarInt(w.id)
-		b.Short(int16(i))
-		b.Short(int16(v))
-		_ = sess.write(sess.ids().PlayContainerProperty, b.Bytes())
+		if initial || v != previous[i] {
+			s.sendContainerProperty(sess, w.id, int16(i), v)
+		}
 	}
 }
 
@@ -487,6 +489,7 @@ func (s *Server) furnaceTickStep() {
 func (s *Server) furnaceTick(d *dimension, pos world.Pos, f *furnaceData) {
 	d.furnaces.mu.Lock()
 	before := f.properties()
+	previous := f.slots
 	slotsDirty := f.advanceCooking()
 	props := f.properties()
 	slots := f.slots
@@ -500,34 +503,11 @@ func (s *Server) furnaceTick(d *dimension, pos world.Pos, f *furnaceData) {
 		}
 	}
 	if slotsDirty {
+		for slot, old := range previous {
+			if !menuRemoteStackEqual(old, slots[slot]) {
+				s.queueMenuBlockSlot(d, pos, slot, old, nil)
+			}
+		}
 		s.rsContainerChanged(d, pos)
 	}
-	if !slotsDirty && before == props {
-		return
-	}
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		sess.windowMu.Lock()
-		w := sess.window
-		sess.windowMu.Unlock()
-		if w == nil || w.furnace != f {
-			return true
-		}
-		for i, val := range props {
-			var b protocol.Buffer
-			b.VarInt(w.id)
-			b.Short(int16(i))
-			b.Short(int16(val))
-			_ = sess.write(sess.ids().PlayContainerProperty, b.Bytes())
-		}
-		for i := 0; i < furnaceSlots; i++ {
-			var b protocol.Buffer
-			b.VarInt(w.id)
-			b.VarInt(sess.windowState)
-			b.Short(int16(i))
-			sess.writeSlot(&b, slots[i])
-			_ = sess.write(sess.ids().PlayContainerSlot, b.Bytes())
-		}
-		return true
-	})
 }

@@ -668,6 +668,9 @@ blocks cooking even when the item type matches.
 All 280 fuels in the default 26.2 item set work, including wooden shelves,
 boats and wool carpets. Smokers and blast furnaces halve burn times,
 rounding down. Custom fuel tags are outside this comparison.
+An open furnace sends only changed slots and timers as cooking advances.
+Each player gets an independent sequence of slot revisions, including when
+joining a smelt in progress.
 With no ingredients, the player grid and furnace show a ghost for each
 unlocked display. An empty crafting table previews crafting displays only.
 The furnace output test checks XP, the smelting unlock and the crafted

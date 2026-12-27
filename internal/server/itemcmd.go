@@ -1728,7 +1728,6 @@ func (s *Server) assignItemBlock(d *dimension, pos world.Pos, id int32, st ItemS
 		return componentReply(overstackedItem(st))
 	}
 	var old ItemStack
-	oldCookTotal := int32(0)
 	switch {
 	case isChestBlock(blk):
 		c := s.chestAt(d, pos)
@@ -1741,7 +1740,6 @@ func (s *Server) assignItemBlock(d *dimension, pos world.Pos, id int32, st ItemS
 		f := s.furnaceAt(d, pos)
 		d.furnaces.mu.Lock()
 		old = f.slots[id]
-		oldCookTotal = f.cookTotal
 		f.slots[id] = st
 		if id == furnaceInput {
 			f.refreshCookTotal()
@@ -1765,7 +1763,7 @@ func (s *Server) assignItemBlock(d *dimension, pos world.Pos, id int32, st ItemS
 	if partial {
 		return reply{}
 	}
-	s.queueMenuCommandSlot(d, pos, int(id), old, oldCookTotal)
+	s.queueMenuCommandSlot(d, pos, int(id), old)
 	// BlockEntity.setChanged on the slot write wakes comparators
 	// reading this block's analog level.
 	s.rsContainerChanged(d, pos)

@@ -19,7 +19,7 @@ func (s *Server) unpackBlockContainerLoot(d *dimension, pos world.Pos, slots []I
 	s.unpackLootIntoInBiome(slots, name, savedSeed, biome)
 	for slot, previous := range old {
 		if !menuRemoteStackEqual(previous, slots[slot]) {
-			s.queueMenuCommandSlot(d, pos, slot, previous, 0)
+			s.queueMenuCommandSlot(d, pos, slot, previous)
 		}
 	}
 	if player != nil {

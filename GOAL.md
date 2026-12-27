@@ -577,6 +577,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       cooling, completion, output capacity and container remainders.
       `TestFurnaceFuelRegistryParity` covers all 1,536 non-air items in
       each variant, including 280 fuels and the faster blocks' rounding.
+      `TestFurnaceTickWireParity` and `TestFurnaceTickViewersParity` compare
+      active menu revisions, timer deltas, late opens and reopens.
       The furnace
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
@@ -37958,3 +37960,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFurnaceFuelRegistryParity` compares 4,608 item and station pairs, with independent digests for normal and fast rates. `TestFurnaceFuelSet` checks registry resolution, menu acceptance, representative times and non-fuel controls.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Command setup and typed block entity queries on the wire. This covers default membership and single-item burn behavior. Custom data packs and each route into the fuel slot require separate evidence.
+
+## Slice — live furnace menu updates per viewer (2026-12-26)
+
+- **Measured** In six wire traces vanilla sent all four indicators at open, then no packets on a frozen frame. Each ordinary burning tick changed two indicators. Ignition consumed one slot revision, and a completed batch changed input and result separately before the indicators. The old server disagreed on all 42 active frames. A second viewer who joined after ignition saw the same three sponge completion slots one revision earlier.
+- **Implemented** Compare the four indicators against each open window's last values. Fold changed cooking slots into the existing player-frame updates in menu order, including individual 15-bit revisions. Command and recipe-book edits use the same indicator comparison while simulation is frozen. The saved-world furnace fixture now waits for its initial console time reply. An observed run had read the log before that reply arrived.
+- **Pinned** `TestFurnaceTickWireParity` compares six opens, six quiet frames and 42 active steps. `TestFurnaceTickViewersParity` adds eight shared-menu observations, including an empty bucket filling with water, a late open and a reopen. `TestFurnaceViewerDeltas` covers wraparound and silent repeat flushes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Paired protocol 776 captures and block entity reads. Click predictions, automated transfers and unloaded containers need separate coverage.

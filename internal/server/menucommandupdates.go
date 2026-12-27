@@ -6,10 +6,7 @@ import "mc-go/internal/world"
 // including while world simulation is frozen. Keep the pre-write value so
 // repeated writes in one tick coalesce and a net no-op stays silent.
 type menuCommandUpdates struct {
-	slots                         map[int]ItemStack
-	furnaceCook, furnaceCookTotal int32
-	hasFurnaceCook                bool
-	hasFurnaceCookTotal           bool
+	slots map[int]ItemStack
 }
 
 // Caller holds the window lock. Remember only the value visible
@@ -33,11 +30,11 @@ func menuRemoteStackEqual(a, b ItemStack) bool {
 	return a.Count == b.Count && equipMatch(a, b)
 }
 
-func (s *Server) queueMenuCommandSlot(d *dimension, pos world.Pos, slot int, old ItemStack, cookTotal int32) {
-	s.queueMenuBlockSlot(d, pos, slot, old, cookTotal, nil)
+func (s *Server) queueMenuCommandSlot(d *dimension, pos world.Pos, slot int, old ItemStack) {
+	s.queueMenuBlockSlot(d, pos, slot, old, nil)
 }
 
-func (s *Server) queueMenuBlockSlot(d *dimension, pos world.Pos, slot int, old ItemStack, cookTotal int32, exclude *Session) {
+func (s *Server) queueMenuBlockSlot(d *dimension, pos world.Pos, slot int, old ItemStack, exclude *Session) {
 	s.sessions.Range(func(_, value any) bool {
 		sess := value.(*Session)
 		if sess == exclude {
@@ -52,12 +49,7 @@ func (s *Server) queueMenuBlockSlot(d *dimension, pos world.Pos, slot int, old I
 				return true
 			}
 			slot := mapped
-			pending := w.pendingMenuEdits()
-			pending.remember(slot, old)
-			if w.furnace != nil && !pending.hasFurnaceCookTotal {
-				pending.hasFurnaceCookTotal = true
-				pending.furnaceCookTotal = cookTotal
-			}
+			w.pendingMenuEdits().remember(slot, old)
 		}
 		sess.windowMu.Unlock()
 		return true
@@ -76,6 +68,10 @@ func (s *Server) flushMenuCommandUpdates(sess *Session) {
 		sess.windowMu.Unlock()
 		s.sendContainerMenuSlots(sess, w, s.refreshCrafterPreview(w))
 		return
+	}
+	if w != nil && w.furnace != nil {
+		// Property deltas follow all slot changes, including player slots.
+		defer s.sendFurnaceProperties(sess, w, false)
 	}
 	if w == nil || w.commandUpdates == nil {
 		sess.windowMu.Unlock()
@@ -99,17 +95,6 @@ func (s *Server) flushMenuCommandUpdates(sess *Session) {
 			s.sendContainerMenuSlots(sess, w, changed)
 		} else {
 			s.syncContainerMenuSlots(sess, w, changed)
-		}
-	}
-	if pending.hasFurnaceCook || pending.hasFurnaceCookTotal {
-		w.dim.furnaces.mu.Lock()
-		spent, total := w.furnace.cook, w.furnace.cookTotal
-		w.dim.furnaces.mu.Unlock()
-		if pending.hasFurnaceCook && spent != pending.furnaceCook {
-			s.sendContainerProperty(sess, w.id, 2, spent)
-		}
-		if pending.hasFurnaceCookTotal && total != pending.furnaceCookTotal {
-			s.sendContainerProperty(sess, w.id, 3, total)
 		}
 	}
 }

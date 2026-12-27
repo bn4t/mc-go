@@ -388,11 +388,9 @@ func checkFurnacesRan(t *testing.T, be map[[3]int]map[string]any, who string) {
 // saved world happens to have left off at.
 func sprintVanilla(t *testing.T, say func(string), dir string, n int) {
 	t.Helper()
-	say("time query gametime")
-	before, ok := lastGameTime(vanillaLogTailText(dir))
-	if !ok {
-		t.Fatalf("the real server never reported a game time; log tail:\n%s", vanillaLogTailText(dir))
-	}
+	// Console input and the log writer run asynchronously. Count a new
+	// game time reply even when this world starts with an empty log.
+	before := vanillaGameTime(t, say, dir)
 	say(fmt.Sprintf("tick sprint %d", n))
 	waitVanillaTicks(t, say, dir, int(before)+n)
 }

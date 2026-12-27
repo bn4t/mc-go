@@ -16,8 +16,8 @@ func TestMenuCommandQueueViewersAndOriginalValue(t *testing.T) {
 		s.sessions.Store(i, &Session{window: w})
 	}
 	first := ItemStack{ID: 1, Count: 2}
-	s.queueMenuCommandSlot(d, pos, 0, first, 0)
-	s.queueMenuCommandSlot(d, pos, 0, ItemStack{ID: 1, Count: 3}, 0)
+	s.queueMenuCommandSlot(d, pos, 0, first)
+	s.queueMenuCommandSlot(d, pos, 0, ItemStack{ID: 1, Count: 3})
 	for i, w := range windows {
 		if w == nil {
 			continue
@@ -60,7 +60,7 @@ func TestMenuPassiveSlotRevisions(t *testing.T) {
 	carried := ItemStack{ID: world.ItemIDs["dirt"], Count: 3}
 	s.setCarriedLocked(sess, carried)
 	for _, slot := range []int{13, 7, 2} {
-		s.queueMenuCommandSlot(w.dim, w.pos, slot, ItemStack{}, 0)
+		s.queueMenuCommandSlot(w.dim, w.pos, slot, ItemStack{})
 		if slot != 7 {
 			w.chest.slots[slot] = ItemStack{ID: world.ItemIDs["stone"], Count: int32(slot)}
 		}
