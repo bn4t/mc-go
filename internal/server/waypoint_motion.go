@@ -10,6 +10,7 @@ import (
 // owner maintains both directions of every link. Visits that might
 // send a packet or remake a connection use the general packet path.
 type wpMotionIndex struct {
+	group   *wpMovementGroup
 	peers   []wpMotionPeer
 	slot    map[*Session]int
 	pending []wpPending
@@ -314,29 +315,31 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 	}
 	center := a.centerChanged || view.cx != a.view.cx || view.cz != a.view.cz || view.radius != a.view.radius || src.chunk != a.source.chunk
 	block := src.blockPos != a.source.blockPos
+	// Consume a proposal only for the exact old and accepted poses.
+	// In particular a correction, center change or clipped movement
+	// must walk the general row. Recheck candidates at commit time.
+	var planned *wpMovementRow
+	n := len(a.limits)
+	if m.group != nil && m.group.current != nil {
+		row := m.group.current
+		m.group.current = nil
+		if !center && m.centers == 0 && !m.recheck && row.slot == i && row.from == a.source.pos && row.to == src.pos {
+			planned = row
+			n = len(row.peers)
+		}
+	}
 	a.view, a.source = view, src
 	m.pending = m.pending[:0]
-	// A center or column change can make even an unchanged stored
-	// chunk visible. Always evaluate those edges at both ends.
-	for j := range a.limits {
+	for seq := range n {
+		j := seq
+		if planned != nil {
+			j = planned.peers[seq]
+		}
 		if i == j {
 			continue
 		}
-		if !center && (m.centers == 0 || !m.peers[j].centerChanged) {
-			l := &a.limits[j]
-			switch l.kind {
-			case wpOnChunk:
-				continue
-			case wpOnBlock:
-				if !block {
-					continue
-				}
-			case wpInCone:
-				p := &m.peers[j].source.pos
-				if l.contains(p[0]-view.x, p[1]-view.y, p[2]-view.z) {
-					continue
-				}
-			}
+		if !center && (m.centers == 0 || !m.peers[j].centerChanged) && m.stablePair(&a.limits[j], j, src.pos, block) {
+			continue
 		}
 		b := &m.peers[j]
 		other := b.view.session

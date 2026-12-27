@@ -72,13 +72,18 @@ func (q *movementQueue) process(s *Server) {
 		q.finish(group[:used])
 	}()
 	start := time.Now()
-	for _, r := range group[:n] {
+	planned := s.planMovementMarkers(group[:n])
+	for seq, r := range group[:n] {
+		planned = s.selectMovementMarkers(planned, seq)
 		used++
 		s.simulationStepOwned(r.session, func() {
 			if r.session.state.Load() == StatePlay {
 				r.handle(s, r.session, r.packet)
 			}
 		})
+		if planned != nil {
+			planned.group.current = nil
+		}
 		// Yield between complete actions. A slow hook can still exceed the
 		// budget by itself, just as it can on the direct path.
 		if used < n && time.Since(start) >= movementGroupTime {

@@ -2111,8 +2111,9 @@ Useful flags (see `cmd/mc-go/main.go` for all of them):
 - `-server-dir` — directory for vanilla-format admin files and `server-icon.png`.
 - `-simulation-workers` sets the maximum workers for parallel simulation
   phases, including the owner. The default (0) follows Go's `GOMAXPROCS`.
-  Use 1 for serial phases. The locator-bar tick uses this setting. Movement
-  and most world changes still run under a single simulation owner.
+  Use 1 for serial phases. Locator updates, eligible movement group
+  calculations and player attribute refreshes use this setting.
+  Movement commits and most world changes still use one simulation owner.
   See [single-world capacity](ARCHITECTURE.md#single-world-capacity) for
   workload commands and current limits.
 - `-gamemode` — default game mode (survival, creative, adventure,

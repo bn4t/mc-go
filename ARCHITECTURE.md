@@ -1157,6 +1157,16 @@ on the next applicable visit. Generic actions revalidate all inputs
 before reuse. Changed connections, custom ranges, spectators, additional
 transmitters and passenger trees can require the full path.
 
+Ready groups with at least eight requests and 4,096 potential
+request-to-player comparisons can plan marker checks in parallel. Each
+worker reads the current table and writes a separate list of peers to
+revisit. The list always includes earlier readers in the same group.
+The owner compares the proposed position with the accepted pose before
+using a list and rechecks each candidate. Moving across columns, changing
+view centers or running deferred callbacks can require a full row.
+These lists hold at most one index per peer per request in a group.
+Movement commits, hooks and packet order remain under one owner.
+
 The optional movement table stores 32 bytes per ordered pair, or 32 MB
 for 1,000 players, plus row metadata. Its backing arrays can use at most
 one eighth of the Go runtime's soft memory limit. Set `GOMEMLIMIT` for

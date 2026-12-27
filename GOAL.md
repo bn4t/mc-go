@@ -39171,3 +39171,21 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   waiting session. TestMovementGroupConcurrentReaders mixes ordinary
   actions and tick ends with movement. Recheck teleport correction,
   observer updates, late joins, plugin hooks and shutdown.
+
+## Slice — Prepare locator movement candidates on simulation workers (2026-12-27)
+
+- **Measured** — TestWaypointMovementParity, TestWaypointRangeParity
+  and TestJoinWaypointParity against the official 26.2 server (Temurin
+  25.0.5+8, SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a) pin
+  immediate movement, ranges and arrival. In the 1,000-player Go
+  replay the marker visitor accounted for roughly a quarter of sampled CPU.
+- **Implemented** — Use bounded simulation workers to inspect independent
+  candidate rows for queued position packets. Include every earlier
+  reader, validate the committed position and recheck candidates under
+  the owner. A center change, hook, correction or new cohort can make
+  the speculative result unusable. Each packet still commits in order.
+- **Pinned** — TestPlannedMarkerMoves compares 3,072 requests for
+  96 players with the direct path and with one and four workers.
+  Include malformed positions, corrections, chunk transitions, earlier
+  movers and callback invalidation. Recheck the official movement,
+  range, icon, dimension and join cases.
