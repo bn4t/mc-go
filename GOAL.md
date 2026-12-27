@@ -1463,6 +1463,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       bed replacement and both missing halves.
       Bed and charged-anchor blasts check all three dimensions, water
       flow, six spectator controls, knockback and a lethal End use.
+      Anchor charging checks both hands, costs, placement, registration,
+      item-use scores, comparator changes and sculk vibration timing.
       `TestSleepBedParity` uses confirmed player and bed locations and
       measured level ticks for night entry and the daytime rejection.
       Bed entry, time since rest and wake-up match in running and frozen worlds
@@ -38396,3 +38398,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRespawnBlockExplosionParity` runs 31 uses with matched approach coordinates and eight measured steps between attempts, including fourteen water layouts, six spectator controls and the full damage and death sequence. It checks the support and neighboring glass after use. `TestAnchorWaterShield` covers all four sides, all sixteen levels, columns and lava. `TestRespawnBlockExplosionDrops` checks same-dimension destruction, a resistant star, an existing ingot and an undamaged new drop.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The exact sampled cell set and fire locations vary. Dry cases require a positive count and allow only air or fire in destroyed cells. The player vector is measured in the open. Obstruction-dependent damage, rapid repeated swings and custom dimension rules need separate comparisons.
+
+## Slice — respawn anchor fuel, hand dispatch and redstone output (2026-12-27)
+
+- **Measured** On 26.2, a direct glowstone use charged the anchor from either hand. Survival and Adventure spent a block, Creative kept it, and only ordinary placement incremented the item-use score. An available offhand fuel stack could defer main-hand default use. Full anchors followed the normal main-hand registration or explosion path. A fresh Nether registration sent chat, sound and two swings. The same saved point was silent. On the second world step, adjacent comparator output rose to 3, 7, 11 or 15 and a sensor two blocks away recorded frequency 11 at power 12.
+- **Implemented** Process explicit fuel before the default main-hand use. Update comparator neighbors and emit the block-change vibration and charge sound, then correct both predicted cells before debiting the selected hand. Keep a full anchor available for ordinary use and give a newly registered player the measured swings.
+- **Pinned** `TestRespawnAnchorFuelParity` covers 25 actions in two dimensions and four game modes. It verifies installed slots, before and after hand counts, last-item removal, mode and spawn controls, placement versus consumption statistics, packet order and charge states. Four charge transitions check the initial signal, immediate result and steps one through four. `TestRespawnAnchorChargeComparator` checks the comparator input after every increment, the scheduled update and the full-state rejection. The first full blast run observed a separate End victim (entity 24) before the explosion while the creative player took no damage. The rerun of `TestRespawnBlockExplosionParity` checks each victim's damage source and includes only the acting player in the personal death sequence.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are individual uses on clear pads. Item components that alter interactions, rapid held-use timing, automated charging, sound random seeds and simultaneous actors are outside this comparison.

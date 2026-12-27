@@ -2082,6 +2082,9 @@ and End. Water above or flowing into the anchor can protect nearby
 blocks while the explosion still damages and pushes players. Spectator
 clicks leave both types of block intact.
 
+Glowstone in either hand can charge a respawn anchor up to four times.
+Each charge consumes one block outside Creative and raises the comparator
+output to 3, 7, 11 or 15. A full anchor cannot accept more fuel.
 Using a charged Nether respawn anchor sets a personal spawn there. Death
 uses a nearby stand-up position and spends one charge on a successful
 ordinary respawn. A forced point can use an empty anchor and preserves its

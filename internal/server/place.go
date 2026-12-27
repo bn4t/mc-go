@@ -433,9 +433,22 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		useAck()
 		return
 	}
-	if blockUse && s.useRespawnAnchor(sess, d, clicked, cur, mainStack, offStack) {
-		useAck()
-		return
+	// Glowstone may charge from either hand. Restore both predicted
+	// blocks before the inventory update, then acknowledge the sequence.
+	if blockItemUse && bstate(cur) == "respawn_anchor" {
+		held, slot := sess.stackForHand(hand)
+		if !held.Empty() && held.ID == world.ItemIDs["glowstone"] && s.chargeRespawnAnchor(sess, d, clicked, cur) {
+			sendRevert()
+			if sess.mode() != GameModeCreative {
+				sess.consumeSlot(slot, 1)
+			}
+			useAck()
+			return
+		}
+		if hand == 0 && s.useRespawnAnchor(sess, d, clicked, cur, offStack) {
+			useAck()
+			return
+		}
 	}
 	// The main-hand block interaction tunes before held-item placement.
 	if blockUse && isNoteBlock(cur) {

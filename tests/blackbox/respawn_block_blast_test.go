@@ -233,10 +233,16 @@ func TestRespawnBlockExplosionParity(t *testing.T) {
 					}
 					row = append(row, "explode")
 				case server.IDPlayDamageEvent:
-					if !bytes.Equal(q.Data, damageBodyBB(p.EntityID, 1, -1, -1, &center)) {
+					// The End can include other tracked victims. Check their
+					// damage sources too, but count only the clicking player
+					// in the personal death sequence.
+					id, err := protocol.NewPacketReader(q.Data).VarInt()
+					if err != nil || !bytes.Equal(q.Data, damageBodyBB(id, 1, -1, -1, &center)) {
 						t.Errorf("%s damage %x", label, q.Data)
 					}
-					row = append(row, "damage")
+					if id == p.EntityID {
+						row = append(row, "damage")
+					}
 				case server.IDPlayCombatDeath:
 					r := protocol.NewPacketReader(q.Data)
 					id, e := r.VarInt()

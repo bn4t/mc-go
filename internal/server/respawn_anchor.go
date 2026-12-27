@@ -7,15 +7,32 @@ import (
 	"mc-go/internal/world"
 )
 
+// Adding fuel changes the comparator output and triggers the charge
+// sound. Only placement of the glowstone block credits its use statistic.
+func (s *Server) chargeRespawnAnchor(sess *Session, d *dimension, pos world.Pos, state world.Block) bool {
+	count := respawnAnchorCharges(state)
+	if count >= 4 {
+		return false
+	}
+	next, ok := world.WithProperty(state, "charges", strconv.Itoa(count+1))
+	if !ok {
+		return false
+	}
+	s.rsWriteBlock(d, pos, next, state, nil)
+	s.emitGameEvent(d, "block_change", float64(pos.X)+.5, float64(pos.Y)+.5, float64(pos.Z)+.5, sess, "")
+	s.blockSoundAt(d, pos, "block.respawn_anchor.charge", 1, 1)
+	return true
+}
+
 // A charged anchor registers a spawn in the Nether and explodes elsewhere.
 // Fuel interactions have priority over registration when the anchor has room.
-func (s *Server) useRespawnAnchor(sess *Session, d *dimension, pos world.Pos, state world.Block, main, off ItemStack) bool {
+func (s *Server) useRespawnAnchor(sess *Session, d *dimension, pos world.Pos, state world.Block, off ItemStack) bool {
 	if bstate(state) != "respawn_anchor" {
 		return false
 	}
 	charges := respawnAnchorCharges(state)
 	glowstone := world.ItemIDs["glowstone"]
-	if charges == 0 || charges < 4 && (main.ID == glowstone || off.ID == glowstone) {
+	if charges == 0 || charges < 4 && !off.Empty() && off.ID == glowstone {
 		return false
 	}
 	if d.name != dimNether {
@@ -33,6 +50,7 @@ func (s *Server) useRespawnAnchor(sess *Session, d *dimension, pos world.Pos, st
 	sess.setRespawnPoint(point)
 	s.sendSystemChatComponent(sess, component{translate: "block.minecraft.set_spawn"})
 	s.blockSoundAt(d, pos, "block.respawn_anchor.set_spawn", 1, 1)
+	s.swingRespawnBlock(sess)
 	return true
 }
 
