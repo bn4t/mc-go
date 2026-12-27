@@ -39562,3 +39562,29 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   zero bytes in the loop. This preflight included the TCP reporting
   and buffered keepalive changes outside the benchmark. The subsequent
   guard for nested containers does not apply to these inputs.
+
+## Slice — Active window CPU and process memory in the TCP workload (2026-12-27)
+
+- **Measured** — The shared-world TCP trial reports tick, action and
+  input delays. CPU affinity alone cannot tell how many cores the
+  process kept busy. Heap size also omits runtime stacks
+  and other resident memory.
+- **Implemented** — Sample user and system process times around
+  active play on Linux and macOS. Report core equivalents and the
+  peak resident set so far, including join. Normalize the different
+  platform units. Leave these fields unavailable on other platforms.
+  Flag sample errors in the test. The load generator runs inside this process.
+- **Pinned** — TestCapacityProcessUsage covers time differences,
+  invalid samples and peak units. TestCapacityGetrusage checks live
+  process readings. A 20-second flat-world trial on CPUs 0–3 with
+  256 moving creative clients, view 2, spacing 16 and GOMEMLIMIT
+  3500MiB used 28.51 s of user CPU and 14.60 s of system CPU
+  (2.16 cores) and peaked at 562 MB RSS. This preflight on da8218ae
+  included shared locator packets, the equipment comparison for
+  non-container items, buffered keepalive detection and the parallel
+  locator check. The four-core, 16 GiB environment ran 400 ticks,
+  matching 5,104 block actions in time and 16 during a 59 ms drain
+  with no skips or disconnects. Block response p95 was 289 ms.
+  Of 102,380 moves, 143 were still pending at the input snapshot.
+  This sample includes CPU profiling and does not establish
+  1,000-player throughput.

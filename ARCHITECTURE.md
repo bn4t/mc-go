@@ -1177,6 +1177,12 @@ server pose to the circular path, disambiguating repeated yaw values with
 both coordinates. `outstanding` and the four `inputsBehind` percentiles
 are lower bounds for matched clients at window end. Check `unmatched`
 and the snapshot delay. Clients can still make progress during sampling.
+On Linux and macOS, `processCPU` is user plus system CPU time divided
+by elapsed time during active play. One busy core measures 1.0. This
+includes the clients and network handling. The measurement excludes
+joining, draining and shutdown. `peakRSSMB` is the process high-water
+mark since startup through that window, including warmup. Other platforms
+report CPU use as unavailable.
 A disconnect can end a window early. Use the reported duration and test
 status when interpreting partial results. Queue peaks are per-connection lower
 bounds sampled every 250 ms. Payload volume excludes framing and counts

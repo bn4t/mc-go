@@ -858,6 +858,37 @@ func (run *capacityTCPRun) join(t *testing.T, parallel int) {
 	}
 }
 
+type capacityProcessSample struct {
+	user, system time.Duration
+	highWater    uint64 // bytes, cumulative since process startup
+	valid        bool
+}
+
+func (last capacityProcessSample) usage(first capacityProcessSample, elapsed time.Duration) string {
+	if !last.valid || !first.valid || elapsed <= 0 || last.user < first.user || last.system < first.system {
+		return "processCPU=unavailable"
+	}
+	user, sys := last.user-first.user, last.system-first.system
+	return fmt.Sprintf("processCPU=%.3f userSeconds=%.3f systemSeconds=%.3f peakRSSMB=%.2f",
+		float64(user+sys)/float64(elapsed), user.Seconds(), sys.Seconds(), float64(last.highWater)/1e6)
+}
+
+func TestCapacityProcessUsage(t *testing.T) {
+	initial := capacityProcessSample{user: 3 * time.Second, system: 2 * time.Second, highWater: 5_000_000, valid: true}
+	last := capacityProcessSample{user: 6 * time.Second, system: 4 * time.Second, highWater: 7_500_000, valid: true}
+	if got := last.usage(initial, 2*time.Second); got != "processCPU=2.500 userSeconds=3.000 systemSeconds=2.000 peakRSSMB=7.50" {
+		t.Fatal(got)
+	}
+	for _, bad := range []capacityProcessSample{{}, {user: 2 * time.Second, system: 5 * time.Second, valid: true}, {user: 5 * time.Second, system: time.Second, valid: true}} {
+		if bad.usage(initial, time.Second) != "processCPU=unavailable" {
+			t.Fatal("accepted invalid sample", bad)
+		}
+	}
+	if last.usage(initial, 0) != "processCPU=unavailable" {
+		t.Fatal("accepted empty interval")
+	}
+}
+
 type capacityTCPWindow struct {
 	first, last                   runtime.MemStats
 	ticks                         []time.Duration
@@ -901,6 +932,7 @@ func (run *capacityTCPRun) measure(t *testing.T) {
 	cursor := s.clock.timesIdx
 	s.clock.mu.Unlock()
 	base := s.TickCount()
+	usage := capacityProcessUsage(t)
 	w.started = time.Now()
 	playing, stop := context.WithCancel(ctx)
 	defer stop()
@@ -939,7 +971,9 @@ run:
 	stop()
 
 	w.ended = time.Now()
+	process := capacityProcessUsage(t)
 	w.frames = s.TickCount() - base
+	t.Log(process.usage(usage, w.ended.Sub(w.started)))
 	if err := capacityTCPTicks(s, &cursor, &w); err != nil {
 		t.Error(err)
 	}
