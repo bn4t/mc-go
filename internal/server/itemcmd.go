@@ -189,10 +189,10 @@ func parseItemCount(tok string) (int32, bool) {
 	return int32(n), true
 }
 
-// Player /item commands check the effective equipment slot. The
+// Living /item targets check the effective equipment slot. The
 // allowed-entity filter is for using the item, so a command can put
 // horse gear on a player. Hands and the head accept arbitrary items.
-func playerEquipmentAccepts(id int32, it ItemStack) bool {
+func commandEquipmentAccepts(id int32, it ItemStack) bool {
 	var slot string
 	switch id {
 	case itemSlotChest:
@@ -1827,10 +1827,8 @@ func readMobSlot(e *Entity, id int32) ItemStack {
 	return ItemStack{}
 }
 
-// writeMobSlot writes one equipment slot on a world entity and marks it
-// for the next equipment update broadcast. ItemCommands applies no
-// item filter on mob slots - the real server takes wolf_armor onto a
-// zombie the same as onto a wolf.
+// writeMobSlot applies an accepted equipment change and schedules the
+// next equipment update for observers.
 func (s *Server) writeMobSlot(e *Entity, id int32, st ItemStack) {
 	switch id {
 	case itemSlotBody:
@@ -1859,15 +1857,14 @@ func (s *Server) itemRead(d *dataEntity, id int32) (ItemStack, bool) {
 	return ItemStack{}, false
 }
 
-// itemAccepts reports whether a `with`/`from` write lands on the
-// target: the slot has to exist, and on players the armor filter has
-// to take the item.
+// Both /item write forms require an existing slot and a stack that
+// passes the target's equipment filter.
 func (s *Server) itemAccepts(d *dataEntity, id int32, st ItemStack) bool {
 	if d.sess != nil {
 		if !playerSlotValid(id) {
 			return false
 		}
-		if !st.Empty() && !playerEquipmentAccepts(id, st) {
+		if !st.Empty() && !commandEquipmentAccepts(id, st) {
 			return false
 		}
 		return true
@@ -1875,15 +1872,57 @@ func (s *Server) itemAccepts(d *dataEntity, id int32, st ItemStack) bool {
 	if _, ok := s.vehicleCargoSlot(d.mob, id); ok {
 		return true
 	}
-	return d.mob != nil && mobLiving(d.mob) && mobItemSlot(id)
+	return d.mob != nil && mobLiving(d.mob) && mobItemSlot(id) && mobEquipmentAccepts(d.mob, id, st)
+}
+
+// Slot access for /item is separate from mounting and manual equipping.
+// Reads and clears work even when the animal cannot wear a new item.
+func mobEquipmentAccepts(e *Entity, id int32, it ItemStack) bool {
+	if it.Empty() {
+		return true
+	}
+	name, _ := EntityTypeName(e.Type)
+	switch name {
+	case "armor_stand":
+		if id == itemSlotBody || id == itemSlotSaddle {
+			return false
+		}
+	case "nautilus", "zombie_nautilus":
+		if (id == itemSlotBody || id == itemSlotSaddle) && !mountCanOpen(e, false) {
+			return false
+		}
+	case "donkey", "mule", "camel", "camel_husk":
+		if id == itemSlotSaddle && !mountCanOpen(e, false) {
+			return false
+		}
+	case "pig", "strider":
+		if id == itemSlotSaddle && e.Baby {
+			return false
+		}
+	case "happy_ghast":
+		if id == itemSlotBody && e.Baby {
+			return false
+		}
+	case "sulfur_cube":
+		if id != itemSlotHead && id != itemSlotMainhand && id != itemSlotOffhand {
+			item, _ := itemNameOf(it.ID)
+			if itemTagHas("sulfur_cube_swallowable", item) {
+				return id == itemSlotBody
+			}
+			if e.Baby && id == itemSlotBody {
+				return false
+			}
+		}
+	}
+	return commandEquipmentAccepts(id, it)
 }
 
 // mobLiving is the equipment-slot precondition on a world entity:
 // container vehicles expose storage independently; living entities expose
-// equipment. Here the health table identifies those living types.
+// equipment. Use the attribute registry for types with living slots.
 func mobLiving(e *Entity) bool {
 	name, _ := EntityTypeName(e.Type)
-	_, ok := mobHealth[name]
+	_, ok := entityAttrBases[name]
 	return ok
 }
 

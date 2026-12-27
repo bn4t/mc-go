@@ -424,6 +424,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       Piglin identities across a native restart and second save.
       `TestLivingEquipmentParity` covers the eight equipment slots,
       including count defaults, removals and ordered client updates.
+      `TestLivingItemSlotsParity`, `TestLivingEquipmentFilterParity` and
+      `TestCubeEquipmentFilterParity` check command access, effective slots,
+      owner and age gates and swallowable blocks.
       `TestPiglinInventoryParity` covers inventory insertion, typed counts,
       component identity, hunt flags and replacement by live edits.
       Both equipment and Overworld conversion probes verify simultaneous
@@ -38140,3 +38143,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestHopperSuctionParity` follows 34 positions and covers at three checkpoints. `TestHopperGroundStacksParity` checks 26 inventory and power setups at five checkpoints. `TestHopperSharedDropParity` checks 14 shared drops at five checkpoints, including reversed placement order. The three tests compare live slot lists, cooldowns, remaining item tags and captured tracking events. Unit tests cover negative coordinates and item counts across neighboring hoppers.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These probes use stationary drops with pickup delay locked. They leave moving contacts across multiple bowls, concurrent player pickup and hopper minecarts open.
+
+## Slice — Equipment slots on living command targets (2026-12-27)
+
+- **Measured** On 92 living types and two vehicle controls, the server answered eleven replacement commands per target and returned the resulting data. A zombie accepted wolf armor and rejected ordinary stone in the body slot. Armor stands rejected both. Saddle admission differed by species, age and taming. A sulfur cube accepted stone as body contents and refused the same block with an override for its feet.
+- **Implemented** Use the living attribute registry to identify equipment slots and share the command slot check with players. Check the relevant mount, armor stand and sulfur cube restrictions on nonempty writes. Leave reads and clears available on existing slots.
+- **Pinned** `TestLivingItemSlotsParity` compares 1,034 command replies and 94 equipment reads. `TestLivingEquipmentFilterParity` adds 1,440 writes and copies on twenty types across three age and owner inputs. `TestCubeEquipmentFilterParity` checks 264 more commands on four types. Each test compares ordered rows with the native digest and the other server. `TestLivingCommandEquipment` exercises the individual filters and clears.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers command slot access. Manual equip interactions, mount controls, movement and automated item use require separate checks.

@@ -33,10 +33,10 @@ white_harness wolf_armor yellow_carpet yellow_harness
 	}
 	for name, id := range world.ItemIDs {
 		item := ItemStack{ID: id, Count: 1}
-		if got := playerEquipmentAccepts(itemSlotSaddle, item); got != (name == "saddle") {
+		if got := commandEquipmentAccepts(itemSlotSaddle, item); got != (name == "saddle") {
 			t.Errorf("saddle accepts %s = %v", name, got)
 		}
-		if got := playerEquipmentAccepts(itemSlotBody, item); got != expected[name] {
+		if got := commandEquipmentAccepts(itemSlotBody, item); got != expected[name] {
 			t.Errorf("body accepts %s = %v, want %v", name, got, expected[name])
 		}
 		delete(expected, name)
@@ -55,12 +55,12 @@ func TestPlayerCommandEquipmentOverrides(t *testing.T) {
 	for id, name := range slots {
 		stone.Equippable = equipmentSpec{Slot: name, Entities: []string{}}.patch()
 		for other, otherName := range slots {
-			if playerEquipmentAccepts(other, stone) != (other == id) {
+			if commandEquipmentAccepts(other, stone) != (other == id) {
 				t.Errorf("%s override in %s", name, otherName)
 			}
 		}
 		for _, free := range []int32{itemSlotHead, itemSlotOffhand, itemSlotMainhand, 0} {
-			if !playerEquipmentAccepts(free, stone) {
+			if !commandEquipmentAccepts(free, stone) {
 				t.Errorf("%s override rejected by %d", name, free)
 			}
 		}
@@ -70,7 +70,7 @@ func TestPlayerCommandEquipmentOverrides(t *testing.T) {
 		itemSlotBody: "red_carpet", itemSlotSaddle: "saddle",
 	} {
 		it := ItemStack{ID: world.ItemIDs[name], Count: 1, Equippable: equipmentRemoved}
-		if playerEquipmentAccepts(slot, it) {
+		if commandEquipmentAccepts(slot, it) {
 			t.Errorf("accepted %s without equipment component", name)
 		}
 	}

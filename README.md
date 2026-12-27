@@ -1060,10 +1060,16 @@ and are reapplied to retained weapons after respawn.
 Explicit removal survives an identical stack rewrite; renaming or re-equipping
 reapplies them. Attack-speed updates reach the owner and tracked observers.
 The `/item` command checks the item's effective `equippable` slot for
-a player's chest, legs, feet, body and saddle. It accepts overrides
+chest, legs, feet, body and saddle on players and mobs. It accepts overrides
 regardless of the allowed-entity filter. The hands and head accept
 arbitrary items. Removing the component blocks placement in the
 restricted slots.
+
+Armor stands reject body gear and saddles. Some mounts also check age
+or taming. For example, an untamed donkey rejects a saddle, while an
+adult camel can take one. A sulfur cube accepts a swallowable block in
+its body slot even without an `equippable` component. Overriding the
+block's slot to feet or saddle does not move it there.
 
 The `armor.body` slot accepts wolf, horse and nautilus armor, wool carpets
 and harnesses by default. Both `armor.body` and `saddle` are absent from

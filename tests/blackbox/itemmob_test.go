@@ -12,8 +12,7 @@ import (
 )
 
 // TestItemMobParity covers /item's entity form against world entities:
-// weapon/armor/body/saddle slots accept any stack with no item filter
-// (wolf_armor on a zombie, a saddle on one too), multi-entity selectors
+// equipment may cross species (wolf armor on a zombie), selectors
 // aggregate into the ...multiple reply, `from` copies mob-to-mob and
 // mob-to-player, non-living entities and out-of-table slots fail
 // no_changed, and the writes read back through `data get equipment.*`.
