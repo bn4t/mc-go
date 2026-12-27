@@ -36,10 +36,29 @@ func TestThrownHitParity(t *testing.T) {
 			// Let the destination column enter the active window before
 			// summoning. A body created during the transfer can be
 			// removed and re-paired under a different runtime ID.
-			lane.after(8)
-			if lane.pos != [3]float64{60.5, -60, 60.5} || !lane.loaded[[2]int32{3, 3}] {
-				t.Fatalf("%s: destination not ready at %v", tc.tag, lane.pos)
+			ready := func(z float64, first, last int32) []eggEvent {
+				t.Helper()
+				var events []eggEvent
+				for range 20 {
+					events = append(events, lane.after(4)...)
+					if lane.pos != [3]float64{60.5, -60, z} {
+						continue
+					}
+					ok := true
+					for col := first; col <= last; col++ {
+						if !lane.loaded[[2]int32{3, col}] {
+							ok = false
+							break
+						}
+					}
+					if ok {
+						return events
+					}
+				}
+				t.Fatalf("%s: throw range not loaded at %v, want z=%g and columns (3,%d..%d)", tc.tag, lane.pos, z, first, last)
+				return nil
 			}
+			ready(60.5, 3, 5)
 			// NoAI + NoGravity villager 3 blocks east, floated 0.5 so
 			// its hitbox centers on the eye-line throw (~1.0 margin
 			// both ways — spread misses at the old ~0.4 top margin let
@@ -434,6 +453,8 @@ func TestThrownHitParity(t *testing.T) {
 			// The pearl lands in midair. This client has no gravity loop,
 			// so put it back on solid ground before the remaining shots.
 			sendCommand(t, pw, "tp @s 60.5 -60 64.5 -90 0")
+			// Keep the teleport receipt even if it arrives during the wait.
+			landed := ready(64.5, 4, 5)
 
 			// Leg 8 — breeze_wind_charge entity hit: same
 			// AbstractWindCharge.onHitEntity (hurt 1.0 wind_charge
@@ -443,7 +464,7 @@ func TestThrownHitParity(t *testing.T) {
 			sendCommand(t, pw, "summon minecraft:villager 63.5 -59.5 68.5 {NoAI:1b,NoGravity:1b}")
 			sendCommand(t, pw, "summon minecraft:breeze_wind_charge 60.5 -58.4 68.5 {Motion:[0.4d,0d,0d]}")
 			sendCommand(t, pw, "summon minecraft:breeze_wind_charge 60.5 -58.4 68.5 {Motion:[0.4d,0d,0d]}")
-			ev = lane.after(60)
+			ev = append(landed, lane.after(60)...)
 			if lane.pos != [3]float64{60.5, -60, 64.5} || countKind(ev, "syncpos", 0) != 1 {
 				t.Fatalf("%s: expected one return to the ground after the pearl, got %v", tc.tag, lane.pos)
 			}
@@ -687,16 +708,26 @@ func TestThrownHitParity(t *testing.T) {
 			// LEVITATION 200t when the hurt lands; onHit destroys the
 			// bullet without an explosion. A targetless bullet falls
 			// as it travels, so launch close to the villager's box.
-			sendCommand(t, pw, "summon minecraft:villager 59.5 -60 80.5 {NoAI:1b,NoGravity:1b}")
+			// Move into the final column and receive its villager before
+			// firing. Keep the new target clear of the last two clouds.
+			sendCommand(t, pw, "tp @s 60.5 -60 92.5 -90 0")
+			ready(92.5, 5, 5)
+			sendCommand(t, pw, "summon minecraft:villager 59.5 -60 88.5 {NoAI:1b,NoGravity:1b}")
+			targets := lane.after(4)
+			villager7 := shotVillager(t, targets, 59.5, -60, 88.5)
+			for _, evt := range targets {
+				if evt.kind == "remove" && evt.eid == villager7 {
+					t.Fatalf("%s: target %d removed before bullet", tc.tag, villager7)
+				}
+			}
 			// One bullet only — bullets are pickable, so a second
 			// bullet's hitscan can destroy the first before it reaches
 			// the villager. Spawn it just outside the box face with a
 			// Motion driving it in: vanilla's swept hitscan resolves
 			// the face crossing, while a bullet spawned already inside
 			// the box produces a degenerate ray and never hits.
-			sendCommand(t, pw, "summon minecraft:shulker_bullet 60.5 -59.5 80.5 {Motion:[-0.5,0.0,0.0]}")
+			sendCommand(t, pw, "summon minecraft:shulker_bullet 60.5 -59.5 88.5 {Motion:[-0.5,0.0,0.0]}")
 			ev = lane.after(70)
-			villager7 := shotVillager(t, ev, 59.5, -60, 80.5)
 			var sbIDs []int32
 			for _, e := range ev {
 				if e.kind == "spawn" && e.etype == mustEType(t, "shulker_bullet") {
@@ -726,13 +757,13 @@ func TestThrownHitParity(t *testing.T) {
 					levMotion++
 				}
 			}
-			if sbDmg < 1 {
+			if sbDmg != 1 {
 				for _, e := range ev {
 					if e.kind == "dmg" || e.kind == "spawn" || e.kind == "remove" || e.kind == "level" || e.kind == "sound" || e.kind == "particles" {
 						t.Logf("%s: dbg %+v", tc.tag, e)
 					}
 				}
-				t.Fatalf("%s: no mob_projectile damage_events — the bullets never hit the villager", tc.tag)
+				t.Fatalf("%s: got %d mob_projectile damage events for one bullet, want 1", tc.tag, sbDmg)
 			}
 			if levMotion < 1 {
 				t.Fatalf("%s: villager never got levitation motion — LEVITATION 200t should lift it", tc.tag)

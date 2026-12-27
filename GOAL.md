@@ -970,7 +970,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestSmallFireballEntryParity` checks the first victim and impact
       frame with eleven starting points. `TestThrownHitParity` checks
       successive thrown hits, projectiles starting inside a body and
-      paired wind charges after a pearl teleport.
+      paired wind charges after a pearl teleport. It also follows a
+      shulker bullet from a visible target’s first tracking packet to
+      the damage, levitation motion and projectile removal.
       `TestProjectileUseCooldownParity` checks hand selection, Survival
       inventory replacement, Creative use, cooldown expiry in a frozen
       world, retry acknowledgments and re-use of pearls and wind charges.
@@ -38815,3 +38817,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPlayerArrowCountParity` follows the damage IDs and exact metadata for five shots. It waits for the observer’s column before bringing the victim into range and compares both streams after 610 frozen player frames. The first Go trace lacked metadata. A second put it before private health. The unit tests also cover repeated flushes, food-only changes and respawn.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This checks an unarmored survivor with natural regeneration disabled. Mixed effects, armor, spectator transitions and lethal impacts need separate comparisons.
+
+## Slice — thrown projectile range readiness (2026-12-27)
+
+- **Measured** On the official server the last villager was sometimes missing from the trace when the player stayed beside the earlier targets. Moving into the last column and waiting for the villager produced a single damage event with type 30 and the bullet as its direct source.
+- **Implemented** Wait for all three columns and the player position. Keep the teleport receipts that arrive during the second wait. Move the final pair clear of the earlier clouds, retain their relative geometry and check the villager’s tracking ID before sending the summon for the bullet.
+- **Pinned** `TestThrownHitParity` retains its twelve stages, including exactly one return to the ground after the pearl, one last bullet and its removal. Both servers passed the revised trace.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the test fixture only. It does not establish why the previous run lacked the last spawn packet.
