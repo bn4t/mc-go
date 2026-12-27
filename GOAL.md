@@ -1472,6 +1472,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       orders, damage attribution and motion in 18 covered and open hits.
       Primed TNT also checks typed data and edits on 14 entities, plus
       14 blasts covering fractional power, owners and the disabled rule.
+      `TestPrimedTNTMovementParity` checks 90 exact movement snapshots
+      including contact with slabs, slime, a bed and a ceiling.
       Anchor charging checks both hands, costs, placement, registration,
       item-use scores, comparator changes and sculk vibration timing.
       Bed safety checks 49 mob kinds, six body boundaries, target UUIDs,
@@ -38468,3 +38470,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPrimedTNTDataParity` checks 42 snapshots, including four field edits. `TestPrimedTNTBlastParity` checks 14 outcomes including the particle threshold at two, source IDs, exact damage and motion, and the difference between zero power and disabled TNT. The 18 existing explosion trials use the same packet collector. Unit checks exercise defaults, resets, signed narrowing and live damage.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Positive block counts vary with random rays. The test checks zero versus positive counts. These cases use summoned TNT. Ignition ownership, native handoff, visual metadata and longer movement traces need their own evidence.
+
+## Slice — primed TNT movement against block shapes (2026-12-27)
+
+- **Measured** A charge on a full floor stayed at Y 132 and reported ground contact. A side impact stopped at X 12.509999990463257. Go previously allowed both charges through. Landing on slime from Y 132.1 with starting velocity −0.25 left −0.11826561245729786 after restitution and damping. A bed also retained a nonzero vertical component.
+- **Implemented** Share the detailed block sweep and restitution used for dropped items. Use float body dimensions and drag, accumulate the float descent in the saved fall distance and apply the TNT ground factors after contact. Preserve positive zero at rest.
+- **Pinned** `TestPrimedTNTMovementParity` checks exact position, velocity, ground flag and fall distance at spawn and after each of four steps for 18 charges. Unit cases check the floor, horizontal slide, side, ceiling, rebound and diagonal movement, including the sign of zero.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers measured dry collisions and disabled gravity. Fluid motion, moving supports, portal travel and other entity interactions remain separate.

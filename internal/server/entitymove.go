@@ -128,8 +128,10 @@ func (s *Server) entityMove(e *Entity, w *world.World, half, height, dx, dy, dz,
 		return false
 	}
 	var cx, cy, cz float64
-	item := !living && e.Type == mustEntityType("item")
-	if d := s.dims[e.Dim]; item && d != nil && d.w == w {
+	// Both drops and primed TNT sweep the full set of shapes and
+	// only report ground contact when blocked from below.
+	detailed := !living && (e.Type == mustEntityType("item") || e.Type == mustEntityType("tnt"))
+	if d := s.dims[e.Dim]; detailed && d != nil && d.w == w {
 		// The top of the rim and the bottom of a hopper's bowl are
 		// different surfaces. Clip against each occupied part.
 		box := cellBox{e.X - half, e.Y, e.Z - half, e.X + half, e.Y + height, e.Z + half}
@@ -154,7 +156,7 @@ func (s *Server) entityMove(e *Entity, w *world.World, half, height, dx, dy, dz,
 	xCol, zCol := cx != dx, cz != dz
 	vColl := cy != dy
 	vCollBelow = vColl && dy < 0
-	e.Grounded = vColl && (!item || vCollBelow)
+	e.Grounded = vColl && (!detailed || vCollBelow)
 	hColl := xCol || zCol
 	e.HColl = hColl
 	// vanilla gates restitution on canSimulateMovement && ((|rawY|>0

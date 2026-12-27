@@ -135,37 +135,38 @@ func tntShortFuse(fuse int32) int32 {
 // A primed TNT entity counts down in the same ordered pass as its
 // potential victims. NoGravity suppresses acceleration before moving.
 func (s *Server) tntEntityTick(e *Entity) {
-	w := s.dimWorld(e.Dim)
-	if w == nil {
+	d := s.dims[e.Dim]
+	if d == nil {
 		return
 	}
-	// applyGravity: PrimedTnt's getGravity is 0.04.
+	const gravity = .04
+	const drag = float64(float32(.98))
 	if !e.NoGravity {
-		e.MotionY -= 0.04
+		e.MotionY -= gravity
 	}
-	nx, ny, nz := e.X+e.MotionX, e.Y+e.MotionY, e.Z+e.MotionZ
-	// move() with SELF pusher: the 0.98-wide box lands when its bottom
-	// would sink into a solid cell. Horizontal drift is tiny (0.02 max)
-	// so only the down axis is resolved.
-	onGround := false
-	if e.MotionY < 0 {
-		floorY := math.Floor(ny)
-		feet := world.Pos{X: int(math.Floor(nx)), Y: int(floorY) - 1, Z: int(math.Floor(nz))}
-		if ny < math.Floor(e.Y) && !world.NonSolid(w.GetBlock(feet)) {
-			ny = math.Floor(e.Y)
-			onGround = true
+	// The registered dimensions and air drag are floats. Clip all
+	// axes and apply the support block's restitution before the
+	// charge's own drag and ground multiplier.
+	size := entityBBDims(e)
+	half, height := float64(float32(size[0])*.5), float64(float32(size[1]))
+	start := e.Y
+	s.entityMove(e, d.w, half, height, e.MotionX, e.MotionY, e.MotionZ, gravity, drag, false)
+	if e.Grounded {
+		e.FallDist = 0
+	} else if e.Y < start {
+		e.FallDist += float64(float32(start - e.Y))
+	}
+	e.MotionX *= drag
+	e.MotionY *= drag
+	e.MotionZ *= drag
+	if e.Grounded {
+		e.MotionX *= .7
+		// Leave a stopped charge at positive zero in the saved motion.
+		if e.MotionY != 0 {
+			e.MotionY *= -.5
 		}
+		e.MotionZ *= .7
 	}
-	// getAirDrag — 0.98 always (no water path modeled).
-	e.MotionX *= 0.98
-	e.MotionY *= 0.98
-	e.MotionZ *= 0.98
-	if onGround {
-		e.MotionX *= 0.7
-		e.MotionY *= -0.5
-		e.MotionZ *= 0.7
-	}
-	s.entities.Update(e.ID, nx, ny, nz, e.Yaw, e.Pitch, onGround)
 	e.Fuse--
 	if e.Fuse <= 0 {
 		s.entities.Remove(e.ID)

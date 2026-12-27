@@ -2100,6 +2100,9 @@ an optional `owner` UUID and fractional `explosion_power` from 0 to 128.
 The default strength of 4 is omitted from entity data. Zero power
 still sends a blast with no damage. When `tnt_explodes` is false,
 the expired charge disappears quietly.
+Moving TNT collides with floors, partial blocks, walls and ceilings.
+The charge slides after it lands and responds to slime blocks and
+beds. Disabling gravity leaves existing motion and drag in effect.
 
 Glowstone in either hand can charge a respawn anchor up to four times.
 Each charge consumes one block outside Creative and raises the comparator
