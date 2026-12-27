@@ -40124,3 +40124,28 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   ARCHITECTURE.md records two separate 20 s TCP diagnostics on this code.
   At 512 players all 10,239 actions completed including the drain.
   At 1,000, 477 actions remained pending and the trial failed at 20 TPS.
+
+## Slice — Parallel natural spawn candidate selection (2026-12-27)
+
+- **Measured** — In the 26.2 runtime, a tracked ticket covers 17 by
+  17 chunks. The distance check accepts a ticket within five chunks,
+  rejects beyond eight and tests exact horizontal distance otherwise.
+  Local caps require a non-spectator strictly within 128 blocks of the
+  center. The original code scanned all players for each possible chunk.
+- **Implemented** — Divide the union into disjoint 16 by 16 tiles and
+  record which players can reach each one. Classify tiles concurrently,
+  count even unloaded chunks toward the global cap and require a loaded
+  neighborhood for attempts. Visit local slots in input order. Merge in
+  tile encounter order before the existing shuffle. Earlier Go map order
+  varied across passes. No random rolls or mob admissions run on workers.
+- **Pinned** — Compared exact candidates, counts, neighbor availability,
+  spectator tickets and local slots with scalar checks. Varied the number
+  of workers and required identical pre-shuffle order. In a 1,000-player
+  layout at spacing 20 chunks and simulation distance 10, 289,000 chunks
+  counted and 193,000 qualified. Median selection took 888 ms by the
+  scalar specification, 4.40 ms with a single lane and 3.06 ms with
+  automatic workers. The 256-player dense grid took 133 and 150 µs
+  respectively. Go 1.27.3, CPUs 0–3, GOMAXPROCS 4, GOMEMLIMIT 3500 MiB,
+  three 370 ms samples on loaded flat terrain without spawning or TCP.
+  Both arena fixtures now prepare blocks before admitting a viewer,
+  consume spawn traffic and reject a disconnected observer.

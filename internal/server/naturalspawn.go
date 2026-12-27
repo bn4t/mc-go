@@ -564,6 +564,7 @@ type spawnPlayer struct {
 type spawnTickContext struct {
 	d           *dimension
 	players     []spawnPlayer
+	tiles       map[[2]int]*spawnTile
 	chunkCount  int
 	counts      [catCount]int
 	local       []map[mobCategory]int // per player key; nil = no MobCounts yet
@@ -621,26 +622,6 @@ func (s *Server) spawnPlayersIn(d *dimension) []spawnPlayer {
 	return out
 }
 
-// chunkLevel is the natural-spawn tracker's distance for a chunk: the
-// smallest Chebyshev distance to a tracked player's chunk.
-func (c *spawnTickContext) chunkLevel(cx, cz int) int {
-	best := math.MaxInt32
-	for _, p := range c.players {
-		if !p.tracked {
-			continue
-		}
-		dx, dz := cx-p.cx, cz-p.cz
-		if dx < 0 {
-			dx = -dx
-		}
-		if dz < 0 {
-			dz = -dz
-		}
-		best = min(best, max(dx, dz))
-	}
-	return best
-}
-
 // closeForSpawning is ChunkMap.playerIsCloseEnoughForSpawning: a
 // non-spectator within 128 blocks (horizontal) of the chunk centre.
 func closeForSpawning(p spawnPlayer, cx, cz int) bool {
@@ -649,38 +630,6 @@ func closeForSpawning(p spawnPlayer, cx, cz int) bool {
 	}
 	dx, dz := float64(cx*16+8)-p.x, float64(cz*16+8)-p.z
 	return dx*dx+dz*dz < 16384
-}
-
-// playersCloseForSpawning is ChunkMap.getPlayersCloseForSpawning.
-func (c *spawnTickContext) playersCloseForSpawning(cx, cz int) []spawnPlayer {
-	if c.chunkLevel(cx, cz) > 8 {
-		return nil
-	}
-	var out []spawnPlayer
-	for _, p := range c.players {
-		if closeForSpawning(p, cx, cz) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-// anyPlayerCloseForSpawning is ChunkMap.anyPlayerCloseEnoughForSpawning:
-// level <= floor(8/sqrt2) = 5 answers true outright, > 8 false.
-func (c *spawnTickContext) anyPlayerCloseForSpawning(cx, cz int) bool {
-	lv := c.chunkLevel(cx, cz)
-	if lv <= 5 {
-		return true
-	}
-	if lv > 8 {
-		return false
-	}
-	for _, p := range c.players {
-		if closeForSpawning(p, cx, cz) {
-			return true
-		}
-	}
-	return false
 }
 
 // entityTicking is DistanceManager.inEntityTickingRange for the
@@ -778,34 +727,12 @@ func (s *Server) naturalSpawnDim(d *dimension, spawnEnemies, spawnPersistent boo
 	if c.sim == 0 {
 		c.sim = 10
 	}
-	// DistanceManager.getNaturalSpawnChunkCount: the union of every
-	// tracked player's 17x17 square.
-	seen := map[[2]int]bool{}
-	for _, p := range players {
-		if !p.tracked {
-			continue
-		}
-		for dx := -8; dx <= 8; dx++ {
-			for dz := -8; dz <= 8; dz++ {
-				seen[[2]int{p.cx + dx, p.cz + dz}] = true
-			}
-		}
-	}
-	c.chunkCount = len(seen)
 	if d.name == dimOverworld {
 		sx, sy, sz := s.WorldSpawn()
 		c.spawn = world.Pos{X: int(math.Floor(sx)), Y: int(math.Floor(sy)), Z: int(math.Floor(sz))}
 		c.spawnInDim = true
 	}
-	// Spawn candidates: natural-spawn chunks that are loaded, ticking
-	// and have a player in reach (ChunkMap.collectSpawningChunks).
-	var cands [][2]int
-	for k := range seen {
-		if !c.entityTicking(k[0], k[1]) || !chunkSpawnReady(d, k[0], k[1]) || !c.anyPlayerCloseForSpawning(k[0], k[1]) {
-			continue
-		}
-		cands = append(cands, k)
-	}
+	cands := s.collectSpawnCandidates(c)
 	if len(cands) == 0 {
 		return
 	}
@@ -986,11 +913,11 @@ func (s *Server) buildSpawnCounts(c *spawnTickContext) {
 		if cost, ok := s.biomeSpawns(s.roughBiomeAt(d, p)).costFor(name); ok && cost[0] != 0 {
 			c.charges = append(c.charges, spawnCharge{p, cost[0]})
 		}
-		for _, pl := range c.playersCloseForSpawning(cx, cz) {
-			if c.local[pl.key] == nil {
-				c.local[pl.key] = map[mobCategory]int{}
+		for key := range c.localSpawnPlayers(cx, cz) {
+			if c.local[key] == nil {
+				c.local[key] = map[mobCategory]int{}
 			}
-			c.local[pl.key][cat]++
+			c.local[key][cat]++
 		}
 		c.counts[cat]++
 	}
@@ -1007,8 +934,8 @@ func (b *biomeSpawnSettings) costFor(name string) ([2]float64, bool) {
 // canSpawnLocal is SpawnState.canSpawnForCategoryLocal: some player
 // near the chunk whose MobCounts is absent or below the category max.
 func (c *spawnTickContext) canSpawnLocal(cat mobCategory, cx, cz int) bool {
-	for _, p := range c.playersCloseForSpawning(cx, cz) {
-		m := c.local[p.key]
+	for key := range c.localSpawnPlayers(cx, cz) {
+		m := c.local[key]
 		if m == nil || m[cat] < mobCategoryInfo[cat].max {
 			return true
 		}
@@ -1060,11 +987,11 @@ func (s *Server) afterSpawn(c *spawnTickContext, name string, p world.Pos) {
 	}
 	cat := entityCategoryOf(name)
 	c.counts[cat]++
-	for _, pl := range c.playersCloseForSpawning(p.X>>4, p.Z>>4) {
-		if c.local[pl.key] == nil {
-			c.local[pl.key] = map[mobCategory]int{}
+	for key := range c.localSpawnPlayers(p.X>>4, p.Z>>4) {
+		if c.local[key] == nil {
+			c.local[key] = map[mobCategory]int{}
 		}
-		c.local[pl.key][cat]++
+		c.local[key][cat]++
 	}
 }
 

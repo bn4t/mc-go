@@ -246,23 +246,35 @@ func countMonsters(s *Server, cx, cz int) int {
 	return n
 }
 
+// placeSession has a small FIFO and no socket writer. Consume each
+// spawn wave so that the cap checks run with a connected viewer.
+func drainSpawnWave(t *testing.T, q *Session) {
+	if q.gone() {
+		t.Fatal("spawn observer disconnected")
+	}
+	for len(q.sendCh) > 0 {
+		materializeOutboundPacket(t, q, <-q.sendCh)
+	}
+}
+
 // TestNaturalSpawnDarkArena drives the per-tick spawner over a sealed
 // plains arena: monsters spawn in the dark, never at block light 1,
 // never with spawn_monsters off, and the count stops at the 70 cap.
 func TestNaturalSpawnDarkArena(t *testing.T) {
 	s := New("unused")
+	t.Cleanup(s.Stop)
 	s.GameMode = GameModeCreative
 	s.WorldSeed = 1
 	s.SimulationDistance = 8
 	d := s.dims[dimOverworld]
-	sess := placeSession(t, s, "Spawner", 0.5, -60, 0.5)
-	sess.spawned.Store(true)
 	s.clock.mu.Lock()
 	s.clock.day = 6000
 	s.clock.mu.Unlock()
 	spawnArena(s, d, 3, 0, world.Air)
 	lit, _ := world.WithProperty(world.BlockStateMust("light"), "level", "1")
 	spawnArena(s, d, -4, 0, lit)
+	sess := placeSession(t, s, "Spawner", 0.5, -60, 0.5)
+	sess.spawned.Store(true)
 	for _, p := range []world.Pos{{X: 3*16 + 5, Y: -60, Z: 5}, {X: -4*16 + 5, Y: -60, Z: 5}} {
 		sky, blk := s.spawnLight(d, p)
 		t.Logf("light at %v: sky %d block %d", p, sky, blk)
@@ -271,6 +283,7 @@ func TestNaturalSpawnDarkArena(t *testing.T) {
 	setRuleForTest(s, "minecraft:spawn_monsters", "false")
 	for i := 0; i < 300; i++ {
 		s.naturalSpawnDim(d, s.gameRuleBool("minecraft:spawn_monsters"), false)
+		drainSpawnWave(t, sess)
 	}
 	if n := countMonsters(s, 3, 0); n != 0 {
 		t.Fatalf("spawn_monsters=false spawned %d monsters", n)
@@ -278,6 +291,7 @@ func TestNaturalSpawnDarkArena(t *testing.T) {
 	setRuleForTest(s, "minecraft:spawn_monsters", "true")
 	for i := 0; i < 3000; i++ {
 		s.naturalSpawnDim(d, true, false)
+		drainSpawnWave(t, sess)
 	}
 	dark, litN := countMonsters(s, 3, 0), countMonsters(s, -4, 0)
 	t.Logf("dark arena %d monsters, lit arena %d", dark, litN)
@@ -324,12 +338,12 @@ func TestNaturalSpawnMonsterCap(t *testing.T) {
 	s.WorldSeed = 1
 	s.SimulationDistance = 8
 	d := s.dims[dimOverworld]
-	sess := placeSession(t, s, "Capper", 0.5, -60, 0.5)
-	sess.spawned.Store(true)
 	s.clock.mu.Lock()
 	s.clock.day = 6000
 	s.clock.mu.Unlock()
 	spawnArena(s, d, 3, 0, world.Air)
+	sess := placeSession(t, s, "Capper", 0.5, -60, 0.5)
+	sess.spawned.Store(true)
 	var filler []*Entity
 	for i := 0; i < 70; i++ {
 		e, ok := s.summonMob(d, "zombie", float64(i%10)+0.5, -60, float64(-20-i/10)+0.5, true)
@@ -337,6 +351,7 @@ func TestNaturalSpawnMonsterCap(t *testing.T) {
 			t.Fatal("summon failed")
 		}
 		filler = append(filler, e)
+		drainSpawnWave(t, sess)
 	}
 	// A persistent extra changes nothing.
 	persistent, ok := s.summonMob(d, "zombie", 0.5, -60, -40.5, true)
@@ -344,6 +359,7 @@ func TestNaturalSpawnMonsterCap(t *testing.T) {
 		t.Fatal("persistent control summon failed")
 	}
 	persistent.PersistenceRequired = true
+	drainSpawnWave(t, sess)
 	initial := map[int32]bool{}
 	for _, e := range s.entities.All() {
 		initial[e.ID] = true
@@ -362,6 +378,7 @@ func TestNaturalSpawnMonsterCap(t *testing.T) {
 	}
 	for i := 0; i < 600; i++ {
 		s.naturalSpawnDim(d, true, false)
+		drainSpawnWave(t, sess)
 	}
 	// The biome apron around the arena includes other legal spawn cells:
 	// low-altitude slimes can spawn on its daylight floor. The cap and
@@ -375,6 +392,7 @@ func TestNaturalSpawnMonsterCap(t *testing.T) {
 	}
 	for i := 0; i < 2000 && count(true) == 0; i++ {
 		s.naturalSpawnDim(d, true, false)
+		drainSpawnWave(t, sess)
 	}
 	n := count(true)
 	if n == 0 {
@@ -382,6 +400,7 @@ func TestNaturalSpawnMonsterCap(t *testing.T) {
 	}
 	for i := 0; i < 600; i++ {
 		s.naturalSpawnDim(d, true, false)
+		drainSpawnWave(t, sess)
 	}
 	if m := count(true); m > 4 {
 		t.Errorf("one free cap slot let %d monsters in (first call %d), want <= 4", m, n)

@@ -1365,6 +1365,16 @@ cannot run completed work. Idle goroutines stay parked until shutdown,
 bounded by the largest worker count used. Shutdown closes their channels
 and joins them. Calls outside the runtime use temporary workers.
 
+Natural spawning freezes one list of players per dimension. Each tracked
+player contributes to four 16 by 16 chunk tiles. Simulation workers can
+classify disjoint tiles with a minimum of four per lane. They count the
+entire union of the 17 by 17 tickets and check candidate chunks and their
+eight neighbors without generating terrain. Local cap checks visit only
+the tile's players and require a non-spectator strictly within 128 blocks
+horizontally. The simulation owner merges tiles in first-encounter order,
+shuffles and applies all spawn attempts and cap updates. See
+`BenchmarkSpawnCandidateTiles` for a dense grid and two separated layouts.
+
 Immediate movement and command updates
 still run at the point of the original action. The periodic pass shares
 input proportional to the number of sources and receivers. The persistent
