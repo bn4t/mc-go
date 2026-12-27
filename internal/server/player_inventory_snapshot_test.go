@@ -8,11 +8,13 @@ func TestPlayerInventorySnapshot(t *testing.T) {
 		t.Fatal("empty inventory must publish exactly once")
 	}
 	for i := range q.inv {
-		q.inv[i] = ItemStack{ID: 1, Count: int32(i + 1)}
+		q.setStack(int16(i), ItemStack{ID: 1, Count: int32(i + 1)})
 		if !q.refreshInventorySnapshot() || q.invSnap != q.inv || q.refreshInventorySnapshot() {
 			t.Fatal("slot", i)
 		}
+		q.invMu.Lock()
 		q.inv[i].MapID = 12
+		q.invMu.Unlock()
 		if q.invSnap[i].MapID != 0 || !q.refreshInventorySnapshot() || q.invSnap[i].MapID != 12 {
 			t.Fatal("component", i)
 		}

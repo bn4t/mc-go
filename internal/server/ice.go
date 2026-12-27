@@ -158,9 +158,9 @@ func (s *Server) frostWalkerStep(sess *Session, x, y, z float64, onGround bool) 
 	if !onGround || sess.riding.Load() != 0 || sess.gameMode == 3 {
 		return
 	}
-	sess.invMu.Lock()
+	sess.invMu.RLock()
 	boots := sess.inv[slotArmorStart+3]
-	sess.invMu.Unlock()
+	sess.invMu.RUnlock()
 	level := int(boots.enchLevel("frost_walker"))
 	if level <= 0 {
 		return

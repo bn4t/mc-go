@@ -873,12 +873,17 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 	return gliding
 }
 
-// Compare the live slots in place. Only a changed inventory needs a
-// detached copy. The simulation owner keeps this snapshot through
+// With no writer since the previous sample the detached slots are
+// still exact. A possible write requires a full comparison, including
+// components. The simulation owner keeps this snapshot through
 // criteria evaluation and map delivery, even if the live slots change.
 func (sess *Session) refreshInventorySnapshot() bool {
 	sess.invMu.RLock()
 	defer sess.invMu.RUnlock()
+	if sess.invSnapOK && sess.invSnapRevision == sess.invMu.revision {
+		return false
+	}
+	sess.invSnapRevision = sess.invMu.revision
 	if sess.invSnapOK && sess.inv == sess.invSnap {
 		return false
 	}

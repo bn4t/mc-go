@@ -2052,6 +2052,14 @@ save retires only allocations included in its snapshot. Locking a map carries
 over its colors and banner markers. Scaling it aligns the new center to the
 larger grid and starts with a blank color array.
 
+Each connection samples its 46 inventory slots at the ordered player
+frame boundary. An exclusive inventory lock advances a revision under
+that same lock. The owner reuses a valid snapshot at an equal revision.
+A later writer causes an exact slot comparison, so cursor activity or
+reverting an edit before the sample cannot fire a false advancement.
+Live slot mutations must hold the exclusive lock. Selecting a hand and
+updating held maps still run independently of the revision.
+
 During admitted player frames, locked-map delivery uses the existing player
 inventory snapshot to maintain carrier membership. The owner groups carriers
 by map ID and reads its immutable record once. Each new carrier receives the

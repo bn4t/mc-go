@@ -15,6 +15,19 @@ import (
 	"mc-go/internal/world"
 )
 
+// The inventory revision is protected by the same lock as the slots.
+// Every exclusive holder may change any slot, even without sending a
+// menu update. Advance once per write lock, including no-op writes.
+type inventoryMutex struct {
+	sync.RWMutex
+	revision uint64
+}
+
+func (m *inventoryMutex) Lock() {
+	m.RWMutex.Lock()
+	m.revision++
+}
+
 // Session is one connection's state. Each session runs on its own
 // read goroutine; one writer goroutine drains the outbound queue.
 // World shards and the tick coordinator run on theirs. The queue
@@ -154,14 +167,15 @@ type Session struct {
 	nativeJoinPlayer atomic.Pointer[playerPersist]
 	// invSnap is the last-tick inventory snapshot that decides whether
 	// the inventory_changed advancement trigger needs evaluating.
-	invSnap   [slotCount]ItemStack
-	invSnapOK bool
+	invSnap         [slotCount]ItemStack
+	invSnapOK       bool
+	invSnapRevision uint64
 	// The simulation owner tracks locked and marked maps by carried ID.
 	carriedMaps map[int32]*carriedMapView
-	// Player inventory window (46 slots), guarded by invMu. Slots are Slots are
+	// Player inventory window (46 slots), guarded by invMu. Slots are
 	// populated from Set Creative Mode Slot and container clicks; the
 	// selected hotbar slot (0-8) picks what Use Item On places.
-	invMu      sync.RWMutex
+	invMu      inventoryMutex
 	inv        [slotCount]ItemStack
 	carried    ItemStack
 	quickCraft quickCraft // simulation-owner drag gesture

@@ -2836,8 +2836,8 @@ func (s *Server) fireItemDurabilityChanged(sess *Session, it ItemStack) {
 // playerWearsAny reports whether any of the player's armor slots holds
 // an item in the set.
 func (s *Server) playerWearsAny(sess *Session, set map[string]bool) bool {
-	sess.invMu.Lock()
-	defer sess.invMu.Unlock()
+	sess.invMu.RLock()
+	defer sess.invMu.RUnlock()
 	for slot := slotArmorStart; slot < slotArmorStart+4; slot++ {
 		it := sess.inv[slot]
 		if it.Empty() {

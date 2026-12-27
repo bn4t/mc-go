@@ -39428,3 +39428,25 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   cases and 1,701 confirmed supports. The median paired dry and footing
   query in three 300 ms four-CPU trials was 79 ns prepared and 563 ns
   live, both with zero allocations. Preparation is outside that timer.
+
+## Slice — Skip unmodified inventory comparisons between player frames (2026-12-27)
+
+- **Measured** — A 512-player TCP profile of the bd830786 behavior spent 7.08%
+  of sampled CPU comparing inventory snapshots, including the drain.
+  The pre-commit overlay differs in a movement queue comment.
+  The existing 26.2 comparisons cover diamond and crafting table grants,
+  map ownership and held-map terrain. A write that restores the original
+  slots before the frame has no new inventory state to publish.
+- **Implemented** — Advance a revision on every exclusive inventory lock.
+  Reuse a valid sample while no writer has visited the slots. Otherwise
+  compare all 46 complete stacks against the detached copy, including
+  components, before deciding whether to fire inventory_changed. Check
+  boots and armor under a shared lock. Keep held selection, map updates
+  and reconfiguration independent of revision equality.
+- **Pinned** — TestPlayerInventorySnapshot now exercises guarded writes
+  to every slot. TestInventoryRevisionWriters covers reversions, cursor
+  activity, read-only visits and removal. TestInventoryRevisionConcurrentWrite
+  rejects a torn pair or missed final component. Three 350 ms four-CPU
+  trials of BenchmarkInventoryRevisionFrame on 512 unchanged inventories
+  had a median 4,932,957 ns per forced comparison pass and 8,387 ns per
+  revision pass, both with zero allocations. This measures sampling alone.
