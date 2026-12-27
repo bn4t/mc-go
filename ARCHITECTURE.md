@@ -1341,6 +1341,17 @@ The directory takes a snapshot of candidates and releases its lock before
 sending packets. Registration, movement, death, reconfiguration, dimension
 changes and disconnects update or clear the relevant memberships.
 
+For an ordinary player whose head turns during relative movement, the
+tracker visits its viewers once. Each eligible viewer receives the
+relative packet before the head rotation on its own bounded queue.
+The owner can divide audiences of 128 or more between simulation workers
+in ranges of at least 64. It waits for them before the next update.
+Sleeping position and pose data can go between the two packets, so a
+pending bed change keeps separate sends. The owner reuses storage for
+one audience and drops the viewer references at the end of the pass.
+`BenchmarkTrackedPlayerUpdate` measures packet admission and retirement
+without socket writers.
+
 Block and light updates use the queued window, which can lag behind a
 player's new position. A reverse index groups 8 by 8 chunk columns into
 tiles and stores one 64-bit mask per player present in the tile. The

@@ -16,8 +16,9 @@ import (
 // simulationAction recursively. In particular, commands use owned tick helpers
 // while public tick methods acquire ownership for external callers.
 type simulationExecutor struct {
-	mu       sync.Mutex
-	movement movementQueue
+	mu           sync.Mutex
+	movement     movementQueue
+	trackViewers []*Session // owner scratch for a single player's movement and head update
 
 	// Deferred mutations use a separate mutex so a synchronous gameplay hook can
 	// submit work without reentering the owner. A bounded batch runs after the

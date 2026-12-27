@@ -502,7 +502,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 		if experimentalMinecart {
 			s.forEachEntityTracker(e, func(sess *Session) {
 				if sess.ver.Protocol != ProtocolVersion {
-					_ = sess.write(id(sess.ids()), body)
+					_ = sess.write(id(&sess.ver.IDs), body)
 				}
 			})
 		} else {
@@ -582,6 +582,17 @@ func (s *Server) mobMoveSync(e *Entity) {
 	// a PosRot. For other types PosRot needs pos && rot, Pos needs
 	// pos, Rot needs rot.
 	isArrow := typeName == "arrow" || typeName == "spectral_arrow" || typeName == "trident"
+	// A bed transition can publish metadata between movement and
+	// head rotation. It must keep the separate observer visits.
+	var update trackedPlayerUpdate
+	paired := e.Type == EntityTypePlayer && e.javaPlayer != nil && e.javaPlayer.pendingBed == nil
+	relative := func(body []byte, id func(idSet) int32) {
+		if paired {
+			update.relative, update.id = body, id
+			return
+		}
+		move(body, id)
+	}
 	var sentPos, sentRot bool
 	switch {
 	case deltaTooBig || e.teleportDelay > 400 || e.wasOnGround != e.Grounded || e.dismountPending:
@@ -610,7 +621,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 		b.Byte(yRotB)
 		b.Byte(xRotB)
 		b.Bool(e.Grounded)
-		move(b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityPosRot })
+		relative(b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityPosRot })
 		sentPos, sentRot = true, true
 	case pos:
 		var b protocol.Buffer
@@ -619,7 +630,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 		b.Short(int16(dy))
 		b.Short(int16(dz))
 		b.Bool(e.Grounded)
-		move(b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityPos })
+		relative(b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityPos })
 		sentPos = true
 	case rotChanged:
 		var b protocol.Buffer
@@ -627,7 +638,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 		b.Byte(yRotB)
 		b.Byte(xRotB)
 		b.Bool(e.Grounded)
-		move(b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityRot })
+		relative(b.Bytes(), func(ids idSet) int32 { return ids.PlayMoveEntityRot })
 		sentRot = true
 	}
 	if sentPos {
@@ -658,18 +669,25 @@ func (s *Server) mobMoveSync(e *Entity) {
 		var b protocol.Buffer
 		b.VarInt(e.ID)
 		b.Byte(yHeadB)
-		move(b.Bytes(), func(ids idSet) int32 { return ids.PlayRotateHead })
+		if paired {
+			update.head = b.Bytes()
+		} else {
+			move(b.Bytes(), func(ids idSet) int32 { return ids.PlayRotateHead })
+		}
+	}
+	if update.relative != nil || update.head != nil {
+		s.sendTrackedPlayerUpdate(e.ID, e.Dim, update)
 	}
 }
 
 // idSet is the per-version packet-id table on a session.
-type idSet = ProtoIDs
+type idSet = *ProtoIDs
 
 // broadcastToTrackers writes a mob-tracking packet to every spawned
 // play-stage session in the entity's dimension.
 func (s *Server) broadcastToTrackers(e *Entity, body []byte, id func(idSet) int32) {
 	s.forEachEntityTracker(e, func(sess *Session) {
-		_ = sess.write(id(sess.ids()), body)
+		_ = sess.write(id(&sess.ver.IDs), body)
 	})
 }
 
