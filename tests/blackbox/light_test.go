@@ -453,7 +453,7 @@ func TestNetherTorchLightParity(t *testing.T) {
 			leg = "mc-go"
 		}
 		c, pr, pw := joinPlayBlackbox(t, addr, "NL")
-		drainToJoinBlackbox(t, "nl", pr)
+		awaitPlayReadyBlackbox(t, leg, c, pr, pw)
 		sendCommand(t, pw, "execute in minecraft:the_nether run tp @s 100.5 70 100.5")
 		// Vanilla gates light updates to the tracked border of the
 		// client's view: a tracked column with at least one untracked
@@ -461,12 +461,9 @@ func TestNetherTorchLightParity(t *testing.T) {
 		// mid-view emits nothing on the wire — the client relights it
 		// locally — so the sealed pocket sits three columns east, on the
 		// edge of the client-default view-distance-2 window.
-		streamed := settleChunks(t, c, pr, pw, 4*time.Second)
+		awaitNetherLightColumn(t, c, pr, pw, leg)
 		sendCommand(t, pw, "execute in minecraft:the_nether run fill 144 60 96 152 78 104 minecraft:netherrack")
 		sendCommand(t, pw, "execute in minecraft:the_nether run fill 145 64 97 151 76 103 minecraft:air")
-		if !streamed[[2]int{9, 6}] {
-			t.Fatalf("%s (%s): chunk (9,6) never streamed (window %v)", addr, leg, windowKeys(streamed))
-		}
 		// Let the pocket's own light update pass before the torch write.
 		legs[i].pre = collectChunkLightFor(t, c, pr, pw, [2]int{9, 6}, 10*time.Second)
 
@@ -566,6 +563,64 @@ func settleChunks(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Wr
 		}
 	}
 	return seen
+}
+
+// The initial batch can still contain only Overworld columns. Wait for
+// the target in a completed batch after the dimension transition.
+func awaitNetherLightColumn(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, leg string) {
+	t.Helper()
+	if err := c.SetDeadline(time.Now().Add(60 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	defer c.SetDeadline(time.Time{})
+	var nether, arrived, received, complete bool
+	for {
+		p, err := pr.ReadPacket()
+		if err != nil {
+			t.Fatalf("%s nether light readiness respawn=%t teleport=%t column=%t complete=%t: %v", leg, nether, arrived, received, complete, err)
+		}
+		switch p.ID {
+		case server.IDPlayKeepAliveCB:
+			err = pw.WritePacket(server.IDPlayKeepAliveSB, p.Data)
+		case server.IDPlayRespawn:
+			nether = true
+		case server.IDPlaySyncPos:
+			id, e := protocol.NewPacketReader(p.Data).VarInt()
+			if e != nil {
+				t.Fatal(e)
+			}
+			var ack protocol.Buffer
+			ack.VarInt(id)
+			err = pw.WritePacket(server.IDPlayTeleportConfirmSB, ack.Bytes())
+			arrived = nether
+		case server.IDPlayChunkData:
+			if nether {
+				r := protocol.NewPacketReader(p.Data)
+				x, a := r.Int()
+				z, b := r.Int()
+				if a != nil || b != nil {
+					t.Fatal("short chunk header")
+				}
+				if x == 9 && z == 6 {
+					received = true
+				}
+			}
+		case server.IDPlayChunkBatchDone:
+			err = ackChunkBatch(pw)
+			if received {
+				complete = true
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if arrived && complete {
+			if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
 }
 
 func windowKeys(m map[[2]int]bool) string {

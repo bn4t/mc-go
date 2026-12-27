@@ -523,6 +523,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       before the cold column's lighting is initialized.
       `TestLightSectionCycleParity` and `TestLightSectionOffsetParity`
       pin removal and reuse, including the empty-mask light update.
+      `TestSkyFluidColumnParity` checks three columns across 123
+      edits and observed stages of falling and spreading water.
 - [~] Fluids: water and lava flow with vanilla's levels, drop-off,
       falling columns, equal-supply ring decay, min-slope-distance
       spread gating, source-formation gamerules and wash-away loot.
@@ -38071,3 +38073,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFurnaceRecipeParity` still checks all nine arrangements, all 39 items, cold timers, resulting recipe counts and block entity state. `TestHopperTransferParity` retains its inventory checks and comparison after 240 ticks. The first paired run with explicit flush receipts passed both comparisons.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Fixture synchronization only. No gameplay behavior changes. A missing receipt fails the test.
+
+## Slice — Track light updates through a falling water column (2026-12-27)
+
+- **Measured** A four-second Nether startup window expired twice on the official server before the target column arrived. The torch comparison passed after a confirmed teleport and receipt of its completed batch. In the Overworld, the two servers agreed through all 123 controlled observations, including late changes in an adjoining column as water spread.
+- **Implemented** The Nether test now waits for the respawn, teleport and destination batch before sealing the pocket. The Overworld probes share a completed view and observe two inventory clock boundaries before the first edit. The new probe samples the first four ticks, the next tick, each five-tick descent to Y −60 and ten further intervals before clearing and relighting the column.
+- **Pinned** `TestSkyFluidColumnParity` checks block witnesses and collects every light mask and raw packet hash at X 0 and Z −1 through 1. It preserves duplicates while allowing independent columns to arrive in different orders. `TestNetherTorchLightParity`, `TestLightSectionCycleParity` and `TestLightSectionOffsetParity` retain their light assertions.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover a flat floor and a particular view edge. Arbitrary terrain and all interleavings of fluid and light work remain open.

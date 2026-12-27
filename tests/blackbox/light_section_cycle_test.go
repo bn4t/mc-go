@@ -29,6 +29,63 @@ func TestLightSectionOffsetParity(t *testing.T) {
 func lightLayerCycles(t *testing.T, blocks []string, offset bool, digest string) {
 	t.Helper()
 	var reference []string
+	withLightEdge(t, func(m *entityReachProbe) {
+		t, ctx, c := m.t, m.ctx, m.client
+		var rows []string
+		for i, what := range blocks {
+			at := "8 168 8 "
+			if offset && (i/3)%2 != 0 {
+				at = "1 168 1 "
+			}
+			var events []string
+			watch := func(p conformance.Packet) {
+				if p.ID != server.IDPlayUpdateLight {
+					return
+				}
+				x, z, v := decodeLightUpdate(t, &protocol.Packet{Data: p.Data})
+				if x != 0 || z != 0 {
+					return
+				}
+				var cells []string
+				k := 0
+				for bit := 0; bit < 26; bit++ {
+					if !bitSet(v.blockMask, bit) {
+						continue
+					}
+					if k >= len(v.blockArrays) {
+						t.Fatal("missing array")
+					}
+					b := v.blockArrays[k]
+					k++
+					// Index 2184 is local position (8,8,8).
+					cells = append(cells, fmt.Sprintf("%d=%d/%d/%x", bit, b[1092]&15, nonzero(b), sha256.Sum256(b)))
+				}
+				if k != len(v.blockArrays) {
+					t.Fatal("extra block light array")
+				}
+				events = append(events, fmt.Sprintf("%x|%x|%x|%x|%v|%x", v.skyMask, v.emptySky, v.blockMask, v.emptyBlock, cells, sha256.Sum256(p.Data)))
+			}
+			notePowerCommand(t, ctx, c, "setblock "+at+what, "commands.setblock.success", fmt.Sprintf("section-write-%d", i), watch)
+			waitInventoryFrames(m, watch)
+			if !m.witness("if block " + at + what) {
+				t.Fatalf("missing block %s", what)
+			}
+			if len(events) != 1 {
+				t.Fatalf("step %d %s at %s got %d light updates, want 1", i, what, at, len(events))
+			}
+			row := fmt.Sprintf("%d %s %v", i, what, events)
+			if reference != nil && row != reference[i] {
+				t.Fatalf("at %s got %s\nwant %s", at, row, reference[i])
+			}
+			rows = append(rows, row)
+		}
+		checkHiveRows(t, "light layer cycles", rows, digest)
+		reference = rows
+	})
+}
+
+func withLightEdge(t *testing.T, run func(*entityReachProbe)) {
+	t.Helper()
 	const name = "SkyKitchen"
 	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "2", "simulation-distance": "5"},
 		map[string]string{"ops.json": opsJSONFor(name)}, func(s *server.Server) {
@@ -38,7 +95,7 @@ func lightLayerCycles(t *testing.T, blocks []string, offset bool, digest string)
 
 	for _, leg := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
 		t.Run(leg.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+			ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
 			defer cancel()
 			c := compactSaveOpen(t, ctx, leg.addr, 776, name)
 			defer c.Close()
@@ -68,56 +125,11 @@ func lightLayerCycles(t *testing.T, blocks []string, offset bool, digest string)
 			m := &entityReachProbe{movingBorderDriver: &movingBorderDriver{t: t, ctx: ctx, client: c}}
 			movingBorderReply(t, m.command("tick freeze"), "commands.tick.status.frozen")
 			enableInventoryClock(m)
-			var rows []string
-			for i, what := range blocks {
-				at := "8 168 8 "
-				if offset && (i/3)%2 != 0 {
-					at = "1 168 1 "
-				}
-				var events []string
-				watch := func(p conformance.Packet) {
-					if p.ID != server.IDPlayUpdateLight {
-						return
-					}
-					x, z, v := decodeLightUpdate(t, &protocol.Packet{Data: p.Data})
-					if x != 0 || z != 0 {
-						return
-					}
-					var cells []string
-					k := 0
-					for bit := 0; bit < 26; bit++ {
-						if !bitSet(v.blockMask, bit) {
-							continue
-						}
-						if k >= len(v.blockArrays) {
-							t.Fatal("missing array")
-						}
-						b := v.blockArrays[k]
-						k++
-						// Index 2184 is local position (8,8,8).
-						cells = append(cells, fmt.Sprintf("%d=%d/%d/%x", bit, b[1092]&15, nonzero(b), sha256.Sum256(b)))
-					}
-					if k != len(v.blockArrays) {
-						t.Fatal("extra block light array")
-					}
-					events = append(events, fmt.Sprintf("%x|%x|%x|%x|%v|%x", v.skyMask, v.emptySky, v.blockMask, v.emptyBlock, cells, sha256.Sum256(p.Data)))
-				}
-				notePowerCommand(t, ctx, c, "setblock "+at+what, "commands.setblock.success", fmt.Sprintf("section-write-%d", i), watch)
-				waitInventoryFrames(m, watch)
-				if !m.witness("if block " + at + what) {
-					t.Fatalf("missing block %s", what)
-				}
-				if len(events) != 1 {
-					t.Fatalf("step %d %s at %s got %d light updates, want 1", i, what, at, len(events))
-				}
-				row := fmt.Sprintf("%d %s %v", i, what, events)
-				if reference != nil && row != reference[i] {
-					t.Fatalf("at %s got %s\nwant %s", at, row, reference[i])
-				}
-				rows = append(rows, row)
-			}
-			checkHiveRows(t, "light layer cycles", rows, digest)
-			reference = rows
+			// Drain terrain and queued light work across two observed inventory
+			// frame boundaries before recording the first edit.
+			waitInventoryFrames(m, func(conformance.Packet) {})
+			waitInventoryFrames(m, func(conformance.Packet) {})
+			run(m)
 		})
 	}
 }
