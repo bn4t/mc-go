@@ -1488,6 +1488,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       through four boots with a power edit, a new launch and removal.
       Twenty wind throws check both hands, eye level, crouching, scale,
       airborne and grounded movement, and a change of aim at release.
+      Dispenser shots check all six directions, with twelve open exits
+      and six blocked ones, through pairing, events and consumption.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38566,3 +38568,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWindChargeThrowParity` checks 20 real use packets, the spawn suffix against each random shot’s own velocity and rotation, inventory consumption, cooldown, acknowledgment, owner, flags and first step. `TestWindLaunchAngles` replays eight measured velocities and checks both initial and first-turn float pairs exactly.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Random spread is bounded per axis. The test does not require identical random draws. Mounted throws, release during teleportation, throw sound timing and later tracking remain open.
+
+## Slice — wind charges from dispensers (2026-12-27)
+
+- **Measured** All six directions launched one block from the center with an independent triangular variation of 0.11485000000000001 per axis. Event 1051 preceded the directional smoke. The charge carried no shooter or item, and zero acceleration. A solid exit produced a burst and removal on that very tick. A first downward free-flight check left bedrock in the exit and therefore tested this second case on both servers.
+- **Implemented** Use the dispenser’s exit cell, spread and launch event. Share the new charge’s initial heading and constant velocity with hand launches. Keep other dispenser behaviors unchanged.
+- **Pinned** `TestWindChargeDispenserParity` checks the delay and stack counts on either side of tick four, exact spawn suffix and position for two flight steps on 12 open exits, and the order and center of six immediate bursts. `TestWindDispenserFlight` exercises all six directions at negative coordinates.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The live checks use one occupied slot and either air or stone at the exit. Other exit shapes and contention between multiple slots remain open.

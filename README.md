@@ -1114,6 +1114,11 @@ thrower’s horizontal movement and, while airborne, vertical movement.
 It keeps its speed in open air. A charge summoned without an explicit
 power still accelerates.
 
+A dispenser launches a wind charge from the center of the neighboring
+block after four ticks. It spends one charge and plays the launch and
+smoke events. A solid block in that space makes the charge burst and
+disappear in the same tick.
+
 Both kinds of wind charge account for solid and partial cover when
 pushing players and mobs. The push uses the target’s size, eye height
 and explosion knockback resistance. A wall can stop the entire push.

@@ -6,9 +6,8 @@ package server
 // dispenseFrom — a uniform pick among non-empty slots — and the two
 // eject paths: a dropper pushes one item into the container at its
 // mouth (HopperBlockEntity.addItem), otherwise both throw the item
-// as an entity (DefaultDispenseItemBehavior). The per-item
-// DispenseItemBehavior table (projectiles, buckets, boats, spawn
-// eggs, ...) is not modelled — every item takes the default path.
+// as an entity. Dispensers first try the selected item's behavior
+// and fall back to ejecting an item.
 
 import (
 	"math/rand"
@@ -637,10 +636,7 @@ func (s *Server) dispenseFrom(d *dimension, pos world.Pos, blk world.Block) {
 		return
 	}
 	if entName, ok := dispenseProjectileEntity[itemName]; ok {
-		// ProjectileDispenseBehavior: asProjectile at
-		// center + facing*0.7 + (0,0.1,0), shot along the facing at
-		// power 1.1, and the sound is event 1002 (or the item's
-		// override — fire_charge/wind_charge take 1018, rockets 1004).
+		// Pair the projectile before the dispenser sound and smoke.
 		s.spawnDispensedProjectile(d, pos, facing, entName, st)
 		s.dispenseConsume(d, pos, c, slot)
 		ev := dispenseProjectileEvent[itemName]
@@ -695,19 +691,26 @@ var dispenseProjectileEntity = map[string]string{
 // overrideDispenseEvent.orElse(1002).
 var dispenseProjectileEvent = map[string]int32{
 	"fire_charge":     1018,
-	"wind_charge":     1018,
+	"wind_charge":     1051,
 	"firework_rocket": 1004,
 }
 
-// spawnDispensedProjectile is Projectile.spawnProjectileUsingShoot:
-// the entity appears at the mouth position flying along the facing at
-// power 1.1 with the 6.0-uncertainty triangular jitter.
+// A wind charge uses its own exit point, spread and speed.
 func (s *Server) spawnDispensedProjectile(d *dimension, pos world.Pos, facing rsDir, entName string, st ItemStack) {
 	et, ok := EntityTypeID(entName)
 	if !ok {
 		return
 	}
 	o := rsOff[facing]
+	if entName == "wind_charge" {
+		at := [3]float64{float64(pos.X+o.X) + .5, float64(pos.Y+o.Y) + .5, float64(pos.Z+o.Z) + .5}
+		// Draw around the cardinal direction independently on each
+		// axis. There is no subsequent normalization or acceleration.
+		const spread = .11485000000000001
+		v := [3]float64{randTriangle(float64(o.X), spread), randTriangle(float64(o.Y), spread), randTriangle(float64(o.Z), spread)}
+		s.launchWindCharge(d.name, at, v, nil)
+		return
+	}
 	px := float64(pos.X) + 0.5 + float64(o.X)*0.7
 	py := float64(pos.Y) + 0.5 + float64(o.Y)*0.7 + 0.1
 	pz := float64(pos.Z) + 0.5 + float64(o.Z)*0.7
