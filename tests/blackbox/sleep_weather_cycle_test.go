@@ -119,6 +119,23 @@ func expectedBedWeather(mode string, left int32) weatherSaveProbeState {
 	}
 }
 
+// Set up an admitted, frozen player over a complete, unoccupied bed.
+// The returned age is the baseline for all later step checks.
+func prepareFrozenBed(t *testing.T, d *movingBorderDriver) int64 {
+	t.Helper()
+	awaitSleepColumn(t, d.client, 0, 0)
+	command := func(cmd, key string) []any { t.Helper(); return movingBorderReply(t, d.command(cmd), key) }
+	rule := func(name, value string) { t.Helper(); command("gamerule "+name+" "+value, "commands.gamerule.set") }
+	command("tick freeze", "commands.tick.status.frozen")
+	age := d.age()
+	command("tick rate 100", "commands.tick.rate.success")
+	rule("spawn_mobs", "false")
+	rule("random_tick_speed", "0")
+	command("setblock 10 -60 10 red_bed[part=foot,facing=south,occupied=false]", "commands.setblock.success")
+	command("setblock 10 -60 11 red_bed[part=head,facing=south,occupied=false]", "commands.setblock.success")
+	return age
+}
+
 // Freeze world time across the actual wake. Player frames still run.
 // Random delay draws must first appear on the following world step.
 func TestSleepWeatherCycleParity(t *testing.T) {
@@ -128,17 +145,10 @@ func TestSleepWeatherCycleParity(t *testing.T) {
 		peer := compactSaveOpen(t, ctx, addr, 776, effectiveDriverName)
 		defer peer.Close()
 		d := movingBorderDriver{t: t, ctx: ctx, client: peer}
-		awaitSleepColumn(t, peer, 0, 0)
 		command := func(cmd, key string) []any { t.Helper(); return movingBorderReply(t, d.command(cmd), key) }
 		rule := func(name, value string) { t.Helper(); command("gamerule "+name+" "+value, "commands.gamerule.set") }
-		command("tick freeze", "commands.tick.status.frozen")
-		age := d.age()
-		command("tick rate 100", "commands.tick.rate.success")
+		age := prepareFrozenBed(t, &d)
 		step := func(n int) { t.Helper(); d.step(age, n); age += int64(n) }
-		rule("spawn_mobs", "false")
-		rule("random_tick_speed", "0")
-		command("setblock 10 -60 10 red_bed[part=foot,facing=south,occupied=false]", "commands.setblock.success")
-		command("setblock 10 -60 11 red_bed[part=head,facing=south,occupied=false]", "commands.setblock.success")
 		snapshot := func(label string, day int64, asleep bool) weatherSaveProbeState {
 			t.Helper()
 			if save == nil {
@@ -264,17 +274,10 @@ func TestBedSkyLevelParity(t *testing.T) {
 		peer := compactSaveOpen(t, ctx, addr, 776, effectiveDriverName)
 		defer peer.Close()
 		d := movingBorderDriver{t: t, ctx: ctx, client: peer}
-		awaitSleepColumn(t, peer, 0, 0)
 		command := func(cmd, key string) []any { t.Helper(); return movingBorderReply(t, d.command(cmd), key) }
 		rule := func(name, value string) { t.Helper(); command("gamerule "+name+" "+value, "commands.gamerule.set") }
-		command("tick freeze", "commands.tick.status.frozen")
-		age := d.age()
-		command("tick rate 100", "commands.tick.rate.success")
+		age := prepareFrozenBed(t, &d)
 		step := func(n int) { t.Helper(); d.step(age, n); age += int64(n) }
-		rule("spawn_mobs", "false")
-		rule("random_tick_speed", "0")
-		command("setblock 10 -60 10 red_bed[part=foot,facing=south,occupied=false]", "commands.setblock.success")
-		command("setblock 10 -60 11 red_bed[part=head,facing=south,occupied=false]", "commands.setblock.success")
 		rule("advance_time", "false")
 		rule("advance_weather", "false")
 		rule("players_sleeping_percentage", "101")
@@ -326,5 +329,99 @@ func TestBedSkyLevelParity(t *testing.T) {
 		command("weather clear 6000t", "commands.weather.set.clear")
 		attempt("fading-21", 6000, 21, true)
 		attempt("fading-22", 6000, 1, false)
+	})
+}
+
+// Waking in daylight does not require a successful night skip. Check
+// both halves and prove the positive controls outlast player updates.
+func TestDaylightWakeParity(t *testing.T) {
+	withEffectiveSpawnServers(t, func(t *testing.T, addr, world string, save func() error) {
+		ctx, cancel := context.WithTimeout(t.Context(), 6*time.Minute)
+		defer cancel()
+		peer := compactSaveOpen(t, ctx, addr, 776, effectiveDriverName)
+		defer peer.Close()
+		d := movingBorderDriver{t: t, ctx: ctx, client: peer}
+		command := func(cmd, key string) []any { t.Helper(); return movingBorderReply(t, d.command(cmd), key) }
+		rule := func(name, value string) { t.Helper(); command("gamerule "+name+" "+value, "commands.gamerule.set") }
+		age := prepareFrozenBed(t, &d)
+		step := func(n int) { t.Helper(); d.step(age, n); age += int64(n) }
+		rule("advance_time", "false")
+		rule("advance_weather", "false")
+		rule("players_sleeping_percentage", "101")
+
+		command("scoreboard objectives add SleepProbe dummy", "commands.scoreboard.objectives.add.success")
+		timer := func() int32 {
+			t.Helper()
+			command("execute store result score @s SleepProbe run data get entity @s SleepTimer", "commands.data.entity.query")
+			return readEndReturnInteger(t, &d, "scoreboard players get @s SleepProbe", "commands.scoreboard.players.get.success")
+		}
+		sequence := int32(500)
+		clock := func(hour int) { t.Helper(); command(fmt.Sprintf("time set %d", hour), "commands.time.set.absolute") }
+		check := func(active bool) {
+			t.Helper()
+			if got := sleepPositionPresent(t, &d); got != active {
+				t.Fatalf("sequence %d sleeping=%t, want %t", sequence, got, active)
+			}
+			for i, part := range []string{"foot", "head"} {
+				command(fmt.Sprintf("execute if block 10 -60 %d red_bed[part=%s,occupied=%t]", 10+i, part, active), "commands.execute.conditional.pass")
+			}
+			d.expectAge(age)
+		}
+		rested := func() {
+			t.Helper()
+			deadline := time.Now().Add(5 * time.Second)
+			for timer() != 100 {
+				if time.Now().After(deadline) {
+					t.Fatal("sleep timer did not reach 100")
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			check(true)
+		}
+		enter := func(hour int) {
+			t.Helper()
+			command("tp @s 10.5 -60 9.5 0 0", "commands.teleport.success.location.single")
+			clock(hour)
+			step(2)
+			sequence++
+			if got := sleepBedAttempt(t, peer, sequence); len(got) != 1 || got[0] != "sleep.not_possible" {
+				t.Fatalf("entry %d got %v", sequence, got)
+			}
+			check(true)
+		}
+		exit := func() {
+			t.Helper()
+			waitForSleepExit(t, &d, age)
+			check(false)
+		}
+		for _, tc := range []struct {
+			mode        string
+			first, last int
+		}{{"clear", 12523, 23477}, {"rain", 12002, 23998}} {
+			command("weather "+tc.mode+" 6000t", "commands.weather.set."+tc.mode)
+			step(102)
+			for _, boundary := range [][2]int{{tc.first, tc.first - 1}, {tc.last, tc.last + 1}} {
+				enter(18000)
+				clock(boundary[0])
+				rested()
+				clock(boundary[1])
+				exit()
+			}
+		}
+		command("weather clear 6000t", "commands.weather.set.clear")
+		step(102)
+		enter(23477)
+		rule("advance_time", "true")
+		step(1)
+		exit()
+		rule("advance_time", "false")
+		command("weather thunder 6000t", "commands.weather.set.thunder")
+		step(102)
+		enter(6000)
+		command("weather clear 6000t", "commands.weather.set.clear")
+		step(21)
+		rested()
+		step(1)
+		exit()
 	})
 }

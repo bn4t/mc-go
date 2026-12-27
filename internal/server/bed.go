@@ -90,9 +90,7 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 			s.sendSystemChatComponent(sess, component{translate: "block.minecraft.set_spawn"})
 		}
 	}
-	// The bed checks integer sky darkness, including the current
-	// rain and thunder interpolation, independent of local block light.
-	if int(15-s.environmentSkyLevel(d)) < 4 {
+	if !s.bedSkyAllowsSleep(d) {
 		s.sendActionBar(sess, component{translate: "block.minecraft.bed.no_sleep"})
 		swing()
 		return
@@ -114,6 +112,12 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 	_, _, _, yaw, pitch, og := sess.Pos()
 	bx, by, bz := float64(head.X)+0.5, float64(head.Y)+0.6875, float64(head.Z)+0.5
 	s.moveForBed(sess, bx, by, bz, yaw, pitch, og)
+}
+
+// Both entry and waking use integer sky darkness, including the
+// current rain and thunder interpolation, independent of block light.
+func (s *Server) bedSkyAllowsSleep(d *dimension) bool {
+	return int(15-s.environmentSkyLevel(d)) >= 4
 }
 
 func withinBedReach(pos world.Pos, x, y, z float64) bool {
@@ -710,6 +714,13 @@ func (s *Server) advancePlayerSleepTimers() {
 			return true
 		}
 		if sess.sleeping.Load() {
+			// Daylight wakes an individual even when the roster cannot
+			// skip the night. This check also runs on frozen player frames.
+			if !s.bedSkyAllowsSleep(sess.dimension()) {
+				s.stopSleeping(sess)
+				s.announceSleepChange(sess)
+				return true
+			}
 			// Player.tick: sleepCounter++ capped at 100 while asleep.
 			if sess.sleepTicks.Load() < 100 {
 				sess.sleepTicks.Add(1)

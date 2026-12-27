@@ -1456,6 +1456,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       progress, manual wake, high thresholds and spectator delivery.
       Eleven frozen wake scenarios check independent time and weather
       rules, the saved rain and thunder counters and the next two steps.
+      Individual daylight wakes release both halves at the clear and rainy
+      thresholds, across a clock step and during a midday storm fade.
       `TestSleepBedParity` uses confirmed player and bed locations and
       measured level ticks for night entry and the daytime rejection.
       Bed entry, time since rest and wake-up match in running and frozen worlds
@@ -38365,3 +38367,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestVersionBuildClockParity` requires one build field and compares the ordered ten component trees. `TestVersionBuildTimeZones` checks the measured offsets, UTC and a next-day conversion. `TestWorldCmdParity` and `TestCommandLevelParity` retain the timestamp in their comparisons.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Regional abbreviations and time zone data can differ between Java and the Go host. The measured host zones do not prove every alias or custom JVM override.
+
+## Slice — individual daylight wake without a night skip (2026-12-27)
+
+- **Measured** With the required percentage held at 101, a player stayed asleep at 12523 and 23477 in clear weather and woke at 12522 and 23478. Clock commands could wake that player while world age stayed frozen. A natural step into 23478 also woke the player. Under midday thunder, sleepers stayed until the 22nd fading tick. With normal feedback enabled, the daylight wake restored the progress message and the timer was still in its post-sleep interval.
+- **Implemented** Use one weather-adjusted sky predicate for entering and remaining in a bed. Recheck it on player updates even when level time is frozen. Release the occupied bed and update the roster for each individual daylight wake independently of the rested count.
+- **Pinned** `TestDaylightWakeParity` holds the night-skip threshold above 100%, verifies live sleeping position and both occupied halves, observes the held player timer reaching 100, and checks the two clear and rainy boundaries, a natural clock step and a storm fade. `TestIndividualDaylightWake` covers both clear boundaries before the player is rested. Existing frozen clock tests now enter a real bed.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases test established sky transitions. They do not settle the ordering of a click received alongside a clock command or every wake caused by an external event.

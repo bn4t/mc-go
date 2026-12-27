@@ -56,7 +56,9 @@ Entering or leaving a bed updates the sleep count in that dimension.
 Spectators see the count but do not contribute. Above 100%, only the
 person entering the bed gets a warning. The sky determines when a bed
 can be used. Rain widens the night window and a strong thunderstorm
-allows daytime sleep. After 100 player ticks, enough sleepers can wake
+allows daytime sleep. Daylight wakes a sleeper even when the required
+percentage cannot be reached. This also applies as a storm fades.
+After 100 player ticks, enough sleepers can wake
 even while the world is frozen. The `advance_time` and `advance_weather`
 rules independently control the jump to morning and clearing of rain.
 Sky thresholds are verified after level updates. The first interaction
