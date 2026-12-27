@@ -522,8 +522,33 @@ func (s *Server) hopperPull(d *dimension, pos world.Pos, h *hopperData) bool {
 	})
 }
 
+// acceptTransfer is the common machine input path. Filling an empty
+// hopper sets its next transfer time, even while it is powered. Longer
+// custom delays survive. A hopper that runs before its sender has
+// already counted down this tick. All others will decrement after this
+// insertion, including targets of scheduled droppers and crafters.
+func (h *hopperData) acceptTransfer(moving *ItemStack, sender *hopperData) bool {
+	reset := h.cooldown <= hopperTransferEvery
+	for i := range h.slots {
+		if !h.slots[i].Empty() {
+			reset = false
+			break
+		}
+	}
+	if !slotsInsert(h.slots[:], moving) {
+		return false
+	}
+	if reset {
+		h.cooldown = hopperTransferEvery
+		if sender != nil && h.tickOrder < sender.tickOrder {
+			h.cooldown--
+		}
+	}
+	return true
+}
+
 // hopperInsert puts one item into the container at target, which the
-// hopper at from is facing, using only the slots the real server lets a
+// hopper or dropper at from is facing, using only the slots the real server lets a
 // hopper reach from that side. The caller holds the hopper store's
 // lock.
 func (s *Server) hopperInsert(d *dimension, target, from world.Pos, one ItemStack) bool {
@@ -536,8 +561,7 @@ func (s *Server) hopperInsert(d *dimension, target, from world.Pos, one ItemStac
 			return false
 		}
 		s.unpackHopperLoot(d, target, dst, nil)
-		moving := one
-		return slotsInsert(dst.slots[:], &moving)
+		return dst.acceptTransfer(&one, d.hoppers.hoppers[from])
 	case isChestBlock(blk):
 		chest := s.chestAt(d, target)
 		d.chests.mu.Lock()

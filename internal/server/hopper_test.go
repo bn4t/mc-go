@@ -41,6 +41,43 @@ func TestHopperTransfersChestToChest(t *testing.T) {
 	}
 }
 
+func TestHopperTransferDelay(t *testing.T) {
+	sender := &hopperData{tickOrder: 2}
+	sand := ItemStack{ID: world.ItemIDs["sand"], Count: 1}
+	for _, tc := range []struct {
+		name         string
+		sender       *hopperData
+		order        uint64
+		before, want int32
+		stock        bool
+	}{
+		{"early", sender, 1, -1, 7, false},
+		{"late", sender, 3, 0, 8, false},
+		{"short", sender, 1, 4, 7, false},
+		{"ordinary", sender, 1, 8, 7, false},
+		{"extended", sender, 1, 9, 9, false},
+		{"occupied", sender, 3, 2, 2, true},
+		{"scheduled", nil, 1, 3, 8, false},
+	} {
+		h := hopperData{tickOrder: tc.order, cooldown: tc.before}
+		if tc.stock {
+			h.slots[4] = sand
+		}
+		moving := sand.withCount(4)
+		if !h.acceptTransfer(&moving, tc.sender) || !moving.Empty() || h.slots[0] != sand.withCount(4) || h.cooldown != tc.want {
+			t.Errorf("%s received %+v remaining %+v cooldown %d want %d", tc.name, h.slots[0], moving, h.cooldown, tc.want)
+		}
+	}
+	h := hopperData{cooldown: 3}
+	for i := range h.slots {
+		h.slots[i] = sand.withCount(64)
+	}
+	moving := sand
+	if h.acceptTransfer(&moving, sender) || moving != sand || h.cooldown != 3 {
+		t.Fatal("full hopper accepted input or changed delay")
+	}
+}
+
 func TestHopperOpenPackets(t *testing.T) {
 	s := New("unused")
 	c, pr, _ := joinPlay(t, s, "Hopper")

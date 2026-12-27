@@ -584,6 +584,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       cover input identity, hopper choices, bucket returns and crafter feeds.
       `TestFurnaceHopperRegistrationParity` checks both placement orders
       and replacement during side, top and bottom transfers.
+      `TestHopperChainOrderParity` and `TestHopperMachineInputParity`
+      check cooldowns and inventories after automatic deposits.
       `TestFurnaceShiftWireParity`, `TestFurnaceClickWireParity`,
       `TestFurnaceClickLimitsParity` and `TestFurnacePredictionParity` cover
       shift destinations, pickup, swaps, clone, throw and revision repairs.
@@ -38031,3 +38033,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFurnaceResultStatisticsParity` queries fresh objectives and cumulative dirty counters alongside output tags and window changes for regular furnaces, smokers and blast furnaces. `TestFurnaceZeroAwards` checks blocked, partial and complete shifts against stored and dirty counters.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The client observation covers iron smelting. The differential cases seed glass in the result slot to isolate click behavior from XP rounding and recipe settlement.
+
+## Slice — Receiving hopper cooldowns (2026-12-27)
+
+- **Measured** Java gave an empty destination eight ticks on deposit, with one tick already spent if the receiving hopper ran before the sender. A longer delay at insertion survived. A stocked destination kept its timing. With registration order already matched, mc-go differed in 86 of 198 chain observations and 26 of 98 dropper and crafter observations.
+- **Implemented** Hoppers, scheduled droppers and crafters use a shared insertion path. It sets the delay only after a successful transfer into an empty hopper, accounting for the relative order of two hopper ticks. A dropper now holds the same store lock as other senders.
+- **Pinned** `TestHopperChainOrderParity` measures both registration orders over 17 ticks. `TestHopperMachineInputParity` checks both scheduled sources from setup through tick 12. Both compare three inventories, the receiving delay and the enabled condition. `TestHopperTransferDelay` checks occupancy outside the first slot and full rejection.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The powered cases set an explicit disabled state with adjacent power. Transitions into and out of power and collection of loose entities are separate behaviors.

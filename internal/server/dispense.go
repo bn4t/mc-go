@@ -96,7 +96,10 @@ func (s *Server) dispenseFrom(d *dimension, pos world.Pos, blk world.Block) {
 		if isCont {
 			one := st
 			one.Count = 1
-			if s.hopperInsert(d, front, pos, one) {
+			d.hoppers.mu.Lock()
+			inserted := s.hopperInsert(d, front, pos, one)
+			d.hoppers.mu.Unlock()
+			if inserted {
 				d.containers.mu.Lock()
 				removeOne(&c.slots[slot])
 				d.containers.mu.Unlock()
