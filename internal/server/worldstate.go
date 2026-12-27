@@ -441,7 +441,7 @@ func (s *Server) handlePlayerCommand(sess *Session, p protocol.Packet) {
 		}
 		sess.sprinting = sprinting
 		if currentProtocol {
-			sess.queueInputFlags()
+			sess.queueSharedFlags()
 		} else {
 			s.broadcastSharedFlags(sess)
 		}

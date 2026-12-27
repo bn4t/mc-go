@@ -196,9 +196,12 @@ func effectsAmbient(effects map[int32]mobEffectInst) bool {
 // vanilla computes the particle list in updateDataBeforeSync before the
 // entity's own tickEffects sweeps the expired entry.
 func (s *Server) effectParticlesValue(e *Entity) []byte {
-	ids := make([]int32, 0, len(e.Effects))
-	for id, inst := range e.Effects {
-		if inst.hide || inst.expiry >= 0 && inst.expiry+1 < s.clock.count {
+	return effectParticleList(e.Effects, s.clock.count)
+}
+func effectParticleList(effects map[int32]mobEffectInst, now int64) []byte {
+	ids := make([]int32, 0, len(effects))
+	for id, inst := range effects {
+		if inst.hide || inst.expiry >= 0 && inst.expiry+1 < now {
 			continue
 		}
 		ids = append(ids, id)

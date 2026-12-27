@@ -14,6 +14,10 @@ func (s *Server) resetPlayerBodyAttributes(sess *Session) float32 {
 	sess.flyingSpeedSet = false
 	sess.effMu.Lock()
 	sess.effects = nil
+	sess.refreshEffectParticles = false
+	sess.effectDisplay = playerEffectDisplay{}
+	sess.trackedEffects = playerEffectDisplay{}
+	sess.effectSharedFlags = 0
 	sess.effMu.Unlock()
 	sess.absorb = 0
 	sess.levitationStart = nil

@@ -242,20 +242,17 @@ func (s *Server) applyMobEffectWire(sess *Session, id, amplifier int32, duration
 	if sess.effects == nil {
 		sess.effects = map[int32]mobEffectInst{}
 	}
-	expiry := int64(-1)
-	if duration >= 0 {
-		expiry = sess.effectNow() + int64(duration)
-	}
+	expiry := effectExpiry(sess.effectNow(), duration)
 	inst := mobEffectInst{amplifier: amplifier, expiry: expiry, born: sess.effectNow(), hide: hideParticles, flags: flags, flagsSet: true}
+	if duration < -1 {
+		inst.spentDuration = duration
+	}
 	if prev, ok := sess.effects[id]; ok {
 		inst.flags &^= 8 // onEffectUpdated does not request a fresh blend.
 		switch {
 		case prev.amplifier < amplifier:
-			// The stronger instance replaces the active one; when it is
-			// shorter (other.isShorterDurationThan: finite new duration
-			// <= the old remaining) vanilla pushes the old instance into
-			// the new one's hiddenEffect so it resumes afterwards.
-			if duration >= 0 && prev.expiry >= 0 && int64(duration) <= prev.expiry-sess.effectNow() {
+			// A shorter, stronger effect suspends the previous one.
+			if shorterDur(inst, prev) {
 				inst.hidden = &prev
 			}
 		case prev.amplifier == amplifier:
@@ -266,6 +263,7 @@ func (s *Server) applyMobEffectWire(sess *Session, id, amplifier int32, duration
 		}
 	}
 	sess.effects[id] = inst
+	sess.refreshEffectParticles = true
 	sess.effMu.Unlock()
 	s.setPlayerEffectAttributes(sess, id, inst)
 	if id == effectLevitation {
@@ -590,6 +588,9 @@ func (e mobEffectInst) wireFlags() byte {
 }
 
 func (e mobEffectInst) wireRemaining(now int64) int32 {
+	if e.spentDuration < -1 && now == e.expiry {
+		return e.spentDuration
+	}
 	if e.expiry < 0 {
 		return -1
 	}
@@ -671,6 +672,13 @@ func (s *Server) playerEffectTickStep() {
 		if _, invisible := sess.effects[effectInvisibility]; invisible || sess.mode() == GameModeSpectator {
 			flags |= 0x20
 		}
+		particles := effectParticleList(sess.effects, sess.effectNow())
+		sess.effectDisplay = playerEffectDisplay{
+			particles: particles,
+			ambient:   effectsAmbient(sess.effects),
+			refresh:   len(particles) > 0 && (sess.refreshEffectParticles || sess.effectDisplay.refresh || len(downgraded) > 0),
+		}
+		sess.refreshEffectParticles = false
 		sess.effMu.Unlock()
 		for _, id := range expired {
 			s.finishRemovedMobEffect(sess, id)
@@ -685,7 +693,7 @@ func (s *Server) playerEffectTickStep() {
 		}
 		if sess.effectSharedFlags != flags {
 			sess.effectSharedFlags = flags
-			s.broadcastSharedFlags(sess)
+			sess.queueSharedFlags()
 		}
 		return true
 	})

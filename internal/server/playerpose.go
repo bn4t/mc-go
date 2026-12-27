@@ -169,13 +169,15 @@ func (s *Server) poseFlush(sess *Session) {
 	wait := sess.healthDirty.Load() && !sess.respawnHealthDirty && sess.trackedHealth != sess.health
 	health := sess.respawnHealthDirty || sess.hasTrackedHealth && sess.trackedHealth != sess.health && !wait
 	arrows := sess.embedded.count != sess.trackedArrows && !wait
-	if actual < 0 && !sess.sharedFlagsDirty && !health && !arrows && sess.pendingBed == nil {
+	effects := !wait && sess.effectDisplay.changed(sess.trackedEffects)
+	flags := sess.sharedFlagsDirty && !wait
+	if actual < 0 && !flags && !health && !arrows && !effects && sess.pendingBed == nil {
 		return
 	}
 	eid := sess.entityID.Load()
 	var b protocol.Buffer
 	b.VarInt(eid)
-	if sess.sharedFlagsDirty {
+	if flags {
 		sess.sharedFlagsDirty = false
 		b.Byte(0) // shared flags
 		b.Byte(0) // byte
@@ -193,6 +195,11 @@ func (s *Server) poseFlush(sess *Session) {
 		b.Byte(9)   // health
 		b.VarInt(3) // float
 		b.Float(sess.health)
+	}
+	if effects {
+		sess.effectDisplay.writeChange(&b, sess.trackedEffects)
+		sess.effectDisplay.refresh = false
+		sess.trackedEffects = sess.effectDisplay
 	}
 	if arrows {
 		sess.embedded.writeChange(&b, sess.trackedArrows)

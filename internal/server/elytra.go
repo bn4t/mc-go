@@ -67,7 +67,7 @@ func (s *Server) tryStartFallFlying(sess *Session) {
 		// Rejected starts dirty the flags even when bit 7 was already
 		// clear. They leave ordinary travel velocity alone.
 		if sess.ver.Protocol == ProtocolVersion {
-			sess.queueInputFlags()
+			sess.queueSharedFlags()
 		}
 		return
 	}
@@ -89,7 +89,7 @@ func (s *Server) stopFallFlying(sess *Session) {
 // next tracking pass. Queries already expose the changed glide state.
 func (s *Server) publishGlideFlags(sess *Session) {
 	if sess.ver.Protocol == ProtocolVersion {
-		sess.queueInputFlags()
+		sess.queueSharedFlags()
 		return
 	}
 	s.broadcastSharedFlags(sess)

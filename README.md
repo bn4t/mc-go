@@ -1145,6 +1145,12 @@ expire on the next living tick. A permanent `Glowing` tag keeps the
 outline after the particles disappear. A stronger effect can hide a
 longer one, whose remaining duration continues to decrease.
 
+A player hit by a spectral arrow receives the effect before the
+health update. Other players see the outline and particles while
+the effect lasts. Durations of one tick, zero or less than −1 end
+before the first shared outline update. Players continue to lose
+effect time while the world is frozen.
+
 A fast wind charge can hit a player, mob or large fireball between
 ticks. The burst starts at the first face it enters before a wall.
 A charge starting inside one target can still strike another farther

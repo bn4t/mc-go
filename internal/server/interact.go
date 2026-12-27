@@ -909,11 +909,11 @@ func (sess *Session) setShiftKey(down bool) {
 		return
 	}
 	sess.sneaking = down
-	sess.queueInputFlags()
+	sess.queueSharedFlags()
 }
 
-// Shift and sprint commands in one frame share a single tracker update.
-func (sess *Session) queueInputFlags() {
+// Input, gliding and effect changes can share a tracker update.
+func (sess *Session) queueSharedFlags() {
 	sess.sharedFlags.Store(uint32(playerSharedFlags(sess)))
 	sess.sharedFlagsDirty = true
 }

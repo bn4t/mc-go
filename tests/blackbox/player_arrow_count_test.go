@@ -13,10 +13,37 @@ import (
 	"mc-go/internal/server"
 )
 
-// The target gets a private health update. Both clients receive
-// the same changed entity fields, including the arrows that remain
-// visible after a hit. Check the initial snapshot separately.
+type playerArrowCaseBB struct {
+	duration, extra, update, hp, fields string
+}
+
+// Check private effect packets separately from the metadata shared
+// by the target and a player who starts tracking after the first hit.
+func TestSpectralArrowPlayerParity(t *testing.T) {
+	playerArrowTraceBB(t, "spectral_arrow", "0000400903419000000a11011cff94a0610c010110007fff", []playerArrowCaseBB{
+		{"-1", "", "84=1700ffffffff0f0e", "hp(18)", "0000400903419000000a11011cff94a0610c0101ff"},
+		{"4", "", "84=1700040e", "hp(16)", "0000400903418000000a11011cff94a0610c0102ff"},
+		{"1", "", "84=1700010e", "hp(14)", "0903416000000c0103ff"},
+		{"0", "", "84=1700000e", "hp(12)", "0903414000000c0104ff"},
+		{"-2", "", "84=1700feffffff0f0e", "hp(10)", "0903412000000c0105ff"},
+		{"-1", "", "84=1700ffffffff0f0e", "hp(8)", "0000400903410000000a11011cff94a0610c0106ff"},
+		{"-1", ",PierceLevel:1b", "84=1700ffffffff0f0e", "hp(6)", "000040090340c000000a11011cff94a061ff"},
+		{"200", ",damage:0d", "", "", ""},
+	})
+}
+
 func TestPlayerArrowCountParity(t *testing.T) {
+	playerArrowTraceBB(t, "arrow", "0903419000000c010110007fff", []playerArrowCaseBB{
+		{hp: "hp(18)", fields: "0903419000000c0101ff"},
+		{extra: ",PierceLevel:1b", hp: "hp(16)", fields: "090341800000ff"},
+		{hp: "hp(14)", fields: "0903416000000c0102ff"},
+		{extra: ",damage:0d"},
+		{hp: "hp(12)", fields: "0903414000000c0103ff"},
+	})
+}
+
+func playerArrowTraceBB(t *testing.T, kind, pairing string, cases []playerArrowCaseBB) {
+	t.Helper()
 	targets := requireBlackboxFiles(t, map[string]string{
 		"view-distance":                  "3",
 		"command-spam-threshold-seconds": "0",
@@ -79,11 +106,20 @@ func TestPlayerArrowCountParity(t *testing.T) {
 						if sp.eid == peer.EntityID {
 							*list = append(*list, "paired")
 						}
-						if list == &victim && sp.typ == mustEType(t, "arrow") {
+						if list == &victim && sp.typ == mustEType(t, kind) {
 							if sp.data != 0 || shot != 0 {
 								t.Fatal("unexpected arrow", sp, shot)
 							}
 							shot = sp.eid
+						}
+					case server.IDPlayUpdateMobEffect, server.IDPlayRemoveMobEffect:
+						n, err := r.VarInt()
+						if err != nil {
+							t.Fatal(err)
+						}
+						if n == peer.EntityID {
+							b, _ := r.Read(r.Remaining())
+							*list = append(*list, fmt.Sprintf("%x=%x", p.ID, b))
 						}
 					case server.IDPlaySetHealth:
 						h, err := r.Float()
@@ -96,51 +132,69 @@ func TestPlayerArrowCountParity(t *testing.T) {
 			}
 			c.observe = observe(&victim)
 			var late *combatClock
-			check := func(stage string, got, want []string) {
+
+			c.extra = append(c.extra, server.IDPlayUpdateMobEffect, server.IDPlayRemoveMobEffect)
+			const removed = "4e=17"
+			const off = "0000000a1100ff"
+			check := func(stage string, want, other []string) {
 				t.Helper()
-				if !slices.Equal(got, want) {
-					t.Fatalf("%s got %v want %v", stage, got, want)
+				if !slices.Equal(victim, want) || !slices.Equal(viewer, other) {
+					t.Fatalf("%s target %v want %v, observer %v want %v", stage, victim, want, viewer, other)
 				}
+				victim = nil
+				viewer = nil
 			}
-			for i, tc := range []struct{ tag, hp, meta string }{
-				{"", "hp(18)", "0903419000000c0101ff"},
-				{",PierceLevel:1b", "hp(16)", "090341800000ff"},
-				{"", "hp(14)", "0903416000000c0102ff"},
-				{",damage:0d", "", ""},
-				{"", "hp(12)", "0903414000000c0103ff"},
-			} {
+			before, after := int64(2), int64(3)
+			if kind == "spectral_arrow" {
+				before, after = 5, 9
+			}
+			for i, tc := range cases {
+				if tc.duration != "" {
+					c.capture("effect clear @s")
+				}
 				c.command("tp @s 8.5 136 6.5 0 0", "commands.teleport.success.location.single")
 				if err := peer.Move(8.5, 136, 6.5, 0, 0, true); err != nil {
 					t.Fatal(err)
 				}
 				c.advance(15)
-				c.waitPlayerFrames("PClock", 2)
+				c.waitPlayerFrames("PClock", before)
 				if late != nil {
 					late.now()
 				}
-				check("before next hit", victim, nil)
-				check("observer before next hit", viewer, nil)
+				check("before next shot", nil, nil)
 				shot = 0
-				c.command("summon arrow 8.5 136.4 5.75 {Motion:[0d,0d,1d]"+tc.tag+"}", "commands.summon.success")
+				tag := tc.extra
+				if tc.duration != "" {
+					tag += ",Duration:" + tc.duration
+				}
+				c.command("summon "+kind+" 8.5 136.4 5.75 {Motion:[0d,0d,1d]"+tag+"}", "commands.summon.success")
 				c.advance(1)
-				c.waitPlayerFrames("PClock", 3)
+				c.waitPlayerFrames("PClock", after)
 				if late != nil {
 					late.now()
 				}
 				if shot <= 0 {
 					t.Fatal(i, "missing arrow")
 				}
-				if tc.meta == "" {
-					check("zero damage", victim, nil)
-					check("observed zero damage", viewer, nil)
-				} else {
-					check("target", victim, []string{"hit", tc.hp, tc.meta})
+				var want, other []string
+				if tc.hp != "" {
+					want = []string{"hit"}
+					if tc.update != "" {
+						want = append(want, tc.update)
+					}
+					if tc.duration == "1" || tc.duration == "0" || tc.duration == "-2" {
+						want = append(want, removed)
+					}
+					want = append(want, tc.hp, tc.fields)
 					if late != nil {
-						check("observer", viewer, []string{"hit", tc.meta})
+						other = []string{"hit", tc.fields}
+					}
+					if tc.duration == "4" {
+						want = append(want, removed, off)
+						other = append(other, off)
 					}
 				}
-				victim = nil
-				viewer = nil
+				check("hit "+tc.duration+tc.extra, want, other)
 				if i == 0 {
 					// A new tracker sees current fields, including the existing
 					// arrow, without making the target repeat that update.
@@ -153,7 +207,7 @@ func TestPlayerArrowCountParity(t *testing.T) {
 					watcher := openChatTestPeer(t, host.addr, "PinWatcher")
 					late = &combatClock{t: t, peer: watcher, receiptTimeout: 20 * time.Second}
 					late.freezeAt(3, 11.5, 136, 10.5, map[[2]int32]bool{{0, 0}: true})
-					late.extra = []int32{server.IDPlayDamageEvent}
+					late.extra = []int32{server.IDPlayDamageEvent, server.IDPlayUpdateMobEffect, server.IDPlayRemoveMobEffect}
 					late.observe = observe(&viewer)
 					c.command("tp @s 8.5 136 6.5 0 0", "commands.teleport.success.location.single")
 					if err := peer.Move(8.5, 136, 6.5, 0, 0, true); err != nil {
@@ -163,17 +217,24 @@ func TestPlayerArrowCountParity(t *testing.T) {
 						c.advance(2)
 						late.now()
 					}
-					check("new tracker", viewer, []string{"paired", "0903419000000c010110007fff"})
-					viewer = nil
+
+					check("new tracker", nil, []string{"paired", pairing})
 				}
-				c.capture("kill @e[type=arrow]")
+				if tc.duration == "-1" {
+					c.capture("effect clear @s")
+					c.waitPlayerFrames("PClock", 4)
+					late.now()
+					check("clear permanent effect", []string{removed, off}, []string{off})
+				}
+				c.capture("kill @e[type=" + kind + "]")
 			}
-			c.command("tick rate 100", "commands.tick.rate.success")
-			// A player receives living ticks while the rest of the world is frozen.
-			c.waitPlayerFrames("PClock", 610)
-			late.now()
-			check("frozen player", victim, []string{"0c0102ff"})
-			check("frozen observer", viewer, []string{"0c0102ff"})
+			if kind == "arrow" {
+				c.command("tick rate 100", "commands.tick.rate.success")
+				// A player receives living ticks while the rest of the world is frozen.
+				c.waitPlayerFrames("PClock", 610)
+				late.now()
+				check("frozen player and observer", []string{"0c0102ff"}, []string{"0c0102ff"})
+			}
 		})
 	}
 }

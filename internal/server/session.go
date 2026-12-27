@@ -169,6 +169,10 @@ type Session struct {
 	// death_protection component's death effects).
 	effMu   sync.Mutex
 	effects map[int32]mobEffectInst
+	// A new visible instance can resend the same particle color.
+	refreshEffectParticles bool                // protected by effMu
+	effectDisplay          playerEffectDisplay // simulation owner
+	trackedEffects         playerEffectDisplay
 	// effectSharedFlags is the effect-owned part of Entity metadata index zero.
 	effectSharedFlags byte
 	// sharedFlags holds the current metadata byte for entity pairing.

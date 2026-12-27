@@ -1532,6 +1532,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       Spectral arrows add 17 duration and impact cases plus 13 overlaps
       with existing effects on a villager. The checks include the hidden
       duration, resuming particles and an independent `Glowing` tag.
+      Two players follow eight spectral shots, including an observer
+      who arrives after the first hit. The victim alone gets the
+      private effect and removal packets.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
@@ -38836,3 +38839,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSpectralArrowDurationParity` checks 17 inputs, including live edits, zero damage, piercing and immunity. `TestSpectralArrowMergeParity` checks 13 existing effects and follows the victim for five steps apiece. The tests compare the saved effects and raw metadata, including unchanged frames. `TestStandOutlineParity` edits a stand’s invisibility and glow independently and checks saved values and each metadata transition. `TestStandVisibilitySave` guards changes to an existing flags byte.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The impact traces use a villager. Other victim classes, player effect packets and cold chunk reloads need independent checks.
+
+## Slice — spectral hits and player effect visibility (2026-12-27)
+
+- **Measured** The victim received the damage event and the effect before the private health update. A duration of four produced an outline and particles, then a removal and shared clear. One tick, zero and −2 ended before health arrived. A late observer received the active outline, health, particles, arrow count and appearance together.
+- **Implemented** Apply the arrow’s duration after an accepted player hit. Preserve negative durations on the wire. Sample the visible effects on the player clock, queue changed flags and particles for the tracker and use that snapshot for pairing. Reset the state with the player body.
+- **Pinned** `TestSpectralArrowPlayerParity` compares the two streams on eight shots including two permanent effects in succession, a piercing arrow and a zero-damage control. The unit checks cover particle replacement, clearing, hidden flags, private packet order and respawn.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The observers are in the same dimension. A restored player’s initial effect display and every ordering of multiple simultaneous effects still need measurements.

@@ -178,6 +178,9 @@ func (s *Server) shaftHitsPlayer(e *Entity, victim, shooter *Session, kind strin
 	if kind == "arrow" && e.arrowPierce <= 0 {
 		victim.embedded.count++
 	}
+	if e.Type == mustEntityType("spectral_arrow") {
+		s.playerGiveEffect(victim, effectGlowing, 0, e.spectralDuration(), false)
+	}
 	for _, eff := range e.arrowEffects {
 		s.playerGiveEffect(victim, eff.id, 0, eff.dur, false)
 	}
