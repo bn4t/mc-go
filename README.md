@@ -1097,6 +1097,12 @@ A charge starting inside one target can still strike another farther
 along its path. A direct hit pushes along the shot as well as away
 from the burst. A spectator lets it pass through.
 
+A wind charge keeps its shooter’s UUID even while that player or mob
+is absent. The initial packet gives the live shooter’s ID when one is
+available. A charge can cross its shooter safely until their collision
+boxes separate far enough. A returning charge can then hit the shooter.
+Editing `Owner`, `LeftOwner` or `HasBeenShot` changes the live charge.
+
 Both kinds of wind charge account for solid and partial cover when
 pushing players and mobs. The push uses the target’s size, eye height
 and explosion knockback resistance. A wall can stop the entire push.

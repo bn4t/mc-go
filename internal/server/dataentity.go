@@ -1779,6 +1779,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			}
 		}
 		e.AccelPower = projectilePower(save["acceleration_power"])
+		if isWindCharge(name) {
+			s.loadWindFlight(e, save)
+		}
 	}
 	if v, ok := nbtFloat(save["AbsorptionAmount"]); ok {
 		e.AbsorptionAmount = float32(v)
@@ -2113,6 +2116,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		// or resolved UUIDs when this drop is read or saved again.
 		known["Item"], known["Age"], known["PickupDelay"] = true, true, true
 		known["Owner"], known["Thrower"] = true, true
+	}
+	if isWindCharge(name) {
+		known["Owner"], known["LeftOwner"], known["HasBeenShot"] = true, true, true
 	}
 	if name == "firework_rocket" {
 		for _, key := range []string{"Life", "LifeTime", "ShotAtAngle", "FireworksItem", "HasBeenShot", "LeftOwner", "Owner"} {

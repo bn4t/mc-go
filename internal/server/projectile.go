@@ -69,7 +69,7 @@ func (s *Server) applyHurtingInertia(e *Entity, name string) {
 // forever at 1.0, a dangerous WitherSkull drags at 0.73, the rest
 // inherit the 0.95 base.
 func hurtingInertia(e *Entity, name string) float64 {
-	if name == "wind_charge" || name == "breeze_wind_charge" {
+	if isWindCharge(name) {
 		return 1.0
 	}
 	if name == "wither_skull" && e.Dangerous {
@@ -82,7 +82,7 @@ func hurtingInertia(e *Entity, name string) float64 {
 // hurtingLiquidInertia is getLiquidInertia: the 0.8 base —
 // AbstractWindCharge overrides it to return getInertia(), still 1.0.
 func hurtingLiquidInertia(name string) float64 {
-	if name == "wind_charge" || name == "breeze_wind_charge" {
+	if isWindCharge(name) {
 		return 1.0
 	}
 	return float64(float32(.8))
@@ -235,6 +235,7 @@ func (s *Server) deflectRedirectable(e, re *Entity) {
 		re.MotionZ = math.Cos(yawR) * math.Cos(pitchR)
 		re.ProjOwner = owner.getUUID()
 		re.HasProjOwner = true
+		re.arrowShooter = owner.entityID.Load()
 	}
 	if rn, ok := EntityTypeName(re.Type); ok && hurtingProjectileTypes[rn] {
 		re.AccelPower = 0.1
@@ -246,20 +247,28 @@ func (s *Server) deflectRedirectable(e, re *Entity) {
 // an ownerless projectile is always "outside" (LeftOwner latches on
 // its first tick); otherwise the projectile's box — expanded along
 // its delta then inflated by 1 — must have cleared the owner's box.
-// mc-go resolves the owner to a session player (its only producer),
-// and a missing session reads as removed.
+// A wind charge can have a player, a mob or an unresolved owner.
 func (s *Server) projOutsideOwnerRange(e *Entity, x, y, z float64) bool {
 	if !e.HasProjOwner {
 		return true
 	}
-	sess := s.sessionByUUID(e.ProjOwner)
-	if sess == nil {
+	var owner cellBox
+	if sess := s.sessionByUUID(e.ProjOwner); sess != nil && sess.dimName() == e.Dim {
+		px, py, pz, _, _, _ := sess.Pos()
+		owner = s.playerBodyBox(sess, px, py, pz)
+	} else if m, ok := s.entities.GetPtr(e.arrowShooter); ok && m.UUID == e.ProjOwner && m.Dim == e.Dim && !m.Dormant {
+		owner = mobBlastBox(m)
+	} else {
 		return true
 	}
 	hw := float64(0.15625)
 	h := float64(0.3125)
 	if name, ok := EntityTypeName(e.Type); ok {
 		hw, h = hurtingProjectileDims(name)
+		if isWindCharge(name) {
+			// A charge's reported Y sits above its collision box base.
+			y -= float64(float32(.15))
+		}
 		if !hurtingProjectileTypes[name] {
 			hw, h = 0.25, 0.25 // arrows/thrown — the 0.5-cube types
 		}
@@ -277,13 +286,7 @@ func (s *Server) projOutsideOwnerRange(e *Entity, x, y, z float64) bool {
 		lo[i] -= 1
 		hi[i] += 1
 	}
-	px, py, pz, _, _, _ := sess.Pos()
-	// Player AABB: 0.6 wide, 1.8 tall (CAN_BE_PICKED is the standing
-	// player — no vehicle or passenger interplay modelled here).
-	const phw, ph = 0.3, 1.8
-	return lo[0] > px+phw || hi[0] < px-phw ||
-		lo[1] > py+ph || hi[1] < py ||
-		lo[2] > pz+phw || hi[2] < pz-phw
+	return !owner.intersects(cellBox{lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]})
 }
 
 // chunkTicketed is the dedicated-server form of Level.hasChunkAt: a
@@ -457,7 +460,7 @@ func (s *Server) arrowTickStep() {
 	orderEntityTicks(arrows)
 	for _, e := range arrows {
 		name, _ := EntityTypeName(e.Type)
-		if name == "wind_charge" || name == "breeze_wind_charge" {
+		if isWindCharge(name) {
 			s.windChargeTick(e, name)
 			continue
 		}
@@ -2097,6 +2100,9 @@ func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name str
 		Data: sess.entityID.Load(), // spawn packet owner field
 	})
 	e.arrowShooter = sess.entityID.Load()
+	if isWindCharge(entName) {
+		e.ProjOwner, e.HasProjOwner = sess.getUUID(), true
+	}
 	one := st
 	one.Count = 1
 	e.Item = one

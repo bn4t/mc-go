@@ -9,6 +9,28 @@ import (
 	"mc-go/internal/world"
 )
 
+func isWindCharge(name string) bool { return name == "wind_charge" || name == "breeze_wind_charge" }
+
+// Keep a saved owner even if its chunk has not loaded yet. Only a
+// resolved entity has an ID for the spawn packet and damage event.
+func (s *Server) loadWindFlight(e *Entity, save map[string]any) {
+	e.ProjOwner, e.HasProjOwner = numericEntityUUID(save["Owner"])
+	e.arrowShooter = 0
+	s.resolveWindOwner(e)
+	// Numeric flags narrow through a floored signed byte.
+	e.LeftOwner = int8(itemSavedShort(save["LeftOwner"], 0)) != 0
+	e.HasBeenShot = int8(itemSavedShort(save["HasBeenShot"], 0)) != 0
+}
+
+func (s *Server) resolveWindOwner(e *Entity) {
+	if e.HasProjOwner {
+		if owner, ok := s.entities.GetPtr(e.arrowShooter); !ok || owner.UUID != e.ProjOwner {
+			e.arrowShooter = s.entityIDByUUID(e.ProjOwner)
+		}
+	}
+	e.Data = e.arrowShooter
+}
+
 // A wind charge accelerates without gravity until its first contact.
 func (s *Server) windChargeTick(e *Entity, name string) {
 	// Entity.tick's tickCount++ — feeds computeMargin's pick
@@ -21,8 +43,8 @@ func (s *Server) windChargeTick(e *Entity, name string) {
 	// AbstractHurtingProjectile.tick's ownerless discard: an
 	// unowned charge drops the tick its position leaves every
 	// player-ticketed chunk.
-	ownerless := !e.HasProjOwner || s.sessionByUUID(e.ProjOwner) == nil
-	if ownerless && !s.chunkTicketed(e.Dim, e.X, e.Z) {
+	s.resolveWindOwner(e)
+	if e.arrowShooter == 0 && !s.chunkTicketed(e.Dim, e.X, e.Z) {
 		s.entities.Remove(e.ID)
 		s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
 		return
@@ -33,15 +55,14 @@ func (s *Server) windChargeTick(e *Entity, name string) {
 	// and setPos — the charge's delta is post-applyInertia here
 	// like vanilla's getDeltaMovement() read.
 	rotateTowardsMovement(e, e.MotionX, e.MotionY, e.MotionZ, 0.2)
-	// Projectile.tick's head on the post-move position: hasBeenShot
-	// latches on the first tick, leftOwner once the expanded box
-	// clears the owner's.
+	// Test contact with the flag from the start of the frame. Crossing
+	// the owner this frame does not authorize a hit until a later return.
+	if s.windChargeImpact(e, [3]float64{nx, ny, nz}) {
+		return
+	}
 	e.HasBeenShot = true
 	if !e.LeftOwner {
 		e.LeftOwner = s.projOutsideOwnerRange(e, nx, ny, nz)
-	}
-	if s.windChargeImpact(e, [3]float64{nx, ny, nz}) {
-		return
 	}
 	s.entities.Update(e.ID, nx, ny, nz, e.Yaw, e.Pitch, false)
 	// Wind charges ride sendChanges like the other hurting

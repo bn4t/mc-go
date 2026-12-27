@@ -958,14 +958,15 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		if hurtingProjectileTypes[name] {
 			e.readSummonPower(tag)
 		}
-		// Projectile.load's Owner — an EntityReference to the
-		// shooter; mc-go resolves it to a live session player.
-		if tag != nil {
-			if u, ok := snbtUUID(tag, "Owner"); ok {
-				if owner := s.sessionByUUID(u); owner != nil {
-					e.ProjOwner = u
-					e.HasProjOwner = true
-				}
+		if isWindCharge(name) {
+			var save map[string]any
+			if tag != nil {
+				save, _ = snbtToValue(tag).(map[string]any)
+			}
+			s.loadWindFlight(e, save)
+		} else if tag != nil {
+			if u, ok := snbtUUID(tag, "Owner"); ok && s.sessionByUUID(u) != nil {
+				e.ProjOwner, e.HasProjOwner = u, true
 			}
 		}
 		// readAdditionalSaveData routes dangerous through
@@ -4216,7 +4217,7 @@ func (s *Server) pushHurtMob(e *Entity, info *damageInfo) {
 		return
 	}
 	source := info.cause
-	if source == 0 {
+	if source == 0 || info.typeName == "wind_charge" && info.direct != 0 {
 		source = info.direct
 	}
 	if source != 0 && source != e.ID {

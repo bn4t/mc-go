@@ -23,137 +23,182 @@ type windReply struct {
 	impulse, motion, ball string
 }
 type windShot struct {
-	target, shape string
-	x, y, z, v    float64
-	center        [3]float64
-	victim        string
-	wind, breeze  windReply
+	target, shape, owner string
+	x, y, z, v           float64
+	center               [3]float64
+	victim               string
+	wind, breeze         windReply
 }
 
 func TestWindChargeStrikeParity(t *testing.T) {
 	checkWindShots(t, []windShot{
-		{"pig", "cross", 6.5, 132.55, 10.5, 6, [3]float64{10.050000011920929, 132.55, 10.5}, "m0",
+		{"pig", "cross", "", 6.5, 132.55, 10.5, 6, [3]float64{10.050000011920929, 132.55, 10.5}, "m0",
 			windReply{motion: "m0/ba2c7fff2f63 m0/ba2c7fff2f63"},
 			windReply{motion: "m0/fa317fff30a3 m0/fa317fff30a3"}},
-		{"pig", "end", 6.5, 132.55, 10.5, 4, [3]float64{10.050000011920929, 132.55, 10.5}, "m0",
+		{"pig", "end", "", 6.5, 132.55, 10.5, 4, [3]float64{10.050000011920929, 132.55, 10.5}, "m0",
 			windReply{motion: "m0/ba2c7fff2f63 m0/ba2c7fff2f63"},
 			windReply{motion: "m0/fa317fff30a3 m0/fa317fff30a3"}},
-		{"pig", "miss", 6.5, 132.55, 10.96, 6, [3]float64{}, "",
+		{"pig", "miss", "", 6.5, 132.55, 10.96, 6, [3]float64{}, "",
 			windReply{},
 			windReply{}},
-		{"pig", "edge", 6.5, 132.55, 10.9499, 6, [3]float64{10.050000011920929, 132.55, 10.9499}, "m0",
+		{"pig", "edge", "", 6.5, 132.55, 10.9499, 6, [3]float64{10.050000011920929, 132.55, 10.9499}, "m0",
 			windReply{motion: "m0/91dc3c0f40ef m0/91dc3c0f40ef"},
 			windReply{motion: "m0/b1f336494673 m0/b1f336494673"}},
-		{"pig", "inside", 10.5, 132.55, 10.5, 2, [3]float64{}, "",
+		{"pig", "inside", "", 10.5, 132.55, 10.5, 2, [3]float64{}, "",
 			windReply{},
 			windReply{}},
-		{"pig", "behind", 6.5, 132.55, 10.5, 6, [3]float64{10.050000011920929, 132.55, 10.5}, "m0",
+		{"pig", "behind", "", 6.5, 132.55, 10.5, 6, [3]float64{10.050000011920929, 132.55, 10.5}, "m0",
 			windReply{motion: "m0/ba2c7fff2f63 m0/ba2c7fff2f63"},
 			windReply{motion: "m0/fa317fff30a3 m0/fa317fff30a3"}},
-		{"pig", "before", 6.5, 132.55, 10.5, 6, [3]float64{8.75, 132.55, 10.5}, "",
+		{"pig", "before", "", 6.5, 132.55, 10.5, 6, [3]float64{8.75, 132.55, 10.5}, "",
 			windReply{},
 			windReply{}},
-		{"pig", "back", 14.5, 132.55, 10.5, -6, [3]float64{10.949999988079071, 132.55, 10.5}, "m0",
+		{"pig", "back", "", 14.5, 132.55, 10.5, -6, [3]float64{10.949999988079071, 132.55, 10.5}, "m0",
 			windReply{motion: "m0/3ad37fff2f60 m0/3ad37fff2f60"},
 			windReply{motion: "m0/facd7fff30a0 m0/facd7fff30a0"}},
-		{"pig", "short", 6.5, 132.55, 10.5, 3.5, [3]float64{}, "",
+		{"pig", "short", "", 6.5, 132.55, 10.5, 3.5, [3]float64{}, "",
 			windReply{},
 			windReply{}},
-		{"pig", "tangent", 6.5, 132.55, 10.5, 3.550000011920929, [3]float64{}, "",
+		{"pig", "tangent", "", 6.5, 132.55, 10.5, 3.550000011920929, [3]float64{}, "",
 			windReply{},
 			windReply{}},
-		{"pig", "scale", 6.5, 132.55, 11.1, 6, [3]float64{9.825000047683716, 132.55, 11.1}, "m0",
+		{"pig", "scale", "", 6.5, 132.55, 11.1, 6, [3]float64{9.825000047683716, 132.55, 11.1}, "m0",
 			windReply{motion: "m0/91a64f996063 m0/91a64f996063"},
 			windReply{motion: "m0/a9d34593745b m0/a9d34593745b"}},
-		{"pig", "second", 10.5, 132.55, 10.5, 4, [3]float64{12.050000011920929, 132.55, 10.5}, "m1",
+		{"pig", "second", "", 10.5, 132.55, 10.5, 4, [3]float64{12.050000011920929, 132.55, 10.5}, "m1",
 			windReply{motion: "m0/413d7fff0d7d m1/ba2c7fff2f63 m1/ba2c7fff2f63"},
 			windReply{motion: "m0/e18f7fff1984 m1/fa317fff30a3 m1/fa317fff30a3"}},
-		{"player", "cross", 6.5, 132.875, 10.5, 6, [3]float64{10.199999988079071, 132.875, 10.5}, "p",
+		{"player", "cross", "", 6.5, 132.875, 10.5, 6, [3]float64{10.199999988079071, 132.875, 10.5}, "p",
 			windReply{impulse: "[0.28007453436228824 0.695518403813929 0]", motion: "p/0a5f7fff8966"},
 			windReply{impulse: "[0.3159495850577934 0.784608110071212 0]", motion: "p/0a647fff9496"}},
-		{"player", "end", 6.5, 132.875, 10.5, 4, [3]float64{10.199999988079071, 132.875, 10.5}, "p",
+		{"player", "end", "", 6.5, 132.875, 10.5, 4, [3]float64{10.199999988079071, 132.875, 10.5}, "p",
 			windReply{impulse: "[0.28007453436228824 0.695518403813929 0]", motion: "p/0a5f7fff8966"},
 			windReply{impulse: "[0.3159495850577934 0.784608110071212 0]", motion: "p/0a647fff9496"}},
-		{"player", "miss", 6.5, 132.875, 10.81, 4, [3]float64{}, "",
+		{"player", "miss", "", 6.5, 132.875, 10.81, 4, [3]float64{}, "",
 			windReply{},
 			windReply{}},
-		{"player", "edge", 6.5, 132.875, 10.7999, 6, [3]float64{10.199999988079071, 132.875, 10.7999}, "p",
+		{"player", "edge", "", 6.5, 132.875, 10.7999, 6, [3]float64{10.199999988079071, 132.875, 10.7999}, "p",
 			windReply{impulse: "[0.2539467017195181 0.6306342882473556 -0.25386204273137297]", motion: "p/625b77218146"},
 			windReply{impulse: "[0.2932224771549679 0.728169127327308 -0.2931247246815187]", motion: "p/da6075c18d82"}},
-		{"player", "inside", 10.5, 132.875, 10.5, 2, [3]float64{}, "",
+		{"player", "inside", "", 10.5, 132.875, 10.5, 2, [3]float64{}, "",
 			windReply{},
 			windReply{}},
-		{"player", "before", 6.5, 132.875, 10.5, 6, [3]float64{8.75, 132.875, 10.5}, "",
+		{"player", "before", "", 6.5, 132.875, 10.5, 6, [3]float64{8.75, 132.875, 10.5}, "",
 			windReply{impulse: "[0 0 0]"},
 			windReply{impulse: "[0 0 0]"}},
-		{"player", "behind", 6.5, 132.875, 10.5, 6, [3]float64{10.199999988079071, 132.875, 10.5}, "p",
+		{"player", "behind", "", 6.5, 132.875, 10.5, 6, [3]float64{10.199999988079071, 132.875, 10.5}, "p",
 			windReply{impulse: "[0.28007453436228824 0.695518403813929 0]", motion: "p/0a5f7fff8966"},
 			windReply{impulse: "[0.3159495850577934 0.784608110071212 0]", motion: "p/0a647fff9496"}},
-		{"player", "short", 6.5, 132.875, 10.5, 3.5, [3]float64{}, "",
+		{"player", "short", "", 6.5, 132.875, 10.5, 3.5, [3]float64{}, "",
 			windReply{},
 			windReply{}},
-		{"player", "back", 14.5, 132.875, 10.5, -6, [3]float64{10.800000011920929, 132.875, 10.5}, "p",
+		{"player", "back", "", 14.5, 132.875, 10.5, -6, [3]float64{10.800000011920929, 132.875, 10.5}, "p",
 			windReply{impulse: "[-0.28007453436228824 0.695518403813929 0]", motion: "p/eaa07fff8965"},
 			windReply{impulse: "[-0.3159495850577934 0.784608110071212 0]", motion: "p/ea9b7fff9495"}},
-		{"player", "tall", 6.5, 133.81, 10.5, 4, [3]float64{}, "",
+		{"player", "tall", "", 6.5, 133.81, 10.5, 4, [3]float64{}, "",
 			windReply{},
 			windReply{}},
-		{"player", "scale", 6.5, 132.875, 10.91, 6, [3]float64{10.049999982118607, 132.875, 10.91}, "p",
+		{"player", "scale", "", 6.5, 132.875, 10.91, 6, [3]float64{10.049999982118607, 132.875, 10.91}, "p",
 			windReply{impulse: "[0.18274348352680292 0.6314802617597227 -0.16649961170832037]", motion: "p/6a517a2d815e"},
 			windReply{impulse: "[0.22160051124428037 0.765752880190128 -0.20190267999967496]", motion: "p/da5678f19236"}},
 	})
 }
 func TestWindChargeFirstHitParity(t *testing.T) {
 	checkWindShots(t, []windShot{
-		{"both", "playerfirst", 6.5, 132.55, 10.5, 7, [3]float64{10.199999988079071, 132.55, 10.5}, "p",
+		{"both", "playerfirst", "", 6.5, 132.55, 10.5, 7, [3]float64{10.199999988079071, 132.55, 10.5}, "p",
 			windReply{impulse: "[0.24338040529882127 0.8680567482740711 0]", motion: "m0/11097fff006a p/ea597fff9f0e"},
 			windReply{impulse: "[0.24177507189796085 0.862331059346338 0]", motion: "m0/d1347fff0e6f p/aa597fff9e56"}},
-		{"both", "pigfirst", 6.5, 132.55, 10.5, 7, [3]float64{10.050000011920929, 132.55, 10.5}, "m0",
+		{"both", "pigfirst", "", 6.5, 132.55, 10.5, 7, [3]float64{10.050000011920929, 132.55, 10.5}, "m0",
 			windReply{motion: "m0/ba2c7fff2f63 m0/ba2c7fff2f63"},
 			windReply{impulse: "[0.5328988210436468 0.2327354056457869 0]", motion: "m0/fa317fff30a3 m0/fa317fff30a3"}},
-		{"both", "inside", 10.5, 132.55, 10.5, 4, [3]float64{12.050000011920929, 132.55, 10.5}, "m0",
+		{"both", "inside", "", 10.5, 132.55, 10.5, 4, [3]float64{12.050000011920929, 132.55, 10.5}, "m0",
 			windReply{impulse: "[-0.3159740312061739 0.2181240079335763 0]", motion: "m0/ba2c7fff2f63 m0/ba2c7fff2f63"},
 			windReply{impulse: "[-0.5973716337260883 0.4123791264641647 0]", motion: "m0/fa317fff30a3 m0/fa317fff30a3"}},
-		{"player", "survival", 6.5, 132.55, 10.5, 6, [3]float64{10.199999988079071, 132.55, 10.5}, "p",
+		{"player", "survival", "", 6.5, 132.55, 10.5, 6, [3]float64{10.199999988079071, 132.55, 10.5}, "p",
 			windReply{impulse: "[0.24338040529882127 0.8680567482740711 0]", motion: "p/ea597fff9f0e"},
 			windReply{impulse: "[0.24177507189796085 0.862331059346338 0]", motion: "p/aa597fff9e56"}},
-		{"player", "creative", 6.5, 132.55, 10.5, 6, [3]float64{10.199999988079071, 132.55, 10.5}, "",
+		{"player", "creative", "", 6.5, 132.55, 10.5, 6, [3]float64{10.199999988079071, 132.55, 10.5}, "",
 			windReply{impulse: "[0.24338040529882127 0.8680567482740711 0]"},
 			windReply{impulse: "[0.24177507189796085 0.862331059346338 0]"}},
-		{"player", "spectator", 6.5, 132.55, 10.5, 6, [3]float64{}, "",
+		{"player", "spectator", "", 6.5, 132.55, 10.5, 6, [3]float64{}, "",
 			windReply{},
 			windReply{}},
-		{"player", "return", 14.5, 132.55, 10.5, -6, [3]float64{10.800000011920929, 132.55, 10.5}, "p",
+		{"player", "return", "", 14.5, 132.55, 10.5, -6, [3]float64{10.800000011920929, 132.55, 10.5}, "p",
 			windReply{impulse: "[-0.24338040529882127 0.8680567482740711 0]", motion: "p/0aa67fff9f0d"},
 			windReply{impulse: "[-0.24177507189796085 0.862331059346338 0]", motion: "p/4aa67fff9e55"}},
-		{"fireball", "through", 6.5, 132.55, 10.5, 6, [3]float64{10, 132.55, 10.5}, "",
+		{"fireball", "through", "", 6.5, 132.55, 10.5, 6, [3]float64{10, 132.55, 10.5}, "",
 			windReply{ball: "[0.621276079032055d,0.6834037165599983d,0.0d] 0.1d"},
 			windReply{ball: "[0.607300734536596d,0.6680308369485976d,0.0d] 0.1d"}},
-		{"fireball", "inside", 10.5, 132.55, 10.5, 2, [3]float64{}, "",
+		{"fireball", "inside", "", 10.5, 132.55, 10.5, 2, [3]float64{}, "",
 			windReply{ball: "[0.0d,0.0d,0.0d] 0.0d"},
 			windReply{ball: "[0.0d,0.0d,0.0d] 0.0d"}},
-		{"fireball", "wall", 6.5, 132.55, 10.5, 6, [3]float64{10, 132.55, 10.5}, "",
+		{"fireball", "wall", "", 6.5, 132.55, 10.5, 6, [3]float64{10, 132.55, 10.5}, "",
 			windReply{ball: "[0.621276079032055d,0.6834037165599983d,0.0d] 0.1d"},
 			windReply{ball: "[0.607300734536596d,0.6680308369485976d,0.0d] 0.1d"}},
-		{"pig", "diagonal", 6.5, 132.55, 8.5, 6, [3]float64{10.050000011920929, 132.55, 10.275000005960464}, "m0",
+		{"pig", "diagonal", "", 6.5, 132.55, 8.5, 6, [3]float64{10.050000011920929, 132.55, 10.275000005960464}, "m0",
 			windReply{motion: "m0/a20ca1952a4b m0/a20ca1952a4b"},
 			windReply{motion: "m0/f213a27d2c0b m0/f213a27d2c0b"}},
-		{"pig", "up", 10.5, 131.5, 10.5, 0, [3]float64{10.5, 131.253, 10.5}, "",
+		{"pig", "up", "", 10.5, 131.5, 10.5, 0, [3]float64{10.5, 131.253, 10.5}, "",
 			windReply{},
 			windReply{}},
-		{"pig", "down", 10.5, 135.5, 10.5, 0, [3]float64{10.5, 132.89999997615814, 10.5}, "m0",
+		{"pig", "down", "", 10.5, 135.5, 10.5, 0, [3]float64{10.5, 132.89999997615814, 10.5}, "m0",
 			windReply{}, windReply{}},
-		{"pig", "touch", 10.050000011920929, 132.55, 10.5, 2, [3]float64{}, "",
+		{"pig", "touch", "", 10.050000011920929, 132.55, 10.5, 2, [3]float64{}, "",
 			windReply{},
 			windReply{}},
-		{"pig", "tall", 6.5, 132.9, 10.5, 6, [3]float64{10.050000011920929, 132.9, 10.5}, "m0",
+		{"pig", "tall", "", 6.5, 132.9, 10.5, 6, [3]float64{10.050000011920929, 132.9, 10.5}, "m0",
 			windReply{motion: "m0/1a147ffee5ef m0/1a147ffee5ef"},
 			windReply{motion: "m0/72327ffee163 m0/72327ffee163"}},
-		{"pig", "base", 6.5, 132.0, 10.5, 6, [3]float64{10.050000011920929, 132, 10.5}, "m0",
+		{"pig", "base", "", 6.5, 132.0, 10.5, 6, [3]float64{10.050000011920929, 132, 10.5}, "m0",
 			windReply{motion: "m0/11ce7fffdab7 m0/11ce7fffdab7"},
 			windReply{motion: "m0/e1bc7fffcc17 m0/e1bc7fffcc17"}},
 	})
 }
+
+func TestWindChargeOwnerParity(t *testing.T) {
+	checkWindShots(t, []windShot{
+		{"pig", "nobody", "unresolved", 6.5, 132.55, 10.5, 6, [3]float64{10.050000011920929, 132.55, 10.5}, "m0",
+			windReply{motion: "m0/ba2c7fff2f63 m0/ba2c7fff2f63"},
+			windReply{motion: "m0/fa317fff30a3 m0/fa317fff30a3"}},
+		{"pig", "turn", "p", 6.5, 132.55, 10.9, 6, [3]float64{10.050000011920929, 132.55, 10.9}, "m0",
+			windReply{motion: "m0/09ef3f7f4557 m0/09ef3f7f4557"},
+			windReply{motion: "m0/12025d65252f m0/12025d65252f"}},
+		{"pig", "diagonal", "p", 6.5, 132.55, 8.5, 6, [3]float64{10.050000011920929, 132.55, 10.275000005960464}, "m0",
+			windReply{motion: "m0/a20ca1952a4b m0/a20ca1952a4b"},
+			windReply{motion: "m0/f213a27d2c0b m0/f213a27d2c0b"}},
+		{"pig", "self", "m0", 6.5, 132.55, 10.5, 6, [3]float64{}, "",
+			windReply{},
+			windReply{}},
+		{"pig", "selfleft", "m0", 6.5, 132.55, 10.5, 6, [3]float64{10.050000011920929, 132.55, 10.5}, "m0",
+			windReply{motion: "m0/ba2c7fff2f63 m0/ba2c7fff2f63"},
+			windReply{motion: "m0/fa317fff30a3 m0/fa317fff30a3"}},
+		{"player", "me", "p", 6.5, 132.55, 10.5, 6, [3]float64{}, "",
+			windReply{},
+			windReply{}},
+		{"player", "back", "p", 14.5, 132.55, 10.5, -6, [3]float64{}, "",
+			windReply{},
+			windReply{}},
+		{"player", "left", "p", 6.5, 132.55, 10.5, 6, [3]float64{10.199999988079071, 132.55, 10.5}, "p",
+			windReply{impulse: "[0.24338040529882127 0.8680567482740711 0]", motion: "p/ea597fff9f0e"},
+			windReply{impulse: "[0.24177507189796085 0.862331059346338 0]", motion: "p/aa597fff9e56"}},
+		{"player", "start", "p", 10.5, 132.55, 10.5, 6, [3]float64{}, "",
+			windReply{},
+			windReply{}},
+		{"player", "absent", "unresolved", 6.5, 132.55, 10.5, 6, [3]float64{10.199999988079071, 132.55, 10.5}, "p",
+			windReply{impulse: "[0.24338040529882127 0.8680567482740711 0]", motion: "p/ea597fff9f0e"},
+			windReply{impulse: "[0.24177507189796085 0.862331059346338 0]", motion: "p/aa597fff9e56"}},
+		{"fireball", "through", "p", 6.5, 132.55, 10.5, 6, [3]float64{10, 132.55, 10.5}, "",
+			windReply{ball: "[0.621276079032055d,0.6834037165599983d,1.0d] 0.1d"},
+			windReply{ball: "[0.607300734536596d,0.6680308369485976d,1.0d] 0.1d"}},
+		{"fireball", "inside", "p", 10.5, 132.55, 10.5, 2, [3]float64{}, "",
+			windReply{ball: "[0.0d,0.0d,0.0d] 0.0d"},
+			windReply{ball: "[0.0d,0.0d,0.0d] 0.0d"}},
+		{"both", "playerfirst", "p", 6.5, 132.55, 10.5, 7, [3]float64{12.050000011920929, 132.55, 10.5}, "m0",
+			windReply{impulse: "[-0.3159740312061739 0.2181240079335763 0]", motion: "m0/ba2c7fff2f63 m0/ba2c7fff2f63"},
+			windReply{impulse: "[-0.5973716337260883 0.4123791264641647 0]", motion: "m0/fa317fff30a3 m0/fa317fff30a3"}},
+	})
+}
+
 func checkWindShots(t *testing.T, cases []windShot) {
 	withEffectiveSpawnServers(t, func(t *testing.T, addr, dir string, save func() error) {
 		ctx, cancel := context.WithTimeout(t.Context(), 8*time.Minute)
@@ -249,8 +294,44 @@ func checkWindShots(t *testing.T, cases []windShot) {
 				if c.shape == "up" {
 					vy = 3
 				}
-				src := d.summonTracked(kind, fmt.Sprintf("%g %g %g", c.x, c.y, c.z), fmt.Sprintf("{Tags:[\"Strike\"],Motion:[%gd,%gd,%gd],acceleration_power:0d}", c.v, vy, vz))
+				cause := int32(-1)
+				owner, extra := "", ""
+				if c.owner != "" {
+					if c.owner == "unresolved" {
+						owner = "[I;11,12,13,14]"
+					} else {
+						for id, key := range ids {
+							if key == c.owner {
+								cause = id
+							}
+						}
+						if cause < 0 {
+							t.Fatalf("trial %d missing shooter %s", i, c.owner)
+						}
+						sel := "@s"
+						if c.owner == "m0" {
+							sel = sels[1]
+						}
+						owner = d.entityField(sel, "UUID")
+						if !strings.HasPrefix(owner, "[I;") {
+							t.Fatalf("owner UUID %q", owner)
+						}
+					}
+					extra = ",Owner:" + owner
+					if strings.HasSuffix(c.shape, "left") {
+						extra += ",LeftOwner:1b"
+					}
+				}
+				src := d.summonTracked(kind, fmt.Sprintf("%g %g %g", c.x, c.y, c.z), fmt.Sprintf("{Tags:[\"Strike\"],Motion:[%gd,%gd,%gd],acceleration_power:0d%s}", c.v, vy, vz, extra))
 				const shot = "@e[tag=Strike,limit=1]"
+				if c.owner != "" {
+					if got := d.entityField(shot, "Owner"); got != owner {
+						t.Fatalf("trial %d owner %q want %q", i, got, owner)
+					}
+					if got := d.entityField(shot, "LeftOwner"); (got == "1b") != strings.HasSuffix(c.shape, "left") {
+						t.Fatalf("trial %d LeftOwner %s", i, got)
+					}
+				}
 				if v := windEntityDataVector(t, d.movingBorderDriver, shot, "Motion"); v != [3]float64{c.v, vy, vz} {
 					t.Fatal(i, "velocity", v)
 				}
@@ -293,7 +374,7 @@ func checkWindShots(t *testing.T, cases []windShot) {
 								continue
 							}
 							if q.ID == server.IDPlayDamageEvent {
-								if !bytes.Equal(q.Data, damageBodyBB(v, 48, -1, src, nil)) {
+								if !bytes.Equal(q.Data, damageBodyBB(v, 48, cause, src, nil)) {
 									t.Fatalf("trial %d unexpected damage %x", i, q.Data)
 								}
 								seq = append(seq, "damage "+id)
@@ -346,6 +427,9 @@ func checkWindShots(t *testing.T, cases []windShot) {
 					if pos := windEntityDataVector(t, d.movingBorderDriver, shot, "Pos"); pos != [3]float64{c.x + c.v, c.y + vy, c.z + vz} {
 						t.Fatalf("trial %d miss ended at %v", i, pos)
 					}
+					if c.owner != "" && (d.entityField(shot, "LeftOwner") != "1b" || d.entityField(shot, "Owner") != owner) {
+						t.Fatalf("trial %d flight owner", i)
+					}
 					d.require("kill "+shot, "commands.kill.success.single")
 				} else {
 					if len(blasts) != 1 || !d.matches("unless entity "+shot) {
@@ -391,6 +475,15 @@ func checkWindShots(t *testing.T, cases []windShot) {
 					const f = "@e[tag=redirt,limit=1]"
 					if got := d.entityField(f, "Motion") + " " + d.entityField(f, "acceleration_power"); got != want.ball {
 						t.Errorf("%s trial %d fireball %s want %s", kind, i, got, want.ball)
+					}
+					if c.owner != "" {
+						wantOwner := "none"
+						if c.center != [3]float64{} {
+							wantOwner = owner
+						}
+						if got := d.entityField(f, "Owner"); got != wantOwner {
+							t.Fatalf("trial %d fireball owner %q want %q", i, got, wantOwner)
+						}
 					}
 					d.require("kill "+f, "commands.kill.success.single")
 				}

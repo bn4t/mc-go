@@ -1472,6 +1472,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       including cover, size, resistance, range and tracker order.
       Another 78 shots check first contacts, scaled bodies, direct
       hits, spectator misses and the flight of deflected fireballs.
+      Charge ownership checks 92 launches, 12 vertical boundaries,
+      26 directed shots and changes to the shooter during flight.
       TNT, ordinary creepers and charged creepers check both summon
       orders, damage attribution and motion in 18 covered and open hits.
       35 controlled creeper blasts pin damage order, head selection
@@ -38536,3 +38538,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWindChargeStrikeParity` and `TestWindChargeFirstHitParity` compare 78 ownerless shots on the two servers. They check exact damage bodies, blast points, optional impulses, removal, victim health, velocity packets, surviving flight and redirected power. The vertical trial checks push magnitude and both tracker copies. Three unit tests cover first contact, fireball tick order and transfer to player travel.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Owned shots, simultaneous ties, all riding poses and the observer stream for direct player hits remain open. The original two-player check timed out waiting for Glowing on both targets before any shot. A rerun passed. The revised setup retains the Glowing and motion assertions.
+
+## Slice — wind charge shooters and launch velocity (2026-12-27)
+
+- **Measured** On both charge types an unresolved UUID survived with a zero spawn source. A live player or pig supplied its runtime ID. A charge crossing its shooter hit a later target instead. With LeftOwner already set, the same crossing hit the shooter. The vertical separation threshold changed between 142.94999995826674 and 142.94999995827675 for a stationary player at Y 140. A velocity of 0.000061 had a six-byte representation. A velocity of 0.000024 took one byte.
+- **Implemented** Resolve owner references on load, pairing and flight. Preserve the UUID separately from the live ID. Check owner contact with the previous clearance flag and update it on surviving flight against the scaled box. Use the measured float offset. Pack the spawn vector directly and use the projectile for direct knockback even on an attributed hit.
+- **Pinned** `TestWindChargeLaunchParity` compares 92 launches through packet bytes, saved fields and position after one step. `TestWindChargeOwnerHeightParity` checks both vertical faces. `TestWindChargeOwnerParity` verifies 26 shots with direct and credited IDs, impulses, redirects, removal and health. `TestWindChargeOwnerEditParity` changes, clears and replaces the owner and edits both flags. Unit tests exercise a reloaded shooter with a new runtime ID and numeric owner and flag forms.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Mounted owner groups, cross-dimension shooters, deflection by nonplayer owners and disconnected shooter timing remain open.

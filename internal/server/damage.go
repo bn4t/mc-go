@@ -320,9 +320,9 @@ func (s *Server) applyPlayerHit(sess *Session, amount float32, message component
 	// flag that tells hurtServer the attack applies knockback itself
 	// (playerAttackKnockback owns that push).
 	kbSrc := src.cause
-	if kbSrc == 0 {
-		// getSourcePosition falls back to the direct entity — an
-		// ownerless projectile still shoves away from where it hit.
+	if kbSrc == 0 || src.typeName == "wind_charge" && src.direct != 0 {
+		// For charges, the flight direction determines the push even
+		// when the shooter receives credit for the hit.
 		kbSrc = src.direct
 	}
 	if kbSrc != 0 && kbSrc != eid && !noKnockback(src.typeName) &&
