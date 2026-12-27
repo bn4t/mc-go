@@ -1498,6 +1498,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       airborne and grounded movement, and a change of aim at release.
       Dispenser shots check all six directions, with twelve open exits
       and six blocked ones, through pairing, events and consumption.
+      `TestDispenserLaunchParity` checks 72 shots for twelve more
+      items on all faces. It compares the initial velocity, angles,
+      metadata, first step, item cost and pickup flags.
       Wind charge border checks cover 52 fixed shots, including
       corners and walls, and 24 shots as the border grows and shrinks.
       Arrow, spectral arrow and trident checks cover 51 border flights,
@@ -38679,3 +38682,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestMobExplosionCountParity` checks 54 explosions across both rule values, air, wool and obsidian. It checks the center, power, count, impulse absence, sound, main and block particles, surviving wall and source removal. `TestMobBlastSampleAndKeep` checks unique cells at negative X and toggles damage to a glass block at the center. `TestBlockBlastResistanceFacts` checks the resulting table against every measured row. `TestResistanceFacts` rejects partial, reordered, duplicate, negative and nonfinite input.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The small-particle condition was also checked with JDK 25 javap on ServerExplosion. Random ray strengths give count ranges between the minimum and maximum reach at each tested position. These checks do not establish the full distribution, drop randomness or particle settings for other blast sources. `tools/genblast/README.md` records the public getter procedure and SHA-256 digests for the inner jar, registry report, measured TSV and generated table. Repeating the export with JDK 25 reproduced both files byte for byte.
+
+## Slice — dispenser launch geometry, speed and item data (2026-12-27)
+
+- **Measured** The six faces on the official server put a small fireball in the adjacent cell, a rocket 0.5000099999997474 blocks from center and a thrown egg 0.7 blocks along the face normal plus 0.1 upward. A northward and an upward launch from one dispenser preserved the last bit of their exit coordinates. Throwables, fire charges and rockets paired a single stack before the dispenser events and repeated it after the smoke. All three arrow items had pickup byte 1.
+- **Implemented** Use item-specific exit distance, lift, speed and spread. Form the exit offset before adding it to the block center. Face the initial motion and queue the second stack update for the tracker. Keep the pickup item for all three arrow variants.
+- **Pinned** `TestDispenserLaunchParity` reverses each first step to recover the shot before drag, gravity or acceleration. It verifies the packed velocity, angle bins, exit point, event order, item metadata, input and output counts, shooter absence, arrow pickup and rocket state across 72 launches. `TestDispenserLaunchSettings` checks fixed deviations and exact speeds. `TestDispenserProjectileStack` checks the single-item payload and absence of an owner.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Public ProjectileItem dispersion settings and JDK 25 javap measurements of launch constants supplemented the wire. The checks bound random spread per axis without testing the distribution. Custom component effects after pickup, special rocket payloads and obstruction of every exit need separate evidence.

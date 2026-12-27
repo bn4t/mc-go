@@ -1122,6 +1122,12 @@ block after four ticks. It spends one charge and plays the launch and
 smoke events. A solid block in that space makes the charge burst and
 disappear in the same tick.
 
+Dispensers aim arrows, eggs, snowballs, bottles, potions, fire charges
+and fireworks along the selected face. Bottles and potions launch
+faster and with less spread than eggs. Rockets leave just beyond the
+face, while fire charges start in the next block. A dispensed arrow
+can be picked up, including the tipped and spectral types.
+
 Both kinds of wind charge burst when leaving the world border. The
 minimum edge is inside and the maximum edge is outside. A shot that
 starts beyond an edge can fly back in. A wall on the way out can

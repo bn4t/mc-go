@@ -10,10 +10,12 @@ package server
 // and fall back to ejecting an item.
 
 import (
+	"math"
 	"math/rand"
-	"mc-go/internal/world"
 	"strconv"
 	"strings"
+
+	"mc-go/internal/world"
 )
 
 // rsDispenserNeighbor is DispenserBlock.neighborChanged, which
@@ -695,67 +697,66 @@ var dispenseProjectileEvent = map[string]int32{
 	"firework_rocket": 1004,
 }
 
-// A wind charge uses its own exit point, spread and speed.
+// Dispensed shots start along the face normal. The item selects
+// both the exit point and the scale of the independent random
+// deviation on each axis.
+func dispenserLaunch(name string, pos world.Pos, facing rsDir, deviation [3]float64) (at, v [3]float64) {
+	distance, lift := .7, .1
+	power, spread := float64(float32(1.1)), .0172275*6
+	switch name {
+	case "experience_bottle", "splash_potion", "lingering_potion":
+		power, spread = 1.375, .0172275*3
+	case "wind_charge", "small_fireball":
+		distance, lift = 1, 0
+		power, spread = 1, .11485000000000001
+	case "firework_rocket":
+		distance, lift = .5+float64(float32(.00001)), 0
+		power, spread = .5, .0172275
+	}
+	o := rsOff[facing]
+	at = [3]float64{float64(pos.X) + .5, float64(pos.Y) + .5, float64(pos.Z) + .5}
+	for j, axis := range [3]float64{float64(o.X), float64(o.Y), float64(o.Z)} {
+		offset := axis * distance
+		if j == 1 {
+			offset += lift
+		}
+		at[j] += offset
+		v[j] = (axis + deviation[j]*spread) * power
+	}
+	return at, v
+}
+
 func (s *Server) spawnDispensedProjectile(d *dimension, pos world.Pos, facing rsDir, entName string, st ItemStack) {
 	et, ok := EntityTypeID(entName)
 	if !ok {
 		return
 	}
-	o := rsOff[facing]
+	noise := [3]float64{randTriangle(0, 1), randTriangle(0, 1), randTriangle(0, 1)}
+	at, v := dispenserLaunch(entName, pos, facing, noise)
 	if entName == "wind_charge" {
-		at := [3]float64{float64(pos.X+o.X) + .5, float64(pos.Y+o.Y) + .5, float64(pos.Z+o.Z) + .5}
-		// Draw around the cardinal direction independently on each
-		// axis. There is no subsequent normalization or acceleration.
-		const spread = .11485000000000001
-		v := [3]float64{randTriangle(float64(o.X), spread), randTriangle(float64(o.Y), spread), randTriangle(float64(o.Z), spread)}
 		s.launchWindCharge(d.name, at, v, nil)
 		return
 	}
-	px := float64(pos.X) + 0.5 + float64(o.X)*0.7
-	py := float64(pos.Y) + 0.5 + float64(o.Y)*0.7 + 0.1
-	pz := float64(pos.Z) + 0.5 + float64(o.Z)*0.7
-	// Projectile.shoot: normalize(dir + triangle(0.0172275*6) jitter)
-	// * 1.1 — the facing is axis-aligned so it is already a unit vec.
-	const u = 0.0172275 * 6.0
-	vx := (float64(o.X) + (rand.Float64()-rand.Float64())*u) * 1.1
-	vy := (float64(o.Y) + (rand.Float64()-rand.Float64())*u) * 1.1
-	vz := (float64(o.Z) + (rand.Float64()-rand.Float64())*u) * 1.1
-	var fuse int32
-	var atAngle bool
-	if entName == "firework_rocket" {
-		// Dispensed rockets come from asProjectile — shot-at-angle,
-		// lifetime rolled off the stack's flight duration.
-		fuse = rocketLifetime(st)
-		atAngle = true
+	e := &Entity{Type: et, Dim: d.name,
+		X: at[0], Y: at[1], Z: at[2],
+		MotionX: v[0], MotionY: v[1], MotionZ: v[2],
+		Yaw: flightAngle(v[0], v[2]), Pitch: flightAngle(v[1], math.Sqrt(v[0]*v[0]+v[2]*v[2])),
 	}
-	e := s.entities.Spawn(&Entity{
-		Type:        et,
-		Dim:         d.name,
-		X:           px,
-		Y:           py,
-		Z:           pz,
-		MotionX:     vx,
-		MotionY:     vy,
-		MotionZ:     vz,
-		Fuse:        fuse,
-		ShotAtAngle: atAngle,
-	})
-	s.broadcastEntitySpawn(nil, *e)
-	// The dispensed rocket carries its item and shot-at-angle flag
-	// in entity data.
-	if entName == "firework_rocket" {
-		e.Item = st
-		s.broadcastEntityMetadata(e.ID, encodeRocketMetadata(e))
-	}
-	// ThrownItemEntity carries its item for rendering; the arrow
-	// types take no entity data.
+	// Pair the single stack with the shot and leave the dirty copy
+	// for the tracker after the dispenser's sound and smoke events.
+	st.Count = 1
 	switch entName {
-	case "egg", "snowball", "experience_bottle",
-		"splash_potion", "lingering_potion":
-		one := st
-		one.Count = 1
-		e.Item = one
-		s.broadcastEntityMetadata(e.ID, encodeItemMetadata(one))
+	case "arrow", "spectral_arrow":
+		e.arrowPickup = 1
+		e.arrowItem, _ = world.ItemName(st.ID)
+	case "firework_rocket":
+		e.Item = st
+		e.Fuse = rocketLifetime(st)
+		e.ShotAtAngle = true
+		e.dataSync = encodeRocketMetadata(e)
+	default:
+		e.Item = st
+		e.dataSync = encodeItemMetadata(st)
 	}
 	// Potions carry their contents into the splash/cloud fields.
 	if entName == "splash_potion" || entName == "lingering_potion" {
@@ -770,6 +771,8 @@ func (s *Server) spawnDispensedProjectile(d *dimension, pos world.Pos, facing rs
 			}
 		}
 	}
+	s.entities.Spawn(e)
+	s.broadcastEntitySpawn(nil, *e)
 }
 
 // spawnDispensedArmorStand is DispenseItemBehavior$1: the stand lands
