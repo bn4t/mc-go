@@ -825,16 +825,11 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		// The inventory listener normally fires from addStack the moment
 		// a slot mutates; slot writers that skip addStack still trip the
 		// criteria scan here on the tick boundary.
-		sess.invMu.RLock()
-		inv := sess.inv
-		sess.invMu.RUnlock()
-		if !sess.invSnapOK || inv != sess.invSnap {
-			sess.invSnap = inv
-			sess.invSnapOK = true
+		if sess.refreshInventorySnapshot() {
 			s.fireInventoryChanged(sess)
-			s.applyMapDecorations(&inv)
+			s.applyMapDecorations(&sess.invSnap)
 		}
-		s.syncInventoryMaps(sess, &inv)
+		s.syncInventoryMaps(sess, &sess.invSnap)
 		s.fireEnterBlock(sess)
 		s.rideTickStep(sess)
 		if afterTravel || s.fallFlyingTick(sess, effectFrame) {
@@ -869,6 +864,20 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		}
 	}
 	return gliding
+}
+
+// Compare the live slots in place. Only a changed inventory needs a
+// detached copy. The simulation owner keeps this snapshot through
+// criteria evaluation and map delivery, even if the live slots change.
+func (sess *Session) refreshInventorySnapshot() bool {
+	sess.invMu.RLock()
+	defer sess.invMu.RUnlock()
+	if sess.invSnapOK && sess.inv == sess.invSnap {
+		return false
+	}
+	sess.invSnap = sess.inv
+	sess.invSnapOK = true
+	return true
 }
 
 func (s *Server) tickPlayerStatsAndHealth(sess *Session, advanceDeath bool) {

@@ -51,7 +51,8 @@ func (v *carriedMapView) delivered() {
 // copy of the same ID with a different set of keys.
 func (s *Server) applyMapDecorations(inv *[slotCount]ItemStack) {
 	filled := world.ItemIDs["filled_map"]
-	for _, item := range inv[slotArmorStart:] {
+	for i := slotArmorStart; i < len(inv); i++ {
+		item := &inv[i]
 		if item.ID == filled && item.Count > 0 && item.MapID > 0 && item.MapPatch.Decorations != "" {
 			s.maps.addItemMarkers(item.MapID-1, item.MapPatch.Decorations)
 		}

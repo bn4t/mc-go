@@ -39057,3 +39057,21 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   explicit modifiers, clamping and queued health updates. Replay pose,
   initial and maximum health, mounted and equipment comparisons.
   BenchmarkPlayerAttributeFrame measures a separate 1,000-record pass.
+
+## Slice — Reuse unchanged inventory snapshots during player frames (2026-12-27)
+
+- **Measured** — TestInventoryMapMarkerWireParity, TestHeldMapTerrainParity
+  and TestHeldMapScaleParity on the official 26.2 server (Temurin
+  25.0.5+8, SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a) observe
+  marker components, changing held state and per-frame color delivery.
+  The Go frame copied every slot even when the contents matched the
+  full snapshot already retained by the inventory listener.
+- **Implemented** — Compare under the read lock and copy only on change
+  or invalidation. Criteria and map consumers still see a detached
+  snapshot. Refresh carried maps every player frame, including a hand
+  selection change with no slot edit.
+- **Pinned** — TestPlayerInventorySnapshot checks the first empty
+  frame, every slot, component edits, a detached previous value and
+  reconfiguration invalidation. BenchmarkStableInventorySnapshot
+  reports the steady path. Replay map wire, player tick admission,
+  pickup order, configuration and background inventory checks.
