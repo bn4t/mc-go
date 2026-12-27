@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // worldcmd.go covers the world-state command cluster: /forceload's
@@ -630,6 +631,12 @@ func helpLines(level int) []string {
 
 // ---------------------------------------------------------------- /version
 
+// The release instant is fixed. Render it in the server's zone at
+// that instant, including any daylight saving offset in effect in June.
+func versionBuildTime(zone *time.Location) string {
+	return time.Date(2026, time.June, 16, 12, 1, 27, 0, time.UTC).In(zone).Format("Mon Jan 02 15:04:05 MST 2006")
+}
+
 func (s *Server) runVersion(player string, args []string) reply {
 	if len(args) > 0 {
 		return errToken("command.unknown.argument", 1)
@@ -643,7 +650,7 @@ func (s *Server) runVersion(player string, args []string) reply {
 		translatable("commands.version.protocol",
 			nestedCompound{key: "", value: int32(776)},
 			nestedCompound{key: "", value: "0x308"}),
-		translatable("commands.version.build_time", "Tue Jun 16 12:01:27 UTC 2026"),
+		translatable("commands.version.build_time", versionBuildTime(time.Local)),
 		translatable("commands.version.pack.resource", "88.0"),
 		translatable("commands.version.pack.data", "107.1"),
 		translatable("commands.version.stable.yes"),

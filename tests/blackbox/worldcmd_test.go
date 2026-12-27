@@ -128,9 +128,7 @@ func TestWorldCmdParity(t *testing.T) {
 	}
 
 	numRe := regexp.MustCompile(`f\(-?[0-9.e+]+\)|i\(-?[0-9]+\)|b\([0-9]+\)|"-?[0-9]+(?:\.[0-9]+)?"`)
-	// The version stamp and the waypoint's tp-target coordinates differ
-	// legitimately between implementations.
-	buildRe := regexp.MustCompile(`commands.version.build_time", "with": \["[^"]*"\]`)
+	// The waypoint target coordinates vary with the player position.
 	tpRe := regexp.MustCompile(`run tp @s -?[0-9]+ -?[0-9]+ -?[0-9]+`)
 
 	run := func(addr string) [][]string {
@@ -159,7 +157,6 @@ func TestWorldCmdParity(t *testing.T) {
 				}
 				if tree, ok := componentTree(line, true); ok {
 					tree = numRe.ReplaceAllString(maskUUID(tree), "N")
-					tree = buildRe.ReplaceAllString(tree, `commands.version.build_time", "with": [BT]`)
 					tree = tpRe.ReplaceAllString(tree, "run tp @s X")
 					evs = append(evs, "chat "+tree)
 				}

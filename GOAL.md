@@ -4799,6 +4799,8 @@ physics through a void dip plus a fed recovery window.
   help line counts and success through execute callbacks.
   TestCommandLevelParity drives all registered names plus help-arg
   cases at levels 0/2/3 against both servers.
+  `TestVersionBuildClockParity` compares all ten version lines in order,
+  including the local time and zone of the release.
 - Bare-command replies: roots with no bare executable (data, execute,
   fill, give, scoreboard, setblock, summon, team, teleport, tellraw,
   title, tp) now answer a bare call with command.unknown.command and
@@ -38355,3 +38357,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBedSkyLevelParity` checks 38 acknowledged clicks and the live sleeping position. `TestSleepRosterFeedbackParity` compares 20 two-player transitions with component arguments, overlay flags and the presence or explicit absence of each player’s sleeping position. `TestSleepWeatherCycleParity` checks 55 save and clock checkpoints across 11 conditions, including the rested hold, frozen wake and two subsequent world steps. `TestSleepRosterThresholds` and `TestFrozenSleepClockRules` cover the integer threshold and clock controls.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks supersede the earlier fixed-hour estimate and skip-message timing. They do not establish sky refresh order immediately after a clock command, join and disconnect announcements, or every cause of forced wake.
+
+## Slice — local build time in the version response (2026-12-27)
+
+- **Measured** Java 26.2 reports `Tue Jun 16 14:01:27 CEST 2026` on the Zurich host and `Tue Jun 16 08:01:27 EDT 2026` with `TZ=America/New_York`. The fixed UTC string disagreed at permission levels 2 and 3. The instant is 12:01:27 UTC.
+- **Implemented** Format the fixed release instant in the server’s local zone at that instant, including daylight saving time and the local calendar date. Remove the timestamp substitution from the existing world command comparison.
+- **Pinned** `TestVersionBuildClockParity` requires one build field and compares the ordered ten component trees. `TestVersionBuildTimeZones` checks the measured offsets, UTC and a next-day conversion. `TestWorldCmdParity` and `TestCommandLevelParity` retain the timestamp in their comparisons.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Regional abbreviations and time zone data can differ between Java and the Go host. The measured host zones do not prove every alias or custom JVM override.

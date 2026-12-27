@@ -38,6 +38,10 @@ levels 0 through 4 with the official server. The
 links conformance evidence for all 256 packet entries and records which
 payload cases each comparison exercises.
 
+The `/version` build timestamp uses the server’s time zone at the 26.2
+release instant. Java and Go can use different abbreviations for some
+regional zones.
+
 Use `/help time query` to see what can follow a command prefix.
 Topics respect your command permissions and keep your original spelling.
 A valid topic with no visible children returns zero lines. For example,
