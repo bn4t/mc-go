@@ -35,7 +35,7 @@ func entityNoGravityDirty(b *protocol.Buffer, e *Entity) {
 }
 
 func (e *Entity) hasBaseMetadataChange() bool {
-	return e.vehicleNameDirty || e.vehicleVisibilityDirty || e.baseSilentDirty || e.hasNoGravityMetadataChange()
+	return e.baseNameDirty || e.baseNameVisibleDirty || e.baseSilentDirty || e.hasNoGravityMetadataChange()
 }
 
 // Family payloads already have their terminator; an otherwise empty
@@ -43,14 +43,14 @@ func (e *Entity) hasBaseMetadataChange() bool {
 func withEntityBaseMetadata(body []byte, e *Entity, dirty bool) []byte {
 	var b protocol.Buffer
 	// Names precede the base flags, which in turn precede the
-	// vehicle fields. A pairing read leaves pending updates intact.
-	named, visibility, silent := e.vehicleNameDirty, e.vehicleVisibilityDirty, e.baseSilentDirty
+	// family fields. A pairing read leaves pending updates intact.
+	named, visibility, silent := e.baseNameDirty, e.baseNameVisibleDirty, e.baseSilentDirty
 	if !dirty {
 		name, _ := EntityTypeName(e.Type)
-		vehicle := isBoatEntityName(name) || isMinecartName(name)
-		named = vehicle && e.CustomName != ""
-		visibility = vehicle && e.CustomNameVisible
-		silent = e.Silent && (vehicle || name == "firework_rocket")
+		supportsName := isBoatEntityName(name) || isMinecartName(name) || name == "tnt"
+		named = supportsName && e.CustomName != ""
+		visibility = supportsName && e.CustomNameVisible
+		silent = e.Silent && (supportsName || name == "firework_rocket")
 	}
 	if named {
 		b.Byte(2)
@@ -60,7 +60,7 @@ func withEntityBaseMetadata(body []byte, e *Entity, dirty bool) []byte {
 			b.Raw(commandMinecartComponentContent(storedComponentArg(e.CustomName, e.CustomNameComp)))
 		}
 		if dirty {
-			e.vehicleNameDirty = false
+			e.baseNameDirty = false
 		}
 	}
 	if visibility {
@@ -68,7 +68,7 @@ func withEntityBaseMetadata(body []byte, e *Entity, dirty bool) []byte {
 		b.Byte(8)
 		b.Bool(e.CustomNameVisible)
 		if dirty {
-			e.vehicleVisibilityDirty = false
+			e.baseNameVisibleDirty = false
 		}
 	}
 	if silent {

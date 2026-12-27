@@ -42,7 +42,11 @@ func (e *Entity) loadPrimedTNT(data map[string]any) {
 		fields.block = state
 	}
 	fields.owner, fields.hasOwner = numericEntityUUID(data["owner"])
-	e.Fuse = int32(itemSavedShort(data["fuse"], tntFuseTicks))
+	fuse := int32(itemSavedShort(data["fuse"], tntFuseTicks))
+	e.tntFuseDirty = e.tntFuseDirty || e.Fuse != fuse
+	e.tntBlockDirty = e.tntBlockDirty || e.tnt.block != fields.block
+	e.MetaDirty = e.MetaDirty || e.tntFuseDirty || e.tntBlockDirty
+	e.Fuse = fuse
 	e.tnt = fields
 }
 
@@ -79,8 +83,9 @@ func (s *Server) primeTntAt(d *dimension, x, y, z float64, fuse int32) *Entity {
 		MotionZ: -math.Cos(theta) * 0.02,
 		Fuse:    fuse,
 	})
+	e.tntFuseDirty = fuse != tntFuseTicks
+	e.MetaDirty = e.tntFuseDirty
 	s.broadcastEntitySpawn(nil, *e)
-	s.broadcastEntityMetadata(e.ID, encodePrimedTntMetadata(fuse))
 	// TNT_PRIMED goes out at SoundSource.BLOCKS (4), volume 1, pitch 1.
 	s.playSoundSrc(d.name, x, y, z, 1623, 4, 1, 1, nil)
 	// TntBlock.explode posts PRIME_FUSE at the primed entity's spot.
@@ -94,35 +99,45 @@ func (s *Server) primeTntBlock(d *dimension, pos world.Pos, fuse int32) *Entity 
 	return s.primeTntAt(d, float64(pos.X)+0.5, float64(pos.Y), float64(pos.Z)+0.5, fuse)
 }
 
-// encodePrimedTntMetadata is the PrimedTnt SynchedEntityData pack:
-// fuse at index 8 (INT), block_state at index 9 (BLOCK_STATE — the
-// default TNT state id). Vanilla sends both on spawn; the chain-primed
-// short fuse only reaches the client through this entry.
-func encodePrimedTntMetadata(fuse int32) []byte {
+// A pairing carries the current non-default entries. The following
+// tracker pass still owes each pending change, including resets.
+func (e *Entity) primedTNTMetadata(pair bool) []byte {
+	fuse, block := e.tntFuseDirty, e.tntBlockDirty
+	if pair {
+		fuse = e.Fuse != tntFuseTicks
+		block = e.tnt.block != world.BlockStateMust("tnt")
+	}
+	if !fuse && !block {
+		return nil
+	}
 	mapping, _ := world.BlockMapping(776)
-	body, err := encodePrimedTntMetadataFor(fuse, mapping)
+	data, err := e.primedTNTMetadataFor(fuse, block, mapping)
 	if err != nil {
 		panic(err)
 	}
-	return body
+	if !pair {
+		e.tntFuseDirty, e.tntBlockDirty = false, false
+	}
+	return data
 }
 
-// The enclosing entity replication remains776-specific; this helper makes its
-// block-state scalar boundary explicit and independently testable.
-func encodePrimedTntMetadataFor(fuse int32, mapping *registry.BlockMapping) ([]byte, error) {
+func (e *Entity) primedTNTMetadataFor(fuse, block bool, mapping *registry.BlockMapping) ([]byte, error) {
 	var b protocol.Buffer
-	b.Byte(8)
-	b.Byte(1) // INT serializer
-	b.VarInt(fuse)
-	b.Byte(9)
-	b.Byte(14) // BLOCK_STATE serializer
-	st, _ := world.BlockStateOf("tnt", nil)
-	wire, err := mapping.Encode(st)
-	if err != nil {
-		return nil, err
+	if fuse {
+		b.Byte(8)
+		b.Byte(1) // INT
+		b.VarInt(e.Fuse)
 	}
-	b.VarInt(wire)
-	b.Byte(0xFF)
+	if block {
+		wire, err := mapping.Encode(e.tnt.block)
+		if err != nil {
+			return nil, err
+		}
+		b.Byte(9)
+		b.Byte(14) // BLOCK_STATE
+		b.VarInt(wire)
+	}
+	b.Byte(0xff)
 	return b.Bytes(), nil
 }
 
@@ -139,6 +154,10 @@ func (s *Server) tntEntityTick(e *Entity) {
 	if d == nil {
 		return
 	}
+	if !e.projectileTracked {
+		s.mobSyncFlush(e)
+	}
+	e.projectileTracked = false
 	const gravity = .04
 	const drag = float64(float32(.98))
 	if !e.NoGravity {
@@ -161,14 +180,14 @@ func (s *Server) tntEntityTick(e *Entity) {
 	e.MotionZ *= drag
 	if e.Grounded {
 		e.MotionX *= .7
-		// Leave a stopped charge at positive zero in the saved motion.
-		if e.MotionY != 0 {
-			e.MotionY *= -.5
-		}
+		// The absolute position packet preserves the sign of zero.
+		e.MotionY *= -.5
 		e.MotionZ *= .7
 	}
 	e.Fuse--
-	if e.Fuse <= 0 {
+	if e.Fuse > 0 {
+		e.tntFuseDirty, e.MetaDirty = true, true
+	} else {
 		s.entities.Remove(e.ID)
 		s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
 		s.tntExplode(e, e.X, e.Y+primedTntExplosionY, e.Z)

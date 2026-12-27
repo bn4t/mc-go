@@ -1478,6 +1478,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       including contact with slabs, slime, a bed and a ceiling.
       A four-boot TNT handoff checks two Go restarts between official
       runs, including a live state edit and final short-fuse expiry.
+      Eight charges pin non-default pairing, live metadata resets,
+      movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
       item-use scores, comparator changes and sculk vibration timing.
       Bed safety checks 49 mob kinds, six body boundaries, target UUIDs,
@@ -38498,3 +38500,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPrimedTNTNativeHandoff` copies a verified save through vanilla, Go, Go and vanilla. It checks live fields on both sides of each step and reads exact native vectors, types and counts after flush and again after shutdown. The middle boots cover an axis, fuse and power edit and a newly summoned short fuse. `TestPrimedTNTNativeColumnCountdown` verifies a negative-column charge cannot advance early and that an unsupported neighbor survives saves and expiry.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Controlled Overworld charges, no loaded owner, no portal transit and no destructive chain across unloaded chunks. Cold tracker packet order remains separate.
+
+## Slice — primed TNT pairing and countdown packets (2026-12-27)
+
+- **Measured** Default summoned TNT paired without entity data. A non-default fuse at index 8 or displayed block at 9 paired alongside the relevant base entries, then appeared again after the initial stationary position refresh. Each live step sent motion and position changes before the shorter fuse. An expiring charge disappeared before the blast without a zero-fuse update. The first floor contact sent signed negative zero vertically, while entity data reported positive zero. Go had sent a living health entry and missed the countdown.
+- **Implemented** Track pending fuse and display changes separately, including resets. Use the explicit block mapping for the displayed state. Pair without clearing pending changes, merge the base fields in index order and flush once before a running or stepped frame. Preserve rebound velocity on position synchronization and canonicalize zero when saving it.
+- **Pinned** `TestPrimedTNTTrackerParity` verifies per-charge wire sequences for eight charges through edits, clears and six steps. It checks the first refresh, all nonzero movement, the full landing packet and a zero-power expiry. Additional zero-delta refreshes depend on elapsed frozen frames and are excluded. Unit tests cover paired and pending sets, signed serialization, rebound versus save and idle, paced, running and standalone tracker counts.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers controlled summons and live edits. Cold-load pairing order, arbitrary tracking-range transitions, block ignition and long chains need independent wire checks.

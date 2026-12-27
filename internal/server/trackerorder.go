@@ -144,18 +144,24 @@ func (m *Manager) trackerSnapshot() []*Entity {
 }
 
 // A running or stepped frame publishes the last positions of airborne
-// projectiles and the pending vehicle wobble before play_time advances.
+// projectiles and primed charges, plus pending vehicle wobble, before play_time advances.
 // Leave movement and decay for the simulation. A standalone game tick
 // can still publish pending state immediately before updating it.
 func (s *Server) trackBeforePlayerFrame() {
 	arrow, spectral := mustEntityType("arrow"), mustEntityType("spectral_arrow")
 	trident, rocket := mustEntityType("trident"), mustEntityType("firework_rocket")
+	tnt := mustEntityType("tnt")
 	for _, e := range s.entities.trackerSnapshot() {
 		if e.Dying {
 			continue
 		}
 		s.flushVehicleMetadata(e)
 		switch e.Type {
+		case tnt:
+			if !e.Dormant && s.mobInSimulationRange(e) {
+				s.mobSyncFlush(e)
+				e.projectileTracked = true
+			}
 		case arrow, spectral, trident, rocket:
 			s.mobSyncFlush(e)
 			e.projectileTracked = true

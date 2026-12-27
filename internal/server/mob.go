@@ -2100,6 +2100,12 @@ func (s *Server) broadcastFreshMob(e *Entity) {
 		return
 	}
 	s.broadcastEntitySpawn(nil, *e)
+	if e.Type == mustEntityType("tnt") {
+		e.baseNameDirty, e.baseNameVisibleDirty = e.CustomName != "", e.CustomNameVisible
+		e.baseSilentDirty = e.Silent
+		e.PosDirty, e.NeedsSync = true, true
+		return
+	}
 	if e.Type == mustEntityType("firework_rocket") {
 		// The pairing bundle contains the stack. A newly summoned rocket
 		// repeats it with the angle flag on the first tracker pass.

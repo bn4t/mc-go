@@ -678,12 +678,18 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 			x, z = vehicle.X, vehicle.Z
 		}
 	}
+	// The tracker keeps the sign from TNT's bounce. Its saved
+	// DoubleTag canonicalizes zero even when that velocity is negative.
+	vy := e.MotionY
+	if e.Type == mustEntityType("tnt") {
+		vy += 0
+	}
 	m := map[string]any{
 		"Air":          e.AirSupply,
 		"Fire":         int16(e.FireTicks),
 		"Invulnerable": nbtBool(e.Invulnerable),
 		"Motion": nbt.List{Elem: nbt.TagDouble, Items: []any{
-			e.MotionX, e.MotionY, e.MotionZ,
+			e.MotionX, vy, e.MotionZ,
 		}},
 		"OnGround":       nbtBool(e.Grounded),
 		"PortalCooldown": e.PortalCooldown,
@@ -1742,7 +1748,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	e.Grounded = entityGroundFlag(save["OnGround"])
 	e.FallDist, _ = nbtDouble(save["fall_distance"])
 	silent := nbtTruth(save["Silent"])
-	if (boat || cart || name == "firework_rocket") && silent != e.Silent {
+	if (boat || cart || name == "tnt" || name == "firework_rocket") && silent != e.Silent {
 		e.baseSilentDirty = true
 	} else if e.Living && silent != e.Silent {
 		e.MetaDirty = true
@@ -2202,12 +2208,15 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		// Tracker order combines visibility, baseplate and limb edits.
 		e.MetaDirty = true
 	}
-	if cart || boat {
+	if cart || boat || name == "tnt" {
 		if prevName != e.CustomName || prevComponent != e.CustomNameComp {
-			e.vehicleNameDirty = true
+			e.baseNameDirty = true
 		}
 		if prevNameVisible != e.CustomNameVisible {
-			e.vehicleVisibilityDirty = true
+			e.baseNameVisibleDirty = true
+		}
+		if name == "tnt" {
+			return
 		}
 	} else if prevName != e.CustomName {
 		if e.witherBar != nil {

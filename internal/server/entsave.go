@@ -176,6 +176,10 @@ func (s *Server) restoreEntityRecordOwned(d *dimension, save map[string]any) *En
 func (e *Entity) finishNativeMetadata() {
 	e.dataSync = nil
 	e.MetaDirty = false
+	if e.Type == mustEntityType("tnt") {
+		e.tntFuseDirty, e.tntBlockDirty = false, false
+		e.baseNameDirty, e.baseNameVisibleDirty = false, false
+	}
 	if e.Type == mustEntityType("tnt") || e.Type == mustEntityType("firework_rocket") {
 		e.baseSilentDirty = false
 		e.rocketAngleDirty = false

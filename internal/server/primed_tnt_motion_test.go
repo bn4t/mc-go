@@ -37,7 +37,11 @@ func TestPrimedTNTClipAndRebound(t *testing.T) {
 		s.tntEntityTick(e)
 		pos := [3]float64{e.X, e.Y, e.Z}
 		velocity := [3]float64{e.MotionX, e.MotionY, e.MotionZ}
-		if pos != trial.pos || velocity != trial.velocity || e.Grounded != trial.ground || e.FallDist != trial.fall || e.Fuse != 79 || e.MotionY == 0 && math.Signbit(e.MotionY) {
+		saved, ok := nbtVec3(entitySaveMap(e, 0, s.entities).m["Motion"])
+		if !ok || saved != trial.velocity || saved[1] == 0 && math.Signbit(saved[1]) {
+			t.Errorf("%s saved motion %v", trial.name, saved)
+		}
+		if pos != trial.pos || velocity != trial.velocity || e.Grounded != trial.ground || e.FallDist != trial.fall || e.Fuse != 79 || e.MotionY == 0 && math.Signbit(e.MotionY) != e.Grounded {
 			t.Errorf("%s position %v velocity %v grounded %t fall %g fuse %d", trial.name, pos, velocity, e.Grounded, e.FallDist, e.Fuse)
 		}
 	}

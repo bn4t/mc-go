@@ -378,6 +378,8 @@ func (s *Server) mobSyncFlush(e *Entity) {
 		var meta []byte
 		if !familyDirty && !e.Living {
 			// A base-only non-living update has no living health fields.
+		} else if e.Type == mustEntityType("tnt") {
+			meta = e.primedTNTMetadata(false)
 		} else if name, ok := EntityTypeName(e.Type); ok && name == "wither_skull" {
 			// DATA_DANGEROUS — the skull's only non-living entry —
 			// emits when it is set (a reset to the false default
@@ -565,7 +567,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 			var motion [3]float64
 			if e.playerBodyTracker() != nil {
 				motion, _ = s.entities.playerTravelMotion(e.ID)
-			} else if isArrow || typeName == "firework_rocket" || typeName == "item" || (e.Living && e.Type != EntityTypePlayer) {
+			} else if isArrow || typeName == "firework_rocket" || typeName == "tnt" || typeName == "item" || (e.Living && e.Type != EntityTypePlayer) {
 				motion = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
 			}
 			s.broadcastEntityPositionSync(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Grounded, motion, false)

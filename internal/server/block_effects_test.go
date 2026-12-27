@@ -68,7 +68,8 @@ func TestBlockBreakLevelEventUsesProfileProjection(t *testing.T) {
 
 func TestTNTAndEndermanBlockScalarsUseExplicitMapping(t *testing.T) {
 	mapping := permutedBuiltinBlockMapping(t)
-	body, err := encodePrimedTntMetadataFor(23, mapping)
+	charge := &Entity{Fuse: 23, tnt: defaultPrimedTNTData()}
+	body, err := charge.primedTNTMetadataFor(true, true, mapping)
 	if err != nil {
 		t.Fatal(err)
 	}

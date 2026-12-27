@@ -183,14 +183,14 @@ type Entity struct {
 	// toward the zombie->drowned (600+300) and skeleton->stray
 	// (140+300) conversions; Converting/ConversionTime carry the
 	// countdown itself.
-	inWaterTime            int32
-	inPowderSnowTime       int32
-	ConversionStarter      [16]byte
-	HasConvStarter         bool
-	Silent                 bool
-	baseSilentDirty        bool
-	vehicleNameDirty       bool
-	vehicleVisibilityDirty bool
+	inWaterTime          int32
+	inPowderSnowTime     int32
+	ConversionStarter    [16]byte
+	HasConvStarter       bool
+	Silent               bool
+	baseSilentDirty      bool
+	baseNameDirty        bool
+	baseNameVisibleDirty bool
 	// NoGravity mirrors Entity's NoGravity — summon NBT; gravity
 	// never pulls the entity while set. Saved as a byte only when
 	// true, matching Entity.saveWithoutId.
@@ -825,8 +825,9 @@ type Entity struct {
 	dataSyncTick int64
 	// Fuse is a PrimedTnt's remaining fuse ticks — DATA_FUSE_ID,
 	// counting down one per tick until the entity discards and explodes.
-	Fuse int32
-	tnt  primedTNTData
+	Fuse                        int32
+	tnt                         primedTNTData
+	tntFuseDirty, tntBlockDirty bool
 	// KnotCheckTicks is BlockAttachedEntity.checkInterval on a
 	// leash_knot — counts to 100 between survives() (fence) checks.
 	KnotCheckTicks int32
@@ -2382,6 +2383,8 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 	var meta []byte
 	gravityPacked := false
 	switch {
+	case e.Type == mustEntityType("tnt"):
+		meta = e.primedTNTMetadata(true)
 	case e.Type == mustEntityType("firework_rocket"):
 		// A firework rocket pairs its own data — fireworks item,
 		// attached target, shot-at-angle — not the item-entity slot.
