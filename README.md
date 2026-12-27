@@ -48,8 +48,15 @@ topic. Some specialized argument types still accept unchecked input.
 Night skipping uses the `minecraft:players_sleeping_percentage` gamerule.
 The two-player differential test verifies that one fully rested sleeper can
 advance to morning at 50% and remains in bed at 51%.
-A second test checks two occupied beds, wake positions and daytime sleep
-rejection on a shared flat-world layout after the sky updates.
+Entering or leaving a bed updates the sleep count in that dimension.
+Spectators see the count but do not contribute. Above 100%, only the
+person entering the bed gets a warning. The sky determines when a bed
+can be used. Rain widens the night window and a strong thunderstorm
+allows daytime sleep. After 100 player ticks, enough sleepers can wake
+even while the world is frozen. The `advance_time` and `advance_weather`
+rules independently control the jump to morning and clearing of rain.
+Sky thresholds are verified after level updates. The first interaction
+immediately after a clock change is still under investigation.
 A successful bed entry counts once and resets the rest timer. The timer stays
 at zero throughout sleep, including in a saved player's statistics.
 A native save made during sleep includes the current sleep timer and the

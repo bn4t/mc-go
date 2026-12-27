@@ -1452,6 +1452,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       fire-block warmup, large-budget wire-frame injection and swept-path
       freezing remain separate gaps. `TestSleepPercentageParity` checks a
       live change from 51% to 50% with one of two players fully asleep.
+      Bed admission checks 38 sky and storm cases. Two players exercise
+      progress, manual wake, high thresholds and spectator delivery.
+      Eleven frozen wake scenarios check independent time and weather
+      rules, the saved rain and thunder counters and the next two steps.
       `TestSleepBedParity` uses confirmed player and bed locations and
       measured level ticks for night entry and the daytime rejection.
       Bed entry, time since rest and wake-up match in running and frozen worlds
@@ -38343,3 +38347,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestQueryPathErrorsParity` checks 79 spellings in player queries, data conditions and inactive commands. `TestDedicatedQueryPathErrorsParity` compares 102 complete console replies. `TestUnsignedChatCommandWireParity` adds the separate forbidden-tab disconnect. Focused unit tests check the cursor and the matched prefix before a trailing period.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers query and condition syntax. Mutation paths, command suggestions and other NBT consumers still have separate parsing and coverage.
+
+## Slice — bed light thresholds, roster feedback and frozen wake weather (2026-12-27)
+
+- **Measured** After level updates, clear skies permit sleep from 12523 through 23477 and steady rain from 12002 through 23998. At noon, a storm permits entry on rise tick 79 and stops permitting it on fade tick 22. A second player sees progress on entry and manual wake, including as a spectator. At 101% only the new sleeper sees `sleep.not_possible`. The automatic wake itself sends no new progress line. Changing the share after 100 player ticks can wake a frozen world’s sleepers without advancing its age. Rain that has risen for 20 ticks or faded for 80 still triggers the reset. A 19-tick rise and an 81-tick fade do not.
+- **Implemented** Use the weather-adjusted sky level at the bed. Track eligible, sleeping and rested players by dimension and announce the required count on bed changes. Resolve rest after weather on running levels and during frozen player frames. Apply `advance_time` and `advance_weather` separately. Reset active weather flags and phase counters at wake, preserve any remaining forced clear interval and leave fresh dry draws to the next advancing weather tick.
+- **Pinned** `TestBedSkyLevelParity` checks 38 acknowledged clicks and the live sleeping position. `TestSleepRosterFeedbackParity` compares 20 two-player transitions with component arguments, overlay flags and the presence or explicit absence of each player’s sleeping position. `TestSleepWeatherCycleParity` checks 55 save and clock checkpoints across 11 conditions, including the rested hold, frozen wake and two subsequent world steps. `TestSleepRosterThresholds` and `TestFrozenSleepClockRules` cover the integer threshold and clock controls.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks supersede the earlier fixed-hour estimate and skip-message timing. They do not establish sky refresh order immediately after a clock command, join and disconnect announcements, or every cause of forced wake.

@@ -90,8 +90,9 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 			s.sendSystemChatComponent(sess, component{translate: "block.minecraft.set_spawn"})
 		}
 	}
-	day := s.dayTime() % 24000
-	if day < 12542 || day > 23459 {
+	// The bed checks integer sky darkness, including the current
+	// rain and thunder interpolation, independent of local block light.
+	if int(15-s.environmentSkyLevel(d)) < 4 {
 		s.sendActionBar(sess, component{translate: "block.minecraft.bed.no_sleep"})
 		swing()
 		return
@@ -105,6 +106,7 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 	s.publishBedState(sess, head, foot, true)
 	s.setBedOccupied(d, head, true)
 	s.fireSleptInBed(sess)
+	s.announceSleepChange(sess)
 	// LivingEntity.startSleeping ends with setPosToBed — the sleeper's
 	// entity position snaps to the head half's center raised by
 	// 0.6875. Trackers learn it through the normal position sync; the
@@ -724,49 +726,85 @@ func (s *Server) advancePlayerSleepTimers() {
 	})
 }
 
-// sleepTickStep advances the player sleep timers and skips the night
-// when the configured share of eligible players has slept for 100 ticks.
-func (s *Server) sleepTickStep() {
-	s.advancePlayerSleepTimers()
-	// The threshold uses each dimension's roster and excludes spectators.
-	type sleepCount struct{ eligible, rested int64 }
-	counts := map[string]*sleepCount{}
+type sleepCount struct{ eligible, sleeping, rested int64 }
+
+func (c sleepCount) required(percentage int64) int64 {
+	return max(1, (c.eligible*percentage+99)/100)
+}
+
+// Spectators hear the level's progress messages but do not contribute
+// to any of the three counts. Only rested sleepers can advance the clock.
+func (s *Server) countSleepers(counts map[string]sleepCount) {
 	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess.state.Load() != StatePlay || sess.mode() == GameModeSpectator {
+		p := v.(*Session)
+		if !p.gameplayTickReady() || p.mode() == GameModeSpectator {
 			return true
 		}
-		dim := sess.dimName()
+		dim := p.dimName()
 		c := counts[dim]
-		if c == nil {
-			c = &sleepCount{}
-			counts[dim] = c
-		}
 		c.eligible++
-		if sess.sleeping.Load() && sess.sleepTicks.Load() >= 100 {
-			c.rested++
+		if p.sleeping.Load() {
+			c.sleeping++
+			if p.sleepTicks.Load() >= 100 {
+				c.rested++
+			}
+		}
+		counts[dim] = c
+		return true
+	})
+}
+
+// Announce transitions when a player enters or leaves a bed. A high
+// percentage disables the public count and warns only the new sleeper.
+func (s *Server) announceSleepChange(player *Session) {
+	percentage := int64(s.gameRuleInt("minecraft:players_sleeping_percentage"))
+	if percentage > 100 {
+		if player.sleeping.Load() {
+			s.sendActionBar(player, translatable("sleep.not_possible"))
+		}
+		return
+	}
+	dim := player.dimName()
+	counts := make(map[string]sleepCount)
+	s.countSleepers(counts)
+	count := counts[dim]
+	required := count.required(percentage)
+	message := translatable("sleep.skipping_night")
+	if count.sleeping < required {
+		message = translatable("sleep.players_sleeping", int32(count.sleeping), int32(required))
+	}
+	s.sessions.Range(func(_, v any) bool {
+		p := v.(*Session)
+		if p.gameplayTickReady() && p.dimName() == dim {
+			s.sendActionBar(p, message)
 		}
 		return true
 	})
+}
 
+// Player frames can complete a night while the world is frozen.
+// On a running world, evaluate after the normal weather update.
+func (s *Server) sleepTickStep() {
+	s.advancePlayerSleepTimers()
 	percentage := int64(s.gameRuleInt("minecraft:players_sleeping_percentage"))
+	counts := make(map[string]sleepCount)
+	s.countSleepers(counts)
 	for dim, count := range counts {
-		required := max(1, (count.eligible*percentage+99)/100)
-		if count.rested < required {
+		if count.rested < count.required(percentage) {
 			continue
 		}
+		if s.gameRuleBool("minecraft:advance_time") {
+			s.setDayTime((s.dayTime()/24000 + 1) * 24000)
+		}
+		if dim == dimOverworld && s.gameRuleBool("minecraft:advance_weather") && s.isRaining() {
+			// Clear both phases while keeping the clear-weather countdown
+			// if the rain is still fading from a recent change.
+			s.setWeatherDurationOwned(s.weatherTimers.clear, false, false)
+		}
 		s.sessions.Range(func(_, v any) bool {
-			sess := v.(*Session)
-			if sess.state.Load() == StatePlay && sess.dimName() == dim {
-				s.sendActionBar(sess, component{translate: "sleep.skipping_night"})
-			}
-			return true
-		})
-		s.setDayTime((s.dayTime()/24000 + 1) * 24000)
-		s.sessions.Range(func(_, v any) bool {
-			sess := v.(*Session)
-			if sess.state.Load() == StatePlay && sess.dimName() == dim {
-				s.stopSleeping(sess)
+			p := v.(*Session)
+			if p.gameplayTickReady() && p.dimName() == dim {
+				s.stopSleeping(p)
 			}
 			return true
 		})

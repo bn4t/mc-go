@@ -433,7 +433,10 @@ func (s *Server) handlePlayerCommand(sess *Session, p protocol.Packet) {
 	sess.recordPlayerAction()
 	switch action {
 	case 0: // stop sleeping
-		s.stopSleeping(sess)
+		if sess.sleeping.Load() {
+			s.stopSleeping(sess)
+			s.announceSleepChange(sess)
+		}
 	case 1, 2: // start or stop sprinting
 		sprinting := action == 1
 		if currentProtocol && sess.sprinting == sprinting {
