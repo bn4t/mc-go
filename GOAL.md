@@ -39609,3 +39609,28 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   and out-of-order input with no extra socket reads. Echoes outside
   the reader buffer still need a timely read. The 512-client result
   remains failed and does not distinguish this cause from other delays.
+
+## Slice — Parallel checks for settled locator inputs (2026-12-27)
+
+- **Measured** — A general action can change another player's
+  marker, even when the next packet only rotates the viewer. The
+  periodic update also captured every icon and source before learning
+  that all stored inputs matched. Existing range and dimension
+  comparisons require a full update when a changed input can affect
+  the receiver.
+- **Implemented** — Capture body bindings once under the manager
+  read lock, then release it before the per-session reads. The owner
+  joins workers comparing all receiver and source fields before using
+  the result. Skip periodic table capture only for settled centers and
+  an intact memory budget. Reject changed membership, extra bound
+  bodies and other possible transmitters. Release body references after
+  every check, including failures.
+- **Pinned** — TestWaypointRosterChanges crosses worker boundaries
+  with 131 players, changing phases, binding, position, dimension,
+  riders, ranges, withdrawal and membership. TestWaypointMotionEquivalence
+  still matches full visitor packets. For 1,000 unchanged input rows
+  four 550 ms runs of BenchmarkWaypointRoster had median check times
+  of 0.79, 0.41 and 0.47 ms at GOMAXPROCS 1, 2 and 4. Full capture
+  medians were 1.76, 1.29 and 3.08 ms with 300,312 B per pass versus
+  at most 312 B per check. The phase used CPUs 0–3, measured inputs
+  only, and did not improve further at four workers.

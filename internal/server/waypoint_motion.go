@@ -12,6 +12,7 @@ import (
 type wpMotionIndex struct {
 	group      *wpMovementGroup
 	peers      []wpMotionPeer
+	checking   []*Entity // retained storage, cleared before publishing or dispatch
 	slot       map[*Session]int
 	pending    []wpPending
 	candidates []int
@@ -268,48 +269,9 @@ func (s *Server) wpValidateMotion() {
 		return
 	}
 	m.recheck = false
-	if !s.gameRuleBool("minecraft:locator_bar") {
+	if !s.gameRuleBool("minecraft:locator_bar") || !s.wpSameInputs(m) {
 		s.wpMotion = nil
-		return
 	}
-	checked := 0
-	s.sessions.Range(func(_, u any) bool {
-		q := u.(*Session)
-		if q.state.Load() != StatePlay || q.entityID.Load() == 0 {
-			return true
-		}
-		i, ok := m.slot[q]
-		if !ok || !q.active.Load() {
-			checked = -1
-			return false
-		}
-		a := &m.peers[i]
-		if v := s.wpViewOf(q); v != a.view {
-			checked = -1
-			return false
-		}
-		e, ok := s.entities.GetPtr(a.source.id)
-		if !ok || e.javaPlayer != q || e.Dim != a.view.dimension || len(e.Passengers) != 0 || s.wpSourceOf(e, nil) != a.source {
-			checked = -1
-			return false
-		}
-		checked++
-		return true
-	})
-	if checked != len(m.peers) {
-		s.wpMotion = nil
-		return
-	}
-	// The ordinary path still applies to all worlds with non-player
-	// transmitters, including temporarily suppressed transmitters.
-	s.entities.mu.RLock()
-	for _, e := range s.entities.unbound {
-		if wpCanTransmit(e) {
-			s.wpMotion = nil
-			break
-		}
-	}
-	s.entities.mu.RUnlock()
 }
 
 func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {

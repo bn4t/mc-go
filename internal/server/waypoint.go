@@ -100,6 +100,9 @@ func (s *Server) waypointTickStep() {
 		s.wpStationary = nil
 		return
 	}
+	if s.wpMotionCurrent() {
+		return
+	}
 	var views []wpView
 	s.sessions.Range(func(_, v any) bool {
 		r := v.(*Session)

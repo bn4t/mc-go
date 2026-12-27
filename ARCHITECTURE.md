@@ -1264,6 +1264,14 @@ on the next applicable visit. Generic actions revalidate all inputs
 before reuse. Changed connections, custom ranges, spectators, additional
 transmitters and passenger trees can require the full path.
 
+For a settled table the owner matches the current roster to live bodies
+once, then releases the manager lock. Workers compare receiver and
+source inputs for disjoint sets of at least 64 players. The owner waits
+for every set before using the result. A match can skip the periodic
+icon and source tables when no view center needs work. A new player,
+additional transmitter or pending center can still require a full
+frame. A change to the runtime memory limit can also prevent reuse.
+
 Ready groups with at least eight requests and 4,096 potential
 request-to-player comparisons can plan marker checks in parallel. Each
 worker reads the current table and writes a separate list of peers to

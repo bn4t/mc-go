@@ -14,9 +14,15 @@ type wpView struct {
 }
 
 func (s *Server) wpViewOf(r *Session) wpView {
-	v := wpView{session: r, dimension: r.dimName(), id: r.entityID.Load(), uuid: r.getUUID(), spectator: r.mode() == GameModeSpectator, receive: 6e7}
+	id := r.entityID.Load()
+	pe, _ := s.entities.GetPtr(id)
+	return s.wpViewForBody(r, id, pe)
+}
+
+func (s *Server) wpViewForBody(r *Session, id int32, pe *Entity) wpView {
+	v := wpView{session: r, dimension: r.dimName(), id: id, uuid: r.getUUID(), spectator: r.mode() == GameModeSpectator, receive: 6e7}
 	v.x, v.y, v.z, _, _, _ = r.Pos()
-	if pe, ok := s.entities.GetPtr(v.id); ok {
+	if pe != nil {
 		v.receive = s.mobAttr(pe, "player", "waypoint_receive_range", 6e7)
 	}
 	r.sentMu.Lock()
