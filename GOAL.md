@@ -39536,3 +39536,29 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   median of 24.33 µs for 48 individual updates versus 5.28 µs when
   shared. Allocations fell from 288 to 6 per pass. This measures
   encoding and enqueueing without network writers.
+
+## Slice — Comparing visible slots and equipment modifiers in place (2026-12-27)
+
+- **Measured** — The 512-client profile of bd830786 behavior
+  spent 1.19 CPU seconds on held-item and armor attribute checks in
+  20 seconds plus drain. Official equipment, respawn and Soul Speed
+  comparisons require independent initial attribute and visible-slot
+  baselines. The same boots can change speed on a different surface.
+- **Implemented** — Check the live visible slots, selected hand and
+  armor in place under one inventory read lock. Consult the broadcast
+  and body baselines independently. Keep the full component comparison
+  for nonidentical occupied stacks. Fall back on any change or missing
+  baseline and continue location effects and attribute publication
+  even when every slot matches.
+- **Pinned** — TestEquipmentBaselines covers eight visible slots,
+  attribute inputs, hand selection, partial refresh, explicit modifier
+  removal, initialization, damage and patch order.
+  TestEquipmentNestedComparison preserves deep equality for shared
+  containers. TestEquipmentSoulSpeedRefresh
+  crosses on and off soul sand and removes boots. Four alternating
+  one-core runs of 256 passes through 512 players with a mix of empty
+  slots, held stone and iron gear took a median 1.83 ms per pass before
+  and 0.37 ms after in BenchmarkEquipmentDetection. Both allocated
+  zero bytes in the loop. This preflight included the TCP reporting
+  and buffered keepalive changes outside the benchmark. The subsequent
+  guard for nested containers does not apply to these inputs.

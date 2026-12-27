@@ -124,19 +124,48 @@ func (sess *Session) visibleEquipmentLocked() [playerEquipmentCount]*ItemStack {
 func (sess *Session) visibleEquipmentUnchanged() bool {
 	sess.invMu.RLock()
 	defer sess.invMu.RUnlock()
-	for i, current := range sess.visibleEquipmentLocked() {
-		last := &sess.lastEquip[i]
-		if current == nil || current.ID == 0 || current.Count <= 0 {
-			if last.ID != 0 && last.Count > 0 {
-				return false
-			}
-			continue
-		}
-		if !equipMatch(*last, *current) {
+	return sess.visibleEquipmentMatches(sess.visibleEquipmentLocked())
+}
+
+func (sess *Session) visibleEquipmentMatches(slots [playerEquipmentCount]*ItemStack) bool {
+	for i, current := range slots {
+		if !sameEquipmentStack(&sess.lastEquip[i], current) {
 			return false
 		}
 	}
 	return true
+}
+
+func sameEquipmentStack(last, current *ItemStack) bool {
+	if current == nil || current.ID == 0 || current.Count <= 0 {
+		return last.ID == 0 || last.Count <= 0
+	}
+	// Nested contents use value comparisons even when pointers agree.
+	if last.Contents == nil && last.ExtraContents == nil && *last == *current {
+		return true
+	}
+	return equipMatch(*last, *current)
+}
+
+// The wire snapshot and each attribute snapshot have separate lifetimes.
+// A full broadcast can update just the first, and a respawn can replace
+// the body without changing any of the visible slots.
+func (sess *Session) equipmentSettled(player *Entity) bool {
+	if !sess.equipInit || !player.playerEquipmentAttrsInit || !player.playerArmorAttrsInit {
+		return false
+	}
+	sess.invMu.RLock()
+	defer sess.invMu.RUnlock()
+	slots := sess.visibleEquipmentLocked()
+	if slots[equipMainHand] == nil || !sameEquipmentStack(&player.playerAttributeStack, slots[equipMainHand]) {
+		return false
+	}
+	for i, slot := range [...]int{equipHelmet, equipChest, equipLegs, equipBoots, equipBody} {
+		if !sameEquipmentStack(&player.playerArmorStacks[i], slots[slot]) {
+			return false
+		}
+	}
+	return sess.visibleEquipmentMatches(slots)
 }
 
 // playerEquipment snapshots a player's visible equipment: main hand,
@@ -267,6 +296,16 @@ func (s *Server) publishPlayerEquipment(sess *Session, admission bool) {
 func (s *Server) detectEquipmentUpdates(sess *Session) {
 	eid := sess.entityID.Load()
 	if eid == 0 {
+		return
+	}
+	if player, ok := s.entities.GetPtr(eid); ok && sess.equipmentSettled(player) {
+		// Standing on another block can activate or remove Soul Speed
+		// independently of changing boots. Other attribute changes still
+		// reach the owner and current observers on this frame.
+		if state := &player.playerSoulSpeed; state.level > 0 || state.active {
+			player.updateSoulSpeed(sess, player.playerArmorStacks[3], false)
+		}
+		s.flushPlayerAttributes(sess)
 		return
 	}
 	s.updatePlayerEquipmentAttributes(sess)

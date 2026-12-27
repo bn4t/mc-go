@@ -2078,6 +2078,13 @@ reverting an edit before the sample cannot fire a false advancement.
 Live slot mutations must hold the exclusive lock. Selecting a hand and
 updating held maps still run independently of the revision.
 
+Equipment uses a separate, in-place comparison. All visible slots must
+agree with the last broadcast, and the held item and armor must agree
+with the modifier inputs of the current body. This avoids constructing
+several large stack copies when the slots are unchanged. A new body
+rebuilds its attributes. Soul Speed still follows the player's location
+and pending attribute updates still reach the appropriate viewers.
+
 During admitted player frames, locked-map delivery uses the existing player
 inventory snapshot to maintain carrier membership. The owner groups carriers
 by map ID and reads its immutable record once. Each new carrier receives the
