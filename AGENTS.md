@@ -63,6 +63,10 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
 - Socket deadlines are absolute across login/configuration/join unless reset.
   Set the readiness budget before those reads; a streaming deadline set after
   Join cannot prevent expiry inside Join readiness. Preserve stream assertions.
+- For short frozen arrow traces use `newArrowClock` to keep command
+  round trips within the 20-frame tracker interval. Track every motion
+  and metadata packet across command replies, including ordinary flight
+  updates when a test deliberately crosses that interval.
 - Resolve relative SyncPos coordinates against a known client position before
   echoing MovePos. Seed the state with an absolute teleport and keep it current
   with any scripted client movement; raw offsets are not absolute coordinates.

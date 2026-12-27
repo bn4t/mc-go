@@ -15,6 +15,17 @@ import (
 
 const edgeArrowSelector = "@e[tag=EdgeArrow,limit=1]"
 
+// The world is frozen between steps but the tracker still runs.
+// Keep each flight under its ordinary 20-frame update interval
+// so the stream contains only contact-driven updates.
+func newArrowClock(t *testing.T, d *respawnBlockDriver) *combatClock {
+	t.Helper()
+	c := &combatClock{t: t, peer: d.client, age: d.frozenAge, extra: []int32{server.IDPlayEntityMotion, server.IDPlayEntityMetadata}}
+	c.advance(10)
+	c.command("tick rate 8", "commands.tick.rate.success")
+	return c
+}
+
 // Observe pairing and the exact movement stream during command replies
 // too. The tracker can send the new velocity before the next world step.
 func fireTestArrow(t *testing.T, c *combatClock, label, kind string, start, vel [3]float64, extra string) func(tick int, want []string, due bool) {
@@ -94,8 +105,7 @@ func checkArrowTravel(t *testing.T, label string, tick int, m map[string]any, po
 func TestArrowBorderBounceParity(t *testing.T) {
 	withWindCoverServers(t, func(t *testing.T, d *respawnBlockDriver) {
 		d.require("tp @s 8.5 132 8.5", "commands.teleport.success.location.single")
-		c := &combatClock{t: t, peer: d.client, age: d.frozenAge, extra: []int32{server.IDPlayEntityMotion, server.IDPlayEntityMetadata}}
-		c.advance(10)
+		c := newArrowClock(t, d)
 		c.command("worldborder center 8.0 8.0", "commands.worldborder.center.success")
 		c.command("worldborder set 10", "commands.worldborder.set.immediate")
 		type vec = [3]float64
@@ -177,8 +187,7 @@ func TestArrowBorderBounceParity(t *testing.T) {
 func TestArrowShapeContactParity(t *testing.T) {
 	withWindCoverServers(t, func(t *testing.T, d *respawnBlockDriver) {
 		d.require("tp @s 8.5 132 8.5", "commands.teleport.success.location.single")
-		c := &combatClock{t: t, peer: d.client, age: d.frozenAge, extra: []int32{server.IDPlayEntityMotion, server.IDPlayEntityMetadata}}
-		c.advance(10)
+		c := newArrowClock(t, d)
 		// Rest coordinates are from the official server, including the
 		// single-precision inset. A zero denotes an unobstructed passage.
 		trials := []struct {
@@ -306,8 +315,7 @@ func TestArrowShapeContactParity(t *testing.T) {
 func TestArrowImpactFieldsParity(t *testing.T) {
 	withWindCoverServers(t, func(t *testing.T, d *respawnBlockDriver) {
 		d.require("tp @s 8.5 132 8.5", "commands.teleport.success.location.single")
-		c := &combatClock{t: t, peer: d.client, age: d.frozenAge, extra: []int32{server.IDPlayEntityMotion, server.IDPlayEntityMetadata}}
-		c.advance(10)
+		c := newArrowClock(t, d)
 		c.command("setblock 8 136 8 stone", "commands.setblock.success")
 		for _, kind := range []string{"arrow", "trident", "spectral_arrow"} {
 			check := fireTestArrow(t, c, kind, kind, [3]float64{6.5, 136.5, 8.5}, [3]float64{4, 0, 0}, ",crit:1b,PierceLevel:3b")

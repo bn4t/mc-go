@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-
-	"mc-go/internal/server"
 )
 
 // A shaft can clear the snow before the server reports its first
@@ -16,8 +14,7 @@ import (
 func TestArrowPowderSnowParity(t *testing.T) {
 	withWindCoverServers(t, func(t *testing.T, d *respawnBlockDriver) {
 		d.require("tp @s 4.5 132 4.5", "commands.teleport.success.location.single")
-		c := &combatClock{t: t, peer: d.client, age: d.frozenAge, extra: []int32{server.IDPlayEntityMotion, server.IDPlayEntityMetadata}}
-		c.advance(10)
+		c := newArrowClock(t, d)
 		trials := []struct {
 			x, y, z, speed              float64
 			width, depth, first, second int
@@ -111,8 +108,7 @@ func TestArrowPowderSnowParity(t *testing.T) {
 func TestArrowPowderPathParity(t *testing.T) {
 	withWindCoverServers(t, func(t *testing.T, d *respawnBlockDriver) {
 		d.require("tp @s 4.5 132 4.5", "commands.teleport.success.location.single")
-		c := &combatClock{t: t, peer: d.client, age: d.frozenAge, extra: []int32{server.IDPlayEntityMotion, server.IDPlayEntityMetadata}}
-		c.advance(10)
+		c := newArrowClock(t, d)
 		// Let the downward shot clear the driver's landing platform.
 		c.command("fill 8 120 8 8 131 8 air", "commands.fill.success")
 		type vec = [3]float64

@@ -38616,3 +38616,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEntityMotionLoadParity` checks 90 inputs and edits, and `TestEntityMotionPairingParity` checks 78 more. Both compare the complete packed velocity and read saved motion on both sides of the edit. `TestEntityMotionRestore` covers wind charges, items, pigs, minecarts and oak boats, including primitive arrays and malformed values. Existing packet fixtures cover both 775 and 776.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The live comparisons cover initial pairing and edited values while frozen. The restore checks exercise supported record decoders in Go. Late pairing during flight, player file loading and every entity-specific override remain separate.
+
+## Slice — control frozen shaft tracking during short impact checks (2026-12-27)
+
+- **Measured** A frozen world still sent ordinary airborne velocities between command replies on 26.2. Two delayed traces returned the exact second-step vectors `c4f57ffef99f01` and `360a028cfbbc01` following the expected contact updates. A released shaft also reported its first downward velocity. The same inputs produced only the immediate updates when the command round trips completed sooner.
+- **Implemented** Set the server rate to eight frames per second after warming the fixture. Use the same clock for all five short shaft comparisons. Both servers still advance one simulation step at a time and capture every pairing, velocity and metadata packet across replies.
+- **Pinned** `TestArrowBorderBounceParity`, `TestArrowShapeContactParity`, `TestArrowImpactFieldsParity`, `TestArrowPowderSnowParity` and `TestArrowPowderPathParity` retain their full packet order, exact payloads and per-step saved values. `TestArrowFrameTrackerCount` separately checks regular tracker updates.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes test timing only. Long flights can cross a periodic update even while simulation is paused.
