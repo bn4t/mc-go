@@ -85,14 +85,21 @@ func TestBlockPredictionAckWireParity(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if _, err := conn.Write(combined.Bytes()); err != nil {
-				t.Fatal(err)
-			}
 			wantAck := func(want []byte) {
 				t.Helper()
 				if got := next(server.IDPlayBlockChangedAck); !bytes.Equal(got, want) {
 					t.Fatalf("block prediction acknowledgement %x, want %x", got, want)
 				}
+			}
+			// The ticking-state packet announces the new rate, but it
+			// can arrive partway through a connection tick. Observe one
+			// complete prediction first, then send the prepared frames.
+			if err := writer.WritePacket(server.IDPlayUseItemSB, use(17)); err != nil {
+				t.Fatal(err)
+			}
+			wantAck([]byte{17})
+			if n, err := conn.Write(combined.Bytes()); err != nil || n != combined.Len() {
+				t.Fatalf("prediction batch: %d of %d bytes: %v", n, combined.Len(), err)
 			}
 			wantAck([]byte{0xac, 2})
 			if err := writer.WritePacket(server.IDPlayUseItemSB, use(3)); err != nil {

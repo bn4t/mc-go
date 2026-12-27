@@ -79,6 +79,10 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
 - Socket deadlines are absolute across login/configuration/join unless reset.
   Set the readiness budget before those reads; a streaming deadline set after
   Join cannot prevent expiry inside Join readiness. Preserve stream assertions.
+- For prediction batches, the ticking-state packet only announces the
+  rate. Wait for an independent acknowledgment before sending the full
+  group in one write. Keep exact VarInt bodies and check the next reply
+  to catch duplicate or intermediate acknowledgments.
 - For multi-hop portal trips, observe each dimension change, accept the
   destination teleport and require a completed batch containing that
   position. Drop old columns on respawn. Measure elapsed game ticks

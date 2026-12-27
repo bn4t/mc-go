@@ -40188,3 +40188,18 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   or an actual recipe removal. Compare ten distinct incremental recipe
   bodies by display ID and all ten in_water criteria. Six internal checks
   passed, including exact boundary positions and trigger selection.
+
+## Slice — Prediction acknowledgments across tick boundaries (2026-12-27)
+
+- **Measured** — In a run on 56f53bc4, the 26.2 server acknowledged
+  27 before reaching 300 within a single prepared write. The same
+  fixture passed unchanged on repeat. The rate notification alone did
+  not establish where the connection was in its tick.
+- **Implemented** — Wait for the exact response to a separate sequence
+  17 after observing the rate change. Then send all four prepared
+  packets in one write and fail on a short write. Preserve the maximum,
+  ignored action, stale sequence and later lower-numbered checks.
+- **Pinned** — Three fresh runs of TestBlockPredictionAckWireParity
+  passed on both servers. The expected VarInt bodies in order were 11,
+  ac 02, 03 and 05 in hexadecimal. The subsequent reads also detect
+  intervening replies. Production acknowledgment handling is unchanged.
