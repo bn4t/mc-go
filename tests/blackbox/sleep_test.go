@@ -201,20 +201,65 @@ func TestSleepBedParity(t *testing.T) {
 			return
 		}
 
-		// Bed 1 beside B, bed 2 beside A — both facing south (head +1z).
-		bx, by, bz := posOf("SlB")
-		fx, fy, fz := int(bx)+1, int(by), int(bz)
-		hx, hy, hz := fx, fy, fz+1
-		sendCommand(t, pwA, fmt.Sprintf("setblock %d %d %d minecraft:red_bed[part=foot,facing=south]", fx, fy, fz))
-		sendCommand(t, pwA, fmt.Sprintf("setblock %d %d %d minecraft:red_bed[part=head,facing=south]", fx, fy, hz))
-		// Bed 2 beside bed 1 — A clicks it from the spot next to B's bed.
-		gx, gy, gz := fx-2, fy, fz
-		sendCommand(t, pwA, fmt.Sprintf("setblock %d %d %d minecraft:red_bed[part=foot,facing=south]", gx, gy, gz))
-		sendCommand(t, pwA, fmt.Sprintf("setblock %d %d %d minecraft:red_bed[part=head,facing=south]", gx, gy, gz+1))
+		// Put both beds in one loaded flat-world column. Deriving the bed
+		// from a random spawn gave the two servers different click geometry.
+		const fx, fy, fz = 10, -60, 10
+		const hx, hy, hz = fx, fy, fz + 1
+		const gx, gy, gz = 8, fy, fz
+		sendCommand(t, pwA, "tp SlB 9.5 -60 10.5 0 0")
+		readSleepReceipt(t, cB, prB, pwB, server.IDPlaySyncPos)
+		if err := pwB.WritePacket(server.IDPlayClientStatusSB, []byte{1}); err != nil {
+			t.Fatal(err)
+		}
+		readSleepReceipt(t, cB, prB, pwB, server.LatestVersion().IDs.PlayAwardStats)
+		sendCommand(t, pwA, "tp SlA 7.5 -60 10.5 0 0")
+		for _, p := range []struct {
+			name string
+			x    float64
+		}{{"SlA", 7.5}, {"SlB", 9.5}} {
+			x, y, z := posOf(p.name)
+			if !near(x, p.x) || !near(y, -60) || !near(z, 10.5) {
+				t.Fatalf("%s %s setup position (%f,%f,%f)", s.label, p.name, x, y, z)
+			}
+		}
+		for _, x := range []int{fx, gx} {
+			sendCommand(t, pwA, fmt.Sprintf("setblock %d %d %d minecraft:red_bed[part=foot,facing=south]", x, fy, fz))
+			sendCommand(t, pwA, fmt.Sprintf("setblock %d %d %d minecraft:red_bed[part=head,facing=south]", x, fy, hz))
+		}
+		sendCommand(t, pwA, "gamerule spawn_mobs false")
 		sendCommand(t, pwA, "time set 13000")
-		// Put A in interaction range of B's bed for the occupied click.
-		sendCommand(t, pwA, fmt.Sprintf("tp SlA %d.5 %d %d.5", fx-3, fy, fz))
-		_ = takePkts(sinkA, 700*time.Millisecond)
+		sendCommand(t, pwA, "execute if block 10 -60 10 red_bed[part=foot,facing=south,occupied=false] if block 10 -60 11 red_bed[part=head,facing=south,occupied=false] run say BedOneReady")
+		sendCommand(t, pwA, "execute if block 8 -60 10 red_bed[part=foot,facing=south,occupied=false] if block 8 -60 11 red_bed[part=head,facing=south,occupied=false] run say BedTwoReady")
+		sendCommand(t, pwA, "say BedSetupEnd")
+		var one, two, done bool
+		deadline := time.Now().Add(12 * time.Second)
+		for !done && time.Now().Before(deadline) {
+			lines := sinkA.take()
+			one = one || sawMarker(lines, "BedOneReady")
+			two = two || sawMarker(lines, "BedTwoReady")
+			done = sawMarker(lines, "BedSetupEnd")
+			if !done {
+				time.Sleep(10 * time.Millisecond)
+			}
+		}
+		if !one || !two || !done {
+			t.Fatalf("%s bed setup received first=%t second=%t end=%t", s.label, one, two, done)
+		}
+
+		// Sky brightness is refreshed by a level tick after a time change.
+		// Wait for the level as well as the command and teleport receipts.
+		waitForSky := func() {
+			t.Helper()
+			start := sustainedClock(t, pwA, sinkA)
+			until := time.Now().Add(12 * time.Second)
+			for sustainedClock(t, pwA, sinkA) < start+2 {
+				if time.Now().After(until) {
+					t.Fatalf("%s level did not advance after changing time", s.label)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		}
+		waitForSky()
 
 		// --- phase 1: B sleeps alone; A stays awake so the skip never
 		// runs and B stays in bed for the whole window ---
@@ -376,7 +421,7 @@ func TestSleepBedParity(t *testing.T) {
 
 		// --- day leg: A clicks outside the sleep window ---
 		sendCommand(t, pwA, "time set 1000")
-		_ = takePkts(sinkA, 400*time.Millisecond)
+		waitForSky()
 		sendUseItemOn(t, pwA, int32(gx), int32(gy), int32(gz), 1, 4)
 		aPkts3 := takePkts(sinkA, 1200*time.Millisecond)
 		noSleep := false

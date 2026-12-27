@@ -1452,6 +1452,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       fire-block warmup, large-budget wire-frame injection and swept-path
       freezing remain separate gaps. `TestSleepPercentageParity` checks a
       live change from 51% to 50% with one of two players fully asleep.
+      `TestSleepBedParity` uses confirmed player and bed locations and
+      measured level ticks for night entry and the daytime rejection.
       Bed entry, time since rest and wake-up match in running and frozen worlds
       across statistics requests, scoreboard objectives and a live native save.
       `TestManualWakeWireParity` checks eight placements, the sleeper
@@ -38287,3 +38289,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestCommandTrailingSpacesParity` compares 113 commands including malformed placements and a final air check. `TestDedicatedCommandEndParity` compares 664 untrimmed commands and replies plus frozen age. Unit tests check cursor positions without an executor and repeated inspection of literal tabs.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Covers selected forms of time, data, execute, setblock, scoreboard, weather, gamerule, list, difficulty, seed and tick. Other command grammars, quoted paths and whitespace inside arguments remain partial.
+
+## Slice — two-bed sleep readiness and sky updates (2026-12-27)
+
+- **Measured** Two attempts on the official server missed the expected arm swings. Wire diagnostics found different starting positions on the two servers. A separate fixed-position attempt received both swings and `block.minecraft.bed.no_sleep` immediately after the time change, before a sleeping pose. With confirmed positions, four bed halves and two level ticks after the time change, both servers completed the interaction at 13,000 and at 18,000 ticks.
+- **Implemented** Set the two sleepers on the same flat-world layout, confirmed the second client's teleport through a statistics reply, disabled ambient mob spawning and checked the four unoccupied halves. Waited for world age to advance after changing the time for both the evening and daytime clicks.
+- **Pinned** `TestSleepBedParity` retains the original 13,000-tick start, the two swings to each client, sequence acknowledgment, sleeping pose, bed head, occupied block, NBT, spawn message, occupied click, skip, wake coordinates and daytime action bar.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes only the test fixture. The two zero-swing attempts do not establish a specific cause. Storm eligibility and sleep-driven weather resets are separate checks.

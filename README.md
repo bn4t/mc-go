@@ -41,6 +41,8 @@ payload cases each comparison exercises.
 Night skipping uses the `minecraft:players_sleeping_percentage` gamerule.
 The two-player differential test verifies that one fully rested sleeper can
 advance to morning at 50% and remains in bed at 51%.
+A second test checks two occupied beds, wake positions and daytime sleep
+rejection on a shared flat-world layout after the sky updates.
 A successful bed entry counts once and resets the rest timer. The timer stays
 at zero throughout sleep, including in a saved player's statistics.
 A native save made during sleep includes the current sleep timer and the
