@@ -979,6 +979,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       nine tracked types, including stationary turns and shaft refreshes.
       `TestArrowSummonTagsWireParity` checks distinct scoreboard tags,
       selector membership and tag removal for arrows and tridents.
+      `TestEntityTagSetParity` checks edits and selectors across
+      18 types. `TestDragonSummonTagsParity` includes gravity.
+      `TestEntityTagLimitParity` covers the 1,024-entry boundary.
       `TestWindChargeBlockContactParity` pins swept collision shapes, burst
       centers and direct mob hits on either side of a wall.
       `TestSummonedLivingPassengerPairingParity` checks six spawn bundles,
@@ -38118,3 +38121,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFurnaceRecipeParity` and `TestHopperTransferParity` passed in 54.85 and 47.78 seconds. The hopper run recorded the last slot receipt, both block changes and the save confirmation in that order. The saved worlds contained all 39 and 18 items respectively.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This isolates the fixture handoff. The precise schedule for writing unchanged chunks on the two servers is still open.
+
+## Slice — Bound scoreboard tags and retain dragon flags (2026-12-27)
+
+- **Measured** On 26.2 a pig summoned with 1,027 distinct names retained the first 1,024. The next addition failed until one removal made room. Prepending two repeated copies of the first name left 1,022 distinct tags. A summoned dragon retained its tags and NoGravity value through tag edits.
+- **Implemented** Use the same bounded reader for loaded players, summons and entity data replacements. Limit the input before removing duplicates. Enforce the capacity for players and other entities when adding a tag. Restore tags and NoGravity on the dragon's separate load path.
+- **Pinned** `TestEntityTagSetParity` checks 90 snapshots of tag lists, selector results and stable identities across 18 types. `TestDragonSummonTagsParity` checks five flag and tag snapshots. `TestEntityTagLimitParity` exercises the full set, removal, reuse, duplicate input and a following append. `TestEntityTagCapacity` and `TestPlayerTagNativeSaveParity` cover loaded records and command limits.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons sort names and check membership. They make no guarantee about iteration order or arbitrary extra entity fields.

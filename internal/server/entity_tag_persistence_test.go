@@ -125,6 +125,48 @@ func TestEntityTagCommandPersistence(t *testing.T) {
 	}
 }
 
+func TestEntityTagCapacity(t *testing.T) {
+	items := make([]any, 1027)
+	for i := range items {
+		items[i] = fmt.Sprintf("t%04d", i)
+	}
+	raw := nbt.List{Elem: nbt.TagString, Items: items}
+	e := &Entity{ExtraNBT: map[string]any{"other": int32(17)}}
+	applySummonTags(e, raw)
+	p := playerFromDat(map[string]any{"Tags": raw})
+	for _, tc := range []struct {
+		name   string
+		target *dataEntity
+	}{
+		{"entity", &dataEntity{mob: e}},
+		{"player", &dataEntity{sess: &Session{tags: p.Tags}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := tc.target
+			got := tagList(d)
+			if len(got) != 1024 || got[0] != "t0000" || got[1023] != "t1023" {
+				t.Fatalf("loaded %d tags", len(got))
+			}
+			if addEntityTag(d, "next") || !removeEntityTag(d, "t0000") || !addEntityTag(d, "next") || addEntityTag(d, "t0000") {
+				t.Fatal("bad capacity after removal and reuse")
+			}
+			got = tagList(d)
+			if len(got) != 1024 || got[0] != "t0001" || got[1023] != "next" {
+				t.Fatal("failed to reuse tag slot")
+			}
+		})
+	}
+	items[0] = items[1]
+	applySummonTags(e, raw)
+	if got := mobTagList(e); len(got) != 1023 || got[0] != "t0001" || got[1022] != "t1023" {
+		t.Fatalf("duplicates changed the input limit, got %d tags", len(got))
+	}
+	applySummonTags(e, nbt.List{Elem: nbt.TagString})
+	if _, ok := e.ExtraNBT["Tags"]; ok || e.ExtraNBT["other"] != int32(17) {
+		t.Fatalf("cleared tags: %v", e.ExtraNBT)
+	}
+}
+
 func TestMobTagListCanonicalOwnership(t *testing.T) {
 	e := &Entity{Type: mustEntityType("pig"), Living: true, Health: 10, MaxHealth: 10, ExtraNBT: map[string]any{"Other": "keep"}}
 	input := []string{"one", "two"}

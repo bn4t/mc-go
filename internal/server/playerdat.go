@@ -293,26 +293,10 @@ func playerDatFloat(value any, fallback float32) float32 {
 	return fallback
 }
 
-func playerTagsFromNBT(value any) []string {
-	list, ok := value.(nbt.List)
-	if !ok || list.Elem != nbt.TagString {
-		return nil
-	}
-	tags := make([]string, 0, len(list.Items))
-	seen := make(map[string]bool, len(list.Items))
-	for _, item := range list.Items {
-		if tag, ok := item.(string); ok && !seen[tag] {
-			tags = append(tags, tag)
-			seen[tag] = true
-		}
-	}
-	return tags
-}
-
 // playerFromDat decodes the modeled fields into the persistence record.
 func playerFromDat(root map[string]any) playerPersist {
 	var p playerPersist
-	p.Tags = playerTagsFromNBT(root["Tags"])
+	p.Tags = entityTagsFromNBT(root["Tags"])
 	p.Attributes = playerAttributesFromSave(root["attributes"])
 	p.LocatorIcon = readWaypointIcon(root["locator_bar_icon"])
 	p.Effects = playerEffectsFromSave(root["active_effects"])

@@ -2,23 +2,37 @@ package server
 
 import "mc-go/internal/nbt"
 
-// Crystals and projectiles bypass the mob loader. Their scoreboard
-// tags also form a set used by selectors and saved entity data.
-func applySummonTags(e *Entity, raw any) {
-	list, ok := raw.(nbt.List)
-	if !ok || list.Elem != nbt.TagString {
-		return
+const maxEntityTags = 1024
+
+// The saved list is bounded before duplicates are dropped. Retain the
+// first occurrence of each tag for deterministic serialization.
+func entityTagsFromNBT(raw any) []string {
+	var items []any
+	switch v := raw.(type) {
+	case nbt.List:
+		if v.Elem != nbt.TagString {
+			return nil
+		}
+		items = v.Items
+	case []any:
+		items = v
+	default:
+		return nil
 	}
-	seen := make(map[string]bool, len(list.Items))
-	tags := make([]string, 0, len(list.Items))
-	for _, item := range list.Items {
-		tag, ok := item.(string)
-		if ok && !seen[tag] {
-			seen[tag] = true
+	items = items[:min(len(items), maxEntityTags)]
+	tags := make([]string, 0, len(items))
+	seen := make(map[string]bool, len(items))
+	for _, item := range items {
+		if tag, ok := item.(string); ok && !seen[tag] {
 			tags = append(tags, tag)
+			seen[tag] = true
 		}
 	}
-	setMobTagList(e, tags)
+	return tags
+}
+
+func applySummonTags(e *Entity, raw any) {
+	setMobTagList(e, entityTagsFromNBT(raw))
 }
 
 func (e *Entity) readSummonTags(tag *snbtTag) {

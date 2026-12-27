@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,20 +92,25 @@ func TestPlayerTagNativeSaveParity(t *testing.T) {
 
 	world := filepath.Join(t.TempDir(), "world")
 	copyVerifiedNormalColdWorld(t, source, world, "native scoreboard tags to mc-go")
-	root := readPlayerSaveNBT(t, world, actor)
-	root["Tags"] = nbt.List{Elem: nbt.TagString, Items: []any{"zeta", "mu", "zeta", "alpha"}}
-	var raw bytes.Buffer
-	writer := gzip.NewWriter(&raw)
-	if err := nbt.WriteNamed(writer, "", root); err != nil {
-		t.Fatal(err)
+	writeTags := func(world string, values []any) {
+		t.Helper()
+		root := readPlayerSaveNBT(t, world, actor)
+		root["Tags"] = nbt.List{Elem: nbt.TagString, Items: values}
+		var raw bytes.Buffer
+		writer := gzip.NewWriter(&raw)
+		if err := nbt.WriteNamed(writer, "", root); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		name := server.DashUUID(server.OfflineUUID(actor)) + ".dat"
+		if err := os.WriteFile(filepath.Join(world, "players", "data", name), raw.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
 	}
-	if err := writer.Close(); err != nil {
-		t.Fatal(err)
-	}
-	name := server.DashUUID(server.OfflineUUID(actor)) + ".dat"
-	if err := os.WriteFile(filepath.Join(world, "players", "data", name), raw.Bytes(), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeTags(world, []any{"zeta", "mu", "zeta", "alpha"})
 	runtime, addr, stopGo := nativeSavePublicServer(t, world)
 	client := compactSaveOpen(t, ctx, addr, 776, actor)
 	checkSelector(client, "@s[tag=zeta,tag=alpha,tag=mu]")
@@ -136,4 +142,43 @@ func TestPlayerTagNativeSaveParity(t *testing.T) {
 	checkSelector(official.client, "@s[tag=zeta,tag=mu,tag=!alpha]")
 	stopOfficial()
 	checkSaved(readback, "mu", "zeta")
+
+	// Both readers receive the same oversized native player list. The
+	// duplicate uses an input position even though it occupies no new
+	// command slot. An entry after the first 1024 must stay invisible.
+	bounded := filepath.Join(t.TempDir(), "world")
+	copyVerifiedNormalColdWorld(t, source, bounded, "native player with bounded scoreboard tags")
+	var values []any
+	var want []string
+	for i := range 1023 {
+		tag := fmt.Sprintf("v%04d", i)
+		values = append(values, tag)
+		want = append(want, tag)
+	}
+	writeTags(bounded, append(values, "v0000", "past"))
+	verifyCapacity := func(d movingBorderDriver) {
+		t.Helper()
+		checkSelector(d.client, "@s[tag=v0000,tag=v1022,tag=!past]")
+		movingBorderReply(t, d.command("tag @s add next"), "commands.tag.add.success.single")
+		movingBorderReply(t, d.command("tag @s add full"), "commands.tag.add.failed")
+		movingBorderReply(t, d.command("tag @s remove v0000"), "commands.tag.remove.success.single")
+		movingBorderReply(t, d.command("tag @s add reuse"), "commands.tag.add.success.single")
+		checkSelector(d.client, "@s[tag=!v0000,tag=v1022,tag=!past,tag=next,tag=!full,tag=reuse]")
+	}
+	want = append([]string{"next", "reuse"}, want[1:]...)
+	nativeDir := t.TempDir()
+	nativeWorld := filepath.Join(nativeDir, "world")
+	copyVerifiedNormalColdWorld(t, bounded, nativeWorld, "same bounded list to vanilla")
+	nativeDriver, stopNative := startOfficial(nativeDir)
+	verifyCapacity(nativeDriver)
+	stopNative()
+	checkSaved(nativeWorld, want...)
+	boundedRuntime, boundedAddr, stopBounded := nativeSavePublicServer(t, bounded)
+	boundedClient := compactSaveOpen(t, ctx, boundedAddr, 776, actor)
+	verifyCapacity(movingBorderDriver{t: t, ctx: ctx, client: boundedClient})
+	if err := boundedRuntime.SaveWorld(); err != nil {
+		t.Fatal(err)
+	}
+	checkSaved(bounded, want...)
+	stopBounded()
 }

@@ -299,6 +299,8 @@ func (s *Server) summonEndEntity(d *dimension, name string, x, y, z float64, tag
 // applyDragonSave reads the dragon keys of a save compound.
 func applyDragonSave(e *Entity, m map[string]any) {
 	dr := e.dragon
+	applySummonTags(e, m["Tags"])
+	e.NoGravity = nbtTruth(m["NoGravity"])
 	if v, ok := nbtInt32(m["DragonPhase"]); ok {
 		p := int(v)
 		if p < 0 || p >= phaseCount {

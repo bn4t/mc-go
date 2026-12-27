@@ -683,17 +683,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		}
 		s.entities.spawnSummoned(tag, e)
 		if tag != nil {
-			if tv, ok := tag.vals["Tags"]; ok && tv.kind == snbtList {
-				var tags []any
-				for _, v := range tv.items {
-					if v != nil && v.kind == snbtString {
-						tags = append(tags, v.str)
-					}
-				}
-				if len(tags) > 0 {
-					e.ExtraNBT = map[string]any{"Tags": nbt.List{Elem: nbt.TagString, Items: tags}}
-				}
-			}
+			e.readSummonTags(tag)
 			if v, ok := tag.vals["Health"]; ok {
 				e.ItemHP = int32(itemSavedShort(snbtToValue(v), 5))
 			}
@@ -1434,22 +1424,7 @@ func (s *Server) loadTaggedMob(d *dimension, e *Entity, name string, tag *snbtTa
 		e.VY = int16(e.MotionY * 8000)
 		e.VZ = int16(e.MotionZ * 8000)
 	}
-	// Tags list — @e[tag=...] selection and the save map;
-	// mobTagList reads either storage form.
-	if tv, ok := tag.vals["Tags"]; ok && tv.kind == snbtList {
-		var items []any
-		for _, it := range tv.items {
-			if it != nil && it.kind == snbtString {
-				items = append(items, it.str)
-			}
-		}
-		if len(items) > 0 {
-			if e.ExtraNBT == nil {
-				e.ExtraNBT = map[string]any{}
-			}
-			e.ExtraNBT["Tags"] = nbt.List{Elem: nbt.TagString, Items: items}
-		}
-	}
+	e.readSummonTags(tag)
 	// Tadpole has its own age counter, not AgeableMob's baby
 	// state or breeding cooldown. Zombies and piglins ignore Age.
 	if av, ok := tag.vals["Age"]; ok && (ageableTypes[name] || name == "tadpole") {
@@ -1924,20 +1899,7 @@ func (s *Server) loadSummonedVehicle(d *dimension, e *Entity, name string, tag *
 		if pv := tag.vals["Passengers"]; pv != nil && pv.kind == snbtList {
 			s.summonPassengers(d, e, pv.items)
 		}
-		if tv, ok := tag.vals["Tags"]; ok && tv.kind == snbtList {
-			var items []any
-			for _, it := range tv.items {
-				if it != nil && it.kind == snbtString {
-					items = append(items, it.str)
-				}
-			}
-			if len(items) > 0 {
-				if e.ExtraNBT == nil {
-					e.ExtraNBT = map[string]any{}
-				}
-				e.ExtraNBT["Tags"] = nbt.List{Elem: nbt.TagString, Items: items}
-			}
-		}
+		e.readSummonTags(tag)
 	}
 	if name == "command_block_minecart" {
 		s.commandMinecartLoadTag(e, tag)

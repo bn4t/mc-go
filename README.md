@@ -1459,8 +1459,11 @@ across measured living, item and boat paths. Crystal reloads retain dirty update
 even when a flag changes back within one tick. Summoned crystal tags support
 selectors, deduplication and measured data replacement/removal. Summoned
 arrows, spectral arrows and tridents retain distinct scoreboard tags for
-selectors, entity queries and removal with `/tag`. Vehicle gravity/travel
-and generic entity movement remain partial.
+selectors, entity queries and removal with `/tag`. The same tag rules
+apply to the dragon and the other tested entities. Loading reads up to
+1,024 list entries and keeps one copy of each tag. A full set rejects
+another `/tag add` until you remove a tag.
+Vehicle gravity, travel and generic entity movement remain partial.
 
 A 26.2 viewer starts tracking existing nearby entities on an accepted
 movement packet, including a ground status or rotation alone. Teleporting

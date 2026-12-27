@@ -2158,7 +2158,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 	e.ExtraNBT = extras
 	if _, present := extras["Tags"]; present {
-		setMobTagList(e, mobTagList(e))
+		applySummonTags(e, extras["Tags"])
 	}
 	if name == "command_block_minecart" {
 		commandMinecartLoad(e, save)

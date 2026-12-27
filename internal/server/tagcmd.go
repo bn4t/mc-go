@@ -168,6 +168,9 @@ func addEntityTag(d *dataEntity, tag string) bool {
 	if d.sess != nil {
 		d.sess.tagMu.Lock()
 		defer d.sess.tagMu.Unlock()
+		if len(d.sess.tags) >= maxEntityTags {
+			return false
+		}
 		for _, t := range d.sess.tags {
 			if t == tag {
 				return false
@@ -177,6 +180,9 @@ func addEntityTag(d *dataEntity, tag string) bool {
 		return true
 	}
 	tags := mobTagList(d.mob)
+	if len(tags) >= maxEntityTags {
+		return false
+	}
 	for _, t := range tags {
 		if t == tag {
 			return false
