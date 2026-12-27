@@ -1119,6 +1119,11 @@ block after four ticks. It spends one charge and plays the launch and
 smoke events. A solid block in that space makes the charge burst and
 disappear in the same tick.
 
+Both kinds of wind charge burst when leaving the world border. The
+minimum edge is inside and the maximum edge is outside. A shot that
+starts beyond an edge can fly back in. A wall on the way out can
+change the height of the burst.
+
 Both kinds of wind charge account for solid and partial cover when
 pushing players and mobs. The push uses the target’s size, eye height
 and explosion knockback resistance. A wall can stop the entire push.

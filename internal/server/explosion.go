@@ -81,6 +81,9 @@ func (s *Server) windChargeImpact(e *Entity, to [3]float64) bool {
 	}
 	from := [3]float64{e.X, e.Y, e.Z}
 	wall := clipLevel(d, from, to, measuredCollisionShapeAt, clipFluidNone)
+	if border, hit := s.projectileBorderHit(e.Dim, from, wall.loc); hit {
+		wall = border
+	}
 	if !wall.miss {
 		to = wall.loc
 	}

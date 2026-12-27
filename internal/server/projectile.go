@@ -100,6 +100,30 @@ func hurtingProjectileDims(name string) (halfWidth, height float64) {
 	}
 }
 
+// The border is a half-open rectangle. A projectile that starts inside
+// and leaves it uses the clamped end of the block trace. This preserves
+// the other coordinates even on an oblique crossing. At a corner both
+// coordinates can change, but the face follows the dominant travel axis.
+func (s *Server) projectileBorderHit(dim string, from, to [3]float64) (blockHit, bool) {
+	s.borderMu.Lock()
+	b := s.borders[dim]
+	if b == nil {
+		b = defaultBorder()
+	}
+	minX, maxX, minZ, maxZ := b.bounds()
+	s.borderMu.Unlock()
+	inside := func(p [3]float64) bool { return p[0] >= minX && p[0] < maxX && p[2] >= minZ && p[2] < maxZ }
+	if !inside(from) || inside(to) {
+		return blockHit{}, false
+	}
+	const margin = float64(float32(.00001))
+	face := approxNearestDir(to[0]-from[0], to[1]-from[1], to[2]-from[2])
+	to[0] = max(minX, min(maxX-margin, to[0]))
+	to[2] = max(minZ, min(maxZ-margin, to[2]))
+	pos := world.Pos{X: int(math.Floor(to[0])), Y: int(math.Floor(to[1])), Z: int(math.Floor(to[2]))}
+	return blockHit{pos: pos, face: face, loc: to}, true
+}
+
 // rotateTowardsMovement is ProjectileUtil.rotateTowardsMovement: a
 // zero delta is a no-op; otherwise the facing targets the delta
 // heading — setYRot(atan2(z,x)·deg+90) keeps the raw value while

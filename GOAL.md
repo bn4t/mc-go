@@ -1490,6 +1490,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       airborne and grounded movement, and a change of aim at release.
       Dispenser shots check all six directions, with twelve open exits
       and six blocked ones, through pairing, events and consumption.
+      Wind charge border checks cover 52 fixed shots, including
+      corners and walls, and 24 shots as the border grows and shrinks.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38576,3 +38578,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWindChargeDispenserParity` checks the delay and stack counts on either side of tick four, exact spawn suffix and position for two flight steps on 12 open exits, and the order and center of six immediate bursts. `TestWindDispenserFlight` exercises all six directions at negative coordinates.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The live checks use one occupied slot and either air or stone at the exit. Other exit shapes and contention between multiple slots remain open.
+
+## Slice — wind charge contact with the world border (2026-12-27)
+
+- **Measured** An eastbound charge reaching X 13 from inside a border centered at 8 with diameter 10 burst at X 13.249990000000253. Reaching X 3 to the west kept it alive until it passed the edge. For an angled shot from X 11.25 a stone wall at X 14 changed the burst height from 137 to 136.84375. The wall at X 12 took the hit itself.
+- **Implemented** Use the end of the block trace and test it against the active half-open border. Clamp the outgoing endpoint with the measured inset on the maximum faces. Follow the dominant travel direction for the burst offset and limit entity contact to the resulting segment.
+- **Pinned** `TestWindChargeBorderParity` checks both charge types across 52 launches, including exact faces, just-inside and just-outside shots, diagonal ties, fractional diameter and walls. `TestWindChargeMovingBorderParity` compares 24 opposing launches over four-tick growth and shrink transitions and their settled frames. `TestProjectileBorderFaces` checks negative coordinates, adjacent doubles, vertical ties and dimension isolation.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases cover controlled Overworld flights. Simultaneous portal travel, impacts on moving entities near the border and changes of center during a shot remain unverified.
