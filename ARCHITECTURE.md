@@ -1079,6 +1079,11 @@ set explicitly. Each input must reach its requested coordinates. During
 the measurement every player must remain connected, receive another
 player's movement and be observed moving by a peer.
 
+Use `MCGO_SIMULATION_WORKERS` to vary the simulation worker limit
+independently of `GOMAXPROCS`. Zero follows the runtime. For diagnosis,
+`MCGO_FRAME_CPU=/tmp/example.pprof` collects CPU samples after warmup.
+Supply a fresh path for each process and omit `-cpuprofile` in this mode.
+
 The test reports phase means and total frame percentiles in milliseconds.
 Allocation is decimal MB per frame, and heap size is a final sample.
 Packet counts and unframed payload bytes are per-frame averages.

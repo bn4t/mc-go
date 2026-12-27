@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"runtime"
+	"runtime/pprof"
 	"sort"
 	"strconv"
 	"testing"
@@ -49,6 +50,7 @@ func TestCapacityFrames(t *testing.T) {
 		}
 	})
 	s.MaxPlayers = n
+	s.SimulationWorkers = number("MCGO_SIMULATION_WORKERS", 0, 0, 4096)
 	if raw := os.Getenv("MCGO_CAPACITY_LOCATOR"); raw != "" {
 		if raw != "true" && raw != "false" {
 			t.Fatal("MCGO_CAPACITY_LOCATOR must be true or false")
@@ -142,6 +144,19 @@ func TestCapacityFrames(t *testing.T) {
 			clear(seen)
 			clear(observed)
 			runtime.GC()
+			if path := os.Getenv("MCGO_FRAME_CPU"); path != "" {
+				// An ordinary -cpuprofile also samples cold admission, the
+				// first million pair checks and the initial terrain load.
+				f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer f.Close()
+				if err := pprof.StartCPUProfile(f); err != nil {
+					t.Fatal(err)
+				}
+				defer pprof.StopCPUProfile()
+			}
 			runtime.ReadMemStats(&init)
 		}
 		now := time.Now()
@@ -191,10 +206,10 @@ func TestCapacityFrames(t *testing.T) {
 	runtime.ReadMemStats(&final)
 	sort.Float64s(samples)
 	per := func(d time.Duration) float64 { return d.Seconds() * 1e3 / float64(iters) }
-	t.Logf("CAP n=%d cores=%d spacing=%d locator=%t frames=%d "+
+	t.Logf("CAP n=%d cores=%d workers=%d spacing=%d locator=%t frames=%d "+
 		"move=%.2f player=%.2f world=%.2f drain=%.2f p50=%.2f p95=%.2f p99=%.2f max=%.2f "+
 		"allocMB=%.2f heapMB=%.2f packets=%d moves=%d bytes=%d gc=%d",
-		n, runtime.GOMAXPROCS(0), gap, s.gameRuleBool("minecraft:locator_bar"), iters,
+		n, runtime.GOMAXPROCS(0), s.SimulationWorkers, gap, s.gameRuleBool("minecraft:locator_bar"), iters,
 		per(movement), per(player), per(world), per(draining),
 		samples[(iters-1)/2], samples[(95*iters+99)/100-1], samples[(99*iters+99)/100-1], samples[iters-1],
 		float64(final.TotalAlloc-init.TotalAlloc)/1e6/float64(iters), float64(final.HeapAlloc)/1e6,

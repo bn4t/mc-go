@@ -441,7 +441,7 @@ func (s *Server) untrackAll(sess *Session) {
 
 // entityTrackStep runs the pairing evaluation once per game tick,
 // mirroring ChunkMap.updateEntitySections: entities whose 16-block
-// section changed re-evaluate against every session, then sessions
+// section changed re-evaluate against potential viewers, then sessions
 // whose own section changed re-evaluate against every entity.
 func (s *Server) entityTrackStep() {
 	s.entities.mu.RLock()
@@ -461,23 +461,30 @@ func (s *Server) entityTrackStep() {
 	for _, sess := range sessions {
 		livePos[sess.entityID.Load()] = sess
 	}
+	span := float64(16 * s.currentViewDistance())
+	var scratch [64]*Session
 	for _, e := range ents {
-		// Player entities' stored coordinates trail the live session —
-		// eval them against a copy holding the session's own Pos.
-		ec := e
-		if psess, ok := livePos[e.ID]; ok {
-			x, y, z, _, _, _ := psess.Pos()
-			ec = &Entity{}
-			*ec = *e
-			ec.X, ec.Y, ec.Z = x, y, z
+		p := livePos[e.ID]
+		x, y, z := e.X, e.Y, e.Z
+		if p != nil {
+			x, y, z, _, _, _ = p.Pos()
 		}
-		sec := sectOf(ec.X, ec.Y, ec.Z)
+		sec := sectOf(x, y, z)
 		if sec == e.lastSect {
 			continue
 		}
 		e.lastSect = sec
-		for _, sess := range sessions {
-			s.evalPair(sess, ec)
+		viewers := sessions
+		if len(sessions) > len(scratch) && span > 0 {
+			// Include every former viewer even on a cross-world jump.
+			viewers = s.sessions.nearby(x, z, span, e.ID, scratch[:0])
+		}
+		for _, viewer := range viewers {
+			if p == nil {
+				s.evalPair(viewer, e)
+			} else {
+				s.evalLivePair(viewer, e, x, y, z)
+			}
 		}
 	}
 	for _, sess := range sessions {
@@ -491,14 +498,12 @@ func (s *Server) entityTrackStep() {
 		}
 		sess.lastTrackSect = sec
 		for _, e := range ents {
-			ec := e
-			if psess, ok := livePos[e.ID]; ok {
-				ex, ey, ez, _, _, _ := psess.Pos()
-				ec = &Entity{}
-				*ec = *e
-				ec.X, ec.Y, ec.Z = ex, ey, ez
+			if p := livePos[e.ID]; p != nil {
+				ex, ey, ez, _, _, _ := p.Pos()
+				s.evalLivePair(sess, e, ex, ey, ez)
+			} else {
+				s.evalPair(sess, e)
 			}
-			s.evalPair(sess, ec)
 		}
 	}
 }

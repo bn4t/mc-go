@@ -38928,3 +38928,29 @@ Go 1.27.3, linux/amd64. Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a
 - **Pinned** `TestIndexedMovementTracking` checks both directions against the exact predicate at 18 positions including negative boundaries, teleports and a newly delivered column. `TestSessionDirectoryTransitions` and `TestSessionDirectoryConcurrentUpdates` cover replacement, removal and concurrent registration and movement. Wire checks include `TestFrozenPlayerObserverPairingParity`, `TestReturningViewerTrackingWireParity`, `TestJoinTrackingWireParity`, `TestRespawnTrackerWireParity`, `TestCrossDimensionDeathTrackingParity` and `TestPairingBundleParity`.
 
 Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temurin 25.0.5+8 and Go 1.27.3. A profile with 1,000 players, the locator bar disabled and 14 frames measured 11.92 MB allocated per frame and a median of 376.76 ms on the shared four-core host during other test jobs. That diagnostic isolates ordinary tracking and simulation. It leaves sustained performance with the default locator bar open.
+
+## Slice — contact checks, changed sections and departing columns (2026-12-27)
+
+- **Measured** — Replayed pose fit, scaled movement, frozen item and orb
+  pickup, returning viewer and respawn sequences on the official Java
+  Edition 26.2 server (SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a,
+  Temurin 25.0.5+8). Go 1.27.3, Linux amd64, 1,000 moving peers on a
+  32-block grid, four CPUs and a diagnostic locator-off profile of
+  b3a760bd attributed 14.5% of CPU samples to pose fit and 8.4% to
+  touching items. That profile included first pairing. With the default
+  locator enabled, movement waypoint work still dominated (75%).
+- **Implemented** — Exclude bound Java bodies from both contact scans.
+  Keep the exact shape, ownership and collection checks. Check live section
+  coordinates before copying a body. Include previous viewers on section
+  changes. Group only the viewer's pairings by departing column once per
+  window replacement, preserving column order ahead of forget packets.
+  Added post-warmup CPU capture and an independent worker limit to the
+  opt-in capacity test. Neither the locator-off run nor overlapping test
+  jobs establish throughput.
+- **Pinned** — TestLargeSectionTransitions moves a live body between two
+  of 66 viewers with a deliberately stale stored position. TestForgetTrackedColumns
+  asserts ordered removals, a retained neighbor, a different dimension and
+  reverse membership. Repeat TestPlayerStationaryPoseFitParity,
+  TestPlayerScalePoseMovementParity, TestFrozenItemPickupParity,
+  TestOrbPlayerTouchDispatchParity, TestReturningViewerTrackingWireParity
+  and TestRespawnTrackerWireParity on both implementations.

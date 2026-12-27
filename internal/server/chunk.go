@@ -840,9 +840,7 @@ func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh []
 	sess.pending = pruneQueue(sess.pending, sess.queued)
 	sess.sentMu.Unlock()
 	sortPairs(forgot)
-	for _, k := range forgot {
-		s.unpairChunk(sess, k[0], k[1])
-	}
+	s.unpairColumns(sess, forgot)
 	for _, k := range forgot {
 		if err := sess.write(sess.ids().PlayForgetChunk, encodeForget(k[0], k[1])); err != nil {
 			return err
@@ -861,30 +859,42 @@ func (sess *Session) queuePreparedColumnsLocked(fresh [][2]int) {
 	sess.pending = append(sess.pending, fresh...)
 }
 
-// unpairChunk drops pairings for entities standing in a column that
-// fell out of the session's tracking view — the drop branch of
-// applyChunkTrackingView.
-func (s *Server) unpairChunk(sess *Session, cx, cz int) {
-	s.entities.mu.RLock()
-	ents := make([]*Entity, 0, len(s.entities.byID))
-	for _, e := range s.entities.byID {
-		ents = append(ents, e)
+// Only the viewer's current pairings can be removed. Group them once
+// per window change, then preserve column order before ForgetChunk.
+// The player's live position can be ahead of its last tracked body.
+func (s *Server) unpairColumns(sess *Session, forgot [][2]int) {
+	if len(forgot) == 0 {
+		return
 	}
-	s.entities.mu.RUnlock()
-	for _, e := range ents {
-		if e.Dim != sess.dimName() {
+	byColumn := make(map[[2]int][]int32, len(forgot))
+	for _, k := range forgot {
+		byColumn[k] = nil
+	}
+	dim := sess.dimName()
+	for _, id := range sess.trackedPairs() {
+		e, ok := s.entities.GetPtr(id)
+		if !ok || e.Dim != dim {
 			continue
 		}
 		ex, ez := e.X, e.Z
-		s.sessions.Range(func(_, v any) bool {
-			os := v.(*Session)
-			if os.entityID.Load() == e.ID {
-				ex, _, ez, _, _, _ = os.Pos()
+		if e.Type == EntityTypePlayer {
+			p := e.javaPlayer
+			if p == nil || p.entityID.Load() != id {
+				p = s.sessionByEntityID(id)
 			}
-			return true
-		})
-		if int(math.Floor(ex/16)) == cx && int(math.Floor(ez/16)) == cz {
-			s.unpairEnt(sess, e.ID)
+			if p != nil {
+				ex, _, ez, _, _, _ = p.Pos()
+			}
+		}
+		cx, cz := chunkCenterAt(ex, ez)
+		k := [2]int{cx, cz}
+		if ids, leaving := byColumn[k]; leaving {
+			byColumn[k] = append(ids, id)
+		}
+	}
+	for _, k := range forgot {
+		for _, id := range byColumn[k] {
+			s.unpairEnt(sess, id)
 		}
 	}
 }

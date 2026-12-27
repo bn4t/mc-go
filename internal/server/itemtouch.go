@@ -30,7 +30,8 @@ func (s *Server) playerItemTouchTick(sess *Session) {
 	orbType := mustEntityType("experience_orb")
 	var nearby, nearbyOrbs []*Entity
 	s.entities.mu.RLock()
-	for _, e := range s.entities.byID {
+	// Bound player bodies cannot be a drop or an experience orb.
+	for _, e := range s.entities.unbound {
 		if e.Dormant || e.Dim != sess.dimName() {
 			continue
 		}

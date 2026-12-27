@@ -92,7 +92,8 @@ func (s *Server) playerCanFit(sess *Session, pose int32) bool {
 	entities := s.entities
 	entities.mu.RLock()
 	defer entities.mu.RUnlock()
-	for _, o := range entities.byID {
+	// A Java player's body is never an entity collision shape.
+	for _, o := range entities.unbound {
 		if o.ID == eid || o.Dim != d.name {
 			continue
 		}
