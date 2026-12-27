@@ -1505,6 +1505,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       corners and walls, and 24 shots as the border grows and shrinks.
       Arrow, spectral arrow and trident checks cover 51 border flights,
       63 shape trials and the impact and release metadata.
+      `TestProjectileDeflectHitsParity` follows the two arrow heights,
+      breeze damage and removals at a frozen world border.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
@@ -38711,3 +38713,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestProjectileItemParity` checks the exact item metadata and saved compound across 80 launches, motion changes, replacements and removals. It includes custom data and a swiftness potion. The unchanged server returned no item on the first launch. Unit tests cover fallback counts, clearing potion effects and six families without a stack.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks isolate the item entry when a fireball also updates its fire flag. Natural mob launches, full component coverage and cold restoration require separate evidence.
+
+## Slice — frozen projectile deflection checks (2026-12-27)
+
+- **Measured** A real-time run could finish before a border rebound arrived. Replaying the same binary in isolation produced the reversal. At a fixed tick count both servers emitted the same border velocity, about (−0.39205, −0.04505, 0), and left the breeze at 29 health.
+- **Implemented** Wait for the eight columns around the seam, use the game clock for each lane and capture packets while waiting for command responses. Validate the redirected owner against the firing player and require the exact removal IDs before cleanup. Reject malformed motion and power packets.
+- **Pinned** `TestProjectileDeflectHitsParity` exercises both arrow heights, an aimed fireball, a charge striking a breeze, an arrow rebound and a fireball hitting the border. The frozen schedule also reproduced the rebound on the two earlier server builds that had missed it under load.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The test checks the direction and scale of the first reversal at a fireball. A vertical speed difference and a second small reversal in that lane need separate trajectory checks.

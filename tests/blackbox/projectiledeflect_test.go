@@ -17,13 +17,13 @@
 package blackbox
 
 import (
-	"fmt"
 	"math"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
@@ -538,49 +538,68 @@ func TestProjectileDeflectHitsParity(t *testing.T) {
 	for _, tg := range []struct{ tag, addr string }{
 		{"vanilla", targets.vanilla}, {"mcgo", targets.mcgo},
 	} {
-		c, pr, pw := joinPlayBlackbox(t, tg.addr, "DeflH")
-		sink := newChatSinkTP(pr, pw)
-		sink.setCaptureLimit(1 << 20)
-		sendClientInformationVD(t, pw, 24)
-		sendCommand(t, pw, "tp @s 0 -59 0 0 0")
-		dataGetLine(t, sink, pw, "@s", "Pos")
-		sendCommand(t, pw, "fill -10 -62 -40 10 -54 40 minecraft:air")
-		sendCommand(t, pw, "fill -10 -61 -40 10 -61 40 minecraft:stone")
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		time.Sleep(400 * time.Millisecond)
-
-		uuidInts := snbtIntDigits(dataGetLine(t, sink, pw, "@s", "UUID"))
-		if len(uuidInts) != 4 {
-			c.Close()
-			t.Fatalf("%s: player UUID unreadable", tg.tag)
+		peer := openChatTestPeer(t, tg.addr, "DeflH")
+		c := &combatClock{t: t, peer: peer}
+		// Wait for all four columns on each side of the X seam, then
+		// count world steps instead of assuming a fixed tick rate.
+		needed := map[[2]int32]bool{}
+		for x := int32(-1); x <= 0; x++ {
+			for z := int32(-2); z <= 1; z++ {
+				needed[[2]int32{x, z}] = true
+			}
+		}
+		c.freezeAt(24, 0, -59, 0, needed)
+		c.capture("fill -10 -62 -40 10 -54 40 minecraft:air")
+		c.command("fill -10 -61 -40 10 -61 40 minecraft:stone", "commands.fill.success")
+		c.capture("kill @e[type=!minecraft:player]")
+		c.advance(8)
+		field := func(path string) string {
+			t.Helper()
+			args := c.command("data get entity "+path, "commands.data.entity.query")
+			if len(args) != 2 {
+				t.Fatal(path, args)
+			}
+			return strings.ReplaceAll(mobKBComponentTextBB(args[1]), " ", "")
+		}
+		uuid := field("@s UUID")
+		if !strings.HasPrefix(uuid, "[I;") || !strings.HasSuffix(uuid, "]") {
+			t.Fatal("UUID", uuid)
+		}
+		owner := strings.Split(uuid[3:len(uuid)-1], ",")
+		if len(owner) != 4 {
+			t.Fatal("UUID", uuid)
 		}
 		o := &legObs{removed: map[int32]bool{}}
 		var arrows, fbs []int32
-		collect := func(l string) {
-			pref, rest, ok := strings.Cut(l, ":")
-			if !ok {
-				return
-			}
-			r := protocol.NewPacketReader([]byte(rest))
-			switch pref {
-			case "0x1":
-				id, e1 := r.VarInt()
-				_, e2 := r.Read(16)
-				typ, e3 := r.VarInt()
-				if e1 != nil || e2 != nil || e3 != nil {
-					return
+		var charge int32
+		chargeType := mustEType(t, "breeze_wind_charge")
+		c.extra = []int32{server.IDPlayEntityMotion, 0x87, 0x74}
+		c.observe = func(q conformance.Packet) {
+			r := protocol.NewPacketReader(q.Data)
+			switch q.ID {
+			case server.IDPlaySpawnEntity:
+				id, idErr := r.VarInt()
+				_, uuidErr := r.UUID()
+				kind, typeErr := r.VarInt()
+				if idErr != nil || uuidErr != nil || typeErr != nil {
+					t.Fatalf("spawn %x", q.Data)
 				}
-				switch typ {
+				switch kind {
 				case arType:
 					arrows = append(arrows, id)
 				case fbType:
 					fbs = append(fbs, id)
+				case chargeType:
+					if charge != 0 {
+						t.Fatal("duplicate charge")
+					}
+					charge = id
 				}
-			case "0x65":
+			case server.IDPlayEntityMotion:
 				id, e1 := r.VarInt()
-				mx, my, mz, _ := decodeLpVec3(r)
-				if e1 != nil {
-					return
+				mx, my, mz, err := r.ReadLpVec3()
+				if e1 != nil || err != nil || r.Remaining() != 0 {
+					t.Fatalf("motion %x", q.Data)
 				}
 				if len(arrows) > 0 && id == arrows[0] {
 					o.arMissMots = append(o.arMissMots, motionSample{mx, my, mz})
@@ -594,47 +613,36 @@ func TestProjectileDeflectHitsParity(t *testing.T) {
 				if len(fbs) > 0 && id == fbs[0] {
 					o.fb1Motions = append(o.fb1Motions, motionSample{mx, my, mz})
 				}
-			case "0x87":
+			case 0x87:
 				id, e1 := r.VarInt()
 				p2, e2 := r.Double()
-				if e1 != nil || e2 != nil {
-					return
+				if e1 != nil || e2 != nil || r.Remaining() != 0 {
+					t.Fatalf("power %x", q.Data)
 				}
 				if len(fbs) > 0 && id == fbs[0] {
 					o.fb1Powers = append(o.fb1Powers, p2)
 				}
-			case "0x4d":
-				for {
-					id, e1 := r.VarInt()
-					if e1 != nil {
-						break
+			case server.IDPlayRemoveEntity:
+				n, err := r.VarInt()
+				if err != nil || n < 0 {
+					t.Fatal("malformed removal")
+				}
+				for range n {
+					id, err := r.VarInt()
+					if err != nil {
+						t.Fatal(err)
 					}
 					o.removed[id] = true
 				}
-			case "0x75":
-				snd, e1 := r.VarInt()
-				if e1 != nil {
-					return
-				}
-				o.sounds = append(o.sounds, snd)
-			case "0x74": // sound_entity: VarInt id(+1), source, entityID, vol, pitch, seed
-				snd, e1 := r.VarInt()
-				if e1 != nil {
-					return
+			case 0x75, 0x74:
+				snd, err := r.VarInt()
+				if err != nil {
+					t.Fatal(err)
 				}
 				o.sounds = append(o.sounds, snd)
 			}
 		}
-		drain := func(d time.Duration) {
-			end := time.Now().Add(d)
-			for time.Now().Before(end) {
-				for _, l := range sink.take() {
-					collect(l)
-				}
-				time.Sleep(25 * time.Millisecond)
-			}
-		}
-
+		summon := func(cmd string) { t.Helper(); c.command("summon minecraft:"+cmd, "commands.summon.success") }
 		// Lane A: an owner'd arrow sweeps a hovering fireball — the
 		// fireball takes the shooter's look (0,0,1) as its new delta
 		// at power 0.1; the arrow reverses at −0.1 of its approach.
@@ -642,44 +650,48 @@ func TestProjectileDeflectHitsParity(t *testing.T) {
 		// pick margin is 0 for its first ~8 ticks, so the clip is
 		// the target's exact box — the center ray at the box's
 		// bottom edge drops under it and the arrow sails through.
-		sendCommand(t, pw, "summon minecraft:fireball 0 -59 4 {Motion:[0.0d,0.0d,0.0d]}")
-		sendCommand(t, pw, fmt.Sprintf(
-			"summon minecraft:arrow 0 -59 1 {Motion:[0.0d,0.0d,2.0d],Owner:[I;%s,%s,%s,%s]}",
-			uuidInts[0], uuidInts[1], uuidInts[2], uuidInts[3]))
-		sendCommand(t, pw, fmt.Sprintf(
-			"summon minecraft:arrow 0 -58.7 1 {Motion:[0.0d,0.0d,2.0d],Owner:[I;%s,%s,%s,%s]}",
-			uuidInts[0], uuidInts[1], uuidInts[2], uuidInts[3]))
-		drain(900 * time.Millisecond)
-		o.fbOwner = snbtIntDigits(dataGetLine(t, sink, pw,
-			"@e[type=minecraft:fireball,limit=1]", "Owner"))
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		drain(300 * time.Millisecond)
-
+		summon("fireball 0 -59 4 {Motion:[0.0d,0.0d,0.0d]}")
+		summon("arrow 0 -59 1 {Motion:[0.0d,0.0d,2.0d],Owner:" + uuid + "}")
+		summon("arrow 0 -58.7 1 {Motion:[0.0d,0.0d,2.0d],Owner:" + uuid + "}")
+		c.advance(18)
+		if value := field("@e[type=minecraft:fireball,limit=1] Owner"); value != uuid {
+			t.Fatal("redirected owner", value, uuid)
+		}
+		o.fbOwner = owner
+		c.capture("kill @e[type=!minecraft:player]")
+		c.advance(6)
 		// Lane B: a breeze_wind_charge aimed at a breeze — the
 		// breeze's deflection is NONE for charge types, so the
 		// charge hurts it (1.0) and bursts instead of bouncing.
-		sendCommand(t, pw, "summon minecraft:breeze 0 -59 20 {NoAI:1b}")
-		sendCommand(t, pw, "summon minecraft:breeze_wind_charge 0 -59 27 {Motion:[0.0d,0.0d,-0.5d]}")
-		drain(2500 * time.Millisecond)
-		_, o.breezeHp = dataGetSel(t, sink, pw, "@e[type=minecraft:breeze,limit=1]", "Health")
-		o.chargeGone = dataGetAll(t, sink, pw, "@e[type=minecraft:breeze_wind_charge,limit=1]") == ""
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		drain(300 * time.Millisecond)
-
+		summon("breeze 0 -59 20 {NoAI:1b}")
+		summon("breeze_wind_charge 0 -59 27 {Motion:[0.0d,0.0d,-0.5d]}")
+		c.advance(50)
+		hp, err := strconv.ParseFloat(strings.TrimSuffix(field("@e[type=minecraft:breeze,limit=1] Health"), "f"), 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.breezeHp = hp
+		c.command("execute unless entity @e[type=minecraft:breeze_wind_charge]", "commands.execute.conditional.pass")
+		o.chargeGone = charge > 0 && o.removed[charge]
+		c.capture("kill @e[type=!minecraft:player]")
+		c.advance(6)
 		// Lane C: border wall — arrows bounce (REVERSE then ×0.2);
 		// hurting types take the clip as a block hit and explode.
-		sendCommand(t, pw, "worldborder center 0 -20")
-		sendCommand(t, pw, "worldborder set 10")
-		sendCommand(t, pw, "summon minecraft:arrow -2 -59 -20 {Motion:[4.0d,0.0d,0.0d]}")
-		sendCommand(t, pw, "summon minecraft:fireball -2 -59 -24 {Motion:[1.0d,0.0d,0.0d]}")
-		drain(2200 * time.Millisecond)
-		o.fb2Gone = dataGetAll(t, sink, pw,
-			"@e[type=minecraft:fireball,x=-10,y=-62,z=-30,dx=20,dy=8,dz=12,limit=1]") == ""
+		c.command("worldborder center 0 -20", "commands.worldborder.center.success")
+		c.command("worldborder set 10", "commands.worldborder.set.immediate")
+		summon("arrow -2 -59 -20 {Motion:[4.0d,0.0d,0.0d]}")
+		summon("fireball -2 -59 -24 {Motion:[1.0d,0.0d,0.0d]}")
+		c.advance(44)
+		c.command("execute unless entity @e[type=minecraft:fireball,x=-10,y=-62,z=-30,dx=20,dy=8,dz=12]", "commands.execute.conditional.pass")
+		if len(arrows) != 3 || len(fbs) != 2 {
+			t.Fatalf("%s arrows %v fireballs %v", tg.tag, arrows, fbs)
+		}
+		o.fb2Gone = o.removed[fbs[1]]
 		obs[tg.tag] = o
 		t.Logf("%s: ar1=%v fb1=%v pows=%v ar2=%v sounds=%v breezeHp=%.1f chargeGone=%v fb2Gone=%v owner=%v",
 			tg.tag, o.ar1Motions, o.fb1Motions, o.fb1Powers, o.ar2Motions,
 			o.sounds, o.breezeHp, o.chargeGone, o.fb2Gone, o.fbOwner)
-		c.Close()
+		_ = peer.Close()
 	}
 
 	v, g := obs["vanilla"], obs["mcgo"]

@@ -63,6 +63,10 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
 - Socket deadlines are absolute across login/configuration/join unless reset.
   Set the readiness budget before those reads; a streaming deadline set after
   Join cannot prevent expiry inside Join readiness. Preserve stream assertions.
+- For projectile tests across chunk seams, wait for every lane column
+  before setting up the range. Count frozen world steps and record
+  packets during command replies. Check removals by the entity IDs
+  seen at launch, including before any cleanup command.
 - For short frozen arrow traces use `newArrowClock` to keep command
   round trips within the 20-frame tracker interval. Track every motion
   and metadata packet across command replies, including ordinary flight

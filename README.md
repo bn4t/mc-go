@@ -1094,6 +1094,12 @@ longer deflect each other. A punched fireball follows the player's aim. The defl
 checks motion and acceleration after the client receives the flight path's
 chunks. Tracking during the initial chunk stream remains unverified.
 
+`TestProjectileDeflectHitsParity` waits for all eight lane columns
+before launching the projectiles. The test checks who owns the
+redirected fireball, which entities disappear, and whether the
+border reverses the arrow. The arrow’s full trajectory after a
+fireball contact still differs.
+
 A fast wind charge can hit a player, mob or large fireball between
 ticks. The burst starts at the first face it enters before a wall.
 A charge starting inside one target can still strike another farther
