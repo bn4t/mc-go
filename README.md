@@ -2107,6 +2107,9 @@ the expired charge disappears quietly.
 Moving TNT collides with floors, partial blocks, walls and ceilings.
 The charge slides after it lands and responds to slime blocks and
 beds. Disabling gravity leaves existing motion and drag in effect.
+Primed TNT in native entity regions resumes from its saved position,
+velocity and fuse. A parked charge waits for its column to load.
+Charges with an unknown display block remain intact on disk.
 
 Glowstone in either hand can charge a respawn anchor up to four times.
 Each charge consumes one block outside Creative and raises the comparator

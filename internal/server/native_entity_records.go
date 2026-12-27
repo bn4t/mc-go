@@ -247,7 +247,7 @@ func nativeEntityRootSaveable(e *Entity) bool {
 		return false
 	}
 	name, registered := EntityTypeName(e.Type)
-	return registered && (e.Living || name == "firework_rocket" || name == "item" || name == "end_crystal" || name == "command_block_minecart" || ordinaryVehicle(name))
+	return registered && (e.Living || name == "firework_rocket" || name == "tnt" || name == "item" || name == "end_crystal" || name == "command_block_minecart" || ordinaryVehicle(name))
 }
 
 func (s *Server) selectNativeEntityRecordsOwned(dim string, live map[[2]int32][]map[string]any) nativeEntitySelection {
@@ -393,6 +393,15 @@ func nativeEntityRootNameRestorable(save map[string]any) bool {
 		if raw, present := save["FireworksItem"]; present {
 			stack := savedEntityStack(raw)
 			return !stack.Empty() && reflect.DeepEqual(raw, itemNBT(stack))
+		}
+		return true
+	}
+	// Keep an unknown displayed block intact until its registry entry
+	// can be represented. Missing state loads as the default TNT block.
+	if name == "tnt" {
+		if value, present := save["block_state"]; present {
+			_, ok := readEntityBlockState(value)
+			return ok
 		}
 		return true
 	}

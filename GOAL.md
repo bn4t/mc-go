@@ -1476,6 +1476,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       14 blasts covering fractional power, owners and the disabled rule.
       `TestPrimedTNTMovementParity` checks 90 exact movement snapshots
       including contact with slabs, slime, a bed and a ceiling.
+      A four-boot TNT handoff checks two Go restarts between official
+      runs, including a live state edit and final short-fuse expiry.
       Anchor charging checks both hands, costs, placement, registration,
       item-use scores, comparator changes and sculk vibration timing.
       Bed safety checks 49 mob kinds, six body boundaries, target UUIDs,
@@ -38488,3 +38490,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestChargedHeadOrderParity` compares both damage source IDs, ordered victim IDs, deaths, drop IDs and explosion fields over 35 single steps. Includes five eligible species, a cow, repeated species, negative coordinates, mixed axes, same-section movement, returning teleports, ordinary creepers and disabled drops. Two unit tests exercise packed ordering and return between tracker sends.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are controlled stationary victims and command teleports. General moving group queries, cross-dimension transfer order, player interleaving and other loot tables remain separate.
+
+## Slice — primed TNT native restarts and parked countdowns (2026-12-27)
+
+- **Measured** Four frozen official boots preserved signed short fuses, owner UUIDs, displayed block properties, exact position and motion, and omitted default power. One admitted step per boot left the original three charges in the last save. A fourth, introduced on boot two with a three-tick fuse and zero power, disappeared on boot four. Go previously left primed TNT outside the native live entity set.
+- **Implemented** Admit known primed TNT records for live restoration and save, respecting column activation. Keep an unrecognized display state opaque. A loaded charge uses the same movement, field decoding and countdown as a summoned one.
+- **Pinned** `TestPrimedTNTNativeHandoff` copies a verified save through vanilla, Go, Go and vanilla. It checks live fields on both sides of each step and reads exact native vectors, types and counts after flush and again after shutdown. The middle boots cover an axis, fuse and power edit and a newly summoned short fuse. `TestPrimedTNTNativeColumnCountdown` verifies a negative-column charge cannot advance early and that an unsupported neighbor survives saves and expiry.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Controlled Overworld charges, no loaded owner, no portal transit and no destructive chain across unloaded chunks. Cold tracker packet order remains separate.
