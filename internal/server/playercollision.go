@@ -139,6 +139,16 @@ func (s *Server) clipPlayerTravelMove(sess *Session, d *dimension, box cellBox, 
 // Travel resolves vertical motion first, then the longer horizontal
 // component. Boats can meet solid entities along the same sweep.
 func (s *Server) clipBodyTravel(d *dimension, box cellBox, motion [3]float64, shapeAt func(world.Block, world.Pos) []cellBox, bodies []aabb) (cellBox, [3]float64) {
+	return clipTravelAxes(box, motion, func(box cellBox, axis int, delta float64) float64 {
+		delta = s.clipBlockShapeMove(d, box, axis, delta, shapeAt)
+		for _, body := range bodies {
+			delta = clipBodyAxis(aabb(box), body, axis, delta)
+		}
+		return delta
+	})
+}
+
+func clipTravelAxes(box cellBox, motion [3]float64, clip func(cellBox, int, float64) float64) (cellBox, [3]float64) {
 	order := [3]int{1, 0, 2}
 	if math.Abs(motion[2]) > math.Abs(motion[0]) {
 		order[1], order[2] = 2, 0
@@ -147,10 +157,7 @@ func (s *Server) clipBodyTravel(d *dimension, box cellBox, motion [3]float64, sh
 		if motion[axis] == 0 {
 			continue
 		}
-		motion[axis] = s.clipBlockShapeMove(d, box, axis, motion[axis], shapeAt)
-		for _, body := range bodies {
-			motion[axis] = clipBodyAxis(aabb(box), body, axis, motion[axis])
-		}
+		motion[axis] = clip(box, axis, motion[axis])
 		box[axis] += motion[axis]
 		box[axis+3] += motion[axis]
 	}

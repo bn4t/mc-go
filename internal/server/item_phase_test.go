@@ -8,6 +8,33 @@ import (
 	"mc-go/internal/world"
 )
 
+func TestHopperCollisionSurfaces(t *testing.T) {
+	s := nativeSaveTestServer(t)
+	d := s.dims[dimOverworld]
+	hopper, ok := world.BlockState("hopper")
+	if !ok {
+		t.Fatal("missing hopper")
+	}
+	d.w.SetBlock(world.Pos{}, hopper)
+	for _, tc := range []struct {
+		label                      string
+		x, y, dx, dy, wantX, wantY float64
+		ground                     bool
+	}{
+		{"bowl", .5, 1.25, 0, -1.25, .5, 11.0 / 16, true},
+		{"rim", .24999, 1.25, 0, -1.25, .24999, 1, true},
+		{"outlet", .5, -.5, 0, 1.25, .5, -.25, false},
+		{"neck", -.25, .25, 1.5, 0, .125, .25, false},
+		{"underside", .125, -.5, 0, 1.25, .125, .375, false},
+	} {
+		e := &Entity{Dim: dimOverworld, Type: mustEntityType("item"), NoGravity: true, X: tc.x, Y: tc.y, Z: .5, MotionX: tc.dx, MotionY: tc.dy}
+		s.entityMove(e, d.w, .125, .25, tc.dx, tc.dy, 0, .04, float64(float32(.98)), false)
+		if e.X != tc.wantX || e.Y != tc.wantY || e.Grounded != tc.ground || math.Float64bits(e.MotionX) != 0 || math.Float64bits(e.MotionY) != 0 {
+			t.Errorf("%s at %g %g, ground %t, motion %g %g", tc.label, e.X, e.Y, e.Grounded, e.MotionX, e.MotionY)
+		}
+	}
+}
+
 func TestRestingItemTickCount(t *testing.T) {
 	s := nativeSaveTestServer(t)
 	d := s.dims[dimOverworld]

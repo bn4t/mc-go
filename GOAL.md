@@ -863,6 +863,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestDroppedStackDataParity` checks 16 stack edits, including
       immediate discard during a freeze. `TestItemNeedsSyncParity` checks
       a resting item's edited velocity, correction and flight through landing.
+      `TestHopperCollisionParity` checks 213 paths past the bowl,
+      underside and outlets in all five orientations.
       `TestRestingItemPhaseParity` follows four grounded items through an
       age edit. `TestItemMergeTickParity` checks 16 pairs through tick 41,
       including the surviving stack, counters and ordered removal packets.
@@ -38081,3 +38083,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSkyFluidColumnParity` checks block witnesses and collects every light mask and raw packet hash at X 0 and Z −1 through 1. It preserves duplicates while allowing independent columns to arrive in different orders. `TestNetherTorchLightParity`, `TestLightSectionCycleParity` and `TestLightSectionOffsetParity` retain their light assertions.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These tests cover a flat floor and a particular view edge. Arbitrary terrain and all interleavings of fluid and light work remain open.
+
+## Slice — Resolve dropped stacks against hopper surfaces (2026-12-27)
+
+- **Measured** The earlier server disagreed on 183 of 213 trajectories. Replacing the approximate hopper shape alone left all 183 differences because the moving stack still used a single height. With individual surfaces, 63 contacts differed only in the sign of a stopped horizontal component.
+- **Implemented** Dropped items now use the measured block surfaces and resolve vertical travel before the larger horizontal component. The item path permits the small reverse correction at an entry face. A ceiling hit leaves the item airborne and a blocked horizontal component becomes positive zero. Hoppers now share their measured state shapes across collision queries.
+- **Pinned** `TestHopperCollisionParity` checks all five outlets, confirms each starting position and velocity and compares the hopper, age, position, motion and ground flag after a single tick. Its 213 rows agree on both servers. `TestHopperCollisionSurfaces` isolates five contacts and the sign of zero. `TestItemCollisionEpsilonParity` covers the overlap boundary.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The hoppers start on cooldown to isolate motion. Item collection and interactions with moving bodies need separate checks.

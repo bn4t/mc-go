@@ -168,14 +168,7 @@ func collisionBoxesOf(blk world.Block) ([]cellBox, bool) {
 		return boxes, true
 
 	case short == "hopper":
-		// HopperBlock: floor plate + four rim walls.
-		return []cellBox{
-			{0, 0, 0, 1, 0.125, 1},
-			{0, 0.125, 0, 1, 1, 0.125},
-			{0, 0.125, 0.875, 1, 1, 1},
-			{0, 0.125, 0, 0.125, 1, 1},
-			{0.875, 0.125, 0, 1, 1, 1},
-		}, true
+		return measuredCollisionShapeAt(blk, world.Pos{}), true
 
 	case strings.HasSuffix(short, "cauldron"):
 		// CauldronBlock: a 5/16 floor and 2/16 walls above it.

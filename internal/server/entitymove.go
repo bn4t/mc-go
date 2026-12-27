@@ -121,14 +121,26 @@ func entityInsideSolid(w *world.World, x, y, z, half, height float64) bool {
 // the clamped displacement, record the collision flags vanilla
 // derives, run restitution, then multiply the stored horizontal delta
 // by getBlockSpeedFactor. Returns the verticalCollisionBelow flag —
-// the tick tails that read it (orb bounce) need it, and e.Grounded
-// tracks verticalCollision like setOnGroundWithMovement (any vertical
-// bound counts, ceiling hits included).
+// the tick tails that read it (orb bounce) need it. A dropped item
+// reports ground only on downward contact, never on a ceiling hit.
 func (s *Server) entityMove(e *Entity, w *world.World, half, height, dx, dy, dz, gravity, airDrag float64, living bool) (vCollBelow bool) {
 	if dx == 0 && dy == 0 && dz == 0 {
 		return false
 	}
-	cx, cy, cz, _ := s.sweepEntityBox(w, e.X, e.Y, e.Z, half, height, dx, dy, dz)
+	var cx, cy, cz float64
+	item := !living && e.Type == mustEntityType("item")
+	if d := s.dims[e.Dim]; item && d != nil && d.w == w {
+		// The top of the rim and the bottom of a hopper's bowl are
+		// different surfaces. Clip against each occupied part.
+		box := cellBox{e.X - half, e.Y, e.Z - half, e.X + half, e.Y + height, e.Z + half}
+		shape := func(state world.Block, pos world.Pos) []cellBox { return s.worldCollisionShapeAt(d, state, pos) }
+		_, move := clipTravelAxes(box, [3]float64{dx, dy, dz}, func(box cellBox, axis int, delta float64) float64 {
+			return s.clipShapeAxis(d, box, axis, delta, shape, true)
+		})
+		cx, cy, cz = move[0], move[1], move[2]
+	} else {
+		cx, cy, cz, _ = s.sweepEntityBox(w, e.X, e.Y, e.Z, half, height, dx, dy, dz)
+	}
 	// A tiny remainder after a substantial collision does not relocate the
 	// entity. Unobstructed small moves still advance; so do tiny components
 	// accompanying meaningful movement on another axis.
@@ -142,7 +154,7 @@ func (s *Server) entityMove(e *Entity, w *world.World, half, height, dx, dy, dz,
 	xCol, zCol := cx != dx, cz != dz
 	vColl := cy != dy
 	vCollBelow = vColl && dy < 0
-	e.Grounded = vColl
+	e.Grounded = vColl && (!item || vCollBelow)
 	hColl := xCol || zCol
 	e.HColl = hColl
 	// vanilla gates restitution on canSimulateMovement && ((|rawY|>0
@@ -153,7 +165,7 @@ func (s *Server) entityMove(e *Entity, w *world.World, half, height, dx, dy, dz,
 		if e.NoGravity {
 			gravity = 0
 		}
-		s.restituteMove(e, w, xCol, zCol, vColl, vCollBelow, cy, dx, dy, dz, gravity, airDrag, living)
+		s.restituteMove(e, w, xCol, zCol, vColl, vCollBelow, cy, dy, gravity, airDrag, living)
 	}
 	// SlimeBlock.stepOn — applyEffectsFromBlocks calls the support
 	// block's stepOn (getOnPosLegacy = the cell holding the point 0.2
@@ -216,10 +228,8 @@ func collisionTopOf(blk world.Block) float64 {
 	return 1.0
 }
 
-// restituteMove is Entity.restituteMovementAfterCollisions: a
-// horizontal axis that bound reflects the stored delta by -bounce
-// (getEntityBounciness, 0 for every entity mc-go models today), and
-// any vertical collision rewrites the y component to
+// restituteMove clears each blocked horizontal component to positive
+// zero. A vertical collision rewrites the y component to
 // (ratio*gravity - dy) * lerp(ratio,1,airDrag) * bounce — where ratio
 // is the fraction of the fall the clamp actually consumed — which
 // flattens the stored y to 0 whenever bounce is 0. The bounce itself
@@ -229,15 +239,15 @@ func collisionTopOf(blk world.Block) float64 {
 // (items never do); non-living entities take 0.8x the block's
 // restitution. A real bounce posts the BOUNCE game event (sculk hears
 // it at frequency 2).
-func (s *Server) restituteMove(e *Entity, w *world.World, xCol, zCol, vColl, vCollBelow bool, cy, dx, dy, dz, gravity, airDrag float64, living bool) {
+func (s *Server) restituteMove(e *Entity, w *world.World, xCol, zCol, vColl, vCollBelow bool, cy, dy, gravity, airDrag float64, living bool) {
 	bounce := 0.0
 	if xCol {
-		e.MotionX = -dx * bounce
+		e.MotionX = 0
 	}
 	if zCol {
-		e.MotionZ = -dz * bounce
+		e.MotionZ = 0
 	}
-	bounced := bounce > 0 && (xCol || zCol)
+	bounced := false
 	if vColl {
 		if vCollBelow {
 			// Restitution reads the legacy support point, which remains below

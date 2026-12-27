@@ -2199,6 +2199,9 @@ Dropped items report their launch velocity at full protocol precision.
 A `Motion` list can use mixed numeric tags. The first three entries matter.
 If any of those entries is missing or nonnumeric the item stops. A component
 outside −10 to 10 resets just that axis.
+Dropped stacks can land on a hopper's rim or settle into the bowl at
+11/16 of a block. A stack moving below the rim can pass through empty
+space beside the outlet. Hitting the underside leaves it airborne.
 
 On a dropped item, `/data` can replace the stack, edit its count or
 change the saved age and pickup delay. Removing `Item` or setting an

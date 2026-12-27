@@ -93,6 +93,12 @@ func (s *Server) clipShulkerItemMove(d *dimension, box cellBox, axis int, delta 
 }
 
 func (s *Server) clipBlockShapeMove(d *dimension, box cellBox, axis int, delta float64, shapeAt func(world.Block, world.Pos) []cellBox) float64 {
+	return s.clipShapeAxis(d, box, axis, delta, shapeAt, false)
+}
+
+// A dropped stack can move back to an entry face when already inside
+// it by less than 1e-7. Other consumers clamp a reverse displacement.
+func (s *Server) clipShapeAxis(d *dimension, box cellBox, axis int, delta float64, shapeAt func(world.Block, world.Pos) []cellBox, correctOverlap bool) float64 {
 	region := box
 	if delta < 0 {
 		region[axis] += delta
@@ -104,7 +110,11 @@ func (s *Server) clipBlockShapeMove(d *dimension, box cellBox, axis int, delta f
 		for y := int(math.Floor(region[1])) - 1; y <= int(math.Floor(region[4]))+1; y++ {
 			for z := int(math.Floor(region[2])) - 1; z <= int(math.Floor(region[5]))+1; z++ {
 				p := world.Pos{X: x, Y: y, Z: z}
-				for _, b := range shapeAt(d.w.GetBlock(p), p) {
+				state := d.w.GetBlock(p)
+				if state == world.Air {
+					continue
+				}
+				for _, b := range shapeAt(state, p) {
 					offsets := [3]float64{float64(x), float64(y), float64(z)}
 					for i := 0; i < 3; i++ {
 						b[i] += offsets[i]
@@ -114,10 +124,18 @@ func (s *Server) clipBlockShapeMove(d *dimension, box cellBox, axis int, delta f
 						continue
 					}
 					if delta > 0 && box[axis+3] <= b[axis]+1e-7 {
-						delta = math.Min(delta, math.Max(0, b[axis]-box[axis+3]))
+						gap := b[axis] - box[axis+3]
+						if !correctOverlap {
+							gap = max(0, gap)
+						}
+						delta = math.Min(delta, gap)
 					}
 					if delta < 0 && box[axis] >= b[axis+3]-1e-7 {
-						delta = math.Max(delta, math.Min(0, b[axis+3]-box[axis]))
+						gap := b[axis+3] - box[axis]
+						if !correctOverlap {
+							gap = min(0, gap)
+						}
+						delta = math.Max(delta, gap)
 					}
 				}
 			}
