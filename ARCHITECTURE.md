@@ -1166,6 +1166,14 @@ default 16) and concurrent logins (`MCGO_TCP_JOINERS`, up to 128,
 default up to eight). A fresh `MCGO_TCP_CPU` path records CPU samples
 from the start of gameplay through verification.
 
+Set `MCGO_TCP_SEAMS=1` to move the starting grid eight blocks west.
+With the default 16-block spacing every player crosses a chunk boundary
+and returns during the same circular movement. The first column crosses
+from chunk zero to negative X. Other spacings can mix stationary and
+changing windows. The test checks the sequence of distinct centers,
+newly received and forgotten columns, and the exact final view after
+drain. Keep this workload separate from the default grid.
+
 Each client joins the same flat Overworld through compressed protocol
 776. After all home positions and full chunk windows arrive, each client
 moves in a small circle and sends a client tick end at 20 Hz. Once a

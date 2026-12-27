@@ -57,6 +57,8 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   TPS. Compare frameMS and ownerWaitMS alongside the world timer, and
   include the input snapshot delay and unmatched count with backlog
   measurements. A shortened or failed test provides diagnostic data only.
+  Use MCGO_TCP_SEAMS=1 and spacing 16 for a separate moving-window
+  workload. Report center changes and incomplete views as well as actions.
   Run throughput trials without unrelated builds or game instances.
   Repeat small correctness trials under the race detector separately.
 - Blackbox needs `java` (JDK 25) on PATH and

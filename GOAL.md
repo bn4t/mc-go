@@ -124,9 +124,9 @@ restart after collection exposed an empty offhand.
 
 | Workload | Evidence and gaps |
 | --- | --- |
-| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures a four-client 776 control and an eight-client 775/776 cohort with ordered ping replies, rotation queries and per-version block-update delivery. A scratch 16-client mixed cohort passed three comparable one- and four-core pairs. Larger or longer sustained workloads and additional normal terrain profiles remain open. |
+| Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures a four-client 776 control and an eight-client 775/776 cohort with ordered ping replies, rotation queries and per-version block-update delivery. A scratch 16-client mixed cohort passed three comparable one- and four-core pairs. `TestCapacityTCP` checks ordered movement, block receipts and final state. `MCGO_TCP_SEAMS=1` also verifies changes of view center, new and forgotten columns, and complete final views. Longer sustained workloads and additional normal terrain profiles remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkBatchLoopback` measures compressed opening writes on one and four processors. The unmodified client acknowledged the complete distance-22 window after grouping. `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Streaming padded palette words further reduced that to 2,529 and reached 71.25 MB/s with four workers on four cores. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. The generated-column scan benchmark measures the shared block-state classification table at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
-| World simulation | `TestSustainedTickRateParity` measures sustained game passes with up to four moving clients. `BenchmarkWorldPointRead` measures scalar reads through eight shards with generated and overridden positions. The high-speed crop sprint compares elapsed game ticks, crop outcomes and total allocations after the shard read changes. Generated cold joins and warm bulk reads have scoped performance controls. `TestCapacityFrames` measures movement, player and world work together with delivered flat windows. The 1,000-player single-world target still needs sustained networked gameplay with measured response latency and backpressure. |
+| World simulation | `TestSustainedTickRateParity` measures sustained game passes with up to four moving clients. `BenchmarkWorldPointRead` measures scalar reads through eight shards with generated and overridden positions. The high-speed crop sprint compares elapsed game ticks, crop outcomes and total allocations after the shard read changes. Generated cold joins and warm bulk reads have scoped performance controls. `TestCapacityFrames` measures movement, player and world work together with delivered flat windows. At 94235eb0 behavior the 160-client flat TCP workload sustained 20 TPS on one, two and four pinned cores. One skipped 113 block actions. Two and four skipped none. The 256-client trial still showed substantial delays. The 1,000-player single-world target needs sustained networked gameplay with measured response latency and backpressure. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -39696,3 +39696,29 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   operation in both builds (three alternating 50,000-operation runs
   on one CPU). Timings overlapped at 11.0–18.5 and 9.9–29.3 µs with
   19–38% CPU steal. These samples establish no throughput gain.
+
+## Slice — Tracking complete moving views in the shared-world TCP workload (2026-12-27)
+
+- **Measured** — The ordinary TCP grid at spacing 16 stays inside
+  one column per player. The official negative-coordinate and moving
+  window comparisons show the changed center and which columns must
+  remain loaded. The final center alone can miss a trip and return.
+- **Implemented** — Shift the grid eight blocks west with
+  MCGO_TCP_SEAMS=1. Compare every distinct center observed on the
+  wire to the movements sent. Track delivered and forgotten columns
+  through the drain. Check both additions and removals and the exact
+  final view, including clients returning to the initial column.
+- **Pinned** — TestCapacityViewReceipts covers a round trip, omitted
+  and stale columns, repeated centers and an extra excursion.
+  TestCapacityViewFraming rejects malformed packets. A four-client
+  six-second compressed loopback check with view 2 and spacing 16
+  covered all four players crossing, 18 center changes, 70 column
+  deliveries outside the initial views and 126 removals. All final
+  views were complete and all 25 block actions matched. Other work
+  was running so this is a correctness check only.
+  A separate run with 16 clients and four CPUs (10 seconds, 3,500 MiB
+  Go limit, same view and spacing) completed 160 actions with none
+  skipped, 129 center changes, 462 new deliveries, 903 removals
+  and complete final views. Action p95 was 69.55 ms with 18.2% CPU
+  steal. A repeat with the later chunk and decoder prototypes had
+  the same receipts and 638.65 ms p95. Neither establishes capacity.

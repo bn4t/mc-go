@@ -27,6 +27,7 @@ type capacityClient struct {
 	name        string
 	view        int
 	windowReady atomic.Bool
+	movingView  *capacityMovingView
 	x, z        int32
 	conn        net.Conn
 	reader      *protocol.Reader
@@ -196,6 +197,12 @@ func (c *capacityClient) receive() error {
 			if err := c.send(IDPlayChunkBatchRecvSB, ack.Bytes()); err != nil {
 				return err
 			}
+		case IDPlaySetCenterChunk, IDPlayForgetChunk:
+			if c.movingView != nil {
+				if err := c.movingView.control(p); err != nil {
+					return err
+				}
+			}
 		case IDPlayChunkData:
 			r := protocol.NewPacketReader(p.Data)
 			x, ex := r.Int()
@@ -204,6 +211,9 @@ func (c *capacityClient) receive() error {
 				return errors.New("bad chunk coordinates")
 			}
 			c.chunks.Add(1)
+			if c.movingView != nil {
+				c.movingView.add(x, z)
+			}
 			if len(remaining) > 0 {
 				delete(remaining, [2]int32{x, z})
 				if len(remaining) == 0 {
@@ -565,6 +575,9 @@ func (c *capacityClient) play(ctx context.Context, i int) error {
 			return err
 		}
 		c.sent.Add(1)
+		if c.movingView != nil {
+			c.movingView.moved(c.lastX, c.lastZ)
+		}
 		if k%20 == i%20 {
 			if err := c.changeBlock(); err != nil {
 				return err
@@ -692,6 +705,7 @@ func TestCapacityTCP(t *testing.T) {
 	n := capacityTCPSetting(t, "MCGO_TCP_PLAYERS", 4, 2, 16384)
 	distance := capacityTCPSetting(t, "MCGO_TCP_VIEW", 4, 2, 32)
 	gap := capacityTCPSetting(t, "MCGO_TCP_SPACING", 16, 6, 16*distance-2)
+	seams := capacityTCPSetting(t, "MCGO_TCP_SEAMS", 0, 0, 1) != 0
 	seconds := capacityTCPSetting(t, "MCGO_TCP_SECONDS", 10, 4, 3600)
 	parallel := capacityTCPSetting(t, "MCGO_TCP_JOINERS", min(n, 8), 1, min(128, n))
 	s := New("127.0.0.1:0")
@@ -703,6 +717,10 @@ func TestCapacityTCP(t *testing.T) {
 	s.savedPlayers = make(map[string]playerPersist, n)
 	for i := range n {
 		c := &capacityClient{view: distance, name: fmt.Sprintf("Active%05d", i), x: int32(8 + i%width*gap), z: int32(8 + i/width*gap), ready: make(chan struct{})}
+		if seams {
+			c.x -= 8
+			c.movingView = newCapacityMovingView(c.x, c.z, c.view)
+		}
 		clients[i] = c
 		saved := playerPersist{UUID: offlineUUID(c.name), Health: 20, Food: 20, Saturation: 5, Dim: dimOverworld, X: float64(c.x) + .5, Y: -60, Z: float64(c.z) + .5,
 			PositionSaved: true, GameMode: int32(GameModeCreative), GameModeSaved: true}
@@ -1010,7 +1028,7 @@ func (run *capacityTCPRun) drain(t *testing.T) (pending, behind int) {
 				behind++
 			}
 		}
-		if pending+behind == 0 || time.Now().After(deadline) || t.Failed() {
+		if pending+behind == 0 && run.viewsDrained() || time.Now().After(deadline) || t.Failed() {
 			return
 		}
 		select {
@@ -1029,6 +1047,7 @@ func (run *capacityTCPRun) verify(t *testing.T, w *capacityTCPWindow) {
 	elapsed := w.ended.Sub(w.started)
 	pending, behind := run.drain(t)
 	drained := time.Since(w.ended)
+	run.verifyMovingViews(t)
 	late, skipped, sectionReplies, mismatched := 0, 0, 0, 0
 	// Check the resulting world state even for a missing reply. An
 	// acknowledgement alone cannot prove the requested change happened.
