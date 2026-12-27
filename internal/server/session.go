@@ -99,7 +99,8 @@ type Session struct {
 	// hold either lock. A cell changes under both posMu and directory.mu.
 	directory     *sessionDirectory
 	trackingCell  [2]int
-	trackedBodyID int32 // current owner index key, guarded by directory.mu
+	trackingPos   [3]float64 // position in the same snapshot as the cell, under directory.mu
+	trackedBodyID int32      // current owner index key, guarded by directory.mu
 	trackedEnts   map[int32]struct{}
 	trackedBars   map[int32][16]byte
 	lastTrackSect [3]int
@@ -805,7 +806,7 @@ func (sess *Session) hasChunk(cx, cz int) bool {
 func (sess *Session) setPos(x, y, z float64, yaw, pitch float32, onGround bool) {
 	sess.posMu.Lock()
 	if sess.directory != nil {
-		sess.directory.move(sess, x, z)
+		sess.directory.move(sess, x, y, z)
 	}
 	sess.px, sess.py, sess.pz = x, y, z
 	sess.yaw, sess.pitch = yaw, pitch

@@ -25,52 +25,71 @@ func (s *Server) refreshIndexedPairs(sess *Session, body *Entity) bool {
 		return false
 	}
 	x, y, z, _, _, _ := sess.Pos()
-	span := float64(16 * s.currentViewDistance())
-	var localPeers [64]*Session
-	peers := s.sessions.nearby(x, z, span, body.ID, localPeers[:0])
-	target := body
-	if x != body.X || y != body.Y || z != body.Z {
-		live := *body
-		live.X, live.Y, live.Z = x, y, z
-		target = &live
-	}
-	for _, viewer := range peers {
-		if viewer != sess {
-			s.evalPair(viewer, target)
+	distance := s.currentViewDistance()
+	span := float64(16 * distance)
+	var localPeers [32]trackingNeighbor
+	var previous [32]int32
+	peers, ids := s.sessions.trackingNeighbors(sess, x, z, span, body.ID, localPeers[:0], previous[:0])
+	cx, cz := chunkCenterAt(x, z)
+	var target *Entity
+	for _, peer := range peers {
+		viewer := peer.q
+		vx, vz := chunkCenterAt(peer.pos[0], peer.pos[2])
+		if !s.canObserveBody(viewer, body, vx, vz, cx, cz, peer.distance2, viewer.viewRadius(distance)) {
+			if peer.seesMover {
+				s.unpairEnt(viewer, body.ID)
+			}
+			continue
+		}
+		if !peer.seesMover {
+			if target == nil {
+				target = body
+				if x != body.X || y != body.Y || z != body.Z {
+					live := *body
+					live.X, live.Y, live.Z = x, y, z
+					target = &live
+				}
+			}
+			s.pairEnt(viewer, target)
 		}
 	}
 
-	// A teleport or a view-distance decrease can leave a previously
-	// tracked body outside every visited cell. Retire those links too.
-	var previous [32]int32
-	ids := previous[:0]
-	sess.trackMu.Lock()
-	for id := range sess.trackedEnts {
-		ids = append(ids, id)
-	}
-	sess.trackMu.Unlock()
+	// Retire far subjects too. Recheck a missing or replaced binding
+	// against its live body before removing a pairing.
 	for _, id := range ids {
 		if e, ok := s.entities.GetPtr(id); ok && e.javaPlayer != nil {
 			px, _, pz, _, _, _ := e.javaPlayer.Pos()
-			if px < x-span || px > x+span || pz < z-span || pz > z+span {
+			dx, dz := x-px, z-pz
+			if dx*dx+dz*dz > span*span {
 				s.unpairEnt(sess, id)
 			}
 		}
 	}
-
-	for _, player := range peers {
-		if player == sess {
+	radius := sess.viewRadius(distance)
+	for _, peer := range peers {
+		if peer.distance2 > span*span {
 			continue
 		}
-		e, ok := s.entities.GetPtr(player.entityID.Load())
-		if !ok || e.javaPlayer != player {
+		e, ok := s.entities.GetPtr(peer.body)
+		if !ok || e.javaPlayer != peer.q {
 			continue
 		}
-		px, py, pz, _, _, _ := player.Pos()
+		px, py, pz := peer.pos[0], peer.pos[1], peer.pos[2]
 		if !sess.canRefreshPair(e.ID, px, pz) {
 			continue
 		}
-		s.evalLivePair(sess, e, px, py, pz)
+		sx, sz := chunkCenterAt(px, pz)
+		if !s.canObserveBody(sess, e, cx, cz, sx, sz, peer.distance2, radius) {
+			if peer.seenByMover {
+				s.unpairEnt(sess, e.ID)
+			}
+			continue
+		}
+		if !peer.seenByMover {
+			live := *e
+			live.X, live.Y, live.Z = px, py, pz
+			s.pairEnt(sess, &live)
+		}
 	}
 	for _, e := range objects {
 		if sess.canRefreshPair(e.ID, e.X, e.Z) {
@@ -78,6 +97,20 @@ func (s *Server) refreshIndexedPairs(sess *Session, body *Entity) bool {
 		}
 	}
 	return true
+}
+
+// Distances in both directions use the same snapshot. The player
+// range is 32 chunks, already the maximum negotiated view. Passengers
+// can only increase it. Keep the type-specific limit for other bodies.
+func (s *Server) canObserveBody(viewer *Session, e *Entity, vx, vz, cx, cz int, distance2 float64, radius int) bool {
+	if !trackingEligible(viewer, e) {
+		return false
+	}
+	span := float64(16 * radius)
+	if e.Type != EntityTypePlayer {
+		span = min(span, s.trackRangeBlocks(e))
+	}
+	return distance2 <= span*span && viewer.columnSeenFrom(vx, vz, radius, cx, cz)
 }
 
 func (sess *Session) canRefreshPair(id int32, x, z float64) bool {

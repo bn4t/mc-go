@@ -39208,3 +39208,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   The opt-in trial checks each client's own and observed movement,
   final position, both parts of the block response, continuous population
   and shutdown. Run small live trials normally and under the race detector.
+
+## Slice — Share the live movement neighborhood between tracking directions (2026-12-27)
+
+- **Measured** — TestReturningViewerTrackingWireParity,
+  TestFrozenPlayerObserverPairingParity and TestCrossDimensionDeathTrackingParity
+  against the 26.2 server (Temurin 25.0.5+8, SHA-1
+  823e2250d24b3ddac457a60c92a6a941943fcd6a) cover existing viewers,
+  joining viewers and retired bodies. In a 128-player, four-core local
+  TCP profile the movement pairing pass used 7.97% of sampled CPU.
+- **Implemented** — Maintain exact session positions under the existing
+  directory lock. Read both visibility directions, former viewers and
+  positions together. Compare squared distances once, then consult each
+  receiver's radius and delivered columns. Keep the live-body copy for
+  new pairings and the earlier-column constraint during teleport.
+- **Pinned** — TestIndexedTrackingSnapshots compares both directions
+  with the general predicate over 120 rounds with changing view limits,
+  deliveries, coordinates, dimensions and dormant bodies.
+  TestTrackingSnapshotConcurrent checks moving positions, pairing and
+  detachment. Retain the official tracking and respawn comparisons.

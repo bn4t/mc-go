@@ -276,6 +276,10 @@ func (sess *Session) chunkSeen(cx, cz int) bool {
 	x, _, z, _, _, _ := sess.Pos()
 	pcx, pcz := chunkCenterAt(x, z)
 	dist := sess.viewRadius(sess.server.currentViewDistance())
+	return sess.columnSeenFrom(pcx, pcz, dist, cx, cz)
+}
+
+func (sess *Session) columnSeenFrom(pcx, pcz, dist, cx, cz int) bool {
 	if !chunkInTrackingView(pcx, pcz, dist, cx, cz) {
 		return false
 	}
