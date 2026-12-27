@@ -11,14 +11,13 @@ import (
 // Entity persistence, in the real server's own format: alongside the
 // chunk regions a dimension dir carries entities/r.<rx>.<rz>.mca —
 // the same Anvil container holding per-chunk compounds whose Entities
-// list is the mobs and item entities that stood in the chunk.
+// list holds the saved roots in that chunk.
 //
 // entitySaveMap already renders the vanilla compound (id, Pos,
 // Motion, Rotation, UUID, the living and per-type fields, and the
 // ExtraNBT carry-through that round-trips fields mc-go does not
-// model); applyEntitySave is its reader. What this file adds is only
-// the grouping and the spawn-back: a mob comes back through
-// summonMobRaw so no broadcast leaks before a client attaches.
+// model). applyEntitySave reads those fields. Restore each supported
+// root without broadcasting during startup.
 
 // saveEntityRegions writes dir/entities for one dimension.
 func (s *Server) saveEntityRegions(d *dimension) error {
@@ -101,7 +100,7 @@ func (s *Server) restoreEntities(d *dimension) error {
 				state.owned[chunk] = true
 				state.boatRoots.record(save, chunk)
 				// Vehicle trees and boss encounters have separate arrival paths.
-				if entity.Riding == 0 && len(entity.Passengers) == 0 && (entity.Living && entity.dragon == nil || entity.Type == mustEntityType("item") || entity.Type == mustEntityType("firework_rocket") || entity.Type == mustEntityType("tnt")) {
+				if waitsForNativeColumn(entity) {
 					if state.pending == nil {
 						state.pending = map[[2]int][]int32{}
 					}
@@ -115,6 +114,17 @@ func (s *Server) restoreEntities(d *dimension) error {
 		}
 	}
 	return nil
+}
+
+func waitsForNativeColumn(e *Entity) bool {
+	if e.Riding != 0 || len(e.Passengers) != 0 {
+		return false
+	}
+	if e.Living {
+		return e.dragon == nil
+	}
+	name, _ := EntityTypeName(e.Type)
+	return name == "item" || name == "firework_rocket" || name == "tnt" || isWindCharge(name)
 }
 
 func (s *Server) restoreEntityRecordOwned(d *dimension, save map[string]any) *Entity {
@@ -154,9 +164,17 @@ func (s *Server) restoreEntityRecordOwned(d *dimension, save map[string]any) *En
 		entity.UUID = uuid
 		return entity
 	}
-	entity, ok := s.summonMobRaw(d, name, pos[0], pos[1], pos[2], false, false)
-	if !ok {
-		return nil
+	var entity *Entity
+	if isWindCharge(name) {
+		// A saved charge has no living attributes. Preserve the stored
+		// position and let the common save decoder restore its flight.
+		entity = s.entities.Spawn(&Entity{Type: mustEntityType(name), Dim: d.name, X: pos[0], Y: pos[1], Z: pos[2]})
+		entity.Dormant = s.shouldPark(d.name)
+	} else {
+		entity, ok = s.summonMobRaw(d, name, pos[0], pos[1], pos[2], false, false)
+		if !ok {
+			return nil
+		}
 	}
 	if uuid != [16]byte{} {
 		entity.UUID = uuid
@@ -180,7 +198,7 @@ func (e *Entity) finishNativeMetadata() {
 		e.tntFuseDirty, e.tntBlockDirty = false, false
 		e.baseNameDirty, e.baseNameVisibleDirty = false, false
 	}
-	if e.Type == mustEntityType("tnt") || e.Type == mustEntityType("firework_rocket") {
+	if name, _ := EntityTypeName(e.Type); name == "tnt" || name == "firework_rocket" || isWindCharge(name) {
 		e.baseSilentDirty = false
 		e.rocketAngleDirty = false
 		e.noGravityDirty = false

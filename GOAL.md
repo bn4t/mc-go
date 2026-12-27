@@ -1484,6 +1484,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       including contact with slabs, slime, a bed and a ceiling.
       A four-boot TNT handoff checks two Go restarts between official
       runs, including a live state edit and final short-fuse expiry.
+      `TestWindChargeNativeHandoff` follows both kinds of wind charge
+      through four boots with a power edit, a new launch and removal.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38546,3 +38548,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWindChargeLaunchParity` compares 92 launches through packet bytes, saved fields and position after one step. `TestWindChargeOwnerHeightParity` checks both vertical faces. `TestWindChargeOwnerParity` verifies 26 shots with direct and credited IDs, impulses, redirects, removal and health. `TestWindChargeOwnerEditParity` changes, clears and replaces the owner and edits both flags. Unit tests exercise a reloaded shooter with a new runtime ID and numeric owner and flag forms.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Mounted owner groups, cross-dimension shooters, deflection by nonplayer owners and disconnected shooter timing remain open.
+
+## Slice — resume wind charges from native entity regions (2026-12-27)
+
+- **Measured** Four frozen official boots kept both types of charge in flight. Their saved positions advanced by the new velocity after each one-tick step, including zero, positive and negative acceleration. The shooter UUID survived without a loaded shooter. Go previously preserved existing records as opaque data but exposed no live charge on restart.
+- **Implemented** Restore each standalone charge without the living entity health check, apply its saved flight fields and wait for the column to activate. Write the record in its current column and retire the previous copy on movement or removal.
+- **Pinned** `TestWindChargeNativeHandoff` takes an official save through two Go boots and back to the official server. It checks live values before and after each step and scans native regions before and after shutdown. The middle boots edit acceleration, add a fourth charge and remove it. `TestWindChargeNativeActivation` checks a dormant shot, migration from a negative column, removal and preservation of an unsupported rider tree.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers standalone shots in loaded Overworld columns. Mounted shots, cross-dimension travel, shooter reconnection, exact angle rounding and every optional metadata field remain unverified.

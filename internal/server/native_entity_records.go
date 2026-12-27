@@ -247,7 +247,7 @@ func nativeEntityRootSaveable(e *Entity) bool {
 		return false
 	}
 	name, registered := EntityTypeName(e.Type)
-	return registered && (e.Living || name == "firework_rocket" || name == "tnt" || name == "item" || name == "end_crystal" || name == "command_block_minecart" || ordinaryVehicle(name))
+	return registered && (e.Living || isWindCharge(name) || name == "firework_rocket" || name == "tnt" || name == "item" || name == "end_crystal" || name == "command_block_minecart" || ordinaryVehicle(name))
 }
 
 func (s *Server) selectNativeEntityRecordsOwned(dim string, live map[[2]int32][]map[string]any) nativeEntitySelection {
@@ -405,5 +405,5 @@ func nativeEntityRootNameRestorable(save map[string]any) bool {
 		}
 		return true
 	}
-	return name == "item" || name == "end_crystal" || name == "ender_dragon" || name == "command_block_minecart" || nativePassengerTreeName(name)
+	return isWindCharge(name) || name == "item" || name == "end_crystal" || name == "ender_dragon" || name == "command_block_minecart" || nativePassengerTreeName(name)
 }

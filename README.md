@@ -1103,6 +1103,11 @@ available. A charge can cross its shooter safely until their collision
 boxes separate far enough. A returning charge can then hit the shooter.
 Editing `Owner`, `LeftOwner` or `HasBeenShot` changes the live charge.
 
+Both kinds of wind charge can resume flight from a native world save.
+A charge waits for its column to load. The save keeps the shooter’s
+UUID, launch flags, position, velocity and acceleration. A charge
+removed after loading stays gone on the next restart.
+
 Both kinds of wind charge account for solid and partial cover when
 pushing players and mobs. The push uses the target’s size, eye height
 and explosion knockback resistance. A wall can stop the entire push.
