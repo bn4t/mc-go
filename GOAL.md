@@ -1468,6 +1468,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       flow, six spectator controls, knockback and a lethal End use.
       Anchor exposure checks partial collision shapes, existing motion,
       resistance and hurt packets across 28 mob and 25 player trials.
+      Wind and breeze charges check 46 mob and 30 player pushes,
+      including cover, size, resistance, range and tracker order.
       TNT, ordinary creepers and charged creepers check both summon
       orders, damage attribution and motion in 18 covered and open hits.
       35 controlled creeper blasts pin damage order, head selection
@@ -38508,3 +38510,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPrimedTNTTrackerParity` verifies per-charge wire sequences for eight charges through edits, clears and six steps. It checks the first refresh, all nonzero movement, the full landing packet and a zero-power expiry. Additional zero-delta refreshes depend on elapsed frozen frames and are excluded. Unit tests cover paired and pending sets, signed serialization, rebound versus save and idle, paced, running and standalone tracker counts.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers controlled summons and live edits. Cold-load pairing order, arbitrary tracking-range transitions, block ignition and long chains need independent wire checks.
+
+## Slice — wind burst exposure, reach and velocity packets (2026-12-27)
+
+- **Measured** An ordinary wind charge hitting a bedrock floor pushed a stationary pig to (0.18924798716869287, 0.04873135534233133, 0) two blocks east. Full cover stopped it. A slab admitted part of the push on taller bodies. An iron golem in the open moved too. The last in-range pig received a tiny live push below the tracker threshold. A shielded player inside the radius received a zero vector, while a distant player had no field. The previous Go path ignored cover and could send mob motion twice.
+- **Implemented** Use the measured float radius and multiplier, promoted before distance arithmetic. Share feet distance, eye direction, collision-box exposure and effective resistance with other explosions. Add the impulse to live mob velocity and allow the regular tracker to send a changed value after the burst and removal.
+- **Pinned** `TestWindBurstCoverParity` and `TestWindPlayerCoverParity` check 46 mob and 30 player floor contacts. They bind each source ID, exact motion or inline vector, packet order, continued health and absence of direct damage. Two unit tests cover the radius boundary, retained velocity, attribute modifiers and inactive targets.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Targets are stationary at contact. Earlier fixture runs showed interference from dying neighbors and player regeneration. The final fixtures move mobs away before killing them and require full player health with regeneration disabled. Direct projectile hits, flight controls and exact observer motion cadence need separate checks.

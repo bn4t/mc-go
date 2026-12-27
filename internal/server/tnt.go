@@ -299,6 +299,51 @@ func (src explosionSource) writeBlockParticles(b *protocol.Buffer) {
 	}
 }
 
+// Reach is measured to the feet. The impulse points through the
+// eyes, and the exposed fraction samples the entire collision box.
+// A covered target is in range even if its resulting push is zero.
+type blastForce struct {
+	dim               *dimension
+	origin            [3]float64
+	reach, multiplier float64
+}
+
+func (blast blastForce) impulse(feet [3]float64, eyeY, resistance float64, body cellBox) (float64, [3]float64, bool) {
+	if blast.reach <= 0 {
+		return 0, [3]float64{}, false
+	}
+	dx, dy, dz := feet[0]-blast.origin[0], feet[1]-blast.origin[1], feet[2]-blast.origin[2]
+	dist := math.Sqrt(dx*dx+dy*dy+dz*dz) / blast.reach
+	if dist > 1 {
+		return 0, [3]float64{}, false
+	}
+	impact := (1 - dist) * blastExposure(blast.dim, body, blast.origin)
+	dy = eyeY - blast.origin[1]
+	length := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	if length < 1e-5 {
+		return impact, [3]float64{}, true
+	}
+	power := impact * blast.multiplier * (1 - resistance)
+	return impact, [3]float64{dx / length * power, dy / length * power, dz / length * power}, true
+}
+
+func (s *Server) mobBlastImpulse(blast blastForce, e *Entity) (float64, [3]float64, bool) {
+	name, _ := EntityTypeName(e.Type)
+	const attr = "explosion_knockback_resistance"
+	resistance := attrRange(attr, s.mobAttr(e, name, attr, 0))
+	eye := mobEyeOffset(e)
+	if scale := e.mobCollisionScale; scale != 0 {
+		eye = float64(float32(eye) * scale)
+	}
+	return blast.impulse([3]float64{e.X, e.Y, e.Z}, e.Y+eye, resistance, mobBlastBox(e))
+}
+
+func (s *Server) playerBlastImpulse(blast blastForce, sess *Session, px, py, pz float64) (float64, [3]float64, bool) {
+	eye := py + s.playerEyeHeight(sess)
+	resistance := sess.sessAttr("explosion_knockback_resistance", nil)
+	return blast.impulse([3]float64{px, py, pz}, eye, resistance, s.playerBodyBox(sess, px, py, pz))
+}
+
 // explodeWith is explodePowerFire with the block sampling separate from
 // the destruction (sample without grief keeps every block).
 func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float32, grief, setFire, sample bool) {
@@ -333,37 +378,13 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 	}
 	s.entities.mu.RUnlock()
 	orderBlastVictims(mobs)
-	impulse := func(ex, ey, ez, eyeY, resistance float64, body cellBox) (float64, [3]float64, bool) {
-		if radius <= 0 {
-			return 0, [3]float64{}, false
-		}
-		dx, dy, dz := ex-x, ey-y, ez-z
-		dist := math.Sqrt(dx*dx+dy*dy+dz*dz) / doubleR
-		if dist > 1 {
-			return 0, [3]float64{}, false
-		}
-		impact := (1 - dist) * blastExposure(d, body, [3]float64{x, y, z})
-		dy = eyeY - y
-		length := math.Sqrt(dx*dx + dy*dy + dz*dz)
-		if length < 1e-5 {
-			return impact, [3]float64{}, true
-		}
-		power := impact * (1 - resistance)
-		return impact, [3]float64{dx / length * power, dy / length * power, dz / length * power}, true
-	}
+	blast := blastForce{dim: d, origin: [3]float64{x, y, z}, reach: doubleR, multiplier: 1}
 	// The radial impulse replaces ordinary melee knockback. Record the
 	// damage event and use normal immunity, death and tracker handling.
 	info := damageInfo{typeName: src.damage.typeName, cause: src.damage.cause, direct: src.damage.direct,
 		attackPush: true, hasPos: src.damage.hasPos, x: src.damage.x, y: src.damage.y, z: src.damage.z}
 	for _, e := range mobs {
-		name, _ := EntityTypeName(e.Type)
-		const attr = "explosion_knockback_resistance"
-		resistance := attrRange(attr, s.mobAttr(e, name, attr, 0))
-		eye := mobEyeOffset(e)
-		if scale := e.mobCollisionScale; scale != 0 {
-			eye = float64(float32(eye) * scale)
-		}
-		impact, kb, ok := impulse(e.X, e.Y, e.Z, e.Y+eye, resistance, mobBlastBox(e))
+		impact, kb, ok := s.mobBlastImpulse(blast, e)
 		if !ok {
 			continue
 		}
@@ -382,9 +403,7 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
-		eye := py + s.playerEyeHeight(sess)
-		resistance := sess.sessAttr("explosion_knockback_resistance", nil)
-		impact, kb, ok := impulse(px, py, pz, eye, resistance, s.playerBodyBox(sess, px, py, pz))
+		impact, kb, ok := s.playerBlastImpulse(blast, sess, px, py, pz)
 		if !ok {
 			return true
 		}

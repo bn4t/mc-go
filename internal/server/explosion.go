@@ -163,24 +163,23 @@ func (s *Server) windChargeHitMob(charge, mob *Entity, x, y, z float64) {
 // explodeProfile bundles the per-charge-type explode constants: blast
 // radius, the SimpleExplosionDamageCalculator knockback multiplier
 // (1.22 for the player's wind_charge, empty -> 1.0 for the breeze's),
-// and the burst sound id.
+// and the burst sound id. Radius and strength are single-precision
+// values before they enter the double-precision impulse calculation.
 func explodeProfile(src *Entity) (radius, kbMult float64, soundID int32) {
 	if src.Type == mustEntityType("breeze_wind_charge") {
 		return 3.0, 1.0, 210 // entity.breeze.wind_burst
 	}
-	return 1.2, 1.22, 1772 // entity.wind_charge.wind_burst
+	return float64(float32(1.2)), float64(float32(1.22)), 1772 // entity.wind_charge.wind_burst
 }
 
-// windBurst explodes a wind charge at the contact point, mirroring
-// ServerLevel.explode: the block sampler counts every position the
-// 16x16x16 shell rays step through while power lasts (air included —
-// no resistance drain — solids shorten their ray), entities inside the
-// 2*radius box get pushed along eyePos->center at
-// (1-dist)*seen*mult*(1-kbResist), and the explode packet goes to every
-// player within 64 blocks carrying the victim's knockback inline
-// (spectators and flying creatives get no field). The charge's removal
-// follows on the wire, matching discard-after-explode.
+// windBurst uses the same exposure and direction as a damaging
+// explosion. The charge pushes without blast damage. A direct hit
+// has already applied its separate point of damage.
 func (s *Server) windBurst(src *Entity, x, y, z float64) {
+	d := s.dims[src.Dim]
+	if d == nil {
+		return
+	}
 	radius, kbMult, soundID := explodeProfile(src)
 	playerCharge := src.Type == mustEntityType("wind_charge")
 	// isSmall: radius < 2.0 picks the small emitter particle; the
@@ -192,49 +191,27 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 	positions := s.explodeBlockPositions(src.Dim, x, y, z, float32(radius))
 	blockCount := len(positions)
 
-	// hurtEntities: push every living entity in the 2r box along
-	// eyePos->center. Flat open world makes getSeenPercent always 1;
-	// Only knockback applies. Queue updated mob velocities for tracking
-	// after the explosion packet, which carries player impulses inline.
-	doubleR := 2 * radius
+	blast := blastForce{dim: d, origin: [3]float64{x, y, z}, reach: 2 * radius, multiplier: kbMult}
 	hitPlayers := map[int32][3]float64{}
-	type mobMotion struct {
-		eid      int32
-		velocity [3]float64
-	}
-	var pushedMobs []mobMotion
 	s.entities.mu.RLock()
 	var mobs []*Entity
 	for _, e := range s.entities.byID {
-		if e.Living && !e.Dying && e.Dim == src.Dim && e.ID != src.ID {
-			mobs = append(mobs, e)
+		if e.Living && !e.Dying && !e.Dormant && e.Type != EntityTypePlayer && e.Dim == src.Dim && e.ID != src.ID {
+			if math.Abs(e.X-x) <= blast.reach && math.Abs(e.Y-y) <= blast.reach && math.Abs(e.Z-z) <= blast.reach {
+				mobs = append(mobs, e)
+			}
 		}
 	}
 	s.entities.mu.RUnlock()
-	impulse := func(ex, ey, ez, eyeY float64, kbResist float64) ([3]float64, bool) {
-		dist := math.Sqrt((ex-x)*(ex-x)+(ey-y)*(ey-y)+(ez-z)*(ez-z)) / doubleR
-		if dist > 1 {
-			return [3]float64{}, false
-		}
-		dx, dy, dz := ex-x, eyeY-y, ez-z
-		n := math.Sqrt(dx*dx + dy*dy + dz*dz)
-		if n == 0 {
-			dy = 1
-			n = 1
-		}
-		power := (1 - dist) * kbMult * (1 - kbResist)
-		return [3]float64{dx / n * power, dy / n * power, dz / n * power}, true
-	}
 	for _, e := range mobs {
-		// Mob eye height is the vanilla LivingEntity default: 0.85 of
-		// the bounding-box height.
-		eyeY := e.Y + entityBBDims(e)[1]*0.85
-		kb, ok := impulse(e.X, e.Y, e.Z, eyeY, mobExplosionKBResist(e.Type))
-		if !ok {
+		_, kb, inRange := s.mobBlastImpulse(blast, e)
+		if !inRange {
 			continue
 		}
-		if velocity, ok := s.entities.addMobMotion(e.ID, kb); ok {
-			pushedMobs = append(pushedMobs, mobMotion{e.ID, velocity})
+		// Let the normal tracker publish a changed velocity after the
+		// explosion and removal. A stationary, shielded mob stays silent.
+		if _, ok := s.entities.addMobMotion(e.ID, kb); ok {
+			e.NeedsSync = true
 		}
 	}
 	s.sessions.Range(func(_, v any) bool {
@@ -248,7 +225,7 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 		}
 		px, py, pz, _, _, _ := sess.Pos()
 		eid := sess.entityID.Load()
-		kb, ok := impulse(px, py, pz, py+1.62, 0)
+		_, kb, ok := s.playerBlastImpulse(blast, sess, px, py, pz)
 		if !ok {
 			return true
 		}
@@ -305,9 +282,7 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 		_ = sess.write(sess.ids().PlayExplode, b.Bytes())
 		return true
 	})
-	// The tracker pass: every pushed entity's changed delta goes out as
-	// set_entity_motion — mobs to all viewers, players to everyone but
-	// the victim (their knockback already rode inside the explode).
+	// The victim already received its impulse inside the explosion.
 	sendMotion := func(eid int32, velocity [3]float64, skipEID int32) {
 		body := encodeEntityMotion(eid, velocity[0], velocity[1], velocity[2])
 		s.sessions.Range(func(_, v any) bool {
@@ -318,9 +293,6 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 			_ = sess.write(sess.ids().PlaySetEntityMotion, body)
 			return true
 		})
-	}
-	for _, pm := range pushedMobs {
-		sendMotion(pm.eid, pm.velocity, -1)
 	}
 	for eid, kb := range hitPlayers {
 		sendMotion(eid, kb, eid)
@@ -607,16 +579,6 @@ func explosionResistance(state world.Block) (float32, bool) {
 		return 3600000, true
 	}
 	return 0, false
-}
-
-// mobExplosionKBResist is the explosion_knockback_resistance attribute
-// base per mob type; every vanilla mob defaults to 0 except the iron
-// golem at 1.0.
-func mobExplosionKBResist(typ int32) float64 {
-	if name, ok := EntityTypeName(typ); ok && name == "iron_golem" {
-		return 1.0
-	}
-	return 0
 }
 
 // --- powered-neighbour propagation -----------------------------------

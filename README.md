@@ -1091,6 +1091,12 @@ longer deflect each other. A punched fireball follows the player's aim. The defl
 checks motion and acceleration after the client receives the flight path's
 chunks. Tracking during the initial chunk stream remains unverified.
 
+Both kinds of wind charge account for solid and partial cover when
+pushing players and mobs. The push uses the target’s size, eye height
+and explosion knockback resistance. A wall can stop the entire push.
+A player inside the radius still receives the zero vector in the blast
+packet. An unaffected player outside the radius receives no vector.
+
 Fireballs, wither skulls and both kinds of wind charge preserve explicit
 zero and negative acceleration. A float tag keeps its precision when
 read back as a double. Removing `acceleration_power` restores 0.1.
