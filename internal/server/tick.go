@@ -730,7 +730,9 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 	var gliding []playerGlideFrame
 	// The first eligible connection to touch a drop gets first choice
 	// of the stack. Keep all effects of one player frame together.
-	for _, sess := range s.playSessionsOrdered() {
+	players := s.playSessionsOrdered()
+	s.preparePlayerTerrain(players)
+	for _, sess := range players {
 		if !sess.gameplayTickReady() {
 			continue
 		}

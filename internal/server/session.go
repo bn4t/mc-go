@@ -287,6 +287,7 @@ type Session struct {
 	// way vanilla's sendChanges rides the pass after the tick that
 	// dirtied the data (keeps a command's reply ahead of the emit).
 	poseEmit atomic.Int32
+	terrain  playerTerrain // simulation owner, one worker per player during preparation
 	// lastMoveAt stamps the last accepted move packet — vanilla's
 	// entity tick resolves the onGround flag from collision once a
 	// tick has passed, so the jump check reads the support state,

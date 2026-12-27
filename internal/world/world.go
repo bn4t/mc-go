@@ -36,6 +36,7 @@ type World struct {
 	// Section occupancy for point queries of stored cave or void air.
 	airSections atomic.Pointer[sync.Map]
 	sensors     atomic.Pointer[sensorCache]
+	revisions   atomic.Pointer[columnRevisions]
 	// changeHook, when set, sees every accepted block mutation's position.
 	changeHook atomic.Pointer[func(Pos)]
 	// blockEntities holds the block entity compounds the last load read

@@ -1292,6 +1292,23 @@ reuse their established tracker state.
 Movement counters follow the accepted movement, including Spectator
 movement. Creative and Spectator players accrue zero movement exhaustion.
 
+For groups of at least 16 play sessions, simulation workers prepare a
+small collision query for each active, spawned player before ordered
+player effects. The query covers five cells per axis and keeps up to
+eight static obstacles extending above the base of the player's cell.
+It can prove a destination clear within the interior of that volume.
+A possible overlap still uses the original old and new box comparisons.
+Scaffolding, powder snow, moving pistons, shulker boxes, crowded geometry
+and missing provider columns all keep the live path. Preparation does
+not request missing terrain.
+
+A read captures up to four chunk column counters and checks them again
+at use, including after movement hooks. Each world using these reads
+has 4,096 counters (32 KiB). Two columns sharing a counter can force
+extra live checks. Block writes and restore invalidate affected reads,
+and a region import replaces the table. Worker reads finish before
+ordered gameplay changes. A stamp alone does not serialize mutations.
+
 The pose-fit query scans entity membership under the manager read lock
 after checking blocks. The collision checks read current entity fields
 under gameplay ownership and release the lock when the query returns.
