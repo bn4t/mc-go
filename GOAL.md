@@ -525,6 +525,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       pin removal and reuse, including the empty-mask light update.
       `TestSkyFluidColumnParity` checks three columns across 123
       edits and observed stages of falling and spreading water.
+      The free-running comparison also waits for the floor-level
+      change in both neighboring columns.
 - [~] Fluids: water and lava flow with vanilla's levels, drop-off,
       falling columns, equal-supply ring decay, min-slope-distance
       spread gating, source-formation gamerules and wash-away loot.
@@ -38091,3 +38093,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestHopperCollisionParity` checks all five outlets, confirms each starting position and velocity and compares the hopper, age, position, motion and ground flag after a single tick. Its 213 rows agree on both servers. `TestHopperCollisionSurfaces` isolates five contacts and the sign of zero. `TestItemCollisionEpsilonParity` covers the overlap boundary.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The hoppers start on cooldown to isolate motion. Item collection and interactions with moving bodies need separate checks.
+
+## Slice — Keep both sky propagation comparisons connected through floor spread (2026-12-27)
+
+- **Measured** During a free-running water change the test spent about 30 seconds reading one connection. The other client left the game and a follow-up command hit a broken pipe. A separate run on the official server stopped during a quiet interval before light reached the floor in the adjoining column. In the offset section probe, one native stone update carried only the empty block mask.
+- **Implemented** The free-running probe now completes one connection at a time. It acknowledges teleports and keeps collecting updates until both adjacent columns report sky in the floor section. It then compares the mask and array data from every affected column. The frozen section tests keep the listener active for an additional inventory clock interval between writes.
+- **Pinned** `TestSkyPropParity` passed all twelve changes on the two servers in 164.57 seconds. It now fails explicitly on disconnection while waiting for either floor update. `TestLightSectionCycleParity` and `TestLightSectionOffsetParity` still require a single packet per write and the original payload digests.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The free-running test merges updates by section. The frozen tests separately check whole packets. This change covers test admission and observation only.

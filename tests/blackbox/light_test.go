@@ -549,6 +549,16 @@ func settleChunks(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Wr
 			continue
 		}
 		switch p.ID {
+		case server.IDPlaySyncPos:
+			id, err := protocol.NewPacketReader(p.Data).VarInt()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ack protocol.Buffer
+			ack.VarInt(id)
+			if err := pw.WritePacket(server.IDPlayTeleportConfirmSB, ack.Bytes()); err != nil {
+				t.Fatal(err)
+			}
 		case server.IDPlayChunkBatchDone:
 			_ = ackChunkBatch(pw)
 		case server.IDPlayKeepAliveCB:
@@ -1032,50 +1042,6 @@ func TestLightEmissionParity(t *testing.T) {
 func TestSkyPropParity(t *testing.T) {
 	targets := requireBlackboxFiles(t, nil, map[string]string{"ops.json": opsJSONFor("TP")}, nil)
 	defer targets.cleanup()
-	cv, prv, pwv := joinPlayBlackbox(t, targets.vanilla, "TP")
-	defer cv.Close()
-	cm, prm, pwm := joinPlayBlackbox(t, targets.mcgo, "TP")
-	defer cm.Close()
-	drainToJoinBlackbox(t, "tp", prv)
-	drainToJoinBlackbox(t, "tp", prm)
-	sendCommand(t, pwv, "tp @s 56.5 100 8.5")
-	sendCommand(t, pwm, "tp @s 56.5 100 8.5")
-	_ = settleChunks(t, cv, prv, pwv, 4*time.Second)
-	_ = settleChunks(t, cm, prm, pwm, 4*time.Second)
-	_ = drainLight(t, cv, prv, pwv, 2*time.Second)
-	_ = drainLight(t, cm, prm, pwm, 2*time.Second)
-
-	want := [2]int{0, 0}
-	compare := func(what string) {
-		t.Helper()
-		van := collectChunkLightFor(t, cv, prv, pwv, want, 15*time.Second)
-		for ck, s := range drainLight(t, cv, prv, pwv, 1200*time.Millisecond) {
-			van[ck] = mergeLightSnap(van[ck], s)
-		}
-		got := collectChunkLightFor(t, cm, prm, pwm, want, 15*time.Second)
-		for ck, s := range drainLight(t, cm, prm, pwm, 1200*time.Millisecond) {
-			got[ck] = mergeLightSnap(got[ck], s)
-		}
-		keys := map[[2]int]bool{}
-		for ck := range van {
-			keys[ck] = true
-		}
-		for ck := range got {
-			keys[ck] = true
-		}
-		for ck := range keys {
-			// Vanilla sporadically ships a content-free update for a
-			// chunk while its neighbours are still streaming in
-			// (the border check includes pending chunks) — a packet
-			// with every mask empty carries no data, so drop it from
-			// both legs before comparing.
-			if emptyLightSnap(van[ck]) && emptyLightSnap(got[ck]) {
-				continue
-			}
-			cmpLightSnap(t, what, ck, van[ck], got[ck])
-		}
-	}
-
 	probes := []struct{ name, cmd string }{
 		{"single opaque", "setblock 8 40 8 minecraft:stone"},
 		{"undo", "setblock 8 40 8 minecraft:air"},
@@ -1084,20 +1050,89 @@ func TestSkyPropParity(t *testing.T) {
 		{"under-platform torch undo", "setblock 8 39 8 minecraft:air"},
 		{"undo platform", "fill 4 40 4 12 40 12 minecraft:air"},
 		{"fluid top", "setblock 8 40 8 minecraft:water"},
-		// The undo clears the chunk's top half: a falling column's
-		// drain cadence and foot spread are fluid-sim timing (vanilla
-		// ~17t/cell vs mc-go ~7t, different foot reach), so any removal
-		// that leaves residual water compares differently-lit cells.
-		// Clearing every cell makes the update deterministic.
+		// Clear the falling water and its spread over the flat floor.
 		{"undo fluid", "fill 0 -60 0 15 40 15 minecraft:air"},
 		{"transparent torch", "setblock 8 40 8 minecraft:torch"},
 		{"undo transparent", "setblock 8 40 8 minecraft:air"},
 		{"glass", "setblock 8 40 8 minecraft:glass"},
 		{"undo glass", "setblock 8 40 8 minecraft:air"},
 	}
-	for _, p := range probes {
-		sendCommand(t, pwv, p.cmd)
-		sendCommand(t, pwm, p.cmd)
-		compare(p.name)
+
+	// Water continues to change the light for more than a keepalive
+	// interval. Finish one connection before opening the other so each
+	// client acknowledges keepalives while its updates are in flight.
+	reference := make([]map[[2]int]lightSnapshot, len(probes))
+	for i, addr := range []string{targets.vanilla, targets.mcgo} {
+		func() {
+			c, pr, pw := joinPlayBlackbox(t, addr, "TP")
+			defer c.Close()
+			awaitPlayReadyBlackbox(t, "sky propagation", c, pr, pw)
+			sendCommand(t, pw, "tp @s 56.5 100 8.5")
+			_ = settleChunks(t, c, pr, pw, 4*time.Second)
+			_ = drainLight(t, c, pr, pw, 2*time.Second)
+			for n, p := range probes {
+				sendCommand(t, pw, p.cmd)
+				got := collectChunkLightFor(t, c, pr, pw, [2]int{0, 0}, 15*time.Second)
+				if p.name == "fluid top" {
+					waitSkyFluidEdge(t, c, pr, pw, got)
+				}
+				for ck, l := range drainLight(t, c, pr, pw, 1200*time.Millisecond) {
+					got[ck] = mergeLightSnap(got[ck], l)
+				}
+				if i == 0 {
+					reference[n] = got
+					continue
+				}
+				van, what := reference[n], p.name
+				keys := map[[2]int]bool{}
+				for ck := range van {
+					keys[ck] = true
+				}
+				for ck := range got {
+					keys[ck] = true
+				}
+				for ck := range keys {
+					// Vanilla sporadically ships a content-free update for a
+					// chunk while its neighbours are still streaming in
+					// (the border check includes pending chunks) — a packet
+					// with every mask empty carries no data, so drop it from
+					// both legs before comparing.
+					if emptyLightSnap(van[ck]) && emptyLightSnap(got[ck]) {
+						continue
+					}
+					cmpLightSnap(t, what, ck, van[ck], got[ck])
+				}
+			}
+		}()
+	}
+}
+
+// A quiet interval can fall between the last vertical change and the
+// light that reaches adjacent columns as water spreads over the floor.
+func waitSkyFluidEdge(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, got map[[2]int]lightSnapshot) {
+	t.Helper()
+	if err := c.SetReadDeadline(time.Now().Add(60 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	defer c.SetReadDeadline(time.Time{})
+	low := func(z int) bool { return bitSet(got[[2]int{0, z}].skyMask, 1) }
+	for !low(-1) || !low(1) {
+		p, err := pr.ReadPacket()
+		if err != nil {
+			t.Fatalf("water light on %s stopped before floor spread, north=%t south=%t: %v", c.RemoteAddr(), low(-1), low(1), err)
+		}
+		switch p.ID {
+		case server.IDPlayKeepAliveCB:
+			err = pw.WritePacket(server.IDPlayKeepAliveSB, p.Data)
+		case server.IDPlayChunkBatchDone:
+			err = ackChunkBatch(pw)
+		case server.IDPlayUpdateLight:
+			x, z, snap := decodeLightUpdate(t, &p)
+			k := [2]int{int(x), int(z)}
+			got[k] = mergeLightSnap(got[k], snap)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

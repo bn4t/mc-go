@@ -66,6 +66,10 @@ func lightLayerCycles(t *testing.T, blocks []string, offset bool, digest string)
 				events = append(events, fmt.Sprintf("%x|%x|%x|%x|%v|%x", v.skyMask, v.emptySky, v.blockMask, v.emptyBlock, cells, sha256.Sum256(p.Data)))
 			}
 			notePowerCommand(t, ctx, c, "setblock "+at+what, "commands.setblock.success", fmt.Sprintf("section-write-%d", i), watch)
+			// Keep the listener active across a second inventory frame.
+			// The next stone can cross a section after the last emitter
+			// has been removed in the previous frame.
+			waitInventoryFrames(m, watch)
 			waitInventoryFrames(m, watch)
 			if !m.witness("if block " + at + what) {
 				t.Fatalf("missing block %s", what)

@@ -2827,7 +2827,9 @@ the edge of the view receive the light update even when all four masks
 are empty. Placing another source elsewhere in that section starts with
 the old source gone. The light tests also follow water from height 40 to
 the ground and across the floor. They compare the full light updates
-in three columns at the edge of the client's view.
+in three columns at the edge of the client's view. A separate comparison
+runs with the clock advancing normally, following both neighboring
+columns until the light at floor level changes.
 The protocol 776 writer waits for each batch's columns before sending its
 opening marker. It combines frames in a 64 KiB buffer while retaining the
 client's requested rate, compression settings and queue limits.
