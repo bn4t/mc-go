@@ -72,6 +72,10 @@ updates both halves' occupied state. Use Leave Bed to stand beside an intact
 bed and face it. Nearby players see the wake animation and head turn.
 The sleeper receives the position correction. Repeating the request
 while awake has no effect.
+At night, nearby monsters can prevent sleep even through walls. The
+check uses the monster's body and the head of the bed. A zombified
+piglin only counts when angry at the player. Creative mode bypasses
+this check. An unsafe bed still sets the player's spawn point.
 Teleport commands, a positive damage attempt, entering spectator mode,
 and losing the bed interrupt sleep and reset the sleep timer. Relative
 teleport offsets apply to the standing position after waking. Changing

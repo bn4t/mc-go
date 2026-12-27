@@ -1468,6 +1468,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       flow, six spectator controls, knockback and a lethal End use.
       Anchor charging checks both hands, costs, placement, registration,
       item-use scores, comparator changes and sculk vibration timing.
+      Bed safety checks 49 mob kinds, six body boundaries, target UUIDs,
+      day and mode priority, solid cover and death through tick 20.
       `TestSleepBedParity` uses confirmed player and bed locations and
       measured level ticks for night entry and the daytime rejection.
       Bed entry, time since rest and wake-up match in running and frozen worlds
@@ -38417,3 +38419,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSensorFrequencyParity` checks 18 live typed compounds and 12 decoded block entities after a fresh save at a frozen age. `TestSensorFrequencyPickParity` checks eight input values, the decoded item and the official slot-body digest. `TestSensorFrequencyRestore` checks replacement, omitted fields and the original block identity across save-map restoration.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons exercise idle listener state on these two sensors. In-flight vibrations, arbitrary listener edits, and changes to unrelated block entity types require separate coverage.
+
+## Slice — bed safety around monsters and dying bodies (2026-12-27)
+
+- **Measured** The official server refused nighttime sleep near 33 of 49 tested mob kinds. A calm enderman prevented rest. A zombified piglin only did so with the sleeper's UUID in its anger data, even with an expired deadline on a frozen frame. Stone walls did not help. A killed zombie still counted after 19 ticks and stopped counting on tick 20. The previous Go server allowed rest beside all 49 kinds.
+- **Implemented** Check bodies in the bed head's dimension after setting personal spawn and testing the sleep window. Use the face of the bed at its base for the vertical range and its horizontal center for the eight-block reach. Preserve the measured float dimensions and strict overlap. Exclude dormant entities and skip this restriction in creative mode.
+- **Pinned** `TestNearbyBedMonsterParity` checks 79 acknowledged bed clicks, action bars, sleep state, personal spawn and both halves of the bed. It verifies entity positions and target data and steps the dying-body case at the removal boundary. `TestMonsterRestBounds` checks strict contact and adjacent doubles on all six faces, dimension, dormancy and game modes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The trial covers fixed bodies and loaded anger records. Autonomous anger changes and every possible pose or size remain separate work.

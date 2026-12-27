@@ -106,6 +106,11 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 		s.swingRespawnBlock(sess)
 		return
 	}
+	if s.monstersPreventRest(sess, head) {
+		s.sendActionBar(sess, component{translate: "block.minecraft.bed.not_safe"})
+		s.swingRespawnBlock(sess)
+		return
+	}
 	sess.sleeping.Store(true)
 	sess.sleepTicks.Store(0)
 	sess.sleepingPos.Store(head)
@@ -128,6 +133,52 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 // current rain and thunder interpolation, independent of block light.
 func (s *Server) bedSkyAllowsSleep(d *dimension) bool {
 	return int(15-s.environmentSkyLevel(d)) >= 4
+}
+
+// ServerPlayer's nighttime safety check uses the mob's body, not a
+// distance from the player's feet. Center the horizontal rectangle on
+// the head half, and the vertical interval on the bed's lower face.
+func (s *Server) monstersPreventRest(sess *Session, head world.Pos) bool {
+	if sess.mode() == GameModeCreative {
+		return false
+	}
+	x, y, z := float64(head.X)+.5, float64(head.Y), float64(head.Z)+.5
+	region := aabb{x - 8, y - 5, z - 8, x + 8, y + 5, z + 8}
+	dim := sess.dimName()
+	s.entities.mu.RLock()
+	defer s.entities.mu.RUnlock()
+	for _, e := range s.entities.byID {
+		if e.Dormant || e.Dim != dim || !preventsPlayerRest(e, sess.uuid) {
+			continue
+		}
+		dims := entityBBDims(e)
+		half, height := float64(float32(dims[0])*.5), float64(float32(dims[1]))
+		box := aabb{e.X - half, e.Y, e.Z - half, e.X + half, e.Y + height, e.Z + half}
+		if region.intersects(box) {
+			return true
+		}
+	}
+	return false
+}
+
+// A bed threat is distinct from both the hostile spawn category
+// and the entity's current attack target. In particular, a calm
+// enderman prevents rest while a zombified piglin checks the player.
+func preventsPlayerRest(e *Entity, player [16]byte) bool {
+	name, _ := EntityTypeName(e.Type)
+	switch name {
+	case "zombified_piglin":
+		return e.AngryAt != ([16]byte{}) && e.AngryAt == player
+	case "blaze", "bogged", "breeze", "cave_spider", "creaking",
+		"creeper", "drowned", "elder_guardian", "enderman", "endermite",
+		"evoker", "giant", "guardian", "husk", "illusioner",
+		"parched", "piglin", "piglin_brute", "pillager", "ravager",
+		"silverfish", "skeleton", "spider", "stray", "vex",
+		"vindicator", "warden", "witch", "wither", "wither_skeleton",
+		"zoglin", "zombie", "zombie_villager":
+		return true
+	}
+	return false
 }
 
 func withinBedReach(pos world.Pos, x, y, z float64) bool {
