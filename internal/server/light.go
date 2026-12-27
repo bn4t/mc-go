@@ -133,11 +133,10 @@ func lightGridSet(d *dimension, p world.Pos, v int, pre map[world.Pos]int) bool 
 	return true
 }
 
-// lightGridDel zeroes one cell, with the same storing gate and mark.
+// A section can lose its layer before the old source is removed.
+// Clear stored cells even there. The removal flood follows the old
+// values and must consume each one before visiting its neighbors.
 func lightGridDel(d *dimension, p world.Pos, pre map[world.Pos]int) {
-	if !blkStoring(d, p) {
-		return
-	}
 	if _, seen := pre[p]; !seen {
 		pre[p] = int(d.blockLight.get(p))
 	}
@@ -232,12 +231,14 @@ func (s *Server) blockLightRemove(d *dimension, pos world.Pos, level int, pre ma
 // pos: emission and opacity decide between a pure spread (a new or
 // stronger emitter), a remove (a killed emitter or a cell that went
 // opaque under light), or both. Touched cells fold into lightDirty
-// for the next update_light flush. Returns false when the write
-// could not change any light.
+// for the next update_light flush.
 func (s *Server) blockLightChanged(d *dimension, pos world.Pos, old, blk world.Block) {
 	d.lightMu.Lock()
 	defer d.lightMu.Unlock()
 	genLightAround(d, pos)
+	// Both engines share one running section count. Account for the
+	// write once, including writes with no effect on block light.
+	s.lightSectionFlipped(d, pos, old, blk)
 	oe, ne := lightEmit(old), lightEmit(blk)
 	if oe == ne && lightOpacity(old) == lightOpacity(blk) {
 		return
@@ -246,9 +247,6 @@ func (s *Server) blockLightChanged(d *dimension, pos world.Pos, old, blk world.B
 		return
 	}
 	pre := map[world.Pos]int{}
-	// Vanilla order: the section's emptiness flip reconciles light
-	// layers before either engine's checkNode runs.
-	s.lightSectionFlipped(d, pos, old, blk)
 	ensureSkyChunk(d, pos.X>>4, pos.Z>>4)
 	v := oe
 	if ov := int(d.blockLight.get(pos)); ov > v {
@@ -1204,12 +1202,6 @@ func (s *Server) skyLightChanged(d *dimension, pos world.Pos, old, blk world.Blo
 	// The heightmap moves first — vanilla updates it inside
 	// setBlockState before the light hooks run.
 	topsFor(d, pos.X>>4, pos.Z>>4)[(pos.Z&15)*16+(pos.X&15)] = newTop
-	// The emptiness flip normally already ran inside
-	// blockLightChanged — vanilla's setBlockState order — but this
-	// site may have skipped it (a no-op write for block light still
-	// flips layers), so reconcile once more; it is a no-op the
-	// second time.
-	s.lightSectionFlipped(d, pos, old, blk)
 	ensureSkyChunk(d, pos.X>>4, pos.Z>>4)
 	newLowest := int(newTop) + 1
 	var dec, inc []lqItem

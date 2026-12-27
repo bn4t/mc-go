@@ -77,6 +77,14 @@ func (g *blockLightGrid) del(p world.Pos) bool {
 	s.cells[i] = 0
 	s.lit--
 	g.n--
+	if s.lit == 0 {
+		ck := [2]int{p.X >> 4, p.Z >> 4}
+		col := g.secs[ck]
+		delete(col, p.Y>>4)
+		if len(col) == 0 {
+			delete(g.secs, ck)
+		}
+	}
 	return true
 }
 

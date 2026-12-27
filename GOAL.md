@@ -521,6 +521,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       update and a positive target-column light control on both endpoints.
       The generated leaf-tick regression checks the same distance write
       before the cold column's lighting is initialized.
+      `TestLightSectionCycleParity` and `TestLightSectionOffsetParity`
+      pin removal and reuse, including the empty-mask light update.
 - [~] Fluids: water and lava flow with vanilla's levels, drop-off,
       falling columns, equal-supply ring decay, min-slope-distance
       spread gating, source-formation gamerules and wash-away loot.
@@ -38041,3 +38043,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestHopperChainOrderParity` measures both registration orders over 17 ticks. `TestHopperMachineInputParity` checks both scheduled sources from setup through tick 12. Both compare three inventories, the receiving delay and the enabled condition. `TestHopperTransferDelay` checks occupancy outside the first slot and full rejection.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The powered cases set an explicit disabled state with adjacent power. Transitions into and out of power and collection of loose entities are separate behaviors.
+
+## Slice — Light removal across section lifetimes (2026-12-27)
+
+- **Measured** An observer at the edge of the view received a light update with all four masks empty after Java removed the lone emitter. Go missed those packets. Moving a replacement to another cell exposed brightness 7 at the previous position instead of zero. A level 7 source left 377 lit cells in the old grid. Profiling the removal of a lit furnace isolated repeated traversal of those cells.
+- **Implemented** Count an air transition once across the two lighting engines. Removal consumes each old cell even if the layer just became ineligible, marks the affected sections and frees empty arrays. New propagation still requires an eligible layer.
+- **Pinned** `TestLightSectionCycleParity` and `TestLightSectionOffsetParity` check a completed view window, all 33 target updates, decoded masks, block arrays and whole payload hashes. `TestLightSectionRetirement` covers the 377 cells, exact non-air counts and a still-active neighboring column. The normal registration test went from 18.22 s in an earlier run to 0.04 s in the candidate run.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These probes cover one isolated high section in a flat world. The observed timings are diagnostic and do not set a performance threshold. Wider generated terrain and ambient light remain separate.

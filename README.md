@@ -2812,6 +2812,11 @@ order, cold resends and simulation at unusual settings remain under test.
 The scripted movement tests read all 49 opening column coordinates at
 distance 2 before moving. They acknowledge the first nine and check the
 next 40 against the remaining positions in the window.
+Removing the last light source from an isolated section clears its
+brightness, including light that reached a neighboring chunk. Clients at
+the edge of the view receive the light update even when all four masks
+are empty. Placing another source elsewhere in that section starts with
+the old source gone.
 The protocol 776 writer waits for each batch's columns before sending its
 opening marker. It combines frames in a 64 KiB buffer while retaining the
 client's requested rate, compression settings and queue limits.
