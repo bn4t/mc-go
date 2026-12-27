@@ -249,6 +249,44 @@ func (pr *Reader) TakeBufferedEmpty(id int32) bool {
 	return true
 }
 
+// BufferedLong reports whether the first buffered packet with the
+// requested ID has exactly one matching Long. This is a read-only hint
+// for a reader waiting behind earlier handlers. Never fetch missing
+// bytes, inflate data, or consume a frame. Any uncertainty is a miss.
+func (pr *Reader) BufferedLong(id int32, value int64) bool {
+	b := pr.buffered
+	if b == nil || pr.lengthN != 0 || pr.frame != nil || b.Buffered() == 0 {
+		return false
+	}
+	frames, err := b.Peek(b.Buffered())
+	if err != nil {
+		return false
+	}
+	for len(frames) > 0 {
+		length, n, err := ReadVarIntFromBytes(frames)
+		if err != nil || n > frameLengthBytes || length <= 0 || int(length) > len(frames)-n {
+			return false
+		}
+		end := n + int(length)
+		raw := frames[n:end]
+		frames = frames[end:]
+		if pr.threshold >= 0 {
+			if raw[0] != 0 {
+				return false
+			}
+			raw = raw[1:]
+		}
+		code, used, err := ReadVarIntFromBytes(raw)
+		if err != nil {
+			return false
+		}
+		if code == id {
+			return len(raw)-used == 8 && int64(binary.BigEndian.Uint64(raw[used:])) == value
+		}
+	}
+	return false
+}
+
 // SetDeadline bounds the next reads when the reader wraps a net.Conn;
 // a no-op otherwise. Tests use it to drain a burst until quiet.
 func (pr *Reader) SetDeadline(t time.Time) {

@@ -666,6 +666,7 @@ type keepAliveProbe struct {
 	id        int64
 	queued    time.Time
 	writing   atomic.Bool // an echo can arrive before the write returns
+	buffered  atomic.Bool // the Play reader has seen the full echo behind earlier packets
 	delivered chan struct{}
 	answered  chan struct{}
 }

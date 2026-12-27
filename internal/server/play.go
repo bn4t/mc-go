@@ -94,6 +94,7 @@ func (s *Server) readPlayPackets(sess *Session) *playReconfiguration {
 			h = s.prepareChatSessionUpdate(p)
 		}
 		s.playPacketAction(sess, p, h)
+		sess.noteBufferedKeepAlive()
 		sess.busy.Add(-1)
 	}
 }
@@ -788,6 +789,17 @@ func (sess *Session) queueKeepAlive(packetID int32) *keepAliveProbe {
 	return probe
 }
 
+// Only the input reader inspects its buffer. Remember a complete echo
+// on this particular challenge before dropping the handler's busy flag.
+// The normal ordered handler still checks the token, records latency
+// and releases the challenge. No other packet can be acknowledged here.
+func (sess *Session) noteBufferedKeepAlive() {
+	probe := sess.keepAlive.Load()
+	if probe != nil && probe.writing.Load() && !probe.buffered.Load() && sess.state.Load() == StatePlay && sess.pr.BufferedLong(sess.ids().PlayKeepAliveSB, probe.id) {
+		probe.buffered.Store(true)
+	}
+}
+
 func (sess *Session) waitForKeepAlive(probe *keepAliveProbe, phase int32, timeout time.Duration, stop <-chan struct{}) bool {
 	defer sess.keepAlive.CompareAndSwap(probe, nil)
 	select {
@@ -814,7 +826,7 @@ func (sess *Session) waitForKeepAlive(probe *keepAliveProbe, phase int32, timeou
 		case <-timer.C:
 			// A synchronous command may still block the read loop, with
 			// the response ready in the socket.
-			if sess.busy.Load() != 0 {
+			if sess.busy.Load() != 0 || phase == StatePlay && sess.state.Load() == StatePlay && probe.buffered.Load() {
 				timer.Reset(min(timeout, 100*time.Millisecond))
 				continue
 			}

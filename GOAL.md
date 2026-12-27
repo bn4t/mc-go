@@ -39588,3 +39588,24 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   Of 102,380 moves, 143 were still pending at the input snapshot.
   This sample includes CPU profiling and does not establish
   1,000-player throughput.
+
+## Slice — Complete Play keepalive replies behind earlier buffered actions (2026-12-27)
+
+- **Measured** — The 512-client run at da8218ae behavior failed.
+  One read ended 19.02 s after the client wrote its last keepalive
+  echo. A scripted stall reproduces a gap where the complete echo
+  is waiting in the reader behind earlier inputs, while the watchdog
+  observes an idle handler. The official wrong-token and framing
+  comparisons still require strict reply validation.
+- **Implemented** — Let the Play reader flag a complete eight-byte
+  echo already buffered for its outstanding challenge. Stop inspection
+  at uncertainty or the first keepalive. Leave every frame untouched.
+  The watchdog can wait for ordered dispatch, which still validates
+  the reply and updates latency. Preserve both 15-second intervals.
+- **Pinned** — TestKeepAliveBufferedArrival stalls an earlier action
+  through the timeout and checks ordered receipt. TestKeepAliveBufferedChallenge
+  covers challenge and phase mismatches. TestBufferedLong and
+  TestBufferedLongPrefix cover fragmented, compressed, malformed
+  and out-of-order input with no extra socket reads. Echoes outside
+  the reader buffer still need a timely read. The 512-client result
+  remains failed and does not distinguish this cause from other delays.

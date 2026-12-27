@@ -775,6 +775,14 @@ decoder detail for that state. While Finish acknowledgement is pending,
 an invalid body closes the socket directly. A complete reply still goes
 through the phase's outstanding challenge check.
 
+A Play keepalive can already be in the reader's buffer behind earlier
+actions. Between handlers the reader can identify a complete, matching
+eight-byte reply in that same buffer. The watchdog leaves it for the
+ordered handler. This check neither consumes frames nor reads the socket.
+It stops at a partial frame, a compressed body or the
+first reply with the wrong token or length. Buffered confirmation does
+not retire the probe, change latency, or carry over to another challenge.
+
 Protocol 776 Custom Payload validates the channel identifier and permits
 up to 32,767 opaque bytes on an unknown channel. The brand channel carries
 one Java string. Unreadable values and oversized unknown payloads receive
