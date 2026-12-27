@@ -167,76 +167,75 @@ func (s *Server) emitGameEvent(d *dimension, event string, x, y, z float64, src 
 	now := s.TickCount()
 	rad := int(calibratedListenRadius)
 	visitedListener := false
-	for px := bx - rad; px <= bx+rad; px++ {
-		for py := by - rad; py <= by+rad; py++ {
-			for pz := bz - rad; pz <= bz+rad; pz++ {
-				p := world.Pos{X: px, Y: py, Z: pz}
-				blk := d.w.GetBlock(p)
-				short, ok := sculkSensorShort(blk)
-				if !ok {
+	minPos := world.Pos{X: bx - rad, Y: by - rad, Z: bz - rad}
+	maxPos := world.Pos{X: bx + rad, Y: by + rad, Z: bz + rad}
+	var local [8]world.Pos
+	for _, p := range d.w.SculkSensors(local[:0], minPos, maxPos) {
+		px, py, pz := p.X, p.Y, p.Z
+		blk := d.w.GetBlock(p)
+		short, ok := sculkSensorShort(blk)
+		if !ok {
+			continue
+		}
+		lx, ly, lz := float64(px)+0.5, float64(py)+0.5, float64(pz)+0.5
+		dx, dy, dz := x-lx, y-ly, z-lz
+		dist2 := dx*dx + dy*dy + dz*dz
+		// The dispatcher keeps only listeners whose floored
+		// BlockPos distSqr is at most listenerRadius².
+		lr := sculkRadiusFor(short)
+		bdx, bdy, bdz := bx-px, by-py, bz-pz
+		if float64(bdx*bdx+bdy*bdy+bdz*bdz) > lr*lr {
+			continue
+		}
+		visitedListener = true
+		sen := d.sculk[p]
+		// handleGameEvent's first gate: a listener busy
+		// traveling a vibration hears nothing.
+		if sen != nil && sen.cur != nil {
+			continue
+		}
+		// VibrationSystem$User.isValidVibration: a sneaking
+		// source suppresses the tagged events — and earns the
+		// avoid_vibration criterion when a listener heard it.
+		if src != nil && src.sneaking && sneakDampenedEvents[event] {
+			s.avoidVibration(src)
+			continue
+		}
+		// The context's affected state dampens the event when
+		// it is wool or a wool carpet.
+		if affected != "" && blockInTag("dampens_vibrations", affected) {
+			continue
+		}
+		// SculkSensorBlockEntity$VibrationUser.canReceiveVibration:
+		// the sensor never hears its own placement or break,
+		// and only an INACTIVE sensor can receive.
+		if (event == "block_destroy" || event == "block_place") &&
+			p.X == bx && p.Y == by && p.Z == bz {
+			continue
+		}
+		prop := rsPropsOf(blk)
+		if prop("sculk_sensor_phase") != "inactive" {
+			continue
+		}
+		if short == "calibrated_sculk_sensor" {
+			// CalibratedSculkSensorBlockEntity's user gates on
+			// getBackSignal: the redstone signal arriving on
+			// the side opposite FACING must be 0 or exactly
+			// the event's frequency.
+			if dir, ok := rsDirOfName[prop("facing")]; ok {
+				if sig := rsSignalFrom(d, p, rsOpposite(dir)); sig != 0 && sig != freq {
 					continue
 				}
-				lx, ly, lz := float64(px)+0.5, float64(py)+0.5, float64(pz)+0.5
-				dx, dy, dz := x-lx, y-ly, z-lz
-				dist2 := dx*dx + dy*dy + dz*dz
-				// The dispatcher keeps only listeners whose floored
-				// BlockPos distSqr is at most listenerRadius².
-				lr := sculkRadiusFor(short)
-				bdx, bdy, bdz := bx-px, by-py, bz-pz
-				if float64(bdx*bdx+bdy*bdy+bdz*bdz) > lr*lr {
-					continue
-				}
-				visitedListener = true
-				sen := d.sculk[p]
-				// handleGameEvent's first gate: a listener busy
-				// traveling a vibration hears nothing.
-				if sen != nil && sen.cur != nil {
-					continue
-				}
-				// VibrationSystem$User.isValidVibration: a sneaking
-				// source suppresses the tagged events — and earns the
-				// avoid_vibration criterion when a listener heard it.
-				if src != nil && src.sneaking && sneakDampenedEvents[event] {
-					s.avoidVibration(src)
-					continue
-				}
-				// The context's affected state dampens the event when
-				// it is wool or a wool carpet.
-				if affected != "" && blockInTag("dampens_vibrations", affected) {
-					continue
-				}
-				// SculkSensorBlockEntity$VibrationUser.canReceiveVibration:
-				// the sensor never hears its own placement or break,
-				// and only an INACTIVE sensor can receive.
-				if (event == "block_destroy" || event == "block_place") &&
-					p.X == bx && p.Y == by && p.Z == bz {
-					continue
-				}
-				prop := rsPropsOf(blk)
-				if prop("sculk_sensor_phase") != "inactive" {
-					continue
-				}
-				if short == "calibrated_sculk_sensor" {
-					// CalibratedSculkSensorBlockEntity's user gates on
-					// getBackSignal: the redstone signal arriving on
-					// the side opposite FACING must be 0 or exactly
-					// the event's frequency.
-					if dir, ok := rsDirOfName[prop("facing")]; ok {
-						if sig := rsSignalFrom(d, p, rsOpposite(dir)); sig != 0 && sig != freq {
-							continue
-						}
-					}
-				}
-				if s.vibrationOccluded(d, x, y, z, lx, ly, lz) {
-					continue
-				}
-				if sen == nil {
-					sen = newSculkSensor()
-					d.sculk[p] = sen
-				}
-				sen.selectCandidate(vibration{event: event, freq: freq, x: x, y: y, z: z, dist: math.Sqrt(dist2), selectTick: now})
 			}
 		}
+		if s.vibrationOccluded(d, x, y, z, lx, ly, lz) {
+			continue
+		}
+		if sen == nil {
+			sen = newSculkSensor()
+			d.sculk[p] = sen
+		}
+		sen.selectCandidate(vibration{event: event, freq: freq, x: x, y: y, z: z, dist: math.Sqrt(dist2), selectTick: now})
 	}
 	if visitedListener {
 		s.broadcastDebugGameEvent(d, bx>>4, bz>>4, event, x, y, z)

@@ -107,7 +107,10 @@ func (w *World) RemoveBlockInterest(id uint64) {
 
 // invalidateBlock runs on the caller after the shard applies the mutation and
 // releases its lock.
-func (w *World) invalidateBlock(pos Pos, occupancyMayChange bool) {
+func (w *World) invalidateBlock(pos Pos, occupancyMayChange bool, override *Block) {
+	if c := w.sensors.Load(); c != nil {
+		c.invalidate(pos, override)
+	}
 	if occupancyMayChange {
 		if sections := w.airSections.Load(); sections != nil {
 			sections.Delete(sectionOrigin(pos))

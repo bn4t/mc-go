@@ -35,6 +35,7 @@ type World struct {
 	changes  blockChangeJournal
 	// Section occupancy for point queries of stored cave or void air.
 	airSections atomic.Pointer[sync.Map]
+	sensors     atomic.Pointer[sensorCache]
 	// changeHook, when set, sees every accepted block mutation's position.
 	changeHook atomic.Pointer[func(Pos)]
 	// blockEntities holds the block entity compounds the last load read
@@ -211,7 +212,7 @@ func (w *World) SetBlock(p Pos, b Block) {
 		_, tracked = sections.Load(sectionOrigin(p))
 	}
 	occupancyChanged := w.shardFor(p.X, p.Z).set(p, b, tracked)
-	w.invalidateBlock(p, occupancyChanged)
+	w.invalidateBlock(p, occupancyChanged, &b)
 }
 
 // TopMotionBlocking returns the highest motion-blocking cell's Y in

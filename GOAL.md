@@ -39094,3 +39094,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   TestSessionBodyOwnerConcurrent cover ID reuse, clearing, detached
   sessions and concurrent updates. Recheck the wire transitions above,
   returning viewers, frozen tracking and attribute persistence.
+
+## Slice — Find vibration sensors by section before delivering game events (2026-12-27)
+
+- **Measured** — TestSculkSensorParity and TestAvoidVibrationParity
+  on official 26.2 (server SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a,
+  Temurin 25.0.5+8) observe frequency selection, travel and sneaking.
+  The former Go lookup visited all 35,937 cells of the calibrated
+  listener box even when there were no sensors.
+- **Implemented** — Remember empty sections and immutable position
+  masks for both sensor types. Bound each world's cache to 65,536
+  sections. Invalidate on membership changes, deleted overrides and
+  region replacement. A concurrent edit prevents publishing a stale
+  scan. Revisit candidates in X, Y, Z order and read the live sensor
+  state before the unchanged distance, phase and occlusion rules.
+- **Pinned** — TestSensorSections compares with direct reads across
+  seams, edits, generation and restore. Separate tests cover concurrent
+  writes, region replacement and the bound. TestNearbySensorDelivery
+  and TestNearbySensorSneaking check both radii, a same-position type
+  change and suppression. BenchmarkSensorFreeBlockEvent includes the
+  edit. Recheck official sensor, criterion, pick, debug and chest cases.
