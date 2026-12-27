@@ -2143,6 +2143,13 @@ and `!` negates a test. A stack that matches two alternatives counts once.
 Supported filters include stack size, damage, durability, custom data and
 several component defaults. Some component predicates remain unsupported.
 
+`/execute if items` also counts cargo in chest and hopper minecarts,
+chest boats and chest rafts. For example, use
+`/execute if items entity @e[type=chest_minecart] container.* apple`
+to count apples across matching carts. An unavailable slot in a valid
+inventory contributes zero. A missing entity or a block without an
+inventory stops both `if` and `unless`, including a following `run`.
+
 `/execute if items` and `unless items` can test for the presence or exact
 contents of `enchantments` and `stored_enchantments`. For example,
 `stone_shovel[enchantments={efficiency:2}]` matches a shovel with only

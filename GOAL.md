@@ -1576,7 +1576,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestExecuteItemWildcardParity` checks 59 player commands with item
   selectors, counts, alternatives and error context. The console test
   `TestDedicatedItemCountFiltersParity` checks 196 replies, including
-  range bounds, typed values and whitespace.
+  range bounds, typed values and whitespace. Item conditions cover 189
+  source and result checks in `TestExecuteItemTargetsParity` and 105
+  vehicle inventory checks in `TestExecuteItemVehicleCargoParity`.
   Item counts include 203 player edits and 216 copy and recovery steps.
   These check effective stack limits, rounding, component retention and
   the distinction between a zero-count chest slot and a copy of it.
@@ -38224,3 +38226,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestExecuteItemWildcardParity` compares 59 player commands and their complete System Chat components. `TestDedicatedItemCountFiltersParity` checks 196 console replies. Unit cases cover custom data with punctuation, count and durability ranges, alternative matches, empty slots and pack tag replacements.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Literal tabs are limited to the console test because both servers reject them in player chat. Other typed component predicates, missing command targets and trailing whitespace inside a nested command need separate coverage.
+
+## Slice — Item conditions across missing sources, living entities and vehicle cargo (2026-12-27)
+
+- **Measured** Vanilla reported missing entities and inaccessible containers as errors on terminal conditions. Neither branch ran a continuation after those failures. An unavailable slot in a valid container contributed zero. Four loaded vehicles contributed 22 items, including 10 sticks and 12 ingots. The old equipment-only read missed 70 of 105 vehicle checks.
+- **Implemented** Item conditions resolve the source position and block availability in the executing dimension, validate the filter before opening loot and distinguish failed reads from an empty selection of slots. The shared entity slot reader handles player equipment, mobs and cargo. Terminal errors report a failed result to score storage.
+- **Pinned** `TestExecuteItemTargetsParity` compares 189 full System Chat sequences with named players, selectors, UUIDs, missing and out-of-range targets, redirects and score checks. `TestExecuteItemVehicleCargoParity` compares 105 with two kinds of cart, a chest boat and a chest raft. Both preserve the receipt for commands without feedback.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases use loaded inventories with explicit contents. Slot aliases, malformed selectors and the full set of possible entity inventories still need coverage.

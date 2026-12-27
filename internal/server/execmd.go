@@ -483,99 +483,79 @@ func (s *Server) chunkLoaded(d *dimension, cx, cz int) bool {
 // the matching stack sizes over the selected slots and entities.
 func (s *Server) executeIfItems(ctx *executeContext, player string, args []string, tokBase int) (consumed, count int, err *reply) {
 	if len(args) < 2 {
-		r := textReply("Usage: /execute if items <block|entity> ...")
-		return 0, 0, &r
+		return 0, 0, errp(textReply("Usage: /execute if items <block|entity> ..."))
 	}
-	var stacks []ItemStack
-	var next int
-	sess := s.findSessionByName(player)
+	var pos world.Pos
+	var slotArg int
 	switch args[1] {
 	case "block":
 		if len(args) < 7 {
-			r := textReply("Usage: /execute if items block <x> <y> <z> <slots> <item>")
-			return 0, 0, &r
+			return 0, 0, errp(textReply("Usage: /execute if items block <x> <y> <z> <slots> <item>"))
 		}
-		pos, cerr := s.executeSourceBlockPos(ctx, args[2:], tokBase+2)
-		if cerr != nil {
-			return 0, 0, cerr
+		var failed *reply
+		pos, failed = s.executeSourceBlockPos(ctx, args[2:], tokBase+2)
+		if failed != nil {
+			return 0, 0, failed
 		}
-		slots, ok := expandSlotRange(args[5])
-		if !ok {
-			r := errTokenEnd("slot.unknown", tokBase+5, args[5])
-			return 0, 0, &r
-		}
-		d := ctx.dim
-		if ctx.alive {
-			for _, id := range slots {
-				// A non-container read misses like the slot doesn't
-				// exist, the same way vanilla's container lookup just
-				// contributes zero to the count.
-				if st, _, ok := s.readItemBlock(d, pos, id); ok {
-					stacks = append(stacks, st)
-				}
-			}
-		}
-		next = 6
+		slotArg = 5
 	case "entity":
 		if len(args) < 5 {
-			r := textReply("Usage: /execute if items entity <sel> <slots> <item>")
-			return 0, 0, &r
+			return 0, 0, errp(textReply("Usage: /execute if items entity <sel> <slots> <item>"))
 		}
-		slots, ok := expandSlotRange(args[3])
-		if !ok {
-			r := errTokenEnd("slot.unknown", tokBase+3, args[3])
-			return 0, 0, &r
+		slotArg = 3
+	default:
+		return 0, 0, errp(textReply("Usage: /execute if items <block|entity> ..."))
+	}
+	slots, ok := expandSlotRange(args[slotArg])
+	if !ok {
+		return 0, 0, errp(errTokenEnd("slot.unknown", tokBase+slotArg, args[slotArg]))
+	}
+	// Parse before a container read can open loot or a missing target can
+	// obscure a malformed filter.
+	pred, consumed, err := s.executeItemFilter(args, slotArg+1, tokBase)
+	if err != nil || !ctx.alive {
+		return consumed, 0, err
+	}
+	add := func(st ItemStack) {
+		if itemPredicateMatch(pred, st) {
+			count += int(st.Count)
 		}
-		if ctx.alive {
-			if len(args[2]) > 0 && args[2][0] != '@' {
-				if ts := s.findSessionByName(args[2]); ts == nil {
-					// Missing player — the slot reads contribute
-					// nothing, like an empty selector.
-				} else {
-					for _, id := range slots {
-						if st, ok := readEntitySlot(ts, id); ok {
-							stacks = append(stacks, st)
-						}
-					}
-				}
-			} else {
-				cands, serr := s.selectDataEntities(sess, args[2], tokBase+2, false, ctx.dim)
-				if serr != nil {
-					return 0, 0, serr
-				}
-				for _, c := range cands {
-					if c.sess == nil {
-						if c.mob == nil {
-							continue
-						}
-						for _, id := range slots {
-							if st := readMobSlot(c.mob, id); !st.Empty() {
-								stacks = append(stacks, st)
-							}
-						}
-						continue
-					}
-					for _, id := range slots {
-						if st, ok := readEntitySlot(c.sess, id); ok {
-							stacks = append(stacks, st)
-						}
-					}
-				}
+	}
+	fail := func(key string, with ...any) {
+		r := componentReply(commandError(key, with...))
+		r.hasResult = true
+		ctx.condErr = &r
+	}
+	if args[1] == "block" {
+		if !s.executePositionReadReady(ctx, pos, player) {
+			ctx.condErr.hasResult = true
+			return consumed, 0, nil
+		}
+		block := ctx.dim.w.GetBlock(pos)
+		if !isChestBlock(block) && !isHopperBlock(block) && !isFurnaceBlock(block) && !isContainerBlock(block) {
+			fail("commands.item.source.not_a_container", int32(pos.X), int32(pos.Y), int32(pos.Z))
+			return consumed, 0, nil
+		}
+		for _, slot := range slots {
+			// A valid slot name outside this inventory contributes zero.
+			if st, _, ok := s.readItemBlock(ctx.dim, pos, slot); ok {
+				add(st)
 			}
 		}
-		next = 4
-	default:
-		r := textReply("Usage: /execute if items <block|entity> ...")
-		return 0, 0, &r
+		return consumed, count, nil
 	}
-	pred, consumed, perr := s.executeItemFilter(args, next, tokBase)
-	if perr != nil {
-		return 0, 0, perr
+	targets, selectionError := s.selectDataEntities(s.findSessionByName(player), args[2], tokBase+2, false, ctx.dim)
+	if selectionError != nil && selectionError.fail != nil {
+		return 0, 0, selectionError
 	}
-	if ctx.alive {
-		for _, st := range stacks {
-			if itemPredicateMatch(pred, st) {
-				count += int(st.Count)
+	if len(targets) == 0 {
+		fail("argument.entity.notfound.entity")
+		return consumed, 0, nil
+	}
+	for _, target := range targets {
+		for _, slot := range slots {
+			if st, ok := s.itemRead(target, slot); ok {
+				add(st)
 			}
 		}
 	}
