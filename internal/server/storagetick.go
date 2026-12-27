@@ -49,7 +49,12 @@ func (d *dimension) orderedStorage() []storageTick {
 
 func (s *Server) storageTickStep() {
 	for _, d := range s.dims {
-		for _, e := range d.orderedStorage() {
+		entries := d.orderedStorage()
+		if len(entries) == 0 {
+			continue
+		}
+		drops := s.hopperDrops(d)
+		for _, e := range entries {
 			// A transfer can trigger a neighbor update. Skip a removed
 			// instance and leave new registrations for the next tick.
 			changed := d.storageTicks.revision.Load() != d.storageTicks.built
@@ -58,7 +63,7 @@ func (s *Server) storageTickStep() {
 					s.furnaceTick(d, e.pos, e.furnace)
 				}
 			} else if !changed || s.peekHopper(d, e.pos) == e.hopper {
-				s.hopperTick(d, e.pos, e.hopper)
+				s.hopperTick(d, e.pos, e.hopper, drops[e.pos])
 			}
 		}
 	}

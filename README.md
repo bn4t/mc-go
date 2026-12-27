@@ -683,6 +683,12 @@ An empty hopper that receives items from another hopper, a dropper
 or a crafter normally ends the tick with seven ticks of cooldown left.
 An already occupied hopper keeps its own timing. A custom delay above
 eight at the moment of insertion is preserved.
+A hopper can collect a whole dropped stack in one tick. A stack that
+overlaps two hoppers can split between them in placement order. An
+item already in the bowl can transfer before the cooldown counts down.
+For pickup above the bowl, a container takes priority even when empty.
+Full blocks such as glass stop pickup from above. Half slabs, beehives and
+bee nests allow it.
 A new hopper checks for power even when you place it against a wall.
 An adjacent power source locks transfers while the cooldown continues
 to count down. Removing the last source lets transfers resume.

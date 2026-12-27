@@ -395,8 +395,8 @@ const hopperFreshCooldown = -1
 //   - the push and the pull both happen in the same tick, pushing
 //     first, so a hopper that sent an item on and has room refills
 //     itself in that same tick;
-//   - one item moves per transfer per direction - never a whole stack -
-//     so a hopper drains and fills at a steady one item per eight ticks;
+//   - transfers between containers move one item per direction. A hopper
+//     can take an entire loose stack in one tick;
 //   - a hopper facing up does not pull at all: the container above is
 //     the one it pushes into;
 //   - a transfer takes on a cooldown of eight ticks, and a hopper with
@@ -409,7 +409,7 @@ const hopperFreshCooldown = -1
 //   - a hopper that has never ticked carries -1 rather than 0, which is
 //     what the real server reads back from its own fresh hopper: the
 //     first tick a hopper takes turns that into the 0 of an idle one.
-func (s *Server) hopperTick(d *dimension, pos world.Pos, h *hopperData) {
+func (s *Server) hopperTick(d *dimension, pos world.Pos, h *hopperData, drops []*Entity) {
 	// The cooldown counts down before the hopper acts, and a
 	// hopper that never had one starts at -1: the real server's
 	// first tick turns that into 0, which is the value an idle
@@ -422,6 +422,10 @@ func (s *Server) hopperTick(d *dimension, pos world.Pos, h *hopperData) {
 	} else if h.cooldown < 0 {
 		h.cooldown = 0
 	}
+	s.hopperTransfer(d, pos, h, drops, nil)
+}
+
+func (s *Server) hopperTransfer(d *dimension, pos world.Pos, h *hopperData, drops []*Entity, contact *Entity) {
 	blk := d.w.GetBlock(pos)
 	if !isHopperBlock(blk) {
 		return
@@ -434,7 +438,11 @@ func (s *Server) hopperTick(d *dimension, pos world.Pos, h *hopperData) {
 	face := hopperFacing(blk)
 	target := world.Pos{X: pos.X + face[0], Y: pos.Y + face[1], Z: pos.Z + face[2]}
 	moved := s.hopperPush(d, pos, target, h)
-	if face != hopperUp && s.hopperPull(d, pos, h) {
+	if contact != nil {
+		if s.hopperCollect(d, h, []*Entity{contact}) {
+			moved = true
+		}
+	} else if face != hopperUp && s.hopperPull(d, pos, h, drops) {
 		moved = true
 	}
 	if moved {
@@ -444,7 +452,7 @@ func (s *Server) hopperTick(d *dimension, pos world.Pos, h *hopperData) {
 		// source actually took part.
 		s.rsContainerChanged(d, pos)
 		s.rsContainerChanged(d, target)
-		if face != hopperUp {
+		if face != hopperUp && contact == nil {
 			s.rsContainerChanged(d, world.Pos{X: pos.X, Y: pos.Y + 1, Z: pos.Z})
 		}
 	}
@@ -501,22 +509,20 @@ func (s *Server) hopperPush(d *dimension, pos, target world.Pos, h *hopperData) 
 	return false
 }
 
-// hopperPull moves a single item out of the container above the hopper
-// into it, reporting whether it moved.
-func (s *Server) hopperPull(d *dimension, pos world.Pos, h *hopperData) bool {
+// A container takes priority over loose drops, even when it is empty.
+func (s *Server) hopperPull(d *dimension, pos world.Pos, h *hopperData, drops []*Entity) bool {
 	above := world.Pos{X: pos.X, Y: pos.Y + 1, Z: pos.Z}
+	if len(drops) > 0 && !s.crafterHasContainer(d, above) {
+		if collisionFullBlockAt(d.w, above) && !blockInTag("does_not_block_hoppers", blockName(d.w.GetBlock(above))) {
+			return false
+		}
+		return s.hopperCollect(d, h, drops)
+	}
 	d.hoppers.mu.Lock()
 	defer d.hoppers.mu.Unlock()
 	// Native fullness admission precedes touching the source. Merely
 	// refusing its items later would already have consumed latent loot.
-	full := true
-	for _, item := range h.slots {
-		if item.Empty() || item.Count < item.stackLimit() {
-			full = false
-			break
-		}
-	}
-	if full {
+	if !h.hasRoom() {
 		return false
 	}
 	// The hopper is the destination, and it is locked before the source

@@ -906,6 +906,11 @@ func (s *Server) tickItemBatch(batch, items []*Entity) {
 			}
 		}
 		if !orb {
+			// An item in the bowl can trigger the hopper before the
+			// ordinary block entity pass, even under a container.
+			if !inside && s.hopperContact(s.dims[e.Dim], e) {
+				continue
+			}
 			// ItemEntity.tick's tail runs updateFluidInteraction a
 			// second time — the current push applies again, and being
 			// in any fluid sets needsSync directly.

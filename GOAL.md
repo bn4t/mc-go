@@ -595,6 +595,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       check cooldowns and inventories after automatic deposits.
       `TestHopperPowerCycleParity` and `TestHopperPowerPlacementParity`
       cover direct power, cooldowns and held placement on floors and walls.
+      `TestHopperSuctionParity`, `TestHopperGroundStacksParity` and
+      `TestHopperSharedDropParity` check loose item pickup, residual
+      stacks, cooldowns and removal with one or two hoppers.
       `TestFurnaceShiftWireParity`, `TestFurnaceClickWireParity`,
       `TestFurnaceClickLimitsParity` and `TestFurnacePredictionParity` cover
       shift destinations, pickup, swaps, clone, throw and revision repairs.
@@ -38129,3 +38132,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEntityTagSetParity` checks 90 snapshots of tag lists, selector results and stable identities across 18 types. `TestDragonSummonTagsParity` checks five flag and tag snapshots. `TestEntityTagLimitParity` exercises the full set, removal, reuse, duplicate input and a following append. `TestEntityTagCapacity` and `TestPlayerTagNativeSaveParity` cover loaded records and command limits.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons sort names and check membership. They make no guarantee about iteration order or arbitrary extra entity fields.
+
+## Slice — Hoppers collecting loose stacks (2026-12-27)
+
+- **Measured** A seven-item stack in the bowl transferred with seven ticks of cooldown left. A drop in the cell above left eight. At the side edge a stack touching the column at exactly one eighth of a block outside stayed put. Moving it one millionth of a block inward admitted it. A hopper that took only part of a stack could try the next drop, and a second hopper could take the remainder on the same tick.
+- **Implemented** Process direct bowl contact during item movement and index nearby drops once per dimension for the storage pass. Check power, push first, respect source containers and the full-block exceptions, and update surviving stacks in place. Only a complete pickup removes the entity and counts as a successful pull.
+- **Pinned** `TestHopperSuctionParity` follows 34 positions and covers at three checkpoints. `TestHopperGroundStacksParity` checks 26 inventory and power setups at five checkpoints. `TestHopperSharedDropParity` checks 14 shared drops at five checkpoints, including reversed placement order. The three tests compare live slot lists, cooldowns, remaining item tags and captured tracking events. Unit tests cover negative coordinates and item counts across neighboring hoppers.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These probes use stationary drops with pickup delay locked. They leave moving contacts across multiple bowls, concurrent player pickup and hopper minecarts open.
