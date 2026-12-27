@@ -2240,7 +2240,7 @@ func (s *Server) sendEntitySpawnsTo(sess *Session) error {
 
 // encodePlayerAttachMeta packs health and nondefault fields for an
 // observer that starts tracking this player.
-func encodePlayerAttachMeta(health float32, pose, ticksFrozen, air int32, flags, useFlags byte, info clientInfo, score int32) []byte {
+func encodePlayerAttachMeta(health float32, pose, ticksFrozen, air int32, flags, useFlags byte, info clientInfo, score int32, arrows embeddedArrows) []byte {
 	var b protocol.Buffer
 	if flags != 0 {
 		b.Byte(0)
@@ -2266,6 +2266,7 @@ func encodePlayerAttachMeta(health float32, pose, ticksFrozen, air int32, flags,
 	b.Byte(9)
 	b.VarInt(3)
 	b.Float(health)
+	arrows.writeChange(&b, 0)
 	info.appendAppearance(&b, info.appearanceChanges(defaultClientAppearance))
 	if score != 0 {
 		appendPlayerScoreMeta(&b, score)
@@ -2276,9 +2277,9 @@ func encodePlayerAttachMeta(health float32, pose, ticksFrozen, air int32, flags,
 
 func (s *Server) playerAttachMetadata(e *Entity) []byte {
 	if owner := s.sessionByEntityID(e.ID); owner != nil {
-		return encodePlayerAttachMeta(owner.health, e.Pose, e.TicksFrozen, owner.airSupply, byte(owner.sharedFlags.Load()), owner.useFlags, owner.clientInfoSnapshot(), owner.personalScore)
+		return encodePlayerAttachMeta(owner.health, e.Pose, e.TicksFrozen, owner.airSupply, byte(owner.sharedFlags.Load()), owner.useFlags, owner.clientInfoSnapshot(), owner.personalScore, owner.embedded)
 	}
-	return encodePlayerAttachMeta(20, e.Pose, e.TicksFrozen, defaultAirSupply, 0, 0, clientInfo{MainHand: 1, SkinParts: 0x7f}, 0)
+	return encodePlayerAttachMeta(20, e.Pose, e.TicksFrozen, defaultAirSupply, 0, 0, clientInfo{MainHand: 1, SkinParts: 0x7f}, 0, embeddedArrows{})
 }
 
 type vehicleMetadataFields uint8

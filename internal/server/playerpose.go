@@ -163,7 +163,13 @@ func (s *Server) setPlayerPose(sess *Session, actual int32) {
 // health update. A key press does not force a pose change.
 func (s *Server) poseFlush(sess *Session) {
 	actual := sess.poseEmit.Swap(0) - 1
-	if actual < 0 && !sess.sharedFlagsDirty && !sess.respawnHealthDirty && sess.pendingBed == nil {
+	// The private Set Health is coalesced at the end of a player
+	// frame. Publish health and any arrows from that hit together
+	// on the first tracker pass after the private update.
+	wait := sess.healthDirty.Load() && !sess.respawnHealthDirty && sess.trackedHealth != sess.health
+	health := sess.respawnHealthDirty || sess.hasTrackedHealth && sess.trackedHealth != sess.health && !wait
+	arrows := sess.embedded.count != sess.trackedArrows && !wait
+	if actual < 0 && !sess.sharedFlagsDirty && !health && !arrows && sess.pendingBed == nil {
 		return
 	}
 	eid := sess.entityID.Load()
@@ -180,11 +186,17 @@ func (s *Server) poseFlush(sess *Session) {
 		b.Byte(metaPoseType)
 		b.VarInt(actual)
 	}
-	if sess.respawnHealthDirty {
+	if health {
 		sess.respawnHealthDirty = false
+		sess.hasTrackedHealth = true
+		sess.trackedHealth = sess.health
 		b.Byte(9)   // health
 		b.VarInt(3) // float
 		b.Float(sess.health)
+	}
+	if arrows {
+		sess.embedded.writeChange(&b, sess.trackedArrows)
+		sess.trackedArrows = sess.embedded.count
 	}
 	if u := sess.pendingBed; u != nil {
 		u.writePosition(&b)

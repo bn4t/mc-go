@@ -524,6 +524,10 @@ func (s *Server) sendJoinPlayerMetadata(sess *Session, player *Entity) error {
 	b.Byte(9) // index: living entity health
 	b.Byte(3) // serializer: Float
 	b.Float(sess.health)
+	sess.hasTrackedHealth = true
+	sess.trackedHealth = sess.health
+	sess.embedded.writeChange(&b, 0)
+	sess.trackedArrows = sess.embedded.count
 	if sess.absorb != 0 {
 		b.Byte(17) // index: player absorption
 		b.Byte(3)  // serializer: Float

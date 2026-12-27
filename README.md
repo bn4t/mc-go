@@ -1133,6 +1133,11 @@ that countdown running. After each removal, the number of remaining
 arrows determines the next wait. Piercing shots and tridents leave
 no visible arrows.
 
+A player hit by an arrow receives their health update before the
+shared health and visible arrow count. A new observer sees the current
+count immediately. A player’s countdown advances on player ticks even
+when the world is frozen. Respawning clears it.
+
 A fast wind charge can hit a player, mob or large fireball between
 ticks. The burst starts at the first face it enters before a wall.
 A charge starting inside one target can still strike another farther

@@ -1870,6 +1870,7 @@ func (s *Server) playerFluidTickStep() {
 		// The player entity's tickCount — vanilla increments it in
 		// Entity.baseTick ahead of the living pass below.
 		sess.entityTicks++
+		sess.embedded.tick()
 		sess.advanceWireSwing()
 		if sess.inCombat && sess.entityTicks%20 == 0 && sess.entityTicks-sess.combatLastDamage > combatTimeoutTicks {
 			s.endCombat(sess)

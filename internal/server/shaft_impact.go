@@ -172,6 +172,9 @@ func (s *Server) shaftHitsPlayer(e *Entity, victim, shooter *Session, kind strin
 	if !accepted {
 		return false
 	}
+	if kind == "arrow" && e.arrowPierce <= 0 {
+		victim.embedded.count++
+	}
 	for _, eff := range e.arrowEffects {
 		s.playerGiveEffect(victim, eff.id, 0, eff.dur, false)
 	}

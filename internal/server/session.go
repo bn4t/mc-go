@@ -172,8 +172,14 @@ type Session struct {
 	// effectSharedFlags is the effect-owned part of Entity metadata index zero.
 	effectSharedFlags byte
 	// sharedFlags holds the current metadata byte for entity pairing.
-	sharedFlags         atomic.Uint32
-	sharedFlagsDirty    bool // simulation owner, pending shared flags for current trackers
+	sharedFlags      atomic.Uint32
+	sharedFlagsDirty bool // simulation owner, pending shared flags for current trackers
+	// Health in entity metadata has a separate baseline from Set Health.
+	// The latter also includes food and reaches only this player.
+	trackedHealth       float32
+	hasTrackedHealth    bool
+	embedded            embeddedArrows
+	trackedArrows       int32
 	respawnHealthDirty  bool // first tracker pass of a new body
 	respawnReachPending bool // creative modifiers follow the bare bases
 	// effectFrozenTicks separates player effect age from frozen world steps.

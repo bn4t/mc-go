@@ -5,6 +5,8 @@ package server
 // Retained equipment is materialized again by the normal equipment scan.
 func (s *Server) resetPlayerBodyAttributes(sess *Session) float32 {
 	sess.entityTicks = 0 // a fresh physical player starts at constructor age
+	sess.embedded = embeddedArrows{}
+	sess.trackedArrows = 0
 	sess.infiniteEffectAge, sess.infiniteEffectAgeSet = 0, false
 	sess.walkingSpeed = 0
 	sess.walkingSpeedSet = false

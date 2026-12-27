@@ -1525,6 +1525,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       at rest and in flight, including the teleport sound before removal.
       Villager metadata tracks three embedded arrows until all disappear.
       The test checks the last tick before each change and its exact payload.
+      Two clients check a player’s health and embedded arrows across
+      five shots, late tracking and 610 frames with the world frozen.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
@@ -38805,3 +38807,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEmbeddedArrowsParity` checks seven shots and three removals. A play-time objective lets the tracker flush while the world stays frozen on either side of every removal. Unit tests cover zero and negative piercing, rejection, spectral arrows, pairing, repeat updates and ticks while riding.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The live comparison uses stationary villagers. Player targets, spectator tracking, passengers and world reloads need separate comparisons.
+
+## Slice — player health and arrow counts for the victim and an observer (2026-12-27)
+
+- **Measured** On the official server a hit on an unarmored player sent the damage event, private health of 18 and a metadata packet with health and one arrow. A new observer received that same count alongside health and appearance. A piercing hit changed only health. A zero-damage arrow changed neither. Both clients saw three arrows drop to two with no world ticks.
+- **Implemented** Keep a player’s tracked health separate from the last private health display. Publish the changed health and arrow count together after the private update. Include the current count in the pairing snapshot without consuming pending changes. Advance the countdown on actual player ticks and reset it on a fresh body.
+- **Pinned** `TestPlayerArrowCountParity` follows the damage IDs and exact metadata for five shots. It waits for the observer’s column before bringing the victim into range and compares both streams after 610 frozen player frames. The first Go trace lacked metadata. A second put it before private health. The unit tests also cover repeated flushes, food-only changes and respawn.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This checks an unarmored survivor with natural regeneration disabled. Mixed effects, armor, spectator transitions and lethal impacts need separate comparisons.
