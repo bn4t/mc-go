@@ -4,24 +4,57 @@ package blackbox
 
 import (
 	"fmt"
+	"net"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"mc-go/internal/nbt"
 )
 
 type storageSaveProbe struct {
-	root  string
-	now   func() int64
-	start int64
-	check func(string, string)
-	step  func(int64)
-	block func(int, string)
+	root   string
+	target string
+	cmd    func(string) string
+	now    func() int64
+	start  int64
+	check  func(string, string)
+	step   func(int64)
+	block  func(int, string)
 }
 
 type storageClocks struct {
 	cook, fuel int16
 	delay      int32
+}
+
+func frozenStorageProbe(t *testing.T, c net.Conn, root, target string) storageSaveProbe {
+	t.Helper()
+	now := dedicatedPauseGameTime(t, c)
+	request := int32(222)
+	cmd := func(s string) string {
+		request++
+		return forcedTerrainRCON(t, c, request, s)
+	}
+	check := func(s, want string) {
+		t.Helper()
+		if got := cmd(s); got != want {
+			t.Fatalf("%s got %q want %q", s, got, want)
+		}
+	}
+	check("tick freeze", "The game is frozen")
+	step := func(n int64) {
+		t.Helper()
+		want := now() + n
+		check(fmt.Sprintf("tick step %d", n), fmt.Sprintf("Stepping %d tick(s)", n))
+		waitDedicatedGameTime(t, now, want)
+	}
+	block := func(x int, name string) {
+		t.Helper()
+		check(fmt.Sprintf("setblock %d 280 8 %s", x, name), fmt.Sprintf("Changed the block at %d, 280, 8", x))
+	}
+
+	return storageSaveProbe{root: root, target: target, cmd: cmd, now: now, start: now(), check: check, step: step, block: block}
 }
 
 func runStorageSaveProbe(t *testing.T, test func(*testing.T, storageSaveProbe)) {
@@ -36,49 +69,29 @@ func runStorageSaveProbe(t *testing.T, test func(*testing.T, storageSaveProbe)) 
 			c, stop := startDedicatedWorldRCON(t, jar, dir, target, map[string]string{"pause-when-empty-seconds": "0"}, nil)
 			defer c.Close()
 			defer stop()
-			now := dedicatedPauseGameTime(t, c)
-			request := int32(222)
-			cmd := func(s string) string {
-				request++
-				return forcedTerrainRCON(t, c, request, s)
-			}
-			check := func(s, want string) {
-				t.Helper()
-				if got := cmd(s); got != want {
-					t.Fatalf("%s got %q want %q", s, got, want)
-				}
-			}
-			check("tick freeze", "The game is frozen")
+			p := frozenStorageProbe(t, c, root, target)
+			check, block := p.check, p.block
 			check("forceload add 0 0", "Marked chunk [0, 0] in minecraft:overworld to be force loaded")
 			waitForcedTerrainReply(t, c, 87, "execute if block 7 280 8 minecraft:air", "Test passed")
 			check("execute if block 7 -61 8 minecraft:grass_block", "Test passed")
-			step := func(n int64) {
-				t.Helper()
-				want := now() + n
-				check(fmt.Sprintf("tick step %d", n), fmt.Sprintf("Stepping %d tick(s)", n))
-				waitDedicatedGameTime(t, now, want)
-			}
-			block := func(x int, name string) {
-				t.Helper()
-				check(fmt.Sprintf("setblock %d 280 8 %s", x, name), fmt.Sprintf("Changed the block at %d, 280, 8", x))
-			}
 			waitForcedTerrainReply(t, c, 88, "execute if block 17 280 8 minecraft:air", "Test passed")
 			// A loaded column may take several steps to admit block entity ticks.
 			// Wait for a real cooldown decrement before placing either subject.
 			block(14, "hopper{TransferCooldown:40}")
-			for j := 0; j < 24; j++ {
-				step(1)
-				got := cmd("data get block 14 280 8 TransferCooldown")
+			deadline := time.Now().Add(40 * time.Second)
+			for {
+				p.step(1)
+				got := p.cmd("data get block 14 280 8 TransferCooldown")
 				if got == "14, 280, 8 has the following block data: 39" {
 					break
 				}
-				if j == 23 || got != "14, 280, 8 has the following block data: 40" {
+				if time.Now().After(deadline) || got != "14, 280, 8 has the following block data: 40" {
 					t.Fatalf("warmup %q", got)
 				}
 			}
 			block(14, "air")
-			start := now()
-			test(t, storageSaveProbe{root: root, now: now, start: start, check: check, step: step, block: block})
+			p.start = p.now()
+			test(t, p)
 		})
 	}
 }

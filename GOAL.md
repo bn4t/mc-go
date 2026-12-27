@@ -613,7 +613,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and the resulting 15 ingots and nine XP. Forced saves now distinguish
       live furnace and hopper timers from the last stored values at 17
       checkpoints in a verified flat chunk
-      (`TestDedicatedStorageTimersParity`). Slot commands have
+      (`TestDedicatedStorageTimersParity`). `TestDedicatedStorageClockHandoff`
+      checks six saves in each direction across a restart. Slot commands have
       separate live, disk and comparator checks in
       `TestDedicatedStorageCommandSaveParity` and
       `TestDedicatedStorageCommandSignalParity`. Automatic save timing
@@ -38203,3 +38204,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDedicatedStorageTimersParity` passed all 17 comparisons in each of four consecutive fresh worlds on each implementation, including the neighboring and same-chunk marker controls. The hopper loot and command save fixtures use the same world setup.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This isolates timer persistence. The specific cause of the additional write in normal terrain remains unconfirmed. Active gameplay, natural terrain and automatic save cadence need separate coverage.
+
+## Slice — Handoff of saved machine clocks in both directions (2026-12-27)
+
+- **Measured** A hot furnace and hopper progressed from 1/500/500 to 16/485/485. After a flush the saved values were still 1/500/500. Both servers opened a copy of their peer’s world, advanced the clocks, wrote the live values on a same-chunk edit and retained that snapshot for six more ticks. In a separate setup a loaded vanilla hopper remained at 40 for all 24 preliminary steps.
+- **Implemented** Shared the frozen RCON fixture with the restart test. New chunks require an exact 40 to 39 cooldown transition within 40 seconds. The reader measures startup ticks against the saved game time and checks progress without adding a block to the copied chunk.
+- **Pinned** `TestDedicatedStorageClockHandoff` compares live progress, fuel, hopper delay, saved timer types and individual slots at six checkpoints in each direction. Each copy comes from a completed flush before shutdown. `TestDedicatedStorageTimersParity`, `TestDedicatedStorageCommandSaveParity`, `TestDedicatedStorageCommandSignalParity` and `TestDedicatedHopperLootSaveParity` share the new readiness check.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are isolated flat worlds with a force-loaded chunk. The test allows a variable number of machine ticks before the reader accepts a freeze command. Automatic saves in active terrain remain open.

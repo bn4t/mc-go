@@ -635,6 +635,9 @@ filters remained independent.
 
 A partly cooked item can resume at an earlier point after a restart.
 The controlled save comparison uses a flat world to isolate these changes.
+In both directions, a copy opened by the other server resumes from the
+stored timers. Further ticks leave those values on disk until a change
+in the same chunk triggers another write.
 If only the cooking, fuel and hopper timers have advanced, a forced
 save preserves the previous values on disk. The timers in the open menu
 keep running. Completing a smelt, changing a block in that chunk or

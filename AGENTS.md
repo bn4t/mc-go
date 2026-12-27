@@ -78,6 +78,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   Before measuring an exact first machine tick, step a separate hopper
   in the same chunk until its cooldown decreases. Remove that hopper,
   then place the subjects. Chunk access can precede machine ticking.
+  Bound the wait by elapsed time and require the exact first decrement.
+  For restart probes, copy the completed save before stopping the writer.
+  Check the reader’s live tick offset without editing the copied chunk.
   Use a flat world for clean-chunk controls and check its surface.
   A normally generated column may change during the steps and store a
   newer snapshot even when the machines have only counted down.

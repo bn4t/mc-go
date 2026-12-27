@@ -137,10 +137,13 @@ in that order. Sorting by slot before comparison hides ordering bugs.
 Use a separate flat test world when checking whether machine ticks alone
 cause a new save. Confirm the surface block before starting. Keep the
 original client world intact for the gameplay and restart comparisons.
+For a handoff, copy the acknowledged save before
+shutdown. Read a timer to check the first tick on the copy so placing a
+new probe does not cause an extra write.
 
 When testing a newly loaded chunk under `tick freeze`, wait for a
-separate hopper in the chunk to count down once before placing a timed
-fixture. Remove the probe first. For a hopper with a pending loot table,
+separate hopper in the chunk to count down exactly once. Use a wall-clock
+timeout and remove the probe before placing a timed fixture. For a hopper with a pending loot table,
 query its block data before opening the menu. Compare the live contents
 with the saved table and seed on a copy after a confirmed flush. Test
 the effect of a block edit in that chunk on a second copy.
