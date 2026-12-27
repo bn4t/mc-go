@@ -2150,6 +2150,11 @@ to count apples across matching carts. An unavailable slot in a valid
 inventory contributes zero. A missing entity or a block without an
 inventory stops both `if` and `unless`, including a following `run`.
 
+Slot names include `contents` for slot zero and `weapon` for the main
+hand. Numbered slots use unpadded decimal indices. `horse.*` spans 15
+slots and overlaps the four player crafting slots. A command that
+expects a single slot reports a separate error for a known range.
+
 `/execute if items` and `unless items` can test for the presence or exact
 contents of `enchantments` and `stored_enchantments`. For example,
 `stone_shovel[enchantments={efficiency:2}]` matches a shovel with only

@@ -46,14 +46,14 @@ const (
 // parseItemSlot maps a slot name to its global index. Names outside the
 // registry - unknown families, missing or extra index parts, or an index
 // past the family's range - fail, which the command reports as
-// slot.unknown with the cursor past the name.
+// a slot error with the cursor past the name.
 func parseItemSlot(tok string) (int32, bool) {
 	numbered := func(prefix string, lo, hi, base int32) (int32, bool) {
 		s, ok := strings.CutPrefix(tok, prefix)
 		if !ok {
 			return 0, false
 		}
-		if s == "" {
+		if s == "" || len(s) > 1 && s[0] == '0' {
 			return 0, false
 		}
 		for i := 0; i < len(s); i++ {
@@ -86,7 +86,9 @@ func parseItemSlot(tok string) (int32, bool) {
 		return id, true
 	}
 	switch tok {
-	case "weapon.mainhand":
+	case "contents":
+		return 0, true
+	case "weapon", "weapon.mainhand":
 		return itemSlotMainhand, true
 	case "weapon.offhand":
 		return itemSlotOffhand, true
@@ -546,7 +548,7 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		targets = tg
 	}
 	if _, ok := parseItemSlot(args[slotArg]); !ok {
-		return errTokenEnd("slot.unknown", slotArg+1, args[slotArg])
+		return singleSlotError(args[slotArg], slotArg+1)
 	}
 	if len(args) <= modArg {
 		return errTokenEnd("command.unknown.command", len(args))
@@ -616,6 +618,15 @@ func (s *Server) runItemModify(player string, args []string) reply {
 		int32(applied), itemBrackets(lastSt)))
 }
 
+// A valid slot group and an unknown name produce different errors
+// when the command requires one slot. Both point just past the name.
+func singleSlotError(tok string, idx int) reply {
+	if _, ok := expandSlotRange(tok); ok {
+		return errTokenEnd("slot.only_single_allowed", idx, tok)
+	}
+	return errTokenEnd("slot.unknown", idx, tok)
+}
+
 // mustParseItemSlot maps a slot token already parsed successfully.
 func mustParseItemSlot(tok string) int32 {
 	id, _ := parseItemSlot(tok)
@@ -680,7 +691,7 @@ func (s *Server) parseItemSource(player string, args []string, at int) (itemSour
 		}
 		id, ok := parseItemSlot(args[at+4])
 		if !ok {
-			return src, 0, errTokenEnd("slot.unknown", at+5, args[at+4]), false
+			return src, 0, singleSlotError(args[at+4], at+5), false
 		}
 		src = itemSource{block: true, x: vals[0], y: vals[1], z: vals[2], slot: id}
 		return src, at + 5, reply{}, true
@@ -697,7 +708,7 @@ func (s *Server) parseItemSource(player string, args []string, at int) (itemSour
 		}
 		id, ok := parseItemSlot(args[at+2])
 		if !ok {
-			return src, 0, errTokenEnd("slot.unknown", at+3, args[at+2]), false
+			return src, 0, singleSlotError(args[at+2], at+3), false
 		}
 		src = itemSource{target: tg[0], slot: id}
 		return src, at + 3, reply{}, true
@@ -718,7 +729,7 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 		}
 		id, ok := parseItemSlot(args[5])
 		if !ok {
-			return errTokenEnd("slot.unknown", 6, args[5])
+			return singleSlotError(args[5], 6)
 		}
 		if len(args) < 7 {
 			return errTokenEnd("command.unknown.command", 6)
@@ -774,7 +785,7 @@ func (s *Server) runItemReplace(player string, args []string) reply {
 	}
 	id, ok := parseItemSlot(args[3])
 	if !ok {
-		return errTokenEnd("slot.unknown", 4, args[3])
+		return singleSlotError(args[3], 4)
 	}
 	if len(args) < 5 {
 		return errTokenEnd("command.unknown.command", 4)

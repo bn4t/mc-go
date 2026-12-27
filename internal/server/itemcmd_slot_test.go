@@ -2,6 +2,29 @@ package server
 
 import "testing"
 
+func TestItemSlotRangeAliases(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		first, last int32
+	}{
+		{"contents", 0, 0}, {"weapon", 98, 98}, {"horse.*", 500, 514}, {"player.crafting.*", 500, 503}, {"container.*", 0, 53},
+	} {
+		ids, ok := expandSlotRange(tt.name)
+		if !ok || len(ids) != int(tt.last-tt.first)+1 {
+			t.Fatalf("%s slots %v", tt.name, ids)
+		}
+		for j, id := range ids {
+			if want := tt.first + int32(j); id != want {
+				t.Errorf("%s[%d]=%d want %d", tt.name, j, id, want)
+			}
+		}
+		single, isSingle := parseItemSlot(tt.name)
+		if (len(ids) == 1) != isSingle || isSingle && single != tt.first {
+			t.Fatalf("single slot %s = %d, %v", tt.name, single, isSingle)
+		}
+	}
+}
+
 // The /item slot registry maps every name to one global index, measured
 // off the real server (see item_slots.tsv and TestItemCommandParity). The
 // numbered families alias: hotbar.N is container.N, and inventory.N is
@@ -38,6 +61,7 @@ func TestItemSlotRegistry(t *testing.T) {
 	}
 	for _, name := range []string{
 		"container.54", "hotbar.9", "inventory.27", "horse.15",
+		"container.00", "container.01", "inventory.09", "hotbar.00", "horse.01", "player.crafting.01", "enderchest.001",
 		"bogus.0", "container", "container.0.5", "Container.0",
 	} {
 		if id, ok := parseItemSlot(name); ok {

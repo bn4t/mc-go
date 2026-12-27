@@ -606,6 +606,12 @@ func expandSlotRange(tok string) ([]int32, bool) {
 		return []int32{itemSlotFeet, itemSlotLegs, itemSlotChest, itemSlotHead, itemSlotBody}, true
 	case "player.crafting":
 		return []int32{500, 501, 502, 503}, true
+	case "horse":
+		out := make([]int32, 15)
+		for i := range out {
+			out[i] = 500 + int32(i)
+		}
+		return out, true
 	}
 	return nil, false
 }

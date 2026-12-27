@@ -1579,6 +1579,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   range bounds, typed values and whitespace. Item conditions cover 189
   source and result checks in `TestExecuteItemTargetsParity` and 105
   vehicle inventory checks in `TestExecuteItemVehicleCargoParity`.
+  `TestItemSlotAliasesParity` checks 252 alias, range and invalid-slot
+  results across item edits, item conditions and loot replacement.
   Item counts include 203 player edits and 216 copy and recovery steps.
   These check effective stack limits, rounding, component retention and
   the distinction between a zero-count chest slot and a copy of it.
@@ -38234,3 +38236,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestExecuteItemTargetsParity` compares 189 full System Chat sequences with named players, selectors, UUIDs, missing and out-of-range targets, redirects and score checks. `TestExecuteItemVehicleCargoParity` compares 105 with two kinds of cart, a chest boat and a chest raft. Both preserve the receipt for commands without feedback.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases use loaded inventories with explicit contents. Slot aliases, malformed selectors and the full set of possible entity inventories still need coverage.
+
+## Slice — Shared slot aliases and single-slot errors (2026-12-27)
+
+- **Measured** On a chest, a player and a zombie, `contents` selected index 0 and `weapon` selected index 98. `horse.*` covered indices 500 through 514, including the player's four crafting slots. Leading zeros made a numbered name unknown. A valid group in a single-slot command produced `slot.only_single_allowed` at the end of the group name.
+- **Implemented** Added the two aliases to the shared parser, required unpadded indices, expanded the horse group and distinguished a range from an unknown name in item targets, copy sources, modifiers and loot targets.
+- **Pinned** `TestItemSlotAliasesParity` compares 252 command and System Chat pairs. A fixed summoned UUID preserves the insertion text in the entity feedback. `TestItemSlotRangeAliases` checks the expansion order and overlap, and `TestItemSlotRegistry` rejects padded indices.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover the selected slots and inventories. Additional equipment rules, command completion and incomplete command branches remain separate.

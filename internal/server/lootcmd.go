@@ -127,7 +127,7 @@ func (s *Server) runLoot(player string, args []string) (out reply) {
 		}
 		id, ok := parseItemSlot(args[i])
 		if !ok {
-			return errTokenEnd("slot.unknown", i+1, args[i])
+			return singleSlotError(args[i], i+1)
 		}
 		tgt.slot = id
 		i++
