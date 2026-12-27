@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
 
 // TestRedstoneParity exercises the 26.2 SignalGetter model end-to-end
@@ -1594,36 +1595,31 @@ func TestDispenserDropperParity(t *testing.T) {
 	}
 }
 
-// TestDispenseProjectileParity pins the registerProjectileBehavior
-// items: ProjectileDispenseBehavior spawns the projectile entity at
-// center + facing*0.7 + (0,0.1,0) and shoots it along the facing
-// (power 1.1). Up-facing dispensers give every type a long flight —
-// phase A probes mid-flight existence, phase B pins the landing
-// behaviour: arrows/spectral stick, thrown items break, the rocket
-// pops on its fuse, and the armor stand (DispenseItemBehavior$1)
-// appears in the mouth cell.
+// TestDispenseProjectileParity compares all ten upward launches on
+// the same tick. Check the armor stand and the fire placements as
+// well as each terminal state after the projectiles have landed.
 func TestDispenseProjectileParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil, map[string]string{
+	targets := requireBlackboxFiles(t, map[string]string{"view-distance": "4", "command-spam-threshold-seconds": "0"}, map[string]string{
 		"ops.json": opsJSONFor("P"),
-	}, nil)
+	}, func(s *server.Server) { s.ViewDistance = 4 })
 	defer targets.cleanup()
 
 	items := []struct {
 		x         int
 		item, ent string
 	}{
-		{60, "arrow", "arrow"},
-		{64, "spectral_arrow", "spectral_arrow"},
-		{68, "egg", "egg"},
-		{72, "snowball", "snowball"},
-		{76, "experience_bottle", "experience_bottle"},
-		{80, "splash_potion", "splash_potion"},
-		{84, "lingering_potion", "lingering_potion"},
-		{88, "fire_charge", "small_fireball"},
-		{92, "wind_charge", "wind_charge"},
-		{96, "firework_rocket", "firework_rocket"},
+		{-20, "arrow", "arrow"},
+		{-16, "spectral_arrow", "spectral_arrow"},
+		{-12, "egg", "egg"},
+		{-8, "snowball", "snowball"},
+		{-4, "experience_bottle", "experience_bottle"},
+		{0, "splash_potion", "splash_potion"},
+		{4, "lingering_potion", "lingering_potion"},
+		{8, "fire_charge", "small_fireball"},
+		{12, "wind_charge", "wind_charge"},
+		{16, "firework_rocket", "firework_rocket"},
 	}
-	setup := []string{`gamerule send_command_feedback true`}
+	var setup []string
 	for _, it := range items {
 		count := "4"
 		if it.item == "splash_potion" || it.item == "lingering_potion" {
@@ -1635,22 +1631,26 @@ func TestDispenseProjectileParity(t *testing.T) {
 			spec = `minecraft:lingering_potion[minecraft:potion_contents={potion:"minecraft:poison"}]`
 		}
 		setup = append(setup,
-			fmt.Sprintf(`setblock %d -60 120 minecraft:dispenser[facing=up]`, it.x),
-			fmt.Sprintf(`item replace block %d -60 120 container.0 with %s %s`, it.x, spec, count),
+			fmt.Sprintf(`setblock %d -60 -8 minecraft:dispenser[facing=up]`, it.x),
+			fmt.Sprintf(`item replace block %d -60 -8 container.0 with %s %s`, it.x, spec, count),
 		)
 	}
 	// The armor stand is not a projectile — it spawns in the mouth
 	// cell (DispenseItemBehavior$1), so its dispenser faces east.
 	setup = append(setup,
-		`setblock 100 -60 120 minecraft:dispenser[facing=east]`,
-		`item replace block 100 -60 120 container.0 with minecraft:armor_stand 4`,
-		// Fireball ignite: east-facing dispenser with a wall two out.
-		`setblock 84 -60 140 minecraft:dispenser[facing=east]`,
-		`setblock 86 -59 140 minecraft:oak_log`,
-		`item replace block 84 -60 140 container.0 with minecraft:fire_charge 1`,
-		`setblock 90 -60 140 minecraft:dispenser[facing=up]`,
-		`setblock 90 -58 140 minecraft:oak_log`,
-		`item replace block 90 -60 140 container.0 with minecraft:fire_charge 1`,
+		`setblock 20 -60 -8 minecraft:dispenser[facing=east]`,
+		`item replace block 20 -60 -8 container.0 with minecraft:armor_stand 4`,
+		// One eastward shot passes below a log. A second shot hits
+		// its log squarely, and an upward shot strikes the bottom.
+		`setblock 4 -60 12 minecraft:dispenser[facing=east]`,
+		`setblock 6 -59 12 minecraft:oak_log`,
+		`setblock -2 -60 12 minecraft:dispenser[facing=east]`,
+		`setblock 0 -60 12 minecraft:oak_log`,
+		`item replace block -2 -60 12 container.0 with minecraft:fire_charge 1`,
+		`item replace block 4 -60 12 container.0 with minecraft:fire_charge 1`,
+		`setblock 10 -60 12 minecraft:dispenser[facing=up]`,
+		`setblock 10 -58 12 minecraft:oak_log`,
+		`item replace block 10 -60 12 container.0 with minecraft:fire_charge 1`,
 	)
 
 	probesA := []struct{ name, spec string }{}
@@ -1663,7 +1663,7 @@ func TestDispenseProjectileParity(t *testing.T) {
 	probesA = append(probesA,
 		struct{ name, spec string }{
 			"armor_stand spawned",
-			"entity @e[type=minecraft:armor_stand,x=101,y=-60,z=120,distance=..2]",
+			"entity @e[type=minecraft:armor_stand,x=21,y=-60,z=-8,distance=..2]",
 		})
 	probesB := []struct{ name, spec string }{
 		{"arrow stuck stays", "entity @e[type=minecraft:arrow]"},
@@ -1675,89 +1675,91 @@ func TestDispenseProjectileParity(t *testing.T) {
 		{"lingering broke", "!entity @e[type=minecraft:lingering_potion]"},
 		{"rocket popped", "!entity @e[type=minecraft:firework_rocket]"},
 		{"fireball still flying", "entity @e[type=minecraft:small_fireball]"},
-		{"armor_stand persists", "entity @e[type=minecraft:armor_stand,x=101,y=-60,z=120,distance=..2]"},
+		{"armor_stand persists", "entity @e[type=minecraft:armor_stand,x=21,y=-60,z=-8,distance=..2]"},
 		{"lingering cloud formed", "entity @e[type=minecraft:area_effect_cloud]"},
-		{"fireball ignites the log face", "block 85 -59 140 minecraft:fire"},
-		{"under-log shot ignites below", "block 90 -59 140 minecraft:fire"},
-		{"drain arrow", "!items block 60 -60 120 container.* minecraft:arrow[count=4]"},
-		{"drain egg", "!items block 68 -60 120 container.* minecraft:egg[count=4]"},
+
+		{"drain arrow", "!items block -20 -60 -8 container.* minecraft:arrow[count=4]"},
+		{"drain egg", "!items block -12 -60 -8 container.* minecraft:egg[count=4]"},
 	}
 
-	probe := func(pw *protocol.Writer, sink *chatSink, spec string, i int) string {
-		if strings.HasPrefix(spec, "!") {
-			spec = spec[1:]
-			sendCommand(t, pw, fmt.Sprintf("execute unless %s run say ZP-ok-%d", spec, i))
-			sendCommand(t, pw, fmt.Sprintf("execute if %s run say ZP-miss-%d", spec, i))
-		} else {
-			sendCommand(t, pw, fmt.Sprintf("execute if %s run say ZP-ok-%d", spec, i))
-			sendCommand(t, pw, fmt.Sprintf("execute unless %s run say ZP-miss-%d", spec, i))
-		}
-		deadline := time.Now().Add(4 * time.Second)
-		hit := ""
-		for time.Now().Before(deadline) {
-			for _, line := range sink.take() {
-				if strings.Contains(line, fmt.Sprintf("ZP-ok-%d", i)) {
-					hit = "hit"
+	fire := []struct{ name, spec string }{
+		{"shot passes under raised log", "!block 5 -59 12 minecraft:fire"},
+		{"fireball ignites the log face", "block -1 -60 12 minecraft:fire"},
+		{"under-log shot ignites below", "block 10 -59 12 minecraft:fire"},
+	}
+	for _, host := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			c := &combatClock{t: t, peer: openChatTestPeer(t, host.addr, "P")}
+			columns := [][2]int32{{-2, -1}, {-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {0, 0}}
+			need := map[[2]int32]bool{}
+			for _, p := range columns {
+				need[p] = true
+			}
+			c.freezeAt(4, .5, -60, .5, need)
+			c.waitForEntityTicks(columns...)
+			c.command("gamerule fire_spread_radius_around_player 0", "commands.gamerule.set")
+			check := func(label, spec string) {
+				t.Helper()
+				condition := "if "
+				if strings.HasPrefix(spec, "!") {
+					condition = "unless "
+					spec = spec[1:]
 				}
-				if strings.Contains(line, fmt.Sprintf("ZP-miss-%d", i)) {
-					hit = "miss"
+				marker := "dispenser-" + label
+				for _, p := range c.capture(fmt.Sprintf("execute %s%s run tellraw @s %q", condition, spec, marker)) {
+					if compactSaveLiteralToken(p, marker) {
+						return
+					}
+				}
+				t.Errorf("age %d %s failed: %s%s", c.age, label, condition, spec)
+			}
+			for _, cmd := range setup {
+				if strings.HasPrefix(cmd, "setblock ") {
+					c.command(cmd, "commands.setblock.success")
+				} else {
+					c.capture(cmd)
 				}
 			}
-			if hit != "" {
-				break
+			power := func(x, z int) {
+				c.command(fmt.Sprintf("setblock %d -61 %d redstone_block", x, z), "commands.setblock.success")
 			}
-			time.Sleep(30 * time.Millisecond)
-		}
-		return hit
-	}
-
-	run := func(addr string) []string {
-		c, pr, pw := joinPlayQuiet(t, addr, "P")
-		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
-		sendClientInformation(t, pw)
-		sink := newChatSinkTP(pr, pw)
-		sink.setCaptureLimit(1 << 20)
-		time.Sleep(4 * time.Second)
-		sink.take()
-		var out []string
-		for _, cmd := range setup {
-			sendCommand(t, pw, cmd)
-		}
-		time.Sleep(400 * time.Millisecond)
-		for _, it := range items {
-			sendCommand(t, pw, fmt.Sprintf(`setblock %d -61 120 minecraft:redstone_block`, it.x))
-		}
-		sendCommand(t, pw, `setblock 100 -61 120 minecraft:redstone_block`)
-		sendCommand(t, pw, `setblock 84 -61 140 minecraft:redstone_block`)
-		sendCommand(t, pw, `setblock 90 -61 140 minecraft:redstone_block`)
-		// Mid-flight window: +4t dispense, ~450ms later everything is
-		// still airborne (or, for the fireball/wind charge, flying).
-		time.Sleep(500 * time.Millisecond)
-		for i, p := range probesA {
-			out = append(out, probe(pw, sink, p.spec, i))
-		}
-		// Landing outcomes need the projectiles to have come down —
-		// power 1.1 up takes ~3.7s of rise+fall; 4.5s covers it plus
-		// the rocket fuse.
-		time.Sleep(4200 * time.Millisecond)
-		for i, p := range probesB {
-			out = append(out, probe(pw, sink, p.spec, 100+i))
-		}
-		return out
-	}
-
-	vanilla := run(targets.vanilla)
-	mcgo := run(targets.mcgo)
-	all := append(append([]struct{ name, spec string }{}, probesA...), probesB...)
-	for i, p := range all {
-		t.Logf("%-44s vanilla=%s mcgo=%s", p.name, vanilla[i], mcgo[i])
-		if vanilla[i] == "hit" && mcgo[i] != "hit" {
-			t.Errorf("probe %q: vanilla hit, mc-go %s", p.name, mcgo[i])
-		}
-		if mcgo[i] == "hit" && vanilla[i] != "hit" {
-			t.Errorf("probe %q: mc-go hit, vanilla %s", p.name, vanilla[i])
-		}
+			for _, it := range items {
+				n := 4
+				if it.item == "splash_potion" || it.item == "lingering_potion" {
+					n = 1
+				}
+				check("loaded "+it.item, fmt.Sprintf("items block %d -60 -8 container.0 minecraft:%s[count=%d]", it.x, it.item, n))
+				power(it.x, -8)
+			}
+			power(20, -8)
+			power(-2, 12)
+			power(4, 12)
+			power(10, 12)
+			// All ten launches share the same edge. Inspect them before
+			// the four-step delay, then on the dispense tick itself.
+			c.advance(3)
+			for _, it := range items {
+				check("waiting "+it.item, "!entity @e[type=minecraft:"+it.ent+"]")
+			}
+			c.advance(1)
+			for _, p := range probesA {
+				check(p.name, p.spec)
+			}
+			c.advance(4)
+			for _, p := range fire {
+				check(p.name, p.spec)
+			}
+			c.advance(92)
+			for _, p := range probesB {
+				check(p.name, p.spec)
+			}
+			for _, p := range fire {
+				check(p.name, p.spec)
+			}
+			if got := c.now(); got != c.age {
+				t.Fatal("expected frozen age", c.age, "got", got)
+			}
+		})
 	}
 }
 
