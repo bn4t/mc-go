@@ -883,7 +883,7 @@ func insetPlayerFluidBox(box cellBox) cellBox {
 }
 
 func (s *Server) refreshPlayerFallWater(sess *Session, w *world.World, box cellBox, y float64) {
-	sess.inWater = touchesFluidVolume(w, box, fluidWater)
+	sess.inWater = !sess.terrain.fluidFree(w, box) && touchesFluidVolume(w, box, fluidWater)
 	if sess.inWater {
 		s.resetPlayerFallDistance(sess, y)
 	}
@@ -900,7 +900,11 @@ func (s *Server) playerFluidTravelAt(sess *Session, x, y, z float64) bool {
 	if d == nil || d.w == nil || sess.dead || sess.flying || sess.fallFlying || sess.mode() == GameModeSpectator {
 		return false
 	}
-	return playerTouchesTravelFluid(d.w, s.playerBodyBox(sess, x, y, z))
+	return sess.touchesTravelFluid(d.w, s.playerBodyBox(sess, x, y, z))
+}
+
+func (sess *Session) touchesTravelFluid(w *world.World, box cellBox) bool {
+	return !sess.terrain.fluidFree(w, box) && playerTouchesTravelFluid(w, box)
 }
 
 func playerTouchesTravelFluid(w *world.World, box cellBox) bool {

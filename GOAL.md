@@ -39408,3 +39408,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   read counts. TestBufferedMovementBoundary, TestBufferedMovementTransitions
   and TestBufferedMovementReaders check the retained vector, two empty
   boundaries, phase and route changes and 96 concurrent readers.
+
+## Slice — Parallel checks for dry player space and full footing (2026-12-27)
+
+- **Measured** — A four-CPU profile of the 256-client test spent 801 ms
+  in playerFluidTickStep during 20 s. Ordinary players also recheck fluid
+  contacts and foot support before travel. Waterlogged states, bubble
+  columns, lava and a removed floor have different consequences for
+  movement. Existing 26.2 wire comparisons cover those transitions.
+- **Implemented** — Record dry layers and a mask of full support faces
+  during the parallel terrain pass. Confirm every column revision before
+  using either result. Require exact foot height, a static full face
+  beneath the center and a regular width to prove support. Preserve the
+  complete live search for the nearest supporting block. A lower foot,
+  a wet layer or a box outside the cached bounds keeps live fluid checks.
+- **Pinned** — TestPreparedPlayerContact checks stale and waterlogged
+  ground, water, lava, seagrass, bubbles and volume edges.
+  TestPreparedContactAgainstLive covered 3,072 dry results, 587 wet
+  cases and 1,701 confirmed supports. The median paired dry and footing
+  query in three 300 ms four-CPU trials was 79 ns prepared and 563 ns
+  live, both with zero allocations. Preparation is outside that timer.

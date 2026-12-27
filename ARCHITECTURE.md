@@ -1352,6 +1352,12 @@ small collision query for each active, spawned player before ordered
 player effects. The query covers five cells per axis and keeps up to
 eight static obstacles extending above the base of the player's cell.
 It can prove a destination clear within the interior of that volume.
+The same read records full support faces at the exact foot level and
+whether every cell at or above that level is dry. A player within the
+dry bounds can skip water, lava and bubble contact scans. Full support
+under the center of an ordinary foot box can answer the boolean
+ground test. Selecting a specific surface for travel still examines all
+nearby live shapes. A missed proof always takes the live path.
 A possible overlap still uses the original old and new box comparisons.
 Scaffolding, powder snow, moving pistons, shulker boxes, crowded geometry
 and missing provider columns all keep the live path. Preparation does

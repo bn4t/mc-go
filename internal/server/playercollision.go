@@ -69,7 +69,13 @@ func (s *Server) playerHasFootSupportAt(sess *Session, x, y, z float64) bool {
 
 func (s *Server) findPlayerFootSupportAt(sess *Session, x, y, z float64, nearest bool) (world.Pos, bool) {
 	half, _ := s.playerCollisionDims(&sess.playerRecord)
-	return s.findFootSupportAt(sess.dimension(), x, y, z, half, playerPoseContext(sess), nearest)
+	d := sess.dimension()
+	if !nearest {
+		if p, ok := sess.terrain.support(d.w, x, y, z, half); ok {
+			return p, true
+		}
+	}
+	return s.findFootSupportAt(d, x, y, z, half, playerPoseContext(sess), nearest)
 }
 
 // Choose among the collision surfaces under the foot box. The block at

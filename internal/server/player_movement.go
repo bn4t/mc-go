@@ -373,7 +373,7 @@ func (s *Server) canContinueAirborneMotion(sess *Session, x, y, z float64) bool 
 	}
 	d := sess.dimension()
 	return d != nil && d.w != nil &&
-		!playerTouchesTravelFluid(d.w, s.playerBodyBox(sess, x, y, z))
+		!sess.touchesTravelFluid(d.w, s.playerBodyBox(sess, x, y, z))
 }
 
 // playerTravelEffect reads the effect for the living frame. The world clock
