@@ -112,6 +112,11 @@ func checkHardcoreDeathRespawn(t *testing.T, ctx context.Context, addr string) {
 	}
 	hardcoreRespawnCommand(t, ctx, watcher, "gamerule minecraft:immediate_respawn false", "commands.gamerule.set", "setup", collectOpeningRows)
 	checkTabListMode(t, "watcher opening", hardcoreDeathActor, openingRows, server.GameModeSurvival)
+	// A command reply can precede the next player frame. Observe that
+	// frame directly, including packets that arrive during either fence.
+	const clock = "hcReturn"
+	hardcoreRespawnCommand(t, ctx, watcher, "scoreboard objectives add "+clock+" minecraft.custom:minecraft.play_time", "commands.scoreboard.objectives.add.success", "add-clock", nil)
+	hardcoreRespawnCommand(t, ctx, watcher, "scoreboard objectives setdisplay sidebar "+clock, "commands.scoreboard.objectives.display.set", "show-clock", nil)
 	hardcoreRespawnFence(t, ctx, victim, "owner-setup", nil)
 	initialHP, initialMode := hardcoreRespawnState(t, ctx, watcher, hardcoreDeathActor, "initial", nil)
 	if initialHP <= 0 || initialMode != server.GameModeSurvival {
@@ -148,13 +153,45 @@ func checkHardcoreDeathRespawn(t *testing.T, ctx context.Context, addr string) {
 	t.Logf("typed Combat Death for owner entity %d and authoritative zero Health before one request", id)
 
 	var owner, witness hardcoreRespawnTrace
-	observeOwner := owner.observe(t, "replacement owner")
+	recordOwner := owner.observe(t, "replacement owner")
+	ticks := 0
+	var prev int32
+	observeOwner := func(packet conformance.Packet) {
+		recordOwner(packet)
+		if len(owner.respawns) == 0 {
+			return
+		}
+		switch packet.ID {
+		case server.IDPlayUpdateScore:
+			r := protocol.NewPacketReader(packet.Data)
+			who, x := r.String()
+			objective, y := r.String()
+			score, z := r.VarInt()
+			if x != nil || y != nil || z != nil {
+				t.Fatal("invalid replacement clock")
+			}
+			if who == hardcoreDeathActor && objective == clock {
+				if ticks > 0 && score != prev+1 {
+					t.Fatalf("replacement play time %d after %d", score, prev)
+				}
+				ticks++
+				prev = score
+			}
+		case server.IDPlaySetHealth:
+			if ticks != 1 {
+				t.Fatalf("replacement health after %d play-time increments, want one", ticks)
+			}
+		}
+	}
 	mixedSend(t, victim, server.IDPlayClientStatusSB, []byte{0})
 	mixedWait(t, victim, func(p conformance.Packet) bool {
 		observeOwner(p)
 		return len(owner.respawns) > 0 && owner.syncs > 0
 	})
 	mixedSend(t, victim, server.IDPlayPlayerLoadedSB, nil)
+	if ticks < 2 {
+		mixedWait(t, victim, func(p conformance.Packet) bool { observeOwner(p); return ticks >= 2 })
+	}
 	hardcoreRespawnFence(t, ctx, victim, "replacement-owner-loaded", observeOwner)
 	observeWatcher := witness.observe(t, "replacement watcher")
 	hardcoreRespawnFence(t, ctx, watcher, "replacement-watcher-after-owner", observeWatcher)

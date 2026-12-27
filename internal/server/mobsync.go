@@ -86,7 +86,9 @@ func mobSyncAttrs(e *Entity, now int64) []byte {
 
 		// Creative reach is a transient modifier. It affects packets for
 		// the owner and tracking viewers but never the native save.
-		if p := e.javaPlayer; p != nil && p.mode() == GameModeCreative {
+		// After death the new body's base values go first. The tracker
+		// restores both reach modifiers at its next regular interval.
+		if p := e.javaPlayer; p != nil && !p.respawnReachPending && p.mode() == GameModeCreative {
 			var extra attrModifier
 			switch a {
 			case "block_interaction_range":
@@ -426,6 +428,11 @@ func (s *Server) mobSyncFlush(e *Entity) {
 		// reports the head turn from the constructor angle.
 		s.poseFlush(owner)
 		e.HeadYaw = e.Yaw
+	} else if owner != nil && owner.ver.Protocol == ProtocolVersion && owner.sharedFlagsDirty &&
+		(e.AttrsDirty["block_interaction_range"] || e.AttrsDirty["entity_interaction_range"]) {
+		// A mode change can queue both Spectator visibility and Creative
+		// reach. Emit the pending metadata before the range attributes.
+		s.poseFlush(owner)
 	}
 	if e.dataSyncAttrs && s.gameTime() >= e.dataSyncTick {
 		e.dataSyncAttrs = false

@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"math"
 	"testing"
 
+	"mc-go/internal/protocol"
 	"mc-go/internal/world"
 )
 
@@ -53,6 +55,51 @@ func TestPlayerRespawnAttributeNewBody(t *testing.T) {
 	})
 }
 
+func TestSpectatorReachMetadataOrder(t *testing.T) {
+	s := simulationTestServer(t)
+	t.Cleanup(s.Stop)
+	p := entityViewer(t, s, ProtocolVersion, "NewSpectator")
+	other := entityViewer(t, s, ProtocolVersion, "Observer")
+	p.active.Store(true)
+	e, ok := s.entities.GetPtr(p.entityID.Load())
+	if !ok {
+		t.Fatal("missing player body")
+	}
+	other.setTracked(e.ID, true)
+	s.simulationAction(func() {
+		e.Living, e.javaPlayer = false, p
+		// A steady tracker has already sent the initial movement packet.
+		s.latchSyncBaseline(e)
+		e.SyncCount = 1
+		p.setMode(GameModeSpectator)
+		p.effectSharedFlags = 0x20
+		p.queueSharedFlags()
+		e.markAttrDirty("block_interaction_range")
+		e.markAttrDirty("entity_interaction_range")
+		s.mobSyncFlush(e)
+		s.poseFlush(p)
+	})
+	var flags, reach protocol.Buffer
+	flags.VarInt(e.ID)
+	flags.Raw([]byte{0, 0, 0x20, 255})
+	reach.VarInt(e.ID)
+	reach.VarInt(2)
+	writeAttrEntry(&reach, attrBlockInteractionRange, 4.5)
+	writeAttrEntry(&reach, attrEntityInteractionRange, 3)
+	for i, viewer := range []*Session{p, other} {
+		packets := entityPackets(t, viewer)
+		if len(packets) != 2 {
+			t.Fatalf("viewer %d got %d packets, want flags then reach", i, len(packets))
+		}
+		if got := packets[0]; got.id != IDPlayEntityMetadata || !bytes.Equal(got.data, flags.Bytes()) {
+			t.Fatalf("viewer %d first packet %x %x, want flags %x", i, got.id, got.data, flags.Bytes())
+		}
+		if got := packets[1]; got.id != IDPlayUpdateAttributes || !bytes.Equal(got.data, reach.Bytes()) {
+			t.Fatalf("viewer %d second packet %x %x, want reach %x", i, got.id, got.data, reach.Bytes())
+		}
+	}
+}
+
 func TestRespawnTrackerStartsFromNewBody(t *testing.T) {
 	s := simulationTestServer(t)
 	t.Cleanup(s.Stop)
@@ -87,6 +134,19 @@ func TestRespawnTrackerStartsFromNewBody(t *testing.T) {
 		if !sess.respawnHealthDirty || !sess.healthDirty.Load() || !sess.respawnReachPending {
 			t.Fatal("missing pending replacement updates")
 		}
+		// The first dirty packet goes to the owner and all tracking
+		// viewers. Setting Creative mode alone must not add either
+		// range modifier to this new body's base instances.
+		var bases protocol.Buffer
+		bases.VarInt(e.ID)
+		bases.VarInt(3)
+		writeAttrEntry(&bases, attrBlockInteractionRange, 6)
+		writeAttrEntry(&bases, attrEntityInteractionRange, 3)
+		writeAttrEntry(&bases, attrMovementSpeed, .3)
+		first := mobSyncAttrs(e, s.clock.count)
+		if !bytes.Equal(first, bases.Bytes()) {
+			t.Fatalf("replacement attributes %x, want %x", first, bases.Bytes())
+		}
 		s.playerTickOwned()
 		if e.SyncCount != 1 || e.HeadYaw != yaw || e.AttrDirty || sess.respawnHealthDirty || sess.healthDirty.Load() || !sess.respawnReachPending {
 			t.Fatal("first frame did not flush health and bare attributes before reach")
@@ -98,6 +158,16 @@ func TestRespawnTrackerStartsFromNewBody(t *testing.T) {
 		s.playerTickOwned()
 		if sess.respawnReachPending || e.lastYHeadB != angleByte(yaw) {
 			t.Fatal("reach and head did not settle at the next tracker interval")
+		}
+		e.markAttrDirty("block_interaction_range")
+		e.markAttrDirty("entity_interaction_range")
+		var regular protocol.Buffer
+		regular.VarInt(e.ID)
+		regular.VarInt(2)
+		writeAttrEntry(&regular, attrBlockInteractionRange, 6, attrBlockMod())
+		writeAttrEntry(&regular, attrEntityInteractionRange, 3, attrEntityMod())
+		if got := mobSyncAttrs(e, s.clock.count); !bytes.Equal(got, regular.Bytes()) {
+			t.Fatalf("settled attributes %x, want %x", got, regular.Bytes())
 		}
 	})
 }

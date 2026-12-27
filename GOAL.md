@@ -38897,3 +38897,26 @@ Go 1.27.3, linux/amd64, GOMAXPROCS=4. The typed feed is a host API. Protocol 776
 - **Pinned** `TestSimulationRanges`, `TestWaypointParallelFrame` and `TestWaypointWorkerBackpressure` check coverage, ordered operations per source with 65 receivers and isolation when an outbound queue fills. `TestWaypointParity`, `TestWaypointRangeParity`, `TestWaypointRangeBatchParity`, `TestWaypointMovementParity`, `TestWaypointIconParity`, `TestLivingWaypointParity`, `TestJoinWaypointParity` and `TestWaypointDimensionParity` check the wire. `BenchmarkWaypointFrame` isolates the phase at 128, 512 and 1,000 receivers.
 
 Go 1.27.3, linux/amd64. Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8. This applies to one simulation phase. Movement and other world work still require separate scaling evidence.
+
+## Slice — Creative reach and Spectator visibility on game mode changes (2026-12-27)
+
+- **Measured** — Official Java Edition 26.2 (Temurin 25.0.5+8,
+  server SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a) sends
+  unmodified reach bases at replacement frame zero, owner vitals at
+  one, then Creative block and entity range modifiers at two. The
+  Creative to Spectator transition sends the visibility flag before
+  removing both range modifiers. In hardcore the returning owner's
+  health follows the first play-time increment and precedes the next.
+  A command reply can arrive while that first frame is still pending.
+- **Implemented** — Suppress the implicit Creative modifiers only
+  while the new tracker is waiting to restore them. Publish pending
+  player flags before dirty reach attributes, preserving deferred hit
+  metadata, normal Creative pairing and explicit modifiers.
+- **Pinned** — TestRespawnTrackerStartsFromNewBody checks both
+  serialized attribute updates. TestSpectatorReachMetadataOrder
+  checks both audiences for a single flag update followed by base
+  ranges. TestHardcoreDeathRespawnParity now observes consecutive
+  player frames as well as the existing request, command replies,
+  exact packet list and authoritative state. Compare alongside
+  TestRespawnTrackerWireParity, TestChangeGameModeAudienceParity,
+  TestChangeGameModeParity and TestPlayerRespawnAttributeLifecycleParity.
