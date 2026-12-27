@@ -20,8 +20,7 @@ import (
 const bowUseTicks = 3
 
 // projectileTickTypes — the entity names arrowTickStep integrates:
-// player-fired plus dispenser-spawned projectiles. Wind charges run
-// their own step (windChargeTickStep) because they burst, not stick.
+// player-fired plus dispenser-spawned projectiles.
 var projectileTickTypes = map[string]bool{
 	"arrow": true, "spectral_arrow": true, "trident": true,
 	"splash_potion": true, "lingering_potion": true,
@@ -29,6 +28,7 @@ var projectileTickTypes = map[string]bool{
 	"small_fireball": true, "firework_rocket": true, "ender_pearl": true,
 	"wither_skull": true, "fireball": true, "dragon_fireball": true,
 	"shulker_bullet": true, "llama_spit": true,
+	"wind_charge": true, "breeze_wind_charge": true,
 }
 
 // applyHurtingInertia is AbstractHurtingProjectile.applyInertia: the
@@ -135,9 +135,9 @@ func rotateTowardsMovement(e *Entity, dx, dy, dz float64, f float32) {
 	e.Yaw += f * (ty - e.Yaw)
 }
 
-// Small fireballs and rockets must cross an entry face. A box that
-// already surrounds the origin cannot shield another target downrange.
-// Both use the age of the current flight frame and float-sized hitboxes.
+// Small fireballs, wind charges and rockets must cross an entry face.
+// A box around the origin cannot shield another target downrange.
+// Use the current flight age and float-sized hitboxes.
 func projectileEntryFraction(from, to [3]float64, ticks int32, x, y, z, width, height float64) (float64, bool) {
 	margin := float64(min(float32(.3), max(0, float32(ticks-2)/20)))
 	half := float64(float32(width)) * .5
@@ -452,8 +452,15 @@ func (s *Server) arrowTickStep() {
 		}
 	}
 	s.entities.mu.RUnlock()
+	// A charge can redirect a fireball. Only a target whose own turn
+	// is still ahead may travel with that new velocity this frame.
+	orderEntityTicks(arrows)
 	for _, e := range arrows {
 		name, _ := EntityTypeName(e.Type)
+		if name == "wind_charge" || name == "breeze_wind_charge" {
+			s.windChargeTick(e, name)
+			continue
+		}
 		// A llama can launch during the mob pass of this same tick.
 		// Its projectile pairs at the muzzle and first travels on the
 		// next tick. A command-summoned spit has no shooter.

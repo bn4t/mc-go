@@ -155,7 +155,17 @@ func waitReconfigurationPacket(t *testing.T, ctx context.Context, peer *conforma
 
 func waitReconfigurationPosition(t *testing.T, ctx context.Context, peer *conformance.PlayClient, want [3]float64, yaw, pitch float32) {
 	t.Helper()
+	waitObservedPlayPosition(t, ctx, peer, want, yaw, pitch, nil)
+}
+
+// A spawn or a removal can share the connection with the teleport.
+// Let a pairing check see that traffic across the entire position wait.
+func waitObservedPlayPosition(t *testing.T, ctx context.Context, peer *conformance.PlayClient, want [3]float64, yaw, pitch float32, observe func(conformance.Packet)) [3]float64 {
+	t.Helper()
 	p, err := peer.WaitPacket(ctx, func(p conformance.Packet) bool {
+		if observe != nil {
+			observe(p)
+		}
 		if p.ID != server.IDPlaySyncPos {
 			return false
 		}
@@ -171,8 +181,16 @@ func waitReconfigurationPosition(t *testing.T, ctx context.Context, peer *confor
 	}
 	r := protocol.NewPacketReader(p.Data)
 	_, _ = r.VarInt()
-	if _, err := r.Read(48); err != nil {
+	if _, err := r.Read(24); err != nil {
 		t.Fatal(err)
+	}
+	var motion [3]float64
+	for i := range motion {
+		v, err := r.Double()
+		if err != nil {
+			t.Fatal(err)
+		}
+		motion[i] = v
 	}
 	gotYaw, _ := r.Float()
 	gotPitch, _ := r.Float()
@@ -180,6 +198,7 @@ func waitReconfigurationPosition(t *testing.T, ctx context.Context, peer *confor
 	if err != nil || r.Remaining() != 0 || flags != 0 || gotYaw != yaw || gotPitch != pitch {
 		t.Fatalf("position sync look = (%v, %v), flags = %#x, error %v", gotYaw, gotPitch, flags, err)
 	}
+	return motion
 }
 
 // resumeReconfiguredPlay finishes the phase transition and returns the

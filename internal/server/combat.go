@@ -366,24 +366,31 @@ func knockDelta(vx, vy, vz, strength, resistance, dx, dz float64, grounded bool)
 	return vx/2 - kbx, ny, vz/2 - kbz
 }
 
-// mobHurtKnockback is LivingEntity.dealDefaultKnockback for a mob
-// victim: the 0.4 push away from the damage source's position, folded
-// by the type's knockback_resistance and composed into the entity's
-// delta, which the tracker then ships as set_entity_motion.
+// A wind charge pushes along its flight even at an off-center contact.
+// knockDelta takes the opposite direction, toward the source.
+func (s *Server) hurtSourceDirection(id int32, x, z float64) (float64, float64, bool) {
+	if player := s.sessionByEntityID(id); player != nil {
+		px, _, pz, _, _, _ := player.Pos()
+		return px - x, pz - z, true
+	}
+	e, ok := s.entities.Get(id)
+	if !ok {
+		return 0, 0, false
+	}
+	if e.Type == mustEntityType("wind_charge") || e.Type == mustEntityType("breeze_wind_charge") {
+		return -e.MotionX, -e.MotionZ, true
+	}
+	return e.X - x, e.Z - z, true
+}
+
 func (s *Server) mobHurtKnockback(e *Entity, srcCause int32) {
-	var sx, sz float64
-	if cs := s.sessionByEntityID(srcCause); cs != nil {
-		sx, _, sz, _, _, _ = cs.Pos()
-	} else {
-		se, ok := s.entities.Get(srcCause)
-		if !ok {
-			return
-		}
-		sx, sz = se.X, se.Z
+	dx, dz, ok := s.hurtSourceDirection(srcCause, e.X, e.Z)
+	if !ok {
+		return
 	}
 	res := s.mobKnockbackResistance(e)
 	vx, vy, vz := knockDelta(e.MotionX, e.MotionY, e.MotionZ, mobHurtKnockbackStrength, res,
-		sx-e.X, sz-e.Z, e.Grounded)
+		dx, dz, e.Grounded)
 	// The tracker sends the changed velocity before health, then the
 	// marked impact after health. An inline send adds a third packet.
 	if live, ok := s.entities.GetPtr(e.ID); ok {

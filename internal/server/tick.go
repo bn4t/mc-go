@@ -616,7 +616,6 @@ func (s *Server) gameTickOwned() {
 	s.vehicleTickStep()
 	s.minecartTickStep()
 	s.cureTickStep()
-	s.windChargeTickStep()
 	s.crafterTickStep()
 	s.allayTickStep()
 	s.jukeboxTickStep()

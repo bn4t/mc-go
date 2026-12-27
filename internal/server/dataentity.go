@@ -717,7 +717,7 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	// Projectile.addAdditionalSaveData: Owner is the [I;] uuid array
 	// while set, LeftOwner only once latched, HasBeenShot
 	// unconditionally — the shared projectile tail every
-	// arrowTickStep/windChargeTickStep type carries.
+	// arrowTickStep type carries.
 	if hurtingProjectileTypes[typeName] || projectileTickTypes[typeName] {
 		if e.HasProjOwner {
 			m["Owner"] = uuidInts(e.ProjOwner)

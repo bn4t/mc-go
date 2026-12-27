@@ -1091,6 +1091,12 @@ longer deflect each other. A punched fireball follows the player's aim. The defl
 checks motion and acceleration after the client receives the flight path's
 chunks. Tracking during the initial chunk stream remains unverified.
 
+A fast wind charge can hit a player, mob or large fireball between
+ticks. The burst starts at the first face it enters before a wall.
+A charge starting inside one target can still strike another farther
+along its path. A direct hit pushes along the shot as well as away
+from the burst. A spectator lets it pass through.
+
 Both kinds of wind charge account for solid and partial cover when
 pushing players and mobs. The push uses the target’s size, eye height
 and explosion knockback resistance. A wall can stop the entire push.

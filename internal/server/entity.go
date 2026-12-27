@@ -1438,6 +1438,28 @@ func (m *Manager) SetMotion(id int32, x, y, z float64) bool {
 	return true
 }
 
+// A direct charge hit has already applied hurt knockback. Let the
+// player travel pass apply drag to the combined velocity before the
+// hurt-marked tracker flush. The explosion itself sends only the burst.
+func (m *Manager) applyWindImpulse(id int32, delta [3]float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	e := m.byID[id]
+	if e == nil {
+		return
+	}
+	before := [3]float64{e.MotionX, e.MotionY, e.MotionZ}
+	for i := range delta {
+		delta[i] += before[i]
+	}
+	e.MotionX, e.MotionY, e.MotionZ = delta[0], delta[1], delta[2]
+	if owner := e.javaPlayer; owner != nil {
+		owner.supportMotionPending = supportMotionNone
+		owner.trackedBodyEntityID = id
+		owner.travelMotion = playerTravelMotion{entityID: id, after: delta}
+	}
+}
+
 // addMobMotion applies an impulse and returns the resulting velocity for tracking.
 func (m *Manager) addMobMotion(id int32, impulse [3]float64) ([3]float64, bool) {
 	m.mu.Lock()

@@ -80,6 +80,32 @@ func TestWindChargeExplodeParity(t *testing.T) {
 		watcher := compactSaveOpen(t, ctx, addr, 776, "BoomW")
 		defer watcher.Close()
 
+		// The first batch or a later column can introduce BoomV.
+		// A command receipt alone does not imply the observer is tracking.
+		paired := false
+		seePlayer := func(p conformance.Packet) {
+			r := protocol.NewPacketReader(p.Data)
+			switch p.ID {
+			case server.IDPlaySpawnEntity:
+				id, err := r.VarInt()
+				if err == nil && id == victim.EntityID {
+					paired = true
+				}
+			case server.IDPlayRemoveEntity:
+				count, err := r.VarInt()
+				for i := int32(0); err == nil && i < count; i++ {
+					var id int32
+					id, err = r.VarInt()
+					if err == nil && id == victim.EntityID {
+						paired = false
+					}
+				}
+			}
+		}
+		for _, p := range watcher.InitialPackets() {
+			seePlayer(p)
+		}
+
 		// BoomV stands in the burst in Survival. BoomW observes from
 		// four blocks away in Creative.
 		for _, setup := range []struct {
@@ -97,9 +123,29 @@ func TestWindChargeExplodeParity(t *testing.T) {
 			if err := setup.peer.Command("tp @s " + setup.teleport); err != nil {
 				t.Fatal(err)
 			}
-			waitReconfigurationPosition(t, ctx, setup.peer, setup.pos, setup.yaw, 0)
-			if err := compactSaveFence(ctx, setup.peer, "wind-position-ready", nil); err != nil {
+			var observe func(conformance.Packet)
+			if setup.peer == watcher {
+				observe = seePlayer
+			}
+			if velocity := waitObservedPlayPosition(t, ctx, setup.peer, setup.pos, setup.yaw, 0, observe); velocity != [3]float64{} {
+				t.Fatalf("wind setup velocity %v", velocity)
+			}
+			var move protocol.Buffer
+			for _, v := range setup.pos {
+				move.Double(v)
+			}
+			move.Byte(1)
+			if err := setup.peer.SendPacket(server.IDPlayMovePosSB, move.Bytes()); err != nil {
 				t.Fatal(err)
+			}
+			if err := compactSaveFence(ctx, setup.peer, "wind-position-ready", observe); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if !paired {
+			if _, err := watcher.WaitPacket(ctx, func(p conformance.Packet) bool { seePlayer(p); return paired }); err != nil {
+				t.Fatalf("observer waiting for player %d: %v", victim.EntityID, err)
 			}
 		}
 

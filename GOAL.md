@@ -1470,6 +1470,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       resistance and hurt packets across 28 mob and 25 player trials.
       Wind and breeze charges check 46 mob and 30 player pushes,
       including cover, size, resistance, range and tracker order.
+      Another 78 shots check first contacts, scaled bodies, direct
+      hits, spectator misses and the flight of deflected fireballs.
       TNT, ordinary creepers and charged creepers check both summon
       orders, damage attribution and motion in 18 covered and open hits.
       35 controlled creeper blasts pin damage order, head selection
@@ -38526,3 +38528,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBlackboxListenerReservation` starts two local endpoints, verifies exclusive ownership during setup, checks both status replies and rebinds each address after cleanup. The paired regression includes `TestSetblockContainerPayloadParity`, status and pick-block requests.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The change concerns test infrastructure only. The official process still requires a configured port. A skipped or empty comparison remains insufficient evidence.
+
+## Slice — wind charge contact and direct knockback (2026-12-27)
+
+- **Measured** With the world frozen, a shot crossing a pig at X 10.5 burst at 10.050000011920929. A standing player at the same point gave 10.199999988079071. Neither a box around the start nor an entry exactly at the endpoint stopped the charge. A glancing hit added a push along the shot. A straight downward hit varied its horizontal direction across runs. A fireball summoned first gained velocity and power while staying in place that frame.
+- **Implemented** Clip the flight at the first blocking shape and compare entry fractions against live player and entity bounds. Apply damage or redirection at the winner and burst there. Tick charges with other projectiles in creation order. Combine player contact and burst velocity before travel applies friction and drag. The observer test now follows actual player pairing across the initial batch and confirmed moves before requiring the Glowing flag.
+- **Pinned** `TestWindChargeStrikeParity` and `TestWindChargeFirstHitParity` compare 78 ownerless shots on the two servers. They check exact damage bodies, blast points, optional impulses, removal, victim health, velocity packets, surviving flight and redirected power. The vertical trial checks push magnitude and both tracker copies. Three unit tests cover first contact, fireball tick order and transfer to player travel.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Owned shots, simultaneous ties, all riding poses and the observer stream for direct player hits remain open. The original two-player check timed out waiting for Glowing on both targets before any shot. A rerun passed. The revised setup retains the Glowing and motion assertions.

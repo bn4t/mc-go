@@ -9,155 +9,121 @@ import (
 	"mc-go/internal/world"
 )
 
-// windChargeTickStep moves wind_charge entities each tick: no gravity
-// (AbstractHurtingProjectile), explode on block or player contact.
-func (s *Server) windChargeTickStep() {
-	wc := mustEntityType("wind_charge")
-	bwc := mustEntityType("breeze_wind_charge")
-	s.entities.mu.RLock()
-	var charges []*Entity
-	for _, e := range s.entities.byID {
-		if (e.Type == wc || e.Type == bwc) && !e.Dying {
-			charges = append(charges, e)
-		}
+// A wind charge accelerates without gravity until its first contact.
+func (s *Server) windChargeTick(e *Entity, name string) {
+	// Entity.tick's tickCount++ — feeds computeMargin's pick
+	// ramp on the swept entity scan below.
+	e.TicksLived++
+	// applyInertia runs ahead of the move-vector raytrace on
+	// vanilla's tick — the charge gains accelerationPower along
+	// its own direction every tick (inertia 1.0, forever).
+	s.applyHurtingInertia(e, name)
+	// AbstractHurtingProjectile.tick's ownerless discard: an
+	// unowned charge drops the tick its position leaves every
+	// player-ticketed chunk.
+	ownerless := !e.HasProjOwner || s.sessionByUUID(e.ProjOwner) == nil
+	if ownerless && !s.chunkTicketed(e.Dim, e.X, e.Z) {
+		s.entities.Remove(e.ID)
+		s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
+		return
 	}
-	s.entities.mu.RUnlock()
-	for _, e := range charges {
-		name, _ := EntityTypeName(e.Type)
-		// Entity.tick's tickCount++ — feeds computeMargin's pick
-		// ramp on the swept entity scan below.
-		e.TicksLived++
-		// applyInertia runs ahead of the move-vector raytrace on
-		// vanilla's tick — the charge gains accelerationPower along
-		// its own direction every tick (inertia 1.0, forever).
-		s.applyHurtingInertia(e, name)
-		// AbstractHurtingProjectile.tick's ownerless discard: an
-		// unowned charge drops the tick its position leaves every
-		// player-ticketed chunk.
-		ownerless := !e.HasProjOwner || s.sessionByUUID(e.ProjOwner) == nil
-		if ownerless && !s.chunkTicketed(e.Dim, e.X, e.Z) {
-			s.entities.Remove(e.ID)
-			s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
-			continue
-		}
-		nx, ny, nz := e.X+e.MotionX, e.Y+e.MotionY, e.Z+e.MotionZ
-		// AbstractHurtingProjectile.tick eases the facing 0.2 of the
-		// way toward the post-inertia heading between the delta-add
-		// and setPos — the charge's delta is post-applyInertia here
-		// like vanilla's getDeltaMovement() read.
-		rotateTowardsMovement(e, e.MotionX, e.MotionY, e.MotionZ, 0.2)
-		// Projectile.tick's head on the post-move position: hasBeenShot
-		// latches on the first tick, leftOwner once the expanded box
-		// clears the owner's.
-		e.HasBeenShot = true
-		if !e.LeftOwner {
-			e.LeftOwner = s.projOutsideOwnerRange(e, nx, ny, nz)
-		}
-		if d := s.dimensionByName(e.Dim); d != nil {
-			from, to := [3]float64{e.X, e.Y, e.Z}, [3]float64{nx, ny, nz}
-			hit := clipLevel(d, from, to, measuredCollisionShapeAt, clipFluidNone)
-			if !hit.miss {
-				// Only mobs reachable before the block can take a direct hit.
-				if mob, fraction := s.windChargeHitsMob(e, e.X, e.Y, e.Z, hit.loc[0], hit.loc[1], hit.loc[2]); mob != nil && fraction < 1 {
-					s.windChargeHitMob(e, mob, e.X+(hit.loc[0]-e.X)*fraction, e.Y+(hit.loc[1]-e.Y)*fraction, e.Z+(hit.loc[2]-e.Z)*fraction)
-				} else {
-					dx, dy, dz := hit.face.step()
-					s.windBurst(e, hit.loc[0]+float64(dx)*0.25, hit.loc[1]+float64(dy)*0.25, hit.loc[2]+float64(dz)*0.25)
-				}
-				continue
-			}
-		}
-		// Projectile.onHit's redirectable arm ahead of the entity
-		// hits. The two charge types cannot hit one another. A
-		// fireball is redirected along the shooter's
-		// aim (AIM_DEFLECT, flag=true → accelerationPower 0.1, owner
-		// := the shooter's) — then the charge's own onHitEntity
-		// hurt-fails on it and the charge flies on un-burst.
-		re, rt0 := s.entitySweepHit(e, e.X, e.Y, e.Z, func(t *Entity, tn string) bool {
-			return t.ID != e.arrowShooter && t.Type != wc && t.Type != bwc && entityTypeInTag(tn, "redirectable_projectile")
-		})
-		_, lt0 := s.entitySweepHit(e, e.X, e.Y, e.Z, func(t *Entity, _ string) bool {
-			return t.Living && !t.Dying && t.ID != e.ID && t.ID != e.arrowShooter
-		})
-		if re != nil && rt0 <= lt0 {
-			s.deflectRedirectable(e, re)
-			continue
-		}
-		if hitSess := s.windChargeHitPlayer(e, nx, ny, nz); hitSess != nil {
-			// Player victims take the same hurt 1.0 — the cause is
-			// the owner when the charge has one, else nothing.
-			msg := translatable("death.attack.generic", literal(hitSess.getName()))
-			if e.arrowShooter != 0 {
-				if owner := s.sessionByEntityID(e.arrowShooter); owner != nil {
-					msg = translatable("death.attack.mob", literal(hitSess.getName()), literal(owner.getName()))
-				}
-			}
-			s.damageWith(hitSess, 1.0, msg, damageSource{
-				typeName: "wind_charge", cause: e.arrowShooter, direct: e.ID,
-			})
-			s.windBurst(e, nx, ny, nz)
-			continue
-		}
-		if hit, _ := s.windChargeHitsMob(e, e.X, e.Y, e.Z, nx, ny, nz); hit != nil {
-			s.windChargeHitMob(e, hit, nx, ny, nz)
-			continue
-		}
-		s.entities.Update(e.ID, nx, ny, nz, e.Yaw, e.Pitch, false)
-		// Wind charges ride sendChanges like the other hurting
-		// projectiles — the bundled drift emit ships
-		// set_entity_motion + projectile_power together.
-		s.mobSyncFlush(e)
+	nx, ny, nz := e.X+e.MotionX, e.Y+e.MotionY, e.Z+e.MotionZ
+	// AbstractHurtingProjectile.tick eases the facing 0.2 of the
+	// way toward the post-inertia heading between the delta-add
+	// and setPos — the charge's delta is post-applyInertia here
+	// like vanilla's getDeltaMovement() read.
+	rotateTowardsMovement(e, e.MotionX, e.MotionY, e.MotionZ, 0.2)
+	// Projectile.tick's head on the post-move position: hasBeenShot
+	// latches on the first tick, leftOwner once the expanded box
+	// clears the owner's.
+	e.HasBeenShot = true
+	if !e.LeftOwner {
+		e.LeftOwner = s.projOutsideOwnerRange(e, nx, ny, nz)
 	}
+	if s.windChargeImpact(e, [3]float64{nx, ny, nz}) {
+		return
+	}
+	s.entities.Update(e.ID, nx, ny, nz, e.Yaw, e.Pitch, false)
+	// Wind charges ride sendChanges like the other hurting
+	// projectiles — the bundled drift emit ships
+	// set_entity_motion + projectile_power together.
+	s.mobSyncFlush(e)
 }
 
-// windChargeHitPlayer reports the player whose body the charge's next
-// position intersects (vanilla's entity-target ray hits the 0.6 x 1.8
-// box), or nil.
-func (s *Server) windChargeHitPlayer(e *Entity, x, y, z float64) *Session {
-	var hit *Session
+// Test only the segment up to the first blocking shape. Contact is
+// the first face entered strictly before the segment ends. Starting
+// inside one target still permits a hit on a later one.
+func (s *Server) windChargeImpact(e *Entity, to [3]float64) bool {
+	d := s.dimensionByName(e.Dim)
+	if d == nil {
+		return false
+	}
+	from := [3]float64{e.X, e.Y, e.Z}
+	wall := clipLevel(d, from, to, measuredCollisionShapeAt, clipFluidNone)
+	if !wall.miss {
+		to = wall.loc
+	}
+	best := 1.0
+	var player *Session
+	var target *Entity
 	s.sessions.Range(func(_, v any) bool {
-		sess, ok := v.(*Session)
-		if !ok || sess.state.Load() != StatePlay || sess.dimName() != e.Dim {
+		sess := v.(*Session)
+		if sess.state.Load() != StatePlay || sess.dead || sess.dimName() != e.Dim || sess.mode() == GameModeSpectator || !e.LeftOwner && sess.entityID.Load() == e.arrowShooter {
 			return true
 		}
-		px, py, pz, _, _, _ := sess.Pos()
-		if math.Abs(x-px) < 0.9 && math.Abs(z-pz) < 0.9 && y > py-0.1 && y < py+1.9 {
-			hit = sess
-			return false
+		x, y, z, _, _, _ := sess.Pos()
+		half, height := s.playerCollisionDims(&sess.playerRecord)
+		if fraction, ok := projectileEntryFraction(from, to, e.TicksLived, x, y, z, half*2, height); ok && fraction < best {
+			best, player = fraction, sess
 		}
 		return true
 	})
-	return hit
-}
-
-// windChargeHitsMob returns the nearest living mob's entry fraction along
-// the travel segment, which may end early at a block face.
-func (s *Server) windChargeHitsMob(e *Entity, ox, oy, oz, nx, ny, nz float64) (*Entity, float64) {
+	fireball := mustEntityType("fireball")
 	s.entities.mu.RLock()
-	var mobs []*Entity
-	for _, m := range s.entities.byID {
-		if m.Living && !m.Dying && m.Dim == e.Dim && m.ID != e.ID && m.ID != e.arrowShooter {
-			mobs = append(mobs, m)
+	for _, other := range s.entities.byID {
+		if other.Dim != e.Dim || other.Type == EntityTypePlayer || other.Dying || other.Dormant || other.ID == e.ID || !e.LeftOwner && other.ID == e.arrowShooter {
+			continue
+		}
+		// A large fireball can redirect. The two wind charge types fly
+		// through one another.
+		if !other.Living && other.Type != fireball {
+			continue
+		}
+		size := entityBBDims(other)
+		if fraction, ok := projectileEntryFraction(from, to, e.TicksLived, other.X, other.Y, other.Z, size[0], size[1]); ok && fraction < best {
+			best, player, target = fraction, nil, other
 		}
 	}
 	s.entities.mu.RUnlock()
-	var best *Entity
-	bestT := math.MaxFloat64
-	for _, m := range mobs {
-		bounds := entityBBDims(m)
-		width, height := float64(float32(bounds[0])), float64(float32(bounds[1]))
-		if fraction, ok := segmentHitsBoxT(ox, oy, oz, nx, ny, nz, m.X, m.Y, m.Z, width, height, projectilePickMargin(e.TicksLived)); ok && fraction < bestT {
-			best, bestT = m, fraction
+	if player == nil && target == nil {
+		if wall.miss {
+			return false
 		}
+		dx, dy, dz := wall.face.step()
+		s.windBurst(e, wall.loc[0]+float64(dx)*.25, wall.loc[1]+float64(dy)*.25, wall.loc[2]+float64(dz)*.25)
+		return true
 	}
-	return best, bestT
-}
-
-func (s *Server) windChargeHitMob(charge, mob *Entity, x, y, z float64) {
-	s.damageMob(mob, 1.0, "wind_charge", nil, &damageInfo{
-		typeName: "wind_charge", cause: charge.arrowShooter, direct: charge.ID,
-	})
-	s.windBurst(charge, x, y, z)
+	at := from
+	for axis := range at {
+		at[axis] += (to[axis] - from[axis]) * best
+	}
+	if player != nil {
+		msg := translatable("death.attack.generic", literal(player.getName()))
+		if e.arrowShooter != 0 {
+			if owner := s.sessionByEntityID(e.arrowShooter); owner != nil {
+				msg = translatable("death.attack.mob", literal(player.getName()), literal(owner.getName()))
+			}
+		}
+		s.damageWith(player, 1.0, msg, damageSource{
+			typeName: "wind_charge", cause: e.arrowShooter, direct: e.ID,
+		})
+	} else if target.Type == fireball {
+		s.deflectRedirectable(e, target)
+	} else {
+		s.damageMob(target, 1, "wind_charge", nil, &damageInfo{typeName: "wind_charge", cause: e.arrowShooter, direct: e.ID})
+	}
+	s.windBurst(e, at[0], at[1], at[2])
+	return true
 }
 
 // explodeProfile bundles the per-charge-type explode constants: blast
@@ -196,7 +162,7 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 	s.entities.mu.RLock()
 	var mobs []*Entity
 	for _, e := range s.entities.byID {
-		if e.Living && !e.Dying && !e.Dormant && e.Type != EntityTypePlayer && e.Dim == src.Dim && e.ID != src.ID {
+		if (e.Living || e.Type == mustEntityType("fireball")) && !e.Dying && !e.Dormant && e.Type != EntityTypePlayer && e.Dim == src.Dim && e.ID != src.ID {
 			if math.Abs(e.X-x) <= blast.reach && math.Abs(e.Y-y) <= blast.reach && math.Abs(e.Z-z) <= blast.reach {
 				mobs = append(mobs, e)
 			}
@@ -229,7 +195,7 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 		if !ok {
 			return true
 		}
-		s.entities.SetMotion(eid, kb[0], kb[1], kb[2])
+		s.entities.applyWindImpulse(eid, kb)
 		// The advancement witness and fall-damage context have separate
 		// lifetimes, even when they start at the same position.
 		impact := &[3]float64{px, py, pz}

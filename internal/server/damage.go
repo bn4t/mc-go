@@ -463,33 +463,24 @@ func (s *Server) sendHurtAnimation(sess *Session, src damageSource) {
 	_ = sess.write(sess.ids().PlayHurtAnimation, b.Bytes())
 }
 
-// playerHurtKnockback applies LivingEntity.dealDefaultKnockback to a
-// player victim: 0.4 of push directly away from the damage source's
-// position. Compose the impulse into the record so the next tracker
-// pass sends that delta to observers and through the hurt-marked tail
-// to the victim.
+// Apply the push before the next tracker pass sends the delta to
+// observers and through the hurt-marked tail to the victim.
 func (s *Server) playerHurtKnockback(sess *Session, srcCause int32) {
-	var sx, sz float64
-	if cs := s.sessionByEntityID(srcCause); cs != nil {
-		sx, _, sz, _, _, _ = cs.Pos()
-	} else {
-		e, ok := s.entities.Get(srcCause)
-		if !ok {
-			return
-		}
-		sx, sz = e.X, e.Z
+	px, _, pz, _, _, grounded := sess.Pos()
+	dx, dz, ok := s.hurtSourceDirection(srcCause, px, pz)
+	if !ok {
+		return
 	}
 	eid := sess.entityID.Load()
 	e, ok := s.entities.GetPtr(eid)
-	px, _, pz, _, _, grounded := sess.Pos()
 	resistance := sess.armorKBResist()
 	if !ok || sess.riding.Load() != 0 {
 		// Passenger updates can use the head-only tracking pass.
-		vx, vy, vz := knockDelta(0, 0, 0, 0.4, resistance, sx-px, sz-pz, grounded)
+		vx, vy, vz := knockDelta(0, 0, 0, 0.4, resistance, dx, dz, grounded)
 		s.broadcastEntityMotion(sess.dimName(), eid, vx, vy, vz)
 		return
 	}
-	vx, vy, vz := knockDelta(e.MotionX, e.MotionY, e.MotionZ, 0.4, resistance, sx-px, sz-pz, grounded)
+	vx, vy, vz := knockDelta(e.MotionX, e.MotionY, e.MotionZ, 0.4, resistance, dx, dz, grounded)
 	if vx != e.MotionX || vy != e.MotionY || vz != e.MotionZ {
 		s.entities.SetMotion(e.ID, vx, vy, vz)
 		e.NeedsSync = true
