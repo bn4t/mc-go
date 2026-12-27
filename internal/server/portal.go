@@ -286,7 +286,7 @@ func (s *Server) travelNetherPortal(sess *Session, feet world.Pos) {
 		return // portals bridge overworld and nether only
 	}
 	x, y, z, yaw, pitch, _ := sess.Pos()
-	ax, ay, az, turn, ok := s.portalExit(cur, dst, feet, x, y, z, sess.sneaking)
+	ax, ay, az, turn, ok := s.portalExit(cur, dst, feet, x, y, z, sess)
 	if !ok {
 		return
 	}

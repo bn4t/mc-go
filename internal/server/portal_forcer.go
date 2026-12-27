@@ -19,14 +19,13 @@ import (
 //     block distance, then lowest y; its frame is the largest rectangle
 //     of identical portal states around it (21 x 21 limits);
 //   - otherwise a portal is built (createPortal below);
-//   - the traveller keeps its relative place in the entry portal
-//     (across, up, and depth) and turns 90 degrees when the two
-//     portals' axes differ.
+//   - players keep their relative place across and up the opening,
+//     start on the exit plane and turn 90 degrees when the axes differ.
 
 // portalRect is BlockUtil.FoundRectangle: the low corner and the
 // sizes along the portal's axis and up.
 type portalRect struct {
-	min          world.Pos
+	min           world.Pos
 	width, height int
 }
 
@@ -342,15 +341,27 @@ func (s *Server) createPortal(d *dimension, exit world.Pos, axisX bool) (portalR
 	return portalRect{min: best, width: 2, height: 3}, true
 }
 
-// portalRelative is PortalShape.getRelativePosition: across the portal
-// (0..1 of the room the body leaves), up (0..1), and depth from the
-// portal plane's centre.
-func portalRelative(r portalRect, axisX bool, x, y, z, w, h float64) (float64, float64, float64) {
-	along, across := x, z
-	minAlong, minAcross := float64(r.min.X), float64(r.min.Z)
+// Player travel uses the dimensions of the current synchronized pose
+// and effective scale. The last collision frame can precede an edit.
+func (s *Server) playerPortalSize(q *Session) (w, h float64) {
+	m := s.entities
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	e := m.byID[q.entityID.Load()]
+	var pose int32
+	if e != nil {
+		pose = e.Pose
+	}
+	half, h := playerPoseDimsAtScale(pose, effectiveScaleOf(e))
+	return half * 2, h
+}
+
+// Only the fractions across and up the opening survive player travel.
+// An off-center approach along the normal does not offset the exit.
+func portalRelative(r portalRect, axisX bool, x, y, z, w, h float64) (float64, float64) {
+	along, minAlong := x, float64(r.min.X)
 	if !axisX {
-		along, across = z, x
-		minAlong, minAcross = float64(r.min.Z), float64(r.min.X)
+		along, minAlong = z, float64(r.min.Z)
 	}
 	rx := 0.5
 	if room := float64(r.width) - w; room > 0 {
@@ -360,7 +371,7 @@ func portalRelative(r portalRect, axisX bool, x, y, z, w, h float64) (float64, f
 	if room := float64(r.height) - h; room > 0 {
 		ry = clamp01((y - float64(r.min.Y)) / room)
 	}
-	return rx, ry, across - (minAcross + 0.5)
+	return rx, ry
 }
 
 func clamp01(v float64) float64 { return math.Max(0, math.Min(1, v)) }
@@ -368,7 +379,7 @@ func clamp01(v float64) float64 { return math.Max(0, math.Min(1, v)) }
 // portalExit resolves a portal trip from cur (standing in the portal
 // block at feet, body at x,y,z) into dst: the arrival position and the
 // yaw turn (0 or 90).
-func (s *Server) portalExit(cur, dst *dimension, feet world.Pos, x, y, z float64, sneaking bool) (float64, float64, float64, float32, bool) {
+func (s *Server) portalExit(cur, dst *dimension, feet world.Pos, x, y, z float64, sess *Session) (float64, float64, float64, float32, bool) {
 	scale := cur.coordScale / dst.coordScale
 	const border = 29999984
 	clampB := func(v float64) int {
@@ -391,15 +402,11 @@ func (s *Server) portalExit(cur, dst *dimension, feet world.Pos, x, y, z float64
 		}
 		rect = r
 	}
-	// The player's standing (or crouching) box.
-	w, h := 0.6, 1.8
-	if sneaking {
-		h = 1.5
-	}
-	srcAxisX, rx, ry, rz := true, 0.5, 0.0, 0.0
+	w, h := s.playerPortalSize(sess)
+	srcAxisX, rx, ry := true, 0.5, 0.0
 	if entryIsPortal {
 		srcAxisX = entryAxisX
-		rx, ry, rz = portalRelative(largestPortalRect(cur.w, feet, srcAxisX), srcAxisX, x, y, z, w, h)
+		rx, ry = portalRelative(largestPortalRect(cur.w, feet, srcAxisX), srcAxisX, x, y, z, w, h)
 	}
 	dstAxisX, ok := portalAxisX(dst.w.GetBlock(rect.min))
 	if !ok {
@@ -407,7 +414,7 @@ func (s *Server) portalExit(cur, dst *dimension, feet world.Pos, x, y, z float64
 	}
 	along := w/2 + (float64(rect.width)-w)*rx
 	up := (float64(rect.height) - h) * ry
-	depth := 0.5 + rz
+	const depth = 0.5
 	ax, az := float64(rect.min.X)+depth, float64(rect.min.Z)+along
 	if dstAxisX {
 		ax, az = float64(rect.min.X)+along, float64(rect.min.Z)+depth

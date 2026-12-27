@@ -2554,6 +2554,13 @@ and forced flag independently of the player's current position. Native saves
 and the live player save view share its NBT encoding, and compact JSON carries
 the same values. Unset records are omitted from both formats.
 
+Player travel through a Nether portal keeps the fractions across and up
+the opening after accounting for the current synchronized pose and
+effective scale. It centers the feet on the exit plane and turns the
+view by 90 degrees if the axes change. The fixed-frame comparison checks
+unobstructed exits. It does not settle where newly generated portals
+are built or how to displace the body around obstructions.
+
 The native `entered_nether_pos` field stores three doubles. Portal and command
 transfers from the Overworld to the Nether record the precise departure
 position. A Nether-to-Overworld transfer uses the saved horizontal distance for

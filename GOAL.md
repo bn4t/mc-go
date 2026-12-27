@@ -650,7 +650,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       fields, release routes and item and region handoffs need coverage.
 - [~] Dimensions: overworld/nether/end worlds, nether portal travel
   with 8x coordinate scaling and auto-built return portals, contact at
-  scaled body edges and along single movements, Respawn
+  scaled body edges and along single movements, exact relative arrival
+  in clear fixed frames at four player scales and both portal axes, Respawn
   field parity (dimension type, sea level, obfuscated seed, flat flag,
   cooldown, data-kept), per-dimension chunk/light encoding and entity
   scoping
@@ -39994,3 +39995,26 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   3500 MiB, based on 7c104da2 with this patch. Enabling parallelism adds
   one allocation and 48 bytes per publication. Socket delivery and
   overall gameplay capacity need separate tests.
+
+## Slice — Player size and center plane on Nether portal exit (2026-12-27)
+
+- **Measured** — Observed protocol 776 packets and checked dimension
+  widths and living travel with JDK 25.0.5 javap on server 26.2
+  (SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a).
+  With a 6×7 entrance and clear perpendicular 4×5 exit, the official
+  server placed the player on the exit plane at four different
+  heights for scales 1, 0.5, 2 and 1.25. For example, scale 2 arrived
+  at (4.5, 90.61764708357286, 4.1250000062088175). On 7c104da2
+  all four arrived at (4.625, 90.92307692307692, 4.055555555555555).
+  The entry normal offset survived and the scale had no effect.
+- **Implemented** — Read the synchronized pose and effective scale
+  together. Use the float player dimensions before computing the two
+  fractions of available space. Center on the destination plane even
+  when the entry was offset. Keep the existing axis turn.
+- **Pinned** — TestPortalRelativeScaleParity checks seven trips on
+  each server. Assert the exact entry, Respawn, all three destination
+  doubles, rotation, velocity, flags and completed arrival batch.
+  TestPlayerPortalSize checks cached versus current scale, modifiers,
+  pose and clamping. TestPortalRelativeEdges covers both directions
+  and exhausted room. Obstructed exits, irregular frames and the
+  generated-site difference in the long trip remain open.
