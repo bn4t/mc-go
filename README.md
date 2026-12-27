@@ -1130,6 +1130,11 @@ strikes a solid face, it stops just short of the face and records the
 block state. Removing its support releases it. Starting inside a solid
 shape stops the shaft in place without the usual seven-tick shake.
 
+A fast arrow or trident can cross powder snow between ticks. The
+server counts contact along the flight path, including diagonal
+crossings. A shaft lodged next to snow keeps collecting frozen ticks
+while its body touches the snow, up to 140.
+
 Both kinds of wind charge account for solid and partial cover when
 pushing players and mobs. The push uses the target’s size, eye height
 and explosion knockback resistance. A wall can stop the entire push.

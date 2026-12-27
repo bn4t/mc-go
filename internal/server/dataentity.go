@@ -1577,12 +1577,14 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if e.Living {
 		e.wpIcon = readWaypointIcon(save["locator_bar_icon"])
 	}
-	if e.Living {
+	if e.Living || shaftType(e.Type) {
 		frozen, _ := numericNBTElement[int32](save["TicksFrozen"])
 		if frozen != e.TicksFrozen {
 			e.TicksFrozen = frozen
 			e.MetaDirty = true
 		}
+	}
+	if e.Living {
 		e.FireTicks = int32(itemSavedShort(save["Fire"], 0))
 		e.HurtTime = itemSavedShort(save["HurtTime"], 0)
 		e.deathTicks = int32(itemSavedShort(save["DeathTime"], 0))

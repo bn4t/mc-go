@@ -8,13 +8,14 @@ func shaftType(id int32) bool {
 }
 
 type shaftMetadata struct {
+	frozen int32
 	crit   bool
 	pierce byte
 	ground bool
 }
 
 func (e *Entity) shaftFields() shaftMetadata {
-	return shaftMetadata{e.arrowCrit, byte(e.arrowPierce), e.arrowStuck || e.tridentStuck}
+	return shaftMetadata{frozen: e.TicksFrozen, crit: e.arrowCrit, pierce: byte(e.arrowPierce), ground: e.arrowStuck || e.tridentStuck}
 }
 
 // Pairing shows the non-default fields without consuming the first
@@ -27,6 +28,11 @@ func (e *Entity) shaftMetadata(dirty bool) []byte {
 		previous, e.arrowSent = e.arrowSent, current
 	}
 	var b protocol.Buffer
+	if current.frozen != previous.frozen {
+		b.Byte(7)
+		b.Byte(1)
+		b.VarInt(current.frozen)
+	}
 	if current.crit != previous.crit {
 		b.Byte(8)
 		b.Byte(0)

@@ -22,6 +22,7 @@ var entityDims = map[string][2]float64{
 	"item":             {0.25, 0.25},
 	"experience_orb":   {0.5, 0.5},
 	"arrow":            {0.5, 0.5},
+	"spectral_arrow":   {0.5, 0.5},
 	"trident":          {0.5, 0.5},
 	"armor_stand":      {0.5, 1.975},
 	"bat":              {0.5, 0.9},
@@ -130,7 +131,7 @@ func (s *Server) entityInsideStep() {
 		name, _ := EntityTypeName(e.Type)
 		// Entity.baseTick clears isInPowderSnow before the inside
 		// pass re-sets it for this tick's powder-snow overlap.
-		if name != "player" {
+		if name != "player" && !shaftType(e.Type) {
 			e.IsInPowderSnow = false
 		}
 		w, h := entityBox(name)
@@ -170,7 +171,10 @@ func (s *Server) entityInsideStep() {
 						}
 						s.tripwireInside(d, pos, b)
 					case "powder_snow":
-						s.powderSnowInside(e, d, pos, name)
+						// Shafts checked their whole flight in the projectile pass.
+						if !shaftType(e.Type) {
+							s.powderSnowInside(e, d, pos, name)
+						}
 					case "cactus":
 						if name == "item" {
 							s.damageItemEntity(e, 1, "cactus", 0)

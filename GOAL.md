@@ -1494,6 +1494,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       corners and walls, and 24 shots as the border grows and shrinks.
       Arrow, spectral arrow and trident checks cover 51 border flights,
       63 shape trials and the impact and release metadata.
+      Powder snow checks cover 95 shaft flights, including grazing
+      contacts, long diagonals, embedded shafts and the freeze limit.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38596,3 +38598,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestArrowBorderBounceParity` checks 51 flights across three shaft types including corners, re-entry, exact edges and four competing walls. `TestArrowShapeContactParity` checks 63 trials including slabs, fences, bars, gates, walls, cauldrons, chests, trapdoors, air gaps, initial overlaps and release. `TestArrowImpactFieldsParity` checks pairing, the initial tracked values and the combined update. `TestShaftContactGeometry` and `TestShaftSupportChange` exercise negative coordinates and a slab changing half.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These controlled flights do not establish every entity deflection, moving obstacle or saved-world restore. Powder snow also changes frozen ticks and sends a velocity update during unobstructed travel. That behavior needs a separate swept-contact check.
+
+## Slice — shaft travel through powder snow (2026-12-27)
+
+- **Measured** A shaft moving four blocks in a tick gained one frozen tick on crossing a single snow cell. At Z 9.24999 the shaft touched powder at Z 8, while at 9.24999001 it missed. Adjacent cells entered in a single step counted once. Reversing a diagonal through a three-by-three layer changed the first count from three to five. A shaft lodged next to snow gained another frozen tick on each supported frame. Freezing and embedding together produced metadata bytes `0701010a0801ff`.
+- **Implemented** Check the inset half-block cube from the start of travel through each newly entered layer. Share the grid traversal with block traces and use the measured choice of corner and endpoint limit. Preserve the frozen count in dry flight, cap it at 140 on contact, and emit the changed count with the shaft fields. Read initial and edited frozen values.
+- **Pinned** `TestArrowPowderSnowParity` checks 53 straight flights for arrows, spectral arrows and tridents. `TestArrowPowderPathParity` checks 42 paths including diagonals, vertical flight, initial frozen values, a wall, and the first dry tick. Both assert motion, position, saved fields and ordered packet bytes. `TestShaftContactLayers` and `TestShaftPowderEndpoints` check direction changes and 44 separate destination and preceding-cell observations. A temporary comparison checked the Go traversal against the official block visitor over 498 short paths. A separate 60-shot sample matched the long-flight endpoint rule.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Coverage is limited to static powder snow and controlled shafts. Burning shafts, simultaneous entity impacts, moving blocks and other projectile families need separate comparisons.

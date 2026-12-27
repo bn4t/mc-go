@@ -518,6 +518,9 @@ func (s *Server) arrowTickStep() {
 		sticks := name == "arrow" || name == "spectral_arrow" || isTrident
 		tracked := e.projectileTracked
 		e.projectileTracked = false
+		if sticks {
+			e.IsInPowderSnow = false
+		}
 		if sticks && !e.arrowStuck && !e.tridentStuck {
 			// The embed check runs at the head of AbstractArrow.tick:
 			// a non-air block whose collision shape contains the
@@ -564,6 +567,7 @@ func (s *Server) arrowTickStep() {
 					continue
 				}
 			}
+			s.shaftPowderAlong(e, name, [3]float64{e.X, e.Y, e.Z})
 			// tickDespawn: life counts each stuck tick and
 			// discards at 1200 (60s on the wall).
 			e.arrowLife++
@@ -869,6 +873,9 @@ func (s *Server) arrowTickStep() {
 			s.entities.Remove(e.ID)
 			s.broadcastEntityRemove([]int32{e.ID})
 			continue
+		}
+		if sticks {
+			s.shaftPowderAlong(e, name, [3]float64{ox, oy, oz})
 		}
 		if bounce {
 			// The turn takes place at the end of this frame's travel.

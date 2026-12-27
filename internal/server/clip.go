@@ -259,6 +259,12 @@ func walkBlockSegment(from, to [3]float64, visit func(world.Pos, float64) bool) 
 		e[i] = lerp(-1.0e-7, to[i], from[i])
 		o[i] = lerp(-1.0e-7, from[i], to[i])
 	}
+	return walkGridSegment(o, e, visit)
+}
+
+// walkGridSegment traverses an exact segment without extending either
+// endpoint. Contact sweeps supply their own inset on the moving body.
+func walkGridSegment(o, e [3]float64, visit func(world.Pos, float64) bool) bool {
 	c := [3]int{int(math.Floor(o[0])), int(math.Floor(o[1])), int(math.Floor(o[2]))}
 	if visit(world.Pos{X: c[0], Y: c[1], Z: c[2]}, 0) {
 		return true

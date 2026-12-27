@@ -765,6 +765,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			if lv, ok := tag.vals["life"]; ok {
 				e.arrowLife = int32(snbtNum(lv))
 			}
+			e.TicksFrozen, _ = numericNBTElement[int32](tag.fieldValue("TicksFrozen"))
 			if sv, ok := tag.vals["shake"]; ok {
 				e.arrowShake = int32(snbtNum(sv))
 			}
