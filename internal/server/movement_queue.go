@@ -7,10 +7,11 @@ import (
 	"mc-go/internal/protocol"
 )
 
-// A Java reader submits one packet and waits for its commit before
-// reading the next one. The first reader takes simulation ownership for
-// a bounded prefix of the waiting readers. No dedicated goroutine, delay
-// to fill a batch, or extra input backlog per connection.
+// A Java reader waits for the commit of a movement and, if already
+// buffered, its trailing empty tick boundary. The first reader takes
+// simulation ownership for a bounded prefix of the waiting readers.
+// No dedicated goroutine, delay to fill a batch, or extra input backlog
+// per connection.
 type movementQueue struct {
 	mu         sync.Mutex
 	head, tail *movementRequest
@@ -66,7 +67,7 @@ func (q *movementQueue) process(s *Server) {
 	}
 	q.mu.Unlock()
 
-	used := 0
+	used, packets := 0, 0
 	defer func() {
 		s.simulation.mu.Unlock()
 		q.finish(group[:used])
@@ -83,13 +84,42 @@ func (q *movementQueue) process(s *Server) {
 		})
 		if planned != nil {
 			planned.group.current = nil
+			if planned.recheck {
+				planned = nil
+			}
+		}
+		packets++
+		if packets < movementGroupSize && r.packet.ID != IDPlayClientTickEndSB &&
+			time.Since(start) < movementGroupTime && s.finishBufferedMovement(r.session) {
+			packets++
 		}
 		// Yield between complete actions. A slow hook can still exceed the
 		// budget by itself, just as it can on the direct path.
-		if used < n && time.Since(start) >= movementGroupTime {
+		if used < n && (packets >= movementGroupSize || time.Since(start) >= movementGroupTime) {
 			break
 		}
 	}
+}
+
+// The submitting reader is blocked until finish. Handle at most one
+// immediately following empty tick boundary while we own its reader,
+// without waiting for input or skipping an intervening action. Even in
+// this case the move runs all of its deferred work and flushes first.
+func (s *Server) finishBufferedMovement(q *Session) bool {
+	if q.pr == nil || q.profile == nil || q.ver.Protocol != ProtocolVersion || q.state.Load() != StatePlay || q.gone() {
+		return false
+	}
+	const id = IDPlayClientTickEndSB
+	h, registered := q.profile.playHandler(id)
+	if !registered || !q.pr.TakeBufferedEmpty(id) {
+		return false
+	}
+	s.simulationStepOwned(q, func() {
+		if q.state.Load() == StatePlay {
+			h(s, q, protocol.Packet{ID: id})
+		}
+	})
+	return true
 }
 
 // Detach before notifying. A woken reader can immediately reuse its

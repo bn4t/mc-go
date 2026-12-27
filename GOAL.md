@@ -39389,3 +39389,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   tables, direct edits, passengers, spectator state and withdrawals. It
   also rejects reuse for the visible bearing and newly visible chunk.
   TestWaypointUnstableRemakes continues to require all three repeats.
+
+## Slice — Buffered client tick boundaries (2026-12-27)
+
+- **Measured** — A 256-player TCP profile recorded 204,498 queued
+  movement and tick-end turns in 20 s. The 776 client tick end has no
+  fields. One frame with accepted movement retains the last vector and
+  the next empty frame clears it. Existing official movement, vehicle
+  and malformed-input checks cover the packet behavior.
+- **Implemented** — While a reader waits for its movement commit, the
+  owner can consume one complete raw tick end already in the same read
+  buffer. Recheck Play and the registered route after the movement's
+  deferred work. Run the boundary as a separate simulation action
+  charged to the same 64-packet and 2 ms limits. Never look past a
+  different frame or wait for bytes while holding the gameplay lock.
+- **Pinned** — TestBufferedEmpty and TestBufferedEmptyFragment cover
+  compressed, raw, noncanonical, incomplete and interrupted input with
+  read counts. TestBufferedMovementBoundary, TestBufferedMovementTransitions
+  and TestBufferedMovementReaders check the retained vector, two empty
+  boundaries, phase and route changes and 96 concurrent readers.

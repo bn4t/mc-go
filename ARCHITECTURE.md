@@ -1069,8 +1069,11 @@ can miss most of the cost.
 
 At 32 online players, Java 776 movement and client tick-end packets
 share a FIFO of waiting readers. Each connection waits for its request
-to finish before reading another packet. The first reader takes at most
-64 ready requests without waiting to fill a group. It yields gameplay
+to finish. The owner can also consume one empty client tick end after
+a move if the entire raw frame is already buffered. A partial frame,
+compressed body, intervening packet or phase switch stays with the reader.
+Both packets count toward a group of at most 64. The first reader takes
+only ready requests without waiting to fill a group. It yields gameplay
 ownership between complete actions after 2 ms or at the end of that
 group. A single slow handler may take longer. Every packet rechecks
 Play state and has its own hook drain and publication boundary. World
