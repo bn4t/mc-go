@@ -1133,7 +1133,9 @@ Each client joins the same flat Overworld through compressed protocol
 moves in a small circle and sends a client tick end at 20 Hz. Once a
 second each alternates placing and breaking stone in Creative. Completion
 requires the matching sequence acknowledgement and the authoritative
-block update. Each client must observe another player moving and be
+block update, either alone or within a section update. The test checks
+the exact cell and state on the wire and the final block in the world.
+Each client must observe another player moving and be
 observed moving. The server must reach every final position, keep every
 client through the trial and release them at shutdown.
 

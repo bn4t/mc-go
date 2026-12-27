@@ -39271,3 +39271,9 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   tool combination. TestAdvancementLocationCompletion checks listener
   retirement. Retain the official placement, compass, reward, travel
   and tick predicate comparisons. Unmodeled predicates remain incomplete.
+
+## Slice — Verify single and batched TCP block updates (2026-12-27)
+
+- **Measured** — Section block updates and their ordering are pinned by TestSectionBlockUpdatesWireParity, TestMixedSectionChangesParity and TestSectionChangeOrderParity against the official 26.2 server (SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a, Temurin 25.0.5+8). The old active-load reader missed one expected individual block reply in each of two trials despite a sequence acknowledgement. Those traces cannot establish what happened to the blocks.
+- **Implemented** — The opt-in TCP client accepts the exact target and state within a section as well as individual updates, independently unpacks signed section coordinates, reports how many replies arrived batched and verifies the final world cells under the simulation owner. A malformed update in the target section or a duplicate target fails the trial.
+- **Pinned** — TestCapacityTCPSectionReceipt checks neighboring sections, local coordinates, state, truncation and both acknowledgement orders. With 36 moving local clients sharing a flat world for 9 seconds at view 2 and spacing 6, 17 of 324 completed actions used section replies, with no mismatched cells, corrections or lost players. This verifies the reader at small scale.

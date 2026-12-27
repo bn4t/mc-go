@@ -44,6 +44,7 @@ type capacityClient struct {
 	seq                                           int32
 	action                                        time.Time
 	acknowledged, observed                        bool
+	sectionReplies                                int
 	latency                                       []time.Duration
 	lastReply                                     time.Time
 	lastX, lastZ                                  float64 // sender-owned through senders.Wait
@@ -217,7 +218,7 @@ func (c *capacityClient) receive() error {
 					who.seen.Store(true)
 				}
 			}
-		case IDPlayBlockChangedAck, IDPlayBlockUpdateCB:
+		case IDPlayBlockChangedAck, IDPlayBlockUpdateCB, ids.PlaySectionBlocksUpdate:
 			if err := c.watchAction(p); err != nil {
 				return err
 			}
@@ -235,10 +236,49 @@ func (c *capacityClient) receive() error {
 	}
 }
 
+// Several changes in one section share a packet. Decode the signed
+// section coordinates independently of the server's packing helper,
+// then require the exact target cell within that section.
+func (c *capacityClient) sectionState(r *protocol.PacketReader) (int32, bool, error) {
+	section, err := r.Long()
+	if err != nil {
+		return 0, false, err
+	}
+	x, y, z := c.x+2, int32(-60), c.z
+	if int32(section>>42) != x>>4 || int32(section<<44>>44) != y>>4 || int32(section<<22>>42) != z>>4 {
+		return 0, false, nil
+	}
+	count, err := r.VarInt()
+	if err != nil || count < 1 || count > 4096 {
+		return 0, false, errors.New("invalid block count in target section")
+	}
+	target := int64((x&15)<<8 | (z&15)<<4 | y&15)
+	var state int32
+	found := false
+	for range count {
+		value, err := r.VarLong()
+		if err != nil || value < 0 || value>>12 > math.MaxInt32 {
+			return 0, false, errors.New("invalid block entry in target section")
+		}
+		if value&4095 == target {
+			if found {
+				return 0, false, errors.New("duplicate target in section update")
+			}
+			state, found = int32(value>>12), true
+		}
+	}
+	if r.Remaining() != 0 {
+		return 0, false, errors.New("trailing bytes in target section")
+	}
+	return state, found, nil
+}
+
 func (c *capacityClient) watchAction(p protocol.Packet) error {
 	r := protocol.NewPacketReader(p.Data)
 	var ack, block int32
-	if p.ID == IDPlayBlockUpdateCB {
+	section := p.ID == LatestVersion().IDs.PlaySectionBlocksUpdate
+	switch {
+	case p.ID == IDPlayBlockUpdateCB:
 		x, y, z, err := r.Position()
 		if err != nil {
 			return err
@@ -250,12 +290,20 @@ func (c *capacityClient) watchAction(p protocol.Packet) error {
 		if err != nil {
 			return err
 		}
-	} else {
+	case section:
+		state, found, err := c.sectionState(r)
+		if err != nil || !found {
+			return err
+		}
+		block = state
+	case p.ID == IDPlayBlockChangedAck:
 		var err error
 		ack, err = r.VarInt()
 		if err != nil {
 			return err
 		}
+	default:
+		return errors.New("unexpected prediction packet")
 	}
 	c.actionMu.Lock()
 	defer c.actionMu.Unlock()
@@ -268,6 +316,9 @@ func (c *capacityClient) watchAction(p protocol.Packet) error {
 		}
 		c.acknowledged = true
 	} else if c.seq%2 == 1 && block == StateStone || c.seq%2 == 0 && block == 0 {
+		if section && !c.observed {
+			c.sectionReplies++
+		}
 		c.observed = true
 	}
 	if c.acknowledged && c.observed {
@@ -323,6 +374,51 @@ func TestCapacityTCPActionReceipt(t *testing.T) {
 	}
 	step(ack(2), 2)
 	step(ack(2), 2)
+}
+
+func TestCapacityTCPSectionReceipt(t *testing.T) {
+	// The player targets (-28, -60, -33), local (4, 4, 15) inside (-2,-4,-3).
+	c := capacityClient{x: -30, z: -33, seq: 1, action: time.Now()}
+	packet := func(x, y, z int64, items ...int64) protocol.Packet {
+		var b protocol.Buffer
+		b.Long((x&0x3fffff)<<42 | (z&0x3fffff)<<20 | y&0xfffff)
+		b.VarInt(int32(len(items)))
+		for _, item := range items {
+			b.VarLong(item)
+		}
+		return protocol.Packet{ID: LatestVersion().IDs.PlaySectionBlocksUpdate, Data: b.Bytes()}
+	}
+	const cell = 0x4f4
+	const stone = int64(StateStone)<<12 | cell
+	for _, p := range []protocol.Packet{
+		packet(-1, -4, -3, stone), packet(-2, -3, -3, stone), packet(-2, -4, -4, stone),
+		packet(-2, -4, -3, stone+1, stone+16, stone-256), packet(-2, -4, -3, cell),
+	} {
+		if err := c.watchAction(p); err != nil || c.observed {
+			t.Fatalf("neighbor or wrong state completed change: %v", err)
+		}
+	}
+	truncated := packet(-2, -4, -3, stone, 0x1234)
+	truncated.Data = truncated.Data[:len(truncated.Data)-1]
+	for _, p := range []protocol.Packet{truncated, packet(-2, -4, -3, stone, stone), packet(-2, -4, -3)} {
+		if err := c.watchAction(p); err == nil || c.observed {
+			t.Fatal("invalid section completed change")
+		}
+	}
+	ack := func(seq byte) protocol.Packet { return protocol.Packet{ID: IDPlayBlockChangedAck, Data: []byte{seq}} }
+	if err := c.watchAction(packet(-2, -4, -3, stone+1, stone, 0x113)); err != nil || !c.observed || c.action.IsZero() {
+		t.Fatal("lost placement", err)
+	}
+	if err := c.watchAction(ack(1)); err != nil || !c.action.IsZero() {
+		t.Fatal("placement sequence", err)
+	}
+	c.seq, c.action, c.acknowledged, c.observed = 2, time.Now(), false, false
+	if err := c.watchAction(ack(2)); err != nil || c.action.IsZero() {
+		t.Fatal("missing update accepted", err)
+	}
+	if err := c.watchAction(packet(-2, -4, -3, cell+1, cell)); err != nil || !c.action.IsZero() || len(c.latency) != 2 || c.sectionReplies != 2 {
+		t.Fatal("lost break", err)
+	}
 }
 
 func (c *capacityClient) changeBlock() error {
@@ -764,11 +860,20 @@ func (run *capacityTCPRun) verify(t *testing.T, w *capacityTCPWindow) {
 	elapsed := w.ended.Sub(w.started)
 	pending, behind := run.drain(t)
 	drained := time.Since(w.ended)
-	late, skipped := 0, 0
+	late, skipped, sectionReplies, mismatched := 0, 0, 0, 0
+	// Check the resulting world state even for a missing reply. An
+	// acknowledgement alone cannot prove the requested change happened.
+	actual := make([]world.Block, n)
+	s.simulationAction(func() {
+		w := s.dims[dimOverworld].w
+		for i, c := range clients {
+			actual[i] = w.GetBlock(world.Pos{X: int(c.x) + 2, Y: -60, Z: int(c.z)})
+		}
+	})
 	var sent, moves, read, bytes, chunks, corrections int64
 	var latency, firstPair, later []time.Duration
 	incomplete, missing, silent := 0, 0, 0
-	for _, c := range clients {
+	for i, c := range clients {
 		skipped += c.skipped
 		sent += c.sent.Load()
 		moves += c.moves.Load()
@@ -783,10 +888,21 @@ func (run *capacityTCPRun) verify(t *testing.T, w *capacityTCPWindow) {
 			missing++
 		}
 		c.actionMu.Lock()
+		sectionReplies += c.sectionReplies
+		want := world.Air
+		if c.seq%2 == 1 {
+			want = world.Stone
+		}
+		if actual[i] != want {
+			mismatched++
+			if mismatched <= 3 {
+				t.Logf("%s block seq=%d got=%d want=%d", c.name, c.seq, actual[i], want)
+			}
+		}
 		if len(c.latency) < 2 || !c.action.IsZero() {
 			incomplete++
 			if incomplete <= 3 {
-				t.Logf("%s incomplete seq=%d completed=%d ack=%t update=%t", c.name, c.seq, len(c.latency), c.acknowledged, c.observed)
+				t.Logf("%s incomplete seq=%d completed=%d ack=%t update=%t block=%d", c.name, c.seq, len(c.latency), c.acknowledged, c.observed, actual[i])
 			}
 		}
 		if c.lastReply.After(w.ended) {
@@ -806,12 +922,13 @@ func (run *capacityTCPRun) verify(t *testing.T, w *capacityTCPWindow) {
 	}
 
 	t.Logf("drain=%v pending=%d behind=%d completedInWindow=%d late=%d skipped=%d peakPackets=%d peakBytes=%d goMemoryMB=%.2f", drained, pending, behind, len(latency)-late, late, skipped, w.peakPackets, w.peakBytes, float64(last.Sys-last.HeapReleased)/1e6)
+	t.Logf("sectionReplies=%d mismatched=%d", sectionReplies, mismatched)
 	t.Logf("first two actions/client ms=%s later ms=%s", capacityTCPPercentiles(firstPair), capacityTCPPercentiles(later))
 	t.Logf("TCP players=%d online=%d cores=%d workers=%d limit=%d view=%d gap=%d seconds=%.2f ticks=%d tps=%.2f tickMS=%s samples=%d "+
 		"actions=%d actionMS=%s incomplete=%d sendHz=%.2f moves=%d missing=%d silent=%d corrections=%d chunks=%d packets=%d payloadMB=%.2f heapMB=%.2f allocatedMB=%.2f gc=%d",
 		n, s.OnlineCount(), runtime.GOMAXPROCS(0), s.SimulationWorkers, debug.SetMemoryLimit(-1), distance, gap, elapsed.Seconds(), done, float64(done)/elapsed.Seconds(), capacityTCPPercentiles(ticks), len(ticks),
 		len(latency), capacityTCPPercentiles(latency), incomplete, float64(sent)/elapsed.Seconds()/float64(n), moves, missing, silent, corrections, chunks, read, float64(bytes)/1e6, float64(last.HeapAlloc)/1e6, float64(last.TotalAlloc-first.TotalAlloc)/1e6, last.NumGC-first.NumGC)
-	if done == 0 || len(ticks) == 0 || s.OnlineCount() != n || pending+behind+incomplete+missing+silent != 0 || corrections != 0 {
+	if done == 0 || len(ticks) == 0 || s.OnlineCount() != n || pending+behind+incomplete+missing+silent+mismatched != 0 || corrections != 0 {
 		t.Fatal("incomplete gameplay")
 	}
 }
