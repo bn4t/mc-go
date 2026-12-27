@@ -199,9 +199,18 @@ func BenchmarkChunkEncodingPool(b *testing.B) {
 		bodies[i] = body
 		outputBytes += int64(len(body))
 	}
-	for _, workers := range []int{1, 4} {
-		b.Run(fmt.Sprintf("Workers%d", workers), func(b *testing.B) {
-			pool := newChunkEncodingPool(workers, defaultChunkEncodingJobs, defaultChunkEncodingBytes)
+	for _, workers := range []int{1, 4, 0} {
+		name := fmt.Sprintf("Workers%d", workers)
+		if workers == 0 {
+			name = "Automatic"
+		}
+		b.Run(name, func(b *testing.B) {
+			var pool *chunkEncodingPool
+			if workers == 0 {
+				pool = new(Server).chunkEncodingPool()
+			} else {
+				pool = newChunkEncodingPool(workers, defaultChunkEncodingJobs, defaultChunkEncodingBytes)
+			}
 			b.Cleanup(pool.Stop)
 			var futures [columns]*chunkFuture
 			b.SetBytes(outputBytes)

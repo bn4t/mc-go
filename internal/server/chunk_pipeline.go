@@ -86,6 +86,25 @@ func newChunkEncodingPool(workers, jobs int, bytes int64) *chunkEncodingPool {
 	return p
 }
 
+// More workers than independent jobs cannot encode more columns.
+// The scheduler also limits concurrent CPU work. Keep the number of
+// waiting goroutines bounded even with a large configured worker cap.
+func (s *Server) chunkEncodingSettings(cpus int) (workers, jobs int, bytes int64) {
+	jobs = s.ChunkEncodingJobs
+	if jobs <= 0 {
+		jobs = defaultChunkEncodingJobs
+	}
+	bytes = s.ChunkEncodingBytes
+	if bytes <= 0 {
+		bytes = defaultChunkEncodingBytes
+	}
+	workers = min(max(cpus, 1), jobs)
+	if s.ChunkEncodingWorkers > 0 {
+		workers = min(workers, s.ChunkEncodingWorkers)
+	}
+	return
+}
+
 func (s *Server) chunkEncodingPool() *chunkEncodingPool {
 	s.chunkEncoderMu.Lock()
 	defer s.chunkEncoderMu.Unlock()
@@ -93,18 +112,7 @@ func (s *Server) chunkEncodingPool() *chunkEncodingPool {
 		return nil
 	}
 	if s.chunkEncoder == nil {
-		workers := s.ChunkEncodingWorkers
-		if workers <= 0 {
-			workers = min(runtime.GOMAXPROCS(0), 4)
-		}
-		jobs := s.ChunkEncodingJobs
-		if jobs <= 0 {
-			jobs = defaultChunkEncodingJobs
-		}
-		bytes := s.ChunkEncodingBytes
-		if bytes <= 0 {
-			bytes = defaultChunkEncodingBytes
-		}
+		workers, jobs, bytes := s.chunkEncodingSettings(runtime.GOMAXPROCS(0))
 		s.chunkEncoder = newChunkEncodingPool(workers, jobs, bytes)
 	}
 	return s.chunkEncoder

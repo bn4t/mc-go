@@ -2120,6 +2120,15 @@ Useful flags (see `cmd/mc-go/main.go` for all of them):
   Movement commits and most world changes still use one simulation owner.
   See [single-world capacity](ARCHITECTURE.md#single-world-capacity) for
   workload commands and current limits.
+- `-chunk-encoding-workers` limits concurrent column encoders. The default
+  follows `GOMAXPROCS` at pool startup. `-chunk-encoding-jobs` and
+  `-chunk-encoding-bytes` bound outstanding snapshots, including active
+  work. The defaults are 128 jobs and 64 MiB. Increase both if a larger
+  machine can encode more columns at once. Leave memory for simulation,
+  per-client queues and network buffers.
+- `-chunk-terrain-cache-bytes` sets a separate budget for reusable terrain.
+  Zero uses 1/128 of the Go soft memory limit or 32 MiB when unset.
+  Use -1 to disable reuse.
 - `-gamemode` — default game mode (survival, creative, adventure,
   spectator).
 - `-frontend` — protocol frontend; `java` accepts Java Edition 26.1 and 26.2.

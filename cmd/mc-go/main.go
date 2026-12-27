@@ -24,6 +24,10 @@ func main() {
 	motd := flag.String("motd", server.MOTD, "server list description")
 	maxPlayers := flag.Int("max-players", server.MaxPlayers, "status max players and login cap")
 	simulationWorkers := flag.Int("simulation-workers", 0, "maximum concurrent simulation workers including the owner (0 uses GOMAXPROCS)")
+	chunkWorkers := flag.Int("chunk-encoding-workers", 0, "maximum concurrent chunk encoders (0 uses GOMAXPROCS)")
+	chunkJobs := flag.Int("chunk-encoding-jobs", 0, "maximum reserved, queued and active chunk jobs (0 uses 128)")
+	chunkBytes := flag.Int64("chunk-encoding-bytes", 0, "chunk encoder input budget in bytes (0 uses 64 MiB)")
+	terrainBytes := flag.Int64("chunk-terrain-cache-bytes", 0, "encoded terrain cache budget in bytes (0 uses memory-based default, -1 disables)")
 	worldPath := flag.String("world", "world.json", "block-override save file (empty disables persistence)")
 	worldDir := flag.String("world-dir", "", "vanilla-format world directory (level.dat + region files); takes precedence over -world")
 	serverDir := flag.String("server-dir", ".", "directory for the vanilla-format admin files and server-icon.png; empty skips those files")
@@ -49,6 +53,13 @@ func main() {
 		log.Fatal("-simulation-workers must be non-negative")
 	}
 	s.SimulationWorkers = *simulationWorkers
+	if *chunkWorkers < 0 || *chunkJobs < 0 || *chunkBytes < 0 || *terrainBytes < -1 {
+		log.Fatal("chunk encoding limits must be non-negative and the terrain cache limit must be at least -1")
+	}
+	s.ChunkEncodingWorkers = *chunkWorkers
+	s.ChunkEncodingJobs = *chunkJobs
+	s.ChunkEncodingBytes = *chunkBytes
+	s.ChunkTerrainCacheBytes = *terrainBytes
 	s.PauseWhenEmptySeconds = server.DefaultPauseWhenEmptySeconds
 	s.WorldPath = *worldPath
 	s.WorldDir = *worldDir

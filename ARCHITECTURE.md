@@ -1007,7 +1007,10 @@ Buffered VarInts and longs encode into stack arrays before being copied
 into the packet body. Chunk palettes use this path for their lengths and
 packed storage words.
 
-The chunk encoder defaults to up to four workers, 128 jobs and 64 MiB of
+The chunk encoder uses up to `GOMAXPROCS` workers at pool startup. The
+job limit and a positive `-chunk-encoding-workers` setting can lower that
+count. The flags `-chunk-encoding-jobs` and `-chunk-encoding-bytes` set
+separate job and snapshot limits. The defaults are 128 jobs and 64 MiB of
 reserved/queued/running asynchronous snapshot inputs. An unresolved result
 occupies its packet's FIFO position; later deltas and dimension transitions
 cannot overtake it. Ready results consume the session's output budget.

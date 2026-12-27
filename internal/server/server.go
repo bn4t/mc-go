@@ -93,7 +93,8 @@ type Server struct {
 	// encoded output separately consumes each session's outbound budget.
 	// Saturated initial joins can encode one additional snapshot on the owner
 	// at a time, preserving their packet order without waiting for workers.
-	// Non-positive values select <=4 workers, 128 jobs and 64 MiB.
+	// Non-positive values use GOMAXPROCS, 128 jobs and 64 MiB.
+	// Worker count never exceeds the job count or GOMAXPROCS.
 	ChunkEncodingWorkers int
 	ChunkEncodingJobs    int
 	ChunkEncodingBytes   int64

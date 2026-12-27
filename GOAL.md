@@ -39764,3 +39764,24 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   encoding took 2.04–3.81 ms and about 425 kB per column. A warm
   hit on the same column took 2.60–3.21 µs and 3,576 B. This measures
   repeated terrain only. New or changed columns still pay full cost.
+
+## Slice — Sizing the chunk encoder for CPU and memory budgets (2026-12-27)
+
+- **Measured** — The chunk encoder stopped at four workers by
+  default even when the Go scheduler and in-flight budgets allowed
+  more. Individual clients still require their own paced, ordered
+  chunk delivery and acknowledgment.
+- **Implemented** — Choose the worker count from scheduler capacity,
+  an optional operator cap and the maximum number of jobs. Expose
+  worker, job, byte and reusable-terrain budgets in the CLI. Keep
+  the existing 128-job and 64 MiB input defaults.
+- **Pinned** — TestChunkEncoderSettings checks automatic and explicit
+  limits. TestChunkEncoderAutomaticLanes held eight encoders at once,
+  rejected a ninth reservation and checked each release. The combined
+  build passed 95 focused tests normally and under race detection.
+  CLI checks rejected all four invalid settings and verified two
+  loopback boots, stops and compact saves. BenchmarkChunkEncodingPool
+  used 32 columns per iteration on four available CPUs. The medians
+  of three 350 ms samples with automatic scheduling were 20.81, 12.31
+  and 8.65 ms at GOMAXPROCS 1, 2 and 4. Results varied on this shared
+  host. Eight scheduled jobs do not measure eight-core throughput.
