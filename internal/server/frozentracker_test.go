@@ -1,6 +1,10 @@
 package server
 
-import "testing"
+import (
+	"testing"
+
+	"mc-go/internal/world"
+)
 
 // The idle player poll and the world step share a single tracker pass.
 // Verify the last scheduled step too. It clears the pending count.
@@ -82,7 +86,7 @@ func TestArrowFrameTrackerCount(t *testing.T) {
 			}
 			// The tip is in air after its old block disappears. Falling
 			// through the stuck and flying branches must still track once.
-			e.arrowStuckBlock = "stone"
+			e.arrowStuckBlock, e.arrowHasBlock = world.BlockStateOf("stone", nil)
 			e.arrowStuck = name != "trident"
 			e.tridentStuck = name == "trident"
 			s.gameTickOwned()

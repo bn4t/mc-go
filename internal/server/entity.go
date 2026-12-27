@@ -1192,7 +1192,8 @@ type Entity struct {
 	// break it and the arrow starts falling again.
 	arrowLife       int32
 	arrowShake      int32
-	arrowStuckBlock string
+	arrowStuckBlock world.Block
+	arrowHasBlock   bool
 	// arrowInWater is the isInWater flag Entity.tick latches one tick
 	// after the post-move fluid scan. Arrows, thrown items and
 	// accelerating projectiles use it to choose drag.
@@ -1208,6 +1209,7 @@ type Entity struct {
 	arrowPickup int32
 	arrowDamage float64
 	arrowCrit   bool
+	arrowSent   shaftMetadata
 	arrowPierce int32
 	arrowSound  string
 	arrowItem   string
@@ -2408,6 +2410,8 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 	var meta []byte
 	gravityPacked := false
 	switch {
+	case shaftType(e.Type):
+		meta = e.shaftMetadata(false)
 	case e.Type == mustEntityType("tnt"):
 		meta = e.primedTNTMetadata(true)
 	case e.Type == mustEntityType("firework_rocket"):

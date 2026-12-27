@@ -1124,6 +1124,12 @@ minimum edge is inside and the maximum edge is outside. A shot that
 starts beyond an edge can fly back in. A wall on the way out can
 change the height of the burst.
 
+Arrows, spectral arrows and tridents bounce at the world border. A
+shaft can slip past the edge of a fence or between iron bars. When it
+strikes a solid face, it stops just short of the face and records the
+block state. Removing its support releases it. Starting inside a solid
+shape stops the shaft in place without the usual seven-tick shake.
+
 Both kinds of wind charge account for solid and partial cover when
 pushing players and mobs. The push uses the target’s size, eye height
 and explosion knockback resistance. A wall can stop the entire push.

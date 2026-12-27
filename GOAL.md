@@ -1492,6 +1492,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and six blocked ones, through pairing, events and consumption.
       Wind charge border checks cover 52 fixed shots, including
       corners and walls, and 24 shots as the border grows and shrinks.
+      Arrow, spectral arrow and trident checks cover 51 border flights,
+      63 shape trials and the impact and release metadata.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38586,3 +38588,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWindChargeBorderParity` checks both charge types across 52 launches, including exact faces, just-inside and just-outside shots, diagonal ties, fractional diameter and walls. `TestWindChargeMovingBorderParity` compares 24 opposing launches over four-tick growth and shrink transitions and their settled frames. `TestProjectileBorderFaces` checks negative coordinates, adjacent doubles, vertical ties and dimension isolation.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases cover controlled Overworld flights. Simultaneous portal travel, impacts on moving entities near the border and changes of center during a shot remain unverified.
+
+## Slice — arrow contact, rebound and release (2026-12-27)
+
+- **Measured** At the upper edge of a border centered at 8 with diameter 10, a shaft reaching X 13 turned at 12.999990000000253. The rebound reversed each incoming component at one tenth strength before drag and gravity. A shaft striking the face at X 8 came to rest at 7.949999999254942. A shaft already inside the shape stopped without a shake or a new inBlockState. The server sent zero velocity before the ground flag. Removing support cleared the flag a tick before gravity changed the vertical speed.
+- **Implemented** Limit the entity sweep to the traced solid face or active border. Resolve contact using the actual collision boxes and keep the full embedded state, including its properties. Apply the measured per-axis inset on impact. Check the volume around the tip for support and send critical, piercing and ground changes together in field order.
+- **Pinned** `TestArrowBorderBounceParity` checks 51 flights across three shaft types including corners, re-entry, exact edges and four competing walls. `TestArrowShapeContactParity` checks 63 trials including slabs, fences, bars, gates, walls, cauldrons, chests, trapdoors, air gaps, initial overlaps and release. `TestArrowImpactFieldsParity` checks pairing, the initial tracked values and the combined update. `TestShaftContactGeometry` and `TestShaftSupportChange` exercise negative coordinates and a slab changing half.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These controlled flights do not establish every entity deflection, moving obstacle or saved-world restore. Powder snow also changes frozen ticks and sends a velocity update during unobstructed travel. That behavior needs a separate swept-contact check.

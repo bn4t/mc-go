@@ -772,9 +772,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				e.arrowStuck = true
 			}
 			if bs, ok := tag.vals["inBlockState"]; ok {
-				if bn, ok := bs.vals["Name"]; ok && bn.str != "" {
-					e.arrowStuckBlock = strings.TrimPrefix(bn.str, "minecraft:")
-				}
+				e.arrowStuckBlock, e.arrowHasBlock = readEntityBlockState(snbtToValue(bs))
 			}
 			if dv, ok := tag.vals["damage"]; ok {
 				e.arrowDamage = snbtNum(dv)

@@ -741,8 +741,8 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	// byte, inGround/pickup/damage/crit/PierceLevel/SoundEvent/item.
 	if typeName == "arrow" || typeName == "spectral_arrow" || typeName == "trident" {
 		m["life"] = int16(e.arrowLife)
-		if e.arrowStuckBlock != "" {
-			m["inBlockState"] = map[string]any{"Name": "minecraft:" + e.arrowStuckBlock}
+		if e.arrowHasBlock {
+			m["inBlockState"] = saveEntityBlockState(e.arrowStuckBlock)
 		}
 		m["shake"] = int8(e.arrowShake)
 		m["inGround"] = nbtBool(e.arrowStuck || e.tridentStuck)

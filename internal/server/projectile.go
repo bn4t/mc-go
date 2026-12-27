@@ -124,6 +124,20 @@ func (s *Server) projectileBorderHit(dim string, from, to [3]float64) (blockHit,
 	return blockHit{pos: pos, face: face, loc: to}, true
 }
 
+// Clip to a block before considering the world border. A solid face
+// beyond the border can still shorten the trace's vertical component.
+func (s *Server) projectileTrace(d *dimension, from, to [3]float64) (blockHit, bool) {
+	if d == nil {
+		return blockHit{miss: true, loc: to}, false
+	}
+	shape := func(b world.Block, p world.Pos) []cellBox { return s.worldCollisionShapeAt(d, b, p) }
+	wall := clipLevel(d, from, to, shape, clipFluidNone)
+	if edge, hit := s.projectileBorderHit(d.name, from, wall.loc); hit {
+		return edge, true
+	}
+	return wall, false
+}
+
 // rotateTowardsMovement is ProjectileUtil.rotateTowardsMovement: a
 // zero delta is a no-op; otherwise the facing targets the delta
 // heading — setYRot(atan2(z,x)·deg+90) keeps the raw value while
@@ -510,21 +524,12 @@ func (s *Server) arrowTickStep() {
 			// position re-grounds the arrow (zeroes delta, latches
 			// inGround) — this is how summoned-in-stone arrows stick
 			// instantly and how a piston-pushed wall re-embeds one.
-			if w := s.dimWorld(e.Dim); w != nil {
-				bp := world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)), Z: int(math.Floor(e.Z))}
-				b := w.GetBlock(bp)
-				if b != world.Air && !world.NonSolid(b) && !moveNoCollision(b) &&
-					e.Y < float64(bp.Y)+collisionTopOf(b) {
-					e.MotionX, e.MotionY, e.MotionZ = 0, 0, 0
-					if bn, ok := world.StateOwner(b); ok {
-						e.arrowStuckBlock = bn
-					}
-					if isTrident {
-						e.tridentStuck = true
-					} else {
-						e.arrowStuck = true
-					}
-				}
+			if d := s.dimensionByName(e.Dim); d != nil && s.shaftInsideBlock(d, e) {
+				// A shaft starting in a solid shape stops in place. It
+				// hasn't hit a face and acquires neither shake nor state.
+				e.MotionX, e.MotionY, e.MotionZ = 0, 0, 0
+				e.NeedsSync = true
+				e.tridentStuck, e.arrowStuck = isTrident, !isTrident
 			}
 		}
 		if sticks && e.arrowShake > 0 {
@@ -537,7 +542,6 @@ func (s *Server) arrowTickStep() {
 			// quirk ships a PosRot every gate-open tick even in place.
 			if !tracked {
 				s.mobSyncFlush(e)
-				tracked = true
 			}
 			// The in-collision arm: lastState no longer matches the
 			// block at the tip AND the arrow is clear of collision —
@@ -545,34 +549,35 @@ func (s *Server) arrowTickStep() {
 			// 0.05 off the face still counts as embedded and keeps
 			// counting life instead. startFalling releases it with a
 			// per-axis rand·0.2 delta and life reset to 0.
-			if w := s.dimWorld(e.Dim); w != nil {
+			if d := s.dimensionByName(e.Dim); d != nil {
 				p := world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)), Z: int(math.Floor(e.Z))}
-				cur, _ := world.StateOwner(w.GetBlock(p))
-				if cur != e.arrowStuckBlock && arrowShouldFall(w, e.X, e.Y, e.Z) {
+				tip := cellBox{e.X - .06, e.Y - .06, e.Z - .06, e.X + .06, e.Y + .06, e.Z + .06}
+				if (!e.arrowHasBlock || d.w.GetBlock(p) != e.arrowStuckBlock) && !s.intersectsWorldCollision(d, tip) {
 					e.arrowStuck = false
 					e.tridentStuck = false
 					e.MotionX *= float64(rand.Float32() * 0.2)
 					e.MotionY *= float64(rand.Float32() * 0.2)
 					e.MotionZ *= float64(rand.Float32() * 0.2)
 					e.arrowLife = 0
-				}
-			}
-			if e.arrowStuck || e.tridentStuck {
-				// tickDespawn: life counts each stuck tick and
-				// discards at 1200 (60s on the wall).
-				e.arrowLife++
-				if e.arrowLife >= 1200 {
-					s.entities.Remove(e.ID)
-					s.broadcastEntityRemove([]int32{e.ID})
+					// The release tick ends here. Gravity acts on the
+					// following free-flight tick.
 					continue
 				}
-				if isTrident {
-					s.tridentPickupStep(e)
-				} else if e.arrowShake <= 0 {
-					s.arrowPickupStep(e)
-				}
+			}
+			// tickDespawn: life counts each stuck tick and
+			// discards at 1200 (60s on the wall).
+			e.arrowLife++
+			if e.arrowLife >= 1200 {
+				s.entities.Remove(e.ID)
+				s.broadcastEntityRemove([]int32{e.ID})
 				continue
 			}
+			if isTrident {
+				s.tridentPickupStep(e)
+			} else if e.arrowShake <= 0 {
+				s.arrowPickupStep(e)
+			}
+			continue
 		}
 		if name == "firework_rocket" {
 			// Publish the last completed pose and any dirty metadata before flight.
@@ -630,6 +635,12 @@ func (s *Server) arrowTickStep() {
 		e.X += mvx
 		e.Y += mvy
 		e.Z += mvz
+		var shaftHit blockHit
+		var bounce bool
+		if sticks {
+			shaftHit, bounce = s.projectileTrace(s.dimensionByName(e.Dim), [3]float64{ox, oy, oz}, [3]float64{e.X, e.Y, e.Z})
+			e.X, e.Y, e.Z = shaftHit.loc[0], shaftHit.loc[1], shaftHit.loc[2]
+		}
 		// AbstractHurtingProjectile.tick eases the facing 0.2 of the
 		// way toward the post-inertia heading each tick (its
 		// rotateTowardsMovement runs between the delta-add and
@@ -641,7 +652,7 @@ func (s *Server) arrowTickStep() {
 		}
 		if thrown || sticks || name == "llama_spit" {
 			e.faceFlight(mvx, mvy, mvz)
-			if !thrown {
+			if !thrown && !bounce {
 				e.advanceShaft(name)
 			}
 		} else if name == "shulker_bullet" {
@@ -658,27 +669,7 @@ func (s *Server) arrowTickStep() {
 		if !e.LeftOwner {
 			e.LeftOwner = s.projOutsideOwnerRange(e, e.X, e.Y, e.Z)
 		}
-		// The world border is an implicit collision wall for the
-		// arrow family — shouldBounceOnWorldBorder on AbstractArrow:
-		// move() clips the entity at the border face and flags the
-		// block hit, which hitTargetOrDeflectSelf bounces as
-		// deflect(REVERSE, null, owner, false) then delta·0.2 — net
-		// −0.1 with the usual 170-190° facing spin.
-		if sticks {
-			if b := s.borderFor(e.Dim); b != nil {
-				width := b.size
-				half := width / 2
-				if e.X < b.centerX-half || e.X > b.centerX+half ||
-					e.Z < b.centerZ-half || e.Z > b.centerZ+half {
-					e.X = math.Max(b.centerX-half, math.Min(b.centerX+half, e.X))
-					e.Z = math.Max(b.centerZ-half, math.Min(b.centerZ+half, e.Z))
-					e.MotionX, e.MotionY, e.MotionZ = -0.1*e.MotionX, -0.1*e.MotionY, -0.1*e.MotionZ
-					e.Yaw += 170 + rand.Float32()*20
-					e.NeedsSync = true
-					continue
-				}
-			}
-		} else if hurtingProjectileTypes[name] {
+		if hurtingProjectileTypes[name] {
 			// Non-arrow types can't bounce — shouldBounceOnWorldBorder
 			// false → hitTargetOrDeflectSelf falls through to onHit,
 			// and the border clip is a BLOCK hit: the charge/ball runs
@@ -879,9 +870,29 @@ func (s *Server) arrowTickStep() {
 			s.broadcastEntityRemove([]int32{e.ID})
 			continue
 		}
-		// Blocks are tested second, matching vanilla's hit order —
-		// a living hit consumes the arrow before the wall check runs.
-		if bx, by, bz, axis, hx, hy, hz, hit := s.arrowBlockHit(e, ox, oy, oz); hit {
+		if bounce {
+			// The turn takes place at the end of this frame's travel.
+			// Reverse the incoming vector, then apply drag and gravity.
+			e.MotionX, e.MotionY, e.MotionZ = -.1*mvx, -.1*mvy, -.1*mvz
+			e.Yaw += 170 + rand.Float32()*20
+			e.advanceShaft(name)
+			e.NeedsSync = true
+			continue
+		}
+		// A shaft's trace already bounded the entity sweep. Use its
+		// original face without retracing the now shortened segment.
+		var bx, by, bz, axis int
+		var hx, hy, hz float64
+		var hit bool
+		if sticks {
+			hit = !shaftHit.miss
+			bx, by, bz = shaftHit.pos.X, shaftHit.pos.Y, shaftHit.pos.Z
+			axis = int(shaftHit.face.axis() - 'x')
+			hx, hy, hz = shaftHit.loc[0], shaftHit.loc[1], shaftHit.loc[2]
+		} else {
+			bx, by, bz, axis, hx, hy, hz, hit = s.arrowBlockHit(e, ox, oy, oz)
+		}
+		if hit {
 			// The tick's movement delta — onHitBlock's backoff reads
 			// its per-axis signum before the delta zeroes below.
 			mvx, mvy, mvz := e.X-ox, e.Y-oy, e.Z-oz
@@ -966,17 +977,18 @@ func (s *Server) arrowTickStep() {
 			// hit-ground SoundEvent plays at 1.2/(rand·0.2+0.9),
 			// and the block becomes lastState for the un-stick
 			// check.
-			hx -= signumOf(mvx) * 0.05
-			hy -= signumOf(mvy) * 0.05
-			hz -= signumOf(mvz) * 0.05
+			const inset = float64(float32(.05))
+			hx -= signumOf(mvx) * inset
+			hy -= signumOf(mvy) * inset
+			hz -= signumOf(mvz) * inset
+			e.NeedsSync = true
 			e.X, e.Y, e.Z = hx, hy, hz
 			e.arrowShake = 7
 			e.arrowCrit = false
 			e.arrowPierce = 0
 			if d := s.dimensionByName(e.Dim); d != nil {
-				if bn, ok := world.StateOwner(d.w.GetBlock(world.Pos{X: bx, Y: by, Z: bz})); ok {
-					e.arrowStuckBlock = bn
-				}
+				e.arrowStuckBlock = d.w.GetBlock(shaftHit.pos)
+				e.arrowHasBlock = true
 			}
 			if isTrident {
 				e.tridentStuck = true
@@ -1361,30 +1373,18 @@ func signumOf(v float64) float64 {
 	return 0
 }
 
-// arrowShouldFall is AbstractArrow.shouldFall: inGround AND
-// level.noCollision(AABB(pos,pos).inflate(0.06)) — the arrow only
-// releases its stick once no collision shape sits within 0.06 of its
-// position. A tip resting 0.05 off the hit face still touches the
-// wall's shape, so it stays embedded even after the recorded
-// lastState cell mismatches.
-func arrowShouldFall(w *world.World, x, y, z float64) bool {
-	minX, maxX := x-0.06, x+0.06
-	minY, maxY := y-0.06, y+0.06
-	minZ, maxZ := z-0.06, z+0.06
-	for cx := int(math.Floor(minX)); cx <= int(math.Floor(maxX)); cx++ {
-		for cy := int(math.Floor(minY)); cy <= int(math.Floor(maxY)); cy++ {
-			for cz := int(math.Floor(minZ)); cz <= int(math.Floor(maxZ)); cz++ {
-				b := w.GetBlock(world.Pos{X: cx, Y: cy, Z: cz})
-				if b == world.Air || world.NonSolid(b) || moveNoCollision(b) {
-					continue
-				}
-				if maxY > float64(cy) && minY < float64(cy)+collisionTopOf(b) {
-					return false
-				}
-			}
+// Test the point in the shaft's own cell. An overhanging shape in
+// the cell below can support an embedded shaft but cannot catch a
+// shaft flying through the air above it.
+func (s *Server) shaftInsideBlock(d *dimension, e *Entity) bool {
+	p := world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)), Z: int(math.Floor(e.Z))}
+	x, y, z := e.X-float64(p.X), e.Y-float64(p.Y), e.Z-float64(p.Z)
+	for _, b := range s.worldCollisionShapeAt(d, d.w.GetBlock(p), p) {
+		if x >= b[0] && x < b[3] && y >= b[1] && y < b[4] && z >= b[2] && z < b[5] {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // segmentHitsBox is vanilla's AABB.clip: the movement segment is

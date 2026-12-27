@@ -358,8 +358,9 @@ func (s *Server) mobSyncFlush(e *Entity) {
 	// sync (deflect, summon load) emits on the next tracker tick,
 	// not the next interval boundary.
 	baseDirty := e.hasBaseMetadataChange()
+	shaftDirty := shaftType(e.Type) && e.shaftFields() != e.arrowSent
 	bedChanged := e.javaPlayer != nil && e.javaPlayer.pendingBed != nil
-	if e.SyncCount%s.entitySyncInterval(e) == 0 || e.PosDirty || e.MetaDirty || e.NeedsSync || baseDirty || bedChanged {
+	if e.SyncCount%s.entitySyncInterval(e) == 0 || e.PosDirty || e.MetaDirty || e.NeedsSync || baseDirty || shaftDirty || bedChanged {
 		s.mobMoveSync(e)
 	}
 	e.SyncCount++
@@ -369,14 +370,16 @@ func (s *Server) mobSyncFlush(e *Entity) {
 		e.rocketAngleDirty = false
 		e.dataSync = nil
 		s.broadcastEntityMetadata(e.ID, data)
-	} else if e.MetaDirty || baseDirty {
+	} else if e.MetaDirty || baseDirty || shaftDirty {
 		familyDirty := e.MetaDirty
 		e.MetaDirty = false
 		// packDirty sends only the changed entries — an empty diff
 		// (a stale latch, or a merge that already dataSynced the
 		// change) means no packet at all, like vanilla's sendChanges.
 		var meta []byte
-		if !familyDirty && !e.Living {
+		if shaftType(e.Type) {
+			meta = e.shaftMetadata(true)
+		} else if !familyDirty && !e.Living {
 			// A base-only non-living update has no living health fields.
 		} else if e.Type == mustEntityType("tnt") {
 			meta = e.primedTNTMetadata(false)
