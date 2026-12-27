@@ -39946,3 +39946,27 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   comparison. The existing biome-specific explore_nether exclusion
   remains. This checks travel and advancement delivery. Exact portal
   placement and terrain remain separate work.
+
+## Slice — Separate groups of active clients in one Overworld (2026-12-27)
+
+- **Measured** — Two 20 s profiled loopback runs on the same four
+  CPUs held 20 TPS with all 256 clients online. The server finished
+  5,110 actions in the window and 10 late with groups of eight. With
+  pairs it finished 1,794 in the window and 238 late, skipping 3,089.
+  Action p95 rose from 408 to 4,014 ms, frame p95 from 31 to 64 ms,
+  peak process RSS from 433 to 645 MB. Outstanding inputs went from
+  0 to 9,447. CPU steal differed too (23% and 34%). These short
+  observations include the driver. They do not isolate a cause.
+- **Implemented** — Extend TestCapacityTCP with MCGO_TCP_GROUP_SIZE.
+  Keep one listener and one shared Overworld. Preserve the default grid
+  and individual packet handling. Separate the other grids by more
+  than their tracking windows. Require a local movement witness and
+  fail on movement from an unrelated group.
+- **Pinned** — The 16 focused tests passed normally and under race
+  detection. A separate four-client race trial crossed 18 centers in
+  two groups with complete views, 19 actions in the window, three late
+  and two skipped. The 256-player trials used Go 1.27.3, processors
+  0–3, a four-core quota, 16 GiB cgroup, GOMEMLIMIT 3500 MiB, GOGC 100,
+  view 2, gap 16, 8 joiners and default workers on 7c104da2 with this
+  test patch. Pitch was 176 and 160 respectively. All clients moved,
+  saw peer traffic and shut down. This measures the test workload only.

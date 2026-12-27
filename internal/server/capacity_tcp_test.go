@@ -25,6 +25,7 @@ import (
 // TestCapacityTCP. Logs include both client and server process costs.
 type capacityClient struct {
 	name        string
+	group       int
 	view        int
 	windowReady atomic.Bool
 	movingView  *capacityMovingView
@@ -229,9 +230,8 @@ func (c *capacityClient) receive() error {
 				if err != nil || id == c.id.Load() {
 					return fmt.Errorf("invalid observed movement %d", id)
 				}
-				if who := c.peers[id]; who != nil {
-					c.moves.Add(1)
-					who.seen.Store(true)
+				if err := c.observePeer(id); err != nil {
+					return err
 				}
 			}
 		case IDPlayBlockChangedAck, IDPlayBlockUpdateCB, ids.PlaySectionBlocksUpdate:
@@ -713,10 +713,16 @@ func TestCapacityTCP(t *testing.T) {
 	s.SimulationWorkers = capacityTCPSetting(t, "MCGO_SIMULATION_WORKERS", 0, 0, 4096)
 	s.GameMode = GameModeCreative
 	clients := make([]*capacityClient, n)
-	width := int(math.Ceil(math.Sqrt(float64(n))))
+	size := capacityTCPSetting(t, "MCGO_TCP_GROUP_SIZE", 0, 0, n)
+	grid, ok := newCapacityGrid(n, size, gap, distance)
+	if !ok {
+		t.Fatal("MCGO_TCP_GROUP_SIZE must be zero or divide the player count into groups of at least two")
+	}
+	t.Logf("groups=%d groupSize=%d pitch=%d", n/grid.size, grid.size, grid.pitch)
 	s.savedPlayers = make(map[string]playerPersist, n)
 	for i := range n {
-		c := &capacityClient{view: distance, name: fmt.Sprintf("Active%05d", i), x: int32(8 + i%width*gap), z: int32(8 + i/width*gap), ready: make(chan struct{})}
+		group, x, z := grid.home(i)
+		c := &capacityClient{view: distance, name: fmt.Sprintf("Active%05d", i), x: x, z: z, group: group, ready: make(chan struct{})}
 		if seams {
 			c.x -= 8
 			c.movingView = newCapacityMovingView(c.x, c.z, c.view)

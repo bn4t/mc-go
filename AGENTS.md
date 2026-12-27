@@ -59,6 +59,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   measurements. For TCP write comparisons, record serverWrites,
   writesUpTo128 and wireBytes alongside uncompressed payload and completed
   gameplay. A shorter or failed run provides diagnostic data only.
+  Record MCGO_TCP_GROUP_SIZE and the reported group count and pitch
+  when separating player groups. Keep the default shared grid as a
+  control and distinguish movement packets from global locator traffic.
   Use MCGO_TCP_SEAMS=1 and spacing 16 for a separate moving-window
   workload. Report center changes and incomplete views as well as actions.
   Run throughput trials without unrelated builds or game instances.

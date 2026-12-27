@@ -1186,6 +1186,19 @@ default 16) and concurrent logins (`MCGO_TCP_JOINERS`, up to 128,
 default up to eight). A fresh `MCGO_TCP_CPU` path records CPU samples
 from the start of gameplay through verification.
 
+By default, all clients occupy one square grid. Set
+`MCGO_TCP_GROUP_SIZE` to an exact divisor of the population, at least two,
+to put smaller grids in disjoint view windows. For example, use 1,000
+players, a group size of 8, view 2 and spacing 16 for 125 groups of
+eight. The reported pitch is the distance in blocks between group
+origins. The gap is still the spacing inside each group. The test checks
+that each client observes movement in its own group and rejects movement
+packets from a different group. All groups share the same listener,
+Overworld and simulation. Global communication, including the locator,
+remains active. Spreading out increases the number of distinct columns
+and changes observer traffic. Compare this with the original grid and
+with a tightly spaced crowd on the same build.
+
 Set `MCGO_TCP_SEAMS=1` to move the starting grid eight blocks west.
 With the default 16-block spacing every player crosses a chunk boundary
 and returns during the same circular movement. The first column crosses
