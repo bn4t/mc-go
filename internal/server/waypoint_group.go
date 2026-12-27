@@ -76,7 +76,7 @@ func (s *Server) planMovementMarkers(group []*movementRequest) *wpMotionIndex {
 		row.block = next.blockPos != a.source.blockPos
 		// This reader still appears in g.first. A later planned move
 		// must observe it even if the owner will use a sparse row here.
-		if a.sparseMovement(row.block) {
+		if a.sparseMovement(row.block) || len(a.byMove.words) != 0 && !a.anchor.contains(pos) {
 			continue
 		}
 		row.slot, row.from, row.to = i, a.source.pos, pos

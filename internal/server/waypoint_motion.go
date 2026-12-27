@@ -24,6 +24,7 @@ type wpMotionPeer struct {
 	source        wpSource
 	limits        []wpLimit
 	byMove        wpMovementBits
+	anchor        wpAnchor
 	centerChanged bool
 }
 
@@ -130,8 +131,7 @@ func wpLinkLimits(a, b *wpMotionPeer, i, j int, ab, ba wpLimit) bool {
 	}
 	a.limits[j] = ab
 	b.limits[i] = ba
-	a.byMove.set(j, ab.kind)
-	b.byMove.set(i, ba.kind)
+	a.updateMotionKinds(i, j, b)
 	return true
 }
 
@@ -213,7 +213,7 @@ func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 			return
 		}
 		m.slot[v.session] = i
-		m.peers[i] = wpMotionPeer{view: *v, source: f.source}
+		m.peers[i] = wpMotionPeer{view: *v, source: f.source, anchor: wpAnchorAt(f.source.pos)}
 	}
 	var failed atomic.Bool
 	// First read disjoint receiver tables. Only after all tables are
@@ -328,6 +328,10 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 	}
 	center := a.centerChanged || view.cx != a.view.cx || view.cz != a.view.cz || view.radius != a.view.radius || src.chunk != a.source.chunk
 	block := src.blockPos != a.source.blockPos
+	rebase := len(a.byMove.words) > 0 && !a.anchor.contains(src.pos)
+	if rebase {
+		a.anchor = wpAnchorAt(src.pos)
+	}
 	// Consume a proposal only for the exact old and accepted poses.
 	// In particular a correction, center change or clipped movement
 	// must walk the general row. Recheck candidates at commit time.
@@ -336,12 +340,12 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 	if m.group != nil && m.group.current != nil {
 		row := m.group.current
 		m.group.current = nil
-		if !center && m.centers == 0 && !m.recheck && row.slot == i && row.from == a.source.pos && row.to == src.pos {
+		if !rebase && !center && m.centers == 0 && !m.recheck && row.slot == i && row.from == a.source.pos && row.to == src.pos {
 			candidates = row.peers
 			n = len(candidates)
 		}
 	}
-	if n == len(a.limits) && !center && m.centers == 0 && a.sparseMovement(block) {
+	if !rebase && n == len(a.limits) && !center && m.centers == 0 && a.sparseMovement(block) {
 		m.candidates = a.byMove.appendTo(m.candidates[:0], block)
 		candidates = m.candidates
 		n = len(candidates)
@@ -357,6 +361,9 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 			continue
 		}
 		if !center && (m.centers == 0 || !m.peers[j].centerChanged) && m.stablePair(&a.limits[j], j, src.pos, block) {
+			if rebase && a.limits[j].kind == wpInCone {
+				a.updateMotionKinds(i, j, &m.peers[j])
+			}
 			continue
 		}
 		b := &m.peers[j]

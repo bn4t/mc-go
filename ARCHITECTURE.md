@@ -1243,6 +1243,16 @@ chunk markers. The owner uses these bits when at most a third of a
 row needs inspection. Other rows keep the full scan or worker plan.
 Changing a connection updates both directions.
 
+Distant pairs can also skip a bearing check when *every* position
+within 1.25 horizontal blocks of each recorded point keeps both last
+bearings valid. The relative vector can then change by at most 2.5
+blocks. The check leaves this much room at the sphere, sign cut and
+both angular boundaries, independently of height. Exiting either disk
+runs the full row at the accepted position, updates that point and
+recomputes both directions. A view change or a different packet can
+still invalidate the pair. The ordinary per-pair test remains available
+for rows with many moving bearings.
+
 The optional movement table stores 32 bytes per ordered pair, or 32 MB
 for 1,000 players, plus row metadata. The extra bit sets are enabled
 only if budgeting 33 bytes per pair also fits, allowing for word rounding

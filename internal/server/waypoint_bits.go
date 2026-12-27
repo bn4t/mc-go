@@ -28,7 +28,7 @@ func (s *Server) wpClassifyMotion(m *wpMotionIndex) {
 			a.byMove = wpMovementBits{words: make([]wpMovementWord, (n+63)/64)}
 			for j := range a.limits {
 				if i != j {
-					a.byMove.set(j, a.limits[j].kind)
+					a.byMove.set(j, a.movementKind(j, &m.peers[j]))
 				}
 			}
 		}

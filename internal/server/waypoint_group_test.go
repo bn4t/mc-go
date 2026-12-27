@@ -19,13 +19,20 @@ func wpMovementPacket(x, y, z float64) protocol.Packet {
 }
 
 func TestPlannedMarkerMoves(t *testing.T) {
-	run := func(workers int) []string {
+	run := func(workers int, masks bool) []string {
 		s, players := motionPlayers(t, 96, true)
 		s.SimulationWorkers = workers
 		var trace []string
 		planned, trimmed := 0, 0
 		for step := range 48 {
 			s.simulationAction(s.waypointTickStep)
+			// Keep exercising the dense planner even when the new disks
+			// allow the real movement visitor to use a sparse row instead.
+			if m := s.wpMotion; m != nil && !masks {
+				for i := range m.peers {
+					m.peers[i].byMove = wpMovementBits{}
+				}
+			}
 			for _, p := range players {
 				entityPackets(t, p)
 			}
@@ -113,8 +120,8 @@ func TestPlannedMarkerMoves(t *testing.T) {
 				}
 			}()
 		}
-		t.Logf("workers=%d planned=%d narrowed=%d markers=%d", workers, planned, trimmed, len(trace))
-		if workers != 0 && (planned < 1200 || trimmed < 200) {
+		t.Logf("workers=%d masks=%t planned=%d narrowed=%d markers=%d", workers, masks, planned, trimmed, len(trace))
+		if !masks && workers != 0 && (planned < 1200 || trimmed < 200) {
 			t.Fatalf("planned %d narrowed %d", planned, trimmed)
 		}
 		if len(trace) < 300 {
@@ -122,16 +129,18 @@ func TestPlannedMarkerMoves(t *testing.T) {
 		}
 		return trace
 	}
-	want := run(0)
-	for _, workers := range []int{1, 4} {
-		got := run(workers)
-		if !slices.Equal(got, want) {
-			for i := 0; i < min(len(got), len(want)); i++ {
-				if got[i] != want[i] {
-					t.Fatalf("workers %d trace %d got %s want %s", workers, i, got[i], want[i])
+	want := run(0, false)
+	for _, masks := range []bool{false, true} {
+		for _, workers := range []int{1, 4} {
+			got := run(workers, masks)
+			if !slices.Equal(got, want) {
+				for i := 0; i < min(len(got), len(want)); i++ {
+					if got[i] != want[i] {
+						t.Fatalf("workers %d trace %d got %s want %s", workers, i, got[i], want[i])
+					}
 				}
+				t.Fatalf("workers %d got %d packets want %d", workers, len(got), len(want))
 			}
-			t.Fatalf("workers %d got %d packets want %d", workers, len(got), len(want))
 		}
 	}
 }

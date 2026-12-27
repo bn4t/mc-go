@@ -37,13 +37,15 @@ func TestWaypointMovementBits(t *testing.T) {
 	}
 }
 
-func TestWaypointSparseMoves(t *testing.T) {
+func TestWaypointSparseMoves(t *testing.T) { waypointReplayMoves(t, 16, 820) }
+func TestWaypointDiskReplay(t *testing.T)  { waypointReplayMoves(t, 112, 1720) }
+func waypointReplayMoves(t *testing.T, gap float64, steps int) {
 	run := func(mask bool) []string {
 		s, players := motionPlayers(t, 137, false)
 		s.SimulationWorkers = 4
 		s.simulationAction(func() {
 			for i, q := range players {
-				x, z := float64(i%12)*16+.25, float64(i/12)*16+.25
+				x, z := float64(i%12)*gap+.25, float64(i/12)*gap+.25
 				q.setPos(x, -60, z, 0, 0, true)
 				q.wpConns = nil
 				s.sendCenterChunk(q, int(x)>>4, int(z)>>4)
@@ -58,12 +60,15 @@ func TestWaypointSparseMoves(t *testing.T) {
 			entityPackets(t, p)
 		}
 		var out []string
-		sparse, zero := 0, 0
-		for step := range 820 {
+		sparse, zero, dormant, rebases := 0, 0, 0, 0
+		for step := range steps {
 			i := (step * 23) % len(players)
 			q := players[i]
 			x, y, z, _, _, _ := q.Pos()
 			switch {
+			case gap > 16 && step%6 == 0:
+				x -= 1.35
+				z += .32
 			case step%19 == 0:
 				x += .875
 				y += 1
@@ -85,7 +90,17 @@ func TestWaypointSparseMoves(t *testing.T) {
 				var next wpSource
 				next.setPos([3]float64{x, y, z})
 				block := next.blockPos != a.source.blockPos
-				if !a.centerChanged && m.centers == 0 && next.chunk == a.source.chunk && a.sparseMovement(block) {
+				if !a.anchor.contains(next.pos) {
+					rebases++
+				} else if !a.centerChanged && m.centers == 0 && next.chunk == a.source.chunk && a.sparseMovement(block) {
+					if gap > 16 {
+						for j := range a.limits {
+							if a.limits[j].kind == wpInCone && a.byMove.words[j>>6].position&(1<<uint(j&63)) == 0 {
+								dormant++
+								break
+							}
+						}
+					}
 					sparse++
 					if len(a.byMove.appendTo(nil, block)) == 0 {
 						zero++
@@ -117,8 +132,11 @@ func TestWaypointSparseMoves(t *testing.T) {
 				out = append(out, packets...)
 			}
 		}
-		t.Logf("mask=%t sparse=%d empty=%d packets=%d", mask, sparse, zero, len(out))
-		if mask && (sparse < 240 || zero < 30) {
+		t.Logf("mask=%t sparse=%d empty=%d disks=%d rebases=%d packets=%d", mask, sparse, zero, dormant, rebases, len(out))
+		if gap > 16 && mask && (dormant < 200 || rebases < 100) {
+			t.Fatal("insufficient disk coverage")
+		}
+		if gap == 16 && mask && (sparse < 240 || zero < 30) {
 			t.Fatalf("insufficient sparse coverage")
 		}
 		return out

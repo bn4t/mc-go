@@ -39326,3 +39326,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   view 2 and spacing 16 delivered all 512 views in 90.45 s. A Play timeout
   while draining the 20 s workload still failed that test. Admission alone
   does not establish sustained capacity.
+
+## Slice — Distant locator bearings within a movement disk (2026-12-27)
+
+- **Measured** — Movement in a 256-client loopback profile on the
+  a143c045 tree spent 1.434 s of a 20 s window inside wpVisitMovement.
+  The existing 26.2 bearing test uses a 0.5-degree gate, the sign cut
+  and a 332-block distance boundary. A pair of 1.25-block horizontal
+  disks bounds the change in relative position by 2.5 blocks.
+- **Implemented** — Test the full relative disk against each pair's
+  existing joint limits, with a separate guard for range and angle wrap.
+  Omit a bearing from both movement bit sets only while the entire
+  disk fits. Retain the exact limits. Leaving the disk forces a row
+  visit at the accepted position and updates both sets. The initial
+  parallel pass reads fixed points and writes only its own rows.
+- **Pinned** — TestWaypointAnchorBounds exercised 19,674 accepted pairs
+  with 24 endpoint changes each. TestWaypointDiskReplay matched 32,208
+  full-visitor packets with 342 point resets. The closer layout matched
+  13,313 packets. With and without masks, TestPlannedMarkerMoves matched
+  all 8,579 packets on one and four workers, including corrections and
+  changed centers. These counts measure equivalence, not capacity.
