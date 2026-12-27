@@ -14,7 +14,7 @@ type sessionDirectory struct {
 	columns    columnAudience
 	membership sync.Mutex
 	mu         sync.RWMutex
-	cells      map[[2]int]map[*Session]struct{}
+	cells      map[[2]int][]trackingLocation
 	viewers    map[int32]map[*Session]struct{}
 	bodies     map[int32]*Session
 }
@@ -117,23 +117,47 @@ func trackingCell(x, z float64) [2]int {
 	return [2]int{int(math.Floor(x / 64)), int(math.Floor(z / 64))}
 }
 
+// Keep the horizontal coordinates next to one another. Rejecting a
+// distant candidate then needs no reads from that connection's state.
+// trackingSlot is the reverse index, valid while the directory is bound.
+type trackingLocation struct {
+	player *Session
+	x, z   float64
+}
+
 func (d *sessionDirectory) addLocked(q *Session, cell [2]int) {
 	if d.cells == nil {
-		d.cells = make(map[[2]int]map[*Session]struct{})
+		d.cells = make(map[[2]int][]trackingLocation)
 	}
-	if d.cells[cell] == nil {
-		d.cells[cell] = make(map[*Session]struct{})
+	points := d.cells[cell]
+	if q.trackingSlot < len(points) && points[q.trackingSlot].player == q {
+		return
 	}
-	d.cells[cell][q] = struct{}{}
-	q.trackingCell = cell
+	q.trackingCell, q.trackingSlot = cell, len(points)
+	d.cells[cell] = append(points, trackingLocation{player: q, x: q.trackingPos[0], z: q.trackingPos[2]})
 }
 
 func (d *sessionDirectory) removeLocked(q *Session) {
-	cell := q.trackingCell
-	delete(d.cells[cell], q)
-	if len(d.cells[cell]) == 0 {
-		delete(d.cells, cell)
+	cell, slot := q.trackingCell, q.trackingSlot
+	points := d.cells[cell]
+	if slot >= len(points) || points[slot].player != q {
+		return
 	}
+	last := len(points) - 1
+	if last == 0 {
+		delete(d.cells, cell)
+		return
+	}
+	if slot != last {
+		points[slot] = points[last]
+		points[slot].player.trackingSlot = slot
+	}
+	points[last] = trackingLocation{}
+	points = points[:last]
+	if cap(points) > 256 && len(points) < cap(points)/4 {
+		points = append([]trackingLocation(nil), points...)
+	}
+	d.cells[cell] = points
 }
 
 // Called under posMu. The common case stays in the current cell.
@@ -144,6 +168,9 @@ func (d *sessionDirectory) move(q *Session, x, y, z float64) {
 	if next != q.trackingCell {
 		d.removeLocked(q)
 		d.addLocked(q, next)
+	} else {
+		p := &d.cells[next][q.trackingSlot]
+		p.x, p.z = x, z
 	}
 	d.mu.Unlock()
 }
@@ -225,11 +252,10 @@ func (d *sessionDirectory) trackingNeighbors(mover *Session, x, z, span float64,
 	}
 	for cx := lo[0]; cx <= hi[0]; cx++ {
 		for cz := lo[1]; cz <= hi[1]; cz++ {
-			for q := range d.cells[[2]int{cx, cz}] {
-				if q == mover {
-					continue
-				}
-				if d2 := q.trackingDistance2(x, z); d2 <= limit {
+			for _, entry := range d.cells[[2]int{cx, cz}] {
+				q := entry.player
+				dx, dz := entry.x-x, entry.z-z
+				if d2 := dx*dx + dz*dz; q != mover && d2 <= limit {
 					_, watching := watchers[q]
 					add(q, d2, watching)
 				}
@@ -257,8 +283,8 @@ func (d *sessionDirectory) nearby(x, z, span float64, body int32, dst []*Session
 	d.mu.RLock()
 	for cx := minCell[0]; cx <= maxCell[0]; cx++ {
 		for cz := minCell[1]; cz <= maxCell[1]; cz++ {
-			for q := range d.cells[[2]int{cx, cz}] {
-				dst = append(dst, q)
+			for _, entry := range d.cells[[2]int{cx, cz}] {
+				dst = append(dst, entry.player)
 			}
 		}
 	}

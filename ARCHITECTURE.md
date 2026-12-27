@@ -1397,6 +1397,12 @@ A reverse index lets body movement visit the paired recipients directly.
 The directory takes a snapshot of candidates and releases its lock before
 sending packets. Registration, movement, death, reconfiguration, dimension
 changes and disconnects update or clear the relevant memberships.
+Each cell stores its players and horizontal positions together. Removal
+fills the gap from the end of the cell and releases excess storage as a
+crowd leaves. Each viewer also keeps four recent 8×8 masks of delivered
+columns. Delivery, unloading and view resets update them under the same
+lock as the full set. Any miss consults that set. A queued chunk alone
+still grants no visibility.
 
 For an ordinary player whose head turns during relative movement, the
 tracker visits its viewers once. Each eligible viewer receives the

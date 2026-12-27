@@ -616,7 +616,7 @@ func (s *Server) pumpChunks(sess *Session) error {
 		sess.sent = make(map[[2]int]bool)
 	}
 	for _, key := range batch {
-		sess.sent[key] = true
+		sess.setDeliveredLocked(key, true)
 	}
 	sess.opened = true
 	if sess.desiredChunkRate > 0 {
@@ -834,7 +834,7 @@ func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh []
 		delete(sess.queued, k)
 		sess.forgetColumnLocked(k)
 		if sess.sent[k] {
-			delete(sess.sent, k)
+			sess.setDeliveredLocked(k, false)
 			forgot = append(forgot, k)
 		}
 	}
@@ -962,6 +962,7 @@ func (sess *Session) resetChunks() {
 	sess.resetAudienceLocked()
 	sess.queued = nil
 	sess.sent = nil
+	clear(sess.delivered[:])
 	sess.pending = nil
 	sess.arrivalBatch = 0
 	sess.sentMu.Unlock()

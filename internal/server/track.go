@@ -285,7 +285,7 @@ func (sess *Session) columnSeenFrom(pcx, pcz, dist, cx, cz int) bool {
 	}
 	sess.sentMu.Lock()
 	defer sess.sentMu.Unlock()
-	return sess.sent[[2]int{cx, cz}]
+	return sess.deliveredLocked([2]int{cx, cz})
 }
 
 func chunkInTrackingView(pcx, pcz, dist, cx, cz int) bool {

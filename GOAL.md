@@ -39492,3 +39492,27 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   BenchmarkPlayerAirSweep took a median 305 ns for the prepared
   inside, stuck and portal scans versus 2,504 ns live, excluding
   preparation. Both paths allocated zero bytes.
+
+## Slice — Local positions and delivered columns for movement tracking (2026-12-27)
+
+- **Measured** — A 512-client loopback profile of bd830786 behavior
+  spent 2.14 CPU seconds revisiting pairs in 20 seconds plus drain.
+  Returning-viewer, respawn and dimension comparisons require both
+  current range and actual chunk delivery. Pending chunks do not count.
+- **Implemented** — Keep horizontal coordinates in contiguous cells
+  with inverse slots. Fill a vacated slot with the last occupant and
+  shed storage after a crowd leaves. Remember delivery bits for four
+  tiles per viewer. Forgetting a column or resetting the window clears
+  bits under the delivery lock. Evictions fall back to the full map.
+- **Pinned** — TestTrackingCellChurn and the delivered-tile tests
+  cover shrinkage, stale slots, collisions, unloading, resets and
+  concurrent access. BenchmarkNearbyViews retained 5,668 directed
+  pairs among 512 players with zero allocations. Four alternating
+  runs of 512 passes on one pinned CPU had median times of 3.04 ms
+  before and 0.87 ms after. Four CPU timings varied widely. Fixed
+  384-pass medians were 5.81 and 0.80 ms, while initial 400 ms
+  trials went from 2.91 to 6.52 ms. These are local checks only.
+  At view 2 and spacing 16, 512 active TCP clients on four CPUs
+  with a 3,500 MiB soft limit still failed in 20 s. A keepalive
+  timed out during drain and 166,913 of 204,248 moves were outstanding
+  at the end of active play, despite 20.00 wall TPS.

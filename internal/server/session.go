@@ -113,6 +113,7 @@ type Session struct {
 	// hold either lock. A cell changes under both posMu and directory.mu.
 	directory     *sessionDirectory
 	trackingCell  [2]int
+	trackingSlot  int        // guarded by directory.mu
 	trackingPos   [3]float64 // position in the same snapshot as the cell, under directory.mu
 	trackedBodyID int32      // current owner index key, guarded by directory.mu
 	trackedEnts   map[int32]struct{}
@@ -528,6 +529,7 @@ type Session struct {
 	audience         *columnAudience // guarded by sentMu
 	queued           map[[2]int]bool
 	sent             map[[2]int]bool
+	delivered        [4]deliveredTile // positive delivery hints, guarded by sentMu
 	pending          [][2]int
 	arrivalBatch     int // resident prefix of a freshly reset Nether window, under sentMu
 	rate             int
