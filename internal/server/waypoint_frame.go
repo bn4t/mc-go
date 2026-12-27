@@ -1,0 +1,145 @@
+package server
+
+// A receiver sees a position and a published chunk center. They can
+// disagree until the next cache-center packet, even within a single move.
+type wpView struct {
+	session        *Session
+	dimension      string
+	id             int32
+	uuid           [16]byte
+	x, y, z        float64
+	cx, cz, radius int32
+	spectator      bool
+	receive        float64
+}
+
+func (s *Server) wpViewOf(r *Session) wpView {
+	v := wpView{session: r, dimension: r.dimName(), id: r.entityID.Load(), uuid: r.getUUID(), spectator: r.mode() == GameModeSpectator, receive: 6e7}
+	v.x, v.y, v.z, _, _, _ = r.Pos()
+	if pe, ok := s.entities.GetPtr(v.id); ok {
+		v.receive = s.mobAttr(pe, "player", "waypoint_receive_range", 6e7)
+	}
+	r.sentMu.Lock()
+	centered, cx, cz := r.centerSet, r.centerX, r.centerZ
+	r.sentMu.Unlock()
+	if !centered && r.changingDimension {
+		v.radius = -1
+		return v
+	}
+	if !centered {
+		cx, cz = chunkCenterAt(v.x, v.z)
+	}
+	v.cx, v.cz = int32(cx), int32(cz)
+	v.radius = int32(r.viewRadius(s.currentViewDistance()))
+	return v
+}
+
+func (v *wpView) visible(chunk [2]int32) bool {
+	dx, dz := chunk[0]-v.cx, chunk[1]-v.cz
+	if dx < 0 {
+		dx = -dx
+	}
+	if dz < 0 {
+		dz = -dz
+	}
+	return dx <= v.radius && dz <= v.radius
+}
+
+func (v *wpView) ignores(src wpSource) bool {
+	if v.spectator {
+		return false
+	}
+	if src.spectator || src.passenger {
+		return true
+	}
+	receive := v.receive
+	if src.transmit < receive {
+		receive = src.transmit
+	}
+	return wpDistance(src, v.x, v.y, v.z) >= receive
+}
+
+type wpMarker struct {
+	style    string
+	hasColor bool
+	color    int32
+}
+
+type wpFrameSource struct {
+	source     wpSource
+	dimension  string
+	marker     wpMarker
+	passengers map[int32]bool
+}
+
+func (f *wpFrameSource) forPlayer(id int32) wpSource {
+	src := f.source
+	if f.passengers != nil {
+		src.passenger = f.passengers[id]
+	}
+	return src
+}
+
+type wpFrame struct {
+	byID    map[int32]*wpFrameSource
+	senders []*wpFrameSource
+}
+
+// Capture all transmitter data under the owner. In particular the
+// passenger graph and team colors are never traversed by workers.
+func (s *Server) captureWaypointFrame() wpFrame {
+	entities := s.entities.Live()
+	entries := make([]wpFrameSource, len(entities))
+	frame := wpFrame{byID: make(map[int32]*wpFrameSource, len(entities))}
+	for i, e := range entities {
+		f := &entries[i]
+		f.source = s.wpSourceOf(e, nil)
+		f.dimension = e.Dim
+		frame.byID[e.ID] = f
+		if len(e.Passengers) > 0 {
+			f.passengers = make(map[int32]bool)
+			stack := append([]int32(nil), e.Passengers...)
+			for len(stack) > 0 {
+				id := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				if f.passengers[id] {
+					continue
+				}
+				f.passengers[id] = true
+				if child, ok := s.entities.GetPtr(id); ok {
+					stack = append(stack, child.Passengers...)
+				}
+			}
+		}
+		if f.source.transmit > 0 {
+			f.marker.style, f.marker.hasColor, f.marker.color = s.wpIconFor(e)
+			if wpCanTransmit(e) {
+				frame.senders = append(frame.senders, f)
+			}
+		}
+	}
+	return frame
+}
+
+func (s *Server) refreshWaypointFrame(frame *wpFrame, v *wpView) {
+	r := v.session
+	r.wpMu.Lock()
+	defer r.wpMu.Unlock()
+	for id, conn := range r.wpConns {
+		f := frame.byID[id]
+		if f == nil {
+			s.wpSend(r, wpEncodeOp(1, conn))
+			delete(r.wpConns, id)
+			continue
+		}
+		s.wpRefresh(v, f.forPlayer(v.id), conn, &f.marker, false)
+	}
+	dim := v.dimension
+	for _, f := range frame.senders {
+		id := f.source.id
+		if id == v.id || dim != f.dimension || r.wpConns[id] != nil {
+			continue
+		}
+		s.wpRefresh(v, f.forPlayer(v.id), nil, &f.marker, false)
+	}
+}

@@ -37,6 +37,10 @@ type Server struct {
 	MOTD            string
 	serverIconPNG   []byte
 	MaxPlayers      int
+	// SimulationWorkers bounds concurrent lanes within a simulation phase,
+	// including the owner. Zero uses the current GOMAXPROCS. One keeps
+	// phases serial. Configure before starting the server.
+	SimulationWorkers int
 	// EnableStatus allows the Java Status handshake. New enables it by default.
 	EnableStatus bool
 	// HideOnlinePlayers omits the player sample from the Java status response.

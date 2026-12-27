@@ -1100,6 +1100,28 @@ empty. Publishing a revision visits only those mailboxes, and failed
 recipients retire after the current publication finishes. The full active
 player list remains available for snapshots and admission checks.
 
+### Parallel locator updates
+
+The simulation owner snapshots each receiver's position, published view,
+receive range and game mode. It captures each source, nested passengers
+and icon once. Workers read this shared snapshot and own disjoint ranges
+of receivers. Each receiver keeps its original connection table and its
+own bounded packet queue. No worker can advance the world. The owner
+waits for the entire phase before processing later changes.
+
+`Server.SimulationWorkers` or `-simulation-workers` bounds the total
+concurrency of a simulation phase, including the calling goroutine. The
+default follows `GOMAXPROCS`. One forces a serial phase. Locator updates
+use at least 16 receivers per lane before starting additional goroutines.
+Workers last only for that phase. Immediate movement and command updates
+still run at the point of the original action. The periodic pass shares
+input proportional to the number of sources and receivers. The persistent
+connection tables can still grow with every reachable source per player.
+
+Use `go test -run '^$' -bench '^BenchmarkWaypointFrame$' -benchmem -cpu=1,2,4 -count=3 ./internal/server`
+to isolate the locator phase at different populations. Compare complete
+frames separately with `TestCapacityFrames` and load clients.
+
 ## Tracking and performance evidence
 
 For ordinary grounded protocol 776 player movement, the observer tracker

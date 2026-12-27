@@ -96,12 +96,27 @@ func (s *Server) waypointTickStep() {
 	for _, e := range s.entities.advanceWaypointSources() {
 		s.wpRemakeConnections(e)
 	}
+	if !s.gameRuleBool("minecraft:locator_bar") {
+		return
+	}
+	var views []wpView
 	s.sessions.Range(func(_, v any) bool {
 		r := v.(*Session)
-		if r.state.Load() == StatePlay {
-			s.waypointUpdatePlayer(r)
+		if r.state.Load() == StatePlay && r.entityID.Load() != 0 {
+			views = append(views, s.wpViewOf(r))
 		}
 		return true
+	})
+	if len(views) == 0 {
+		return
+	}
+	frame := s.captureWaypointFrame()
+	// One receiver owns all of its waypoint transitions and outbound
+	// writes for this phase. The owner joins before the next world change.
+	s.simulationRanges(len(views), 16, func(first, last int) {
+		for i := first; i < last; i++ {
+			s.refreshWaypointFrame(&frame, &views[i])
+		}
 	})
 }
 
@@ -111,9 +126,10 @@ func (s *Server) waypointTickStep() {
 func (s *Server) waypointUpdatePlayer(r *Session) { s.wpVisitPlayer(r, false) }
 
 func (s *Server) wpVisitPlayer(r *Session, replace bool) {
-	if r.entityID.Load() == 0 {
+	if r.entityID.Load() == 0 || !s.wpLocatorBar(r) {
 		return
 	}
+	view := s.wpViewOf(r)
 	r.wpMu.Lock()
 	defer r.wpMu.Unlock()
 	// Existing connections.
@@ -131,11 +147,11 @@ func (s *Server) wpVisitPlayer(r *Session, replace bool) {
 			delete(r.wpConns, srcID)
 			continue
 		}
-		s.wpUpdateConnection(r, src, conn)
+		s.wpRefresh(&view, src, conn, nil, false)
 	}
 	// Transmitters not yet connected.
 	for _, src := range s.wpTransmitters(r) {
-		s.wpCreateConnection(r, src)
+		s.wpRefresh(&view, src, nil, nil, false)
 	}
 }
 
@@ -167,7 +183,7 @@ func (s *Server) refreshMovementWaypoints(p *Session, moved bool) {
 // accepted client position remains the basis of the next frame.
 func (s *Server) wpMoveSource(e *Entity, at *[3]float64) {
 	src := s.wpSourceOf(e, nil)
-	if src.transmit <= 0 {
+	if src.transmit <= 0 || !s.gameRuleBool("minecraft:locator_bar") {
 		return
 	}
 	if at != nil {
@@ -182,12 +198,9 @@ func (s *Server) wpMoveSource(e *Entity, at *[3]float64) {
 		if len(e.Passengers) > 0 {
 			forViewer.passenger = s.wpSourceOf(e, r).passenger
 		}
+		view := s.wpViewOf(r)
 		r.wpMu.Lock()
-		if c := r.wpConns[e.ID]; c != nil {
-			s.wpUpdateConnection(r, forViewer, c)
-		} else {
-			s.wpCreateConnection(r, forViewer)
-		}
+		s.wpRefresh(&view, forViewer, r.wpConns[e.ID], nil, false)
 		r.wpMu.Unlock()
 		return true
 	})
@@ -197,6 +210,10 @@ func (src *wpSource) setPos(pos [3]float64) {
 	src.pos = pos
 	src.blockPos = [3]int32{int32(math.Floor(pos[0])), int32(math.Floor(pos[1])), int32(math.Floor(pos[2]))}
 	src.chunk = [2]int32{src.blockPos[0] >> 4, src.blockPos[2] >> 4}
+}
+
+func wpCanTransmit(e *Entity) bool {
+	return e.Type == EntityTypePlayer || !(e.AttrBase["waypoint_transmit_range"] <= 0 && len(e.AttrMods["waypoint_transmit_range"]) == 0)
 }
 
 // wpTransmitters lists potential new connections while the receiver's
@@ -210,7 +227,7 @@ func (s *Server) wpTransmitters(r *Session) []wpSource {
 		}
 		// Player sources have a default range. Ordinary mobs only
 		// become candidates when their transmit attribute is changed.
-		if e.Type != EntityTypePlayer && e.AttrBase["waypoint_transmit_range"] <= 0 && len(e.AttrMods["waypoint_transmit_range"]) == 0 {
+		if !wpCanTransmit(e) {
 			continue
 		}
 		src := s.wpSourceOf(e, r)
@@ -291,51 +308,9 @@ func wpDistance(src wpSource, rx, ry, rz float64) float64 {
 	return math.Sqrt(dx*dx + dy*dy + dz*dz)
 }
 
-// wpIgnore is WaypointTransmitter.doesSourceIgnoreReceiver.
-func (s *Server) wpIgnore(src wpSource, r *Session, rx, ry, rz float64) bool {
-	if r.mode() == GameModeSpectator {
-		return false
-	}
-	if src.spectator || src.passenger {
-		return true
-	}
-	reID := r.entityID.Load()
-	pe, _ := s.entities.GetPtr(reID)
-	receive := 6.0e7
-	if pe != nil {
-		receive = s.mobAttr(pe, "player", "waypoint_receive_range", 6.0e7)
-	}
-	if src.transmit < receive {
-		receive = src.transmit
-	}
-	return wpDistance(src, rx, ry, rz) >= receive
-}
-
-// Measure Chebyshev distance from the most recent cache center.
 func (s *Server) wpChunkVisible(chunk [2]int32, r *Session) bool {
-	// Movement can refresh the connection before the replacement
-	// window gets its center. Until then the old view controls precision.
-	r.sentMu.Lock()
-	centered, cx, cz := r.centerSet, r.centerX, r.centerZ
-	r.sentMu.Unlock()
-	if !centered {
-		if r.changingDimension {
-			return false
-		}
-		rx, _, rz, _, _, _ := r.Pos()
-		cx, cz = chunkCenterAt(rx, rz)
-	}
-	rcx, rcz := int32(cx), int32(cz)
-	vd := r.viewRadius(s.currentViewDistance())
-	dx := chunk[0] - rcx
-	if dx < 0 {
-		dx = -dx
-	}
-	dz := chunk[1] - rcz
-	if dz < 0 {
-		dz = -dz
-	}
-	return dx <= int32(vd) && dz <= int32(vd)
+	view := s.wpViewOf(r)
+	return view.visible(chunk)
 }
 
 // wpRemakeConnections is ServerWaypointManager.remakeConnections:
@@ -363,21 +338,8 @@ func (s *Server) wpRemakeFor(r *Session, e *Entity) {
 	if e.ID == r.entityID.Load() || !s.wpLocatorBar(r) {
 		return
 	}
-	src := s.wpSourceOf(e, r)
-	x, y, z, _, _, _ := r.Pos()
-	conn := s.wpMakeConnection(r, src, x, y, z)
-	if conn == nil {
-		if old, ok := r.wpConns[e.ID]; ok {
-			s.wpSend(r, wpEncodeOp(1, old))
-			delete(r.wpConns, e.ID)
-		}
-		return
-	}
-	if r.wpConns == nil {
-		r.wpConns = map[int32]*wpConn{}
-	}
-	r.wpConns[e.ID] = conn
-	s.wpSend(r, wpEncodeOp(0, conn))
+	view := s.wpViewOf(r)
+	s.wpRefresh(&view, s.wpSourceOf(e, r), r.wpConns[e.ID], nil, true)
 }
 
 // wpRemakeByName remakes one holder's connections — vanilla resolves the
@@ -493,6 +455,11 @@ func (s *Server) wpScoreboardName(e *Entity) string {
 	if e == nil {
 		return ""
 	}
+	if owner := e.javaPlayer; owner != nil && owner.entityID.Load() == e.ID {
+		if current, ok := s.sessions.Load(owner.id); ok && current == owner {
+			return owner.getName()
+		}
+	}
 	if sess := s.sessionByEntityID(e.ID); sess != nil {
 		return sess.getName()
 	}
@@ -512,21 +479,26 @@ var wpNamedColors = map[string]int32{
 
 // wpMakeConnection is LivingEntity.makeWaypointConnectionWith: empty on
 // firstTick/self/ignore, else the kind-selected connection.
-func (s *Server) wpMakeConnection(r *Session, src wpSource, rx, ry, rz float64) *wpConn {
-	if src.transmit <= 0 || src.firstTick || src.id == r.entityID.Load() || src.uuid == r.getUUID() {
+func (s *Server) wpMakeConnection(view *wpView, src wpSource, marker *wpMarker) *wpConn {
+	rx, ry, rz := view.x, view.y, view.z
+	if src.transmit <= 0 || src.firstTick || src.id == view.id || src.uuid == view.uuid {
 		return nil
 	}
-	if s.wpIgnore(src, r, rx, ry, rz) {
+	if view.ignores(src) {
 		return nil
 	}
-	e, _ := s.entities.GetPtr(src.id)
-	style, hasColor, color := s.wpIconFor(e)
-	conn := &wpConn{uuid: src.uuid, style: style, hasColor: hasColor, color: color}
+	conn := &wpConn{uuid: src.uuid}
+	if marker != nil {
+		conn.style, conn.hasColor, conn.color = marker.style, marker.hasColor, marker.color
+	} else {
+		e, _ := s.entities.GetPtr(src.id)
+		conn.style, conn.hasColor, conn.color = s.wpIconFor(e)
+	}
 	switch {
 	case wpDistance(src, rx, ry, rz) > wpAzimuthDist:
 		conn.kind = wpKindAzimuth
 		conn.lastAngle = wpAzimuthAngle(src, rx, ry, rz)
-	case !s.wpChunkVisible(src.chunk, r):
+	case !view.visible(src.chunk):
 		conn.kind = wpKindChunk
 		conn.lastChunk = src.chunk
 	default:
@@ -544,46 +516,35 @@ func wpAzimuthAngle(src wpSource, rx, _, rz float64) float32 {
 	return float32(mthAtan2(dx, -dz))
 }
 
-// wpCreateConnection is ServerWaypointManager.createConnection.
-func (s *Server) wpCreateConnection(r *Session, src wpSource) {
-	if src.id == r.entityID.Load() || !s.wpLocatorBar(r) {
+// Refresh one connection while holding the receiver's waypoint lock.
+// A forced remake replaces a live marker without an intervening removal.
+func (s *Server) wpRefresh(view *wpView, src wpSource, conn *wpConn, marker *wpMarker, force bool) {
+	if src.id == view.id {
 		return
 	}
-	rx, ry, rz, _, _, _ := r.Pos()
-	conn := s.wpMakeConnection(r, src, rx, ry, rz)
-	if conn == nil {
+	r := view.session
+	if conn != nil && !force && !view.broken(conn, src) {
+		s.wpConnUpdate(conn, src, r, view.x, view.y, view.z)
+		return
+	}
+	next := s.wpMakeConnection(view, src, marker)
+	if next == nil {
+		if conn != nil {
+			s.wpSend(r, wpEncodeOp(1, conn))
+			delete(r.wpConns, src.id)
+		}
 		return
 	}
 	if r.wpConns == nil {
-		r.wpConns = map[int32]*wpConn{}
-	}
-	r.wpConns[src.id] = conn
-	s.wpSend(r, wpEncodeOp(0, conn))
-}
-
-// wpUpdateConnection is ServerWaypointManager.updateConnection: not
-// broken -> update(); broken -> remake-or-disconnect.
-func (s *Server) wpUpdateConnection(r *Session, src wpSource, conn *wpConn) {
-	if src.id == r.entityID.Load() || !s.wpLocatorBar(r) {
-		return
-	}
-	rx, ry, rz, _, _, _ := r.Pos()
-	if !s.wpIsBroken(conn, src, r, rx, ry, rz) {
-		s.wpConnUpdate(conn, src, r, rx, ry, rz)
-		return
-	}
-	next := s.wpMakeConnection(r, src, rx, ry, rz)
-	if next == nil {
-		s.wpSend(r, wpEncodeOp(1, conn))
-		delete(r.wpConns, src.id)
-		return
+		r.wpConns = make(map[int32]*wpConn)
 	}
 	r.wpConns[src.id] = next
 	s.wpSend(r, wpEncodeOp(0, next))
 }
 
-// wpIsBroken is the per-kind Connection.isBroken.
-func (s *Server) wpIsBroken(conn *wpConn, src wpSource, r *Session, rx, ry, rz float64) bool {
+// broken is the per-kind Connection.isBroken.
+func (view *wpView) broken(conn *wpConn, src wpSource) bool {
+	rx, ry, rz := view.x, view.y, view.z
 	switch conn.kind {
 	case wpKindVec3i:
 		m := int32(0)
@@ -594,7 +555,7 @@ func (s *Server) wpIsBroken(conn *wpConn, src wpSource, r *Session, rx, ry, rz f
 			}
 			m += d
 		}
-		return m > 1 || s.wpIgnore(src, r, rx, ry, rz)
+		return m > 1 || view.ignores(src)
 	case wpKindChunk:
 		dx := src.chunk[0] - conn.lastChunk[0]
 		if dx < 0 {
@@ -608,10 +569,10 @@ func (s *Server) wpIsBroken(conn *wpConn, src wpSource, r *Session, rx, ry, rz f
 		if dz > chess {
 			chess = dz
 		}
-		return chess > 1 || s.wpIgnore(src, r, rx, ry, rz) || s.wpChunkVisible(conn.lastChunk, r)
+		return chess > 1 || view.ignores(src) || view.visible(conn.lastChunk)
 	case wpKindAzimuth:
-		return s.wpIgnore(src, r, rx, ry, rz) ||
-			s.wpChunkVisible(src.chunk, r) ||
+		return view.ignores(src) ||
+			view.visible(src.chunk) ||
 			wpDistance(src, rx, ry, rz) <= wpAzimuthDist
 	}
 	return true

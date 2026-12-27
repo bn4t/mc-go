@@ -2109,6 +2109,12 @@ Useful flags (see `cmd/mc-go/main.go` for all of them):
   block-override file. On Unix the dedicated server holds a vanilla-compatible
   `session.lock` while it owns this directory.
 - `-server-dir` — directory for vanilla-format admin files and `server-icon.png`.
+- `-simulation-workers` sets the maximum workers for parallel simulation
+  phases, including the owner. The default (0) follows Go's `GOMAXPROCS`.
+  Use 1 for serial phases. The locator-bar tick uses this setting. Movement
+  and most world changes still run under a single simulation owner.
+  See [single-world capacity](ARCHITECTURE.md#single-world-capacity) for
+  workload commands and current limits.
 - `-gamemode` — default game mode (survival, creative, adventure,
   spectator).
 - `-frontend` — protocol frontend; `java` accepts Java Edition 26.1 and 26.2.

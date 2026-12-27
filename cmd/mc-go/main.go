@@ -23,6 +23,7 @@ func main() {
 	addr := flag.String("addr", ":25565", "TCP address to listen on")
 	motd := flag.String("motd", server.MOTD, "server list description")
 	maxPlayers := flag.Int("max-players", server.MaxPlayers, "status max players and login cap")
+	simulationWorkers := flag.Int("simulation-workers", 0, "maximum concurrent simulation workers including the owner (0 uses GOMAXPROCS)")
 	worldPath := flag.String("world", "world.json", "block-override save file (empty disables persistence)")
 	worldDir := flag.String("world-dir", "", "vanilla-format world directory (level.dat + region files); takes precedence over -world")
 	serverDir := flag.String("server-dir", ".", "directory for the vanilla-format admin files and server-icon.png; empty skips those files")
@@ -44,6 +45,10 @@ func main() {
 	s.OpsRequired = true
 	s.MOTD = *motd
 	s.MaxPlayers = *maxPlayers
+	if *simulationWorkers < 0 {
+		log.Fatal("-simulation-workers must be non-negative")
+	}
+	s.SimulationWorkers = *simulationWorkers
 	s.PauseWhenEmptySeconds = server.DefaultPauseWhenEmptySeconds
 	s.WorldPath = *worldPath
 	s.WorldDir = *worldDir
