@@ -220,13 +220,13 @@ func (sess *Session) selectHotbar(slot int32) {
 // slash.
 func (s *Server) dispatchCommandText(sess *Session, text string) {
 	body := strings.TrimPrefix(text, "/")
-	fields := strings.Fields(body)
+	fields := splitCommandArgs(body)
 	if len(fields) == 0 {
 		return
 	}
 	name := sess.getName()
 	displayName := s.teamFormattedName(sess)
-	r, ok := s.runChatCommand(sess, name, displayName, fields)
+	r, ok := s.runChatCommand(sess, name, displayName, body, fields)
 	if !ok {
 		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}

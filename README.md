@@ -2135,6 +2135,14 @@ or an Efficiency tool also updates the corresponding player attribute.
 A native save stores the enchanted gear and the base attributes. Both
 servers rebuild the bonuses from equipped items when the player returns.
 
+Use `/execute if items entity @s hotbar.* *[count~{min:4}]` to count
+items in hotbar stacks of four or more. The `*` matches any nonempty
+stack. You can also select an item or a tag from the active packs.
+Commas require every condition, `|` offers alternatives within a condition
+and `!` negates a test. A stack that matches two alternatives counts once.
+Supported filters include stack size, damage, durability, custom data and
+several component defaults. Some component predicates remain unsupported.
+
 `/execute if items` and `unless items` can test for the presence or exact
 contents of `enchantments` and `stored_enchantments`. For example,
 `stone_shovel[enchantments={efficiency:2}]` matches a shovel with only

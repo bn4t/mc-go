@@ -119,7 +119,7 @@ func (s *Server) lockItems(value any) any {
 		if tag, ok := strings.CutPrefix(v, "#"); ok {
 			name, valid := jigsawIdentifier(tag)
 			if valid {
-				if _, known := s.lockTagMembers(name); known {
+				if _, known := s.itemTagMembers(name); known {
 					return "#" + name
 				}
 			}
@@ -146,7 +146,7 @@ func (s *Server) lockItems(value any) any {
 
 // Folder packs supply fully qualified names in the Configuration
 // registry. The stock item table uses paths without the namespace.
-func (s *Server) lockTagMembers(tag string) ([]string, bool) {
+func (s *Server) itemTagMembers(tag string) ([]string, bool) {
 	if s.configItemTags != nil {
 		names, ok := s.configItemTags[tag]
 		return names, ok
@@ -278,7 +278,7 @@ func (lock containerLock) matches(s *Server, held ItemStack) bool {
 	switch items := lock["items"].(type) {
 	case string:
 		if tag, ok := strings.CutPrefix(items, "#"); ok {
-			members, _ := s.lockTagMembers(tag)
+			members, _ := s.itemTagMembers(tag)
 			item := name
 			if s.configItemTags == nil {
 				item = strings.TrimPrefix(item, "minecraft:")

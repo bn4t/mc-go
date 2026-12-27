@@ -5,6 +5,8 @@ package server
 // Child execute frames retain permissions while rebinding spatial context
 // and, for execute-as, the optional entity and display name.
 type commandSourceFrame struct {
+	// Original command text for arguments spanning multiple tokens.
+	input string
 	// Empty actor retains the original neutral-source binding.
 	actor      string
 	dim        *dimension
@@ -82,11 +84,12 @@ func (s *Server) commandDisplayName(actor string) component {
 
 // Tie player feedback to the outer command only. Direct command calls,
 // console dispatch, command blocks and functions keep their own sinks.
-func (s *Server) runChatCommand(sess *Session, name string, display component, fields []string) (reply, bool) {
+func (s *Server) runChatCommand(sess *Session, name string, display component, input string, fields []string) (reply, bool) {
 	if fields[0] != "execute" {
 		return s.runCommand(name, fields[0], fields[1:])
 	}
 	source := s.functionSource(name)
+	source.input = input
 	source.level = s.permissionLevel(name)
 	source.display = display
 	source.playerFeedback = sess

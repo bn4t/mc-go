@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
-	"strings"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
@@ -193,63 +192,4 @@ func itemCustomDataSyntaxError(reason, source string, pos int) string {
 		prefix = "..." + nbt.StringFromUTF16(units[len(units)-10:])
 	}
 	return fmt.Sprintf("%s at position %d: %s<--[HERE]", reason, len(units), prefix)
-}
-
-type itemCustomDataTest struct {
-	negated bool
-	exact   itemCustomData
-	subset  map[string]any
-}
-
-func (test itemCustomDataTest) matches(data itemCustomData) bool {
-	matches := data != ""
-	if test.subset != nil {
-		matches = nbtSubset(data.compound(), test.subset)
-	} else if test.exact != "" {
-		matches = data == test.exact
-	}
-	return matches != test.negated
-}
-
-func parseItemCustomDataTest(part string, token, offset int) (itemCustomDataTest, bool, *reply) {
-	var test itemCustomDataTest
-	op := strings.IndexAny(part, "=~")
-	name := part
-	if op >= 0 {
-		name = strings.TrimSpace(part[:op])
-	}
-	test.negated = strings.HasPrefix(name, "!")
-	if strings.TrimPrefix(strings.TrimPrefix(name, "!"), "minecraft:") != "custom_data" {
-		return test, false, nil
-	}
-	if op < 0 {
-		return test, true, nil
-	}
-	start := snbtSkipWhitespace(part, op+1)
-	tag, end, parseError := parseSNBTTag(part, start)
-	if parseError != nil {
-		return test, true, errp(errTokenOff(parseError.key, token, offset+parseError.pos, parseError.with...))
-	}
-	if snbtSkipWhitespace(part, end) != len(part) {
-		return test, true, errp(errTokenOff("command.unknown.argument", token, offset+end))
-	}
-	subset := part[op] == '~'
-	compound, problem := itemCustomDataValue(tag, subset)
-	if problem != "" {
-		key := "arguments.item.component.malformed"
-		if subset {
-			key = "arguments.item.predicate.malformed"
-		}
-		return test, true, errp(errTokenOff(key, token, offset+end, itemCustomDataComponent, problem))
-	}
-	if subset {
-		test.subset = compound
-	} else {
-		data, err := newItemCustomData(compound)
-		if err != nil {
-			return test, true, errp(errTokenOff("arguments.item.component.malformed", token, offset+end, itemCustomDataComponent, err.Error()))
-		}
-		test.exact = data
-	}
-	return test, true, nil
 }

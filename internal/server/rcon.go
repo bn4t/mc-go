@@ -206,7 +206,7 @@ func (s *Server) rconRunWithSourceOwned(line string, remote bool) string {
 	if len(fields) == 0 {
 		return ""
 	}
-	r, ok := s.runRconCommand(fields[0], fields[1:], remote)
+	r, ok := s.runRconCommand(line, fields[0], fields[1:], remote)
 	if !ok {
 		r = reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}
@@ -238,7 +238,7 @@ func (s *Server) rconRunWithSourceOwned(line string, remote bool) string {
 	return b.String()
 }
 
-func (s *Server) runRconCommand(name string, args []string, remote bool) (reply, bool) {
+func (s *Server) runRconCommand(input, name string, args []string, remote bool) (reply, bool) {
 	switch name {
 	case "clone", "data", "fill", "fillbiome", "loot", "setblock":
 		if !remote {
@@ -257,6 +257,7 @@ func (s *Server) runRconCommand(name string, args []string, remote bool) (reply,
 			admin:      !s.rconBroadcastDisabled,
 			rcon:       true,
 			remoteRcon: remote,
+			input:      input,
 		}
 		var known bool
 		r := s.withCommandFrame(source, func() reply {

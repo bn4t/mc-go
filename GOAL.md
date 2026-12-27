@@ -1573,6 +1573,10 @@ four moving players, and cold four-client joins with exact terrain readback.
   additive repairs and inline lists. `TestModifyDamageParity` checks 51
   edits and `TestCopyDamageParity` checks 12 copy sequences through a
   player, barrel and stand. `TestItemSNBTParity` checks modifier grammar.
+  `TestExecuteItemWildcardParity` checks 59 player commands with item
+  selectors, counts, alternatives and error context. The console test
+  `TestDedicatedItemCountFiltersParity` checks 196 replies, including
+  range bounds, typed values and whitespace.
   Item counts include 203 player edits and 216 copy and recovery steps.
   These check effective stack limits, rounding, component retention and
   the distinction between a zero-count chest slot and a copy of it.
@@ -38212,3 +38216,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDedicatedStorageClockHandoff` compares live progress, fuel, hopper delay, saved timer types and individual slots at six checkpoints in each direction. Each copy comes from a completed flush before shutdown. `TestDedicatedStorageTimersParity`, `TestDedicatedStorageCommandSaveParity`, `TestDedicatedStorageCommandSignalParity` and `TestDedicatedHopperLootSaveParity` share the new readiness check.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are isolated flat worlds with a force-loaded chunk. The test allows a variable number of machine ticks before the reader accepts a freeze command. Automatic saves in active terrain remain open.
+
+## Slice — Item filters for wildcard selectors, counts and alternatives (2026-12-27)
+
+- **Measured** On a five-stack chest, the wildcard returned 20. Comma-separated tests required all groups, a vertical bar allowed alternatives within a group and each matching stack added its count once. Nested SNBT retained quoted punctuation. A space between the selector and its brackets was accepted. Trailing spaces and invalid values produced distinct messages and cursors.
+- **Implemented** Replaced the split-on-delimiters filter with a cursor over the original argument. The server resolves pack tags, compiles each condition once, checks stack and damage limits, and shares SNBT and range handling with container locks. Chat and RCON retain the input span for errors across argument boundaries.
+- **Pinned** `TestExecuteItemWildcardParity` compares 59 player commands and their complete System Chat components. `TestDedicatedItemCountFiltersParity` checks 196 console replies. Unit cases cover custom data with punctuation, count and durability ranges, alternative matches, empty slots and pack tag replacements.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Literal tabs are limited to the console test because both servers reject them in player chat. Other typed component predicates, missing command targets and trailing whitespace inside a nested command need separate coverage.

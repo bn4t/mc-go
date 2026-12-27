@@ -85,7 +85,7 @@ func (s *Server) lockItemProblem(tag *snbtTag) string {
 			tagProblem = componentIdentifierFailure(name)
 			if tagProblem == "" {
 				id := componentResourceID(name)
-				if _, found := s.lockTagMembers(id); !found {
+				if _, found := s.itemTagMembers(id); !found {
 					return "Missing tag: '" + id + "' in 'minecraft:item'"
 				}
 				return ""

@@ -22,7 +22,7 @@ func TestItemEnchantmentPredicate(t *testing.T) {
 		{"enchantments,stored_enchantments,count=2", false},
 		{"!stored_enchantments", false},
 	} {
-		pred, bad := parseItemPredicate("stone_shovel["+tc.tests+"]", 0)
+		pred, bad := (&Server{}).parseItemPredicate("stone_shovel["+tc.tests+"]", 0)
 		if bad != nil || itemPredicateMatch(pred, st) != tc.want {
 			t.Errorf("%s want match=%t, parse error=%v", tc.tests, tc.want, bad)
 		}
