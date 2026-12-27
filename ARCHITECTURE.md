@@ -325,6 +325,16 @@ Each byte records random-tick eligibility, the section opacity flag and
 sky obstruction separately. On three pre-generated Overworld columns, this
 reduced median analysis time from 0.851 to 0.413 ms at one core and from
 0.787 to 0.394 ms at four cores.
+The random-tick pass uses the player's floored block coordinates to
+select a center chunk, including just below a negative boundary. Each
+distinct center in a dimension adds its simulation square once. A count
+on each column keeps overlapping squares active until the last center
+leaves. Changing the simulation distance rebuilds the union. A dimension
+without play sessions releases its maps on the next pass, as does a server
+with random tick speed zero. This tracks eligibility only. Precipitation,
+block sampling, rule execution and the per-pass cold scan budget run at
+their original point in the tick.
+
 Random-tick and opacity flags share one ordered row per dimension and chunk
 column. The tick pass looks up the column once and scans its current section
 flags under the existing lock. It releases the lock before scanning a cold

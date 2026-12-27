@@ -279,6 +279,9 @@ func (s *Server) randomTickStep() {
 	}
 	speed := s.randomTickSpeed()
 	if speed <= 0 {
+		for _, d := range s.dims {
+			d.randomArea = randomTickArea{}
+		}
 		return
 	}
 	for _, d := range s.dims {
@@ -286,29 +289,100 @@ func (s *Server) randomTickStep() {
 	}
 }
 
-// randomTickTargets collects the chunks in d that are close enough to a
-// player to be simulated.
-func (s *Server) randomTickTargets(d *dimension) map[[2]int]bool {
-	sim := s.currentSimulationDistance()
-	if sim <= 0 {
-		sim = 10
+// Each distinct player center contributes once to every chunk in its
+// simulation square. At radius 32 a chunk has at most 65*65 contributing
+// centers, irrespective of the number of players in any one column.
+// Only the simulation owner reads and mutates this per-dimension union.
+type randomTickArea struct {
+	radius                  int
+	mark                    bool
+	centers                 map[[2]int]bool
+	chunks                  map[[2]int]uint16
+	peakCenters, peakChunks int
+}
+
+func (a *randomTickArea) change(center [2]int, add bool) {
+	for x := center[0] - a.radius; x <= center[0]+a.radius; x++ {
+		for z := center[1] - a.radius; z <= center[1]+a.radius; z++ {
+			k := [2]int{x, z}
+			if add {
+				a.chunks[k]++
+			} else if n := a.chunks[k]; n <= 1 {
+				delete(a.chunks, k)
+			} else {
+				a.chunks[k] = n - 1
+			}
+		}
 	}
-	out := map[[2]int]bool{}
+}
+
+// Finish the alternating mark pass. Vacated centers are retired only
+// after seeing every session, so swapping places does not change the
+// union. Release large idle maps after a dispersed group leaves.
+func (a *randomTickArea) finish() {
+	a.peakChunks = max(a.peakChunks, len(a.chunks))
+	a.peakCenters = max(a.peakCenters, len(a.centers))
+	for k, mark := range a.centers {
+		if mark != a.mark {
+			a.change(k, false)
+			delete(a.centers, k)
+		}
+	}
+	if len(a.centers) == 0 {
+		*a = randomTickArea{}
+		return
+	}
+	if a.peakChunks > 4096 && len(a.chunks) < a.peakChunks/4 {
+		a.chunks = compactTickMap(a.chunks)
+		a.peakChunks = len(a.chunks)
+	}
+	if a.peakCenters > 256 && len(a.centers) < a.peakCenters/4 {
+		a.centers = compactTickMap(a.centers)
+		a.peakCenters = len(a.centers)
+	}
+}
+
+func compactTickMap[T bool | uint16](old map[[2]int]T) map[[2]int]T {
+	next := make(map[[2]int]T, len(old))
+	for k, v := range old {
+		next[k] = v
+	}
+	return next
+}
+
+// The returned map is valid only through the current pass. Each key is
+// visited exactly once, including in overlaps. Visibility and delivery
+// of the player's view are separate from this simulation radius.
+func (s *Server) randomTickTargets(d *dimension) map[[2]int]uint16 {
+	a := &d.randomArea
+	radius := s.currentSimulationDistance()
+	if a.radius != radius {
+		*a = randomTickArea{radius: radius}
+	}
+	a.mark = !a.mark
 	s.sessions.Range(func(_, v any) bool {
-		sess, ok := v.(*Session)
-		if !ok || sess.state.Load() != StatePlay || sess.dimName() != d.name {
+		q, ok := v.(*Session)
+		if !ok || q.state.Load() != StatePlay || q.dimName() != d.name {
 			return true
 		}
-		x, _, z, _, _, _ := sess.Pos()
-		ccx, ccz := int(x)>>4, int(z)>>4
-		for dx := -sim; dx <= sim; dx++ {
-			for dz := -sim; dz <= sim; dz++ {
-				out[[2]int{ccx + dx, ccz + dz}] = true
+		x, _, z, _, _, _ := q.Pos()
+		cx, cz := chunkCenterAt(x, z)
+		center := [2]int{cx, cz}
+		if a.centers == nil {
+			a.centers = make(map[[2]int]bool)
+			a.chunks = make(map[[2]int]uint16)
+		}
+		mark, exists := a.centers[center]
+		if !exists || mark != a.mark {
+			a.centers[center] = a.mark
+			if !exists {
+				a.change(center, true)
 			}
 		}
 		return true
 	})
-	return out
+	a.finish()
+	return a.chunks
 }
 
 func (s *Server) randomTickDimension(d *dimension, speed int) {
