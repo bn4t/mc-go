@@ -70,6 +70,11 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   `go vet ./...` and `go test -tags blackbox -run '^$' ./tests/blackbox`.
   A vanilla-only test using tagged helpers must carry the same build tag;
   passing its tagged oracle does not prove default test compilation.
+- For hopper and furnace save comparisons, wait for the fixture chunk
+  to load before placing blocks or advancing time. Require a new
+  `Saved the game` reply to `save-all flush` before reading regions.
+  Preserve the pre-tick input counts and validate the individual slots.
+  A partial official fixture is a setup failure.
 - Synchronize protocol fixtures with observed packets or queried game ticks.
   For held-item tests, complete Play admission and observe the installed
   inventory slot. A silent use control needs the exact action acknowledgment

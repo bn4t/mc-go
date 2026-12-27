@@ -140,13 +140,14 @@ func TestFurnaceRecipeParity(t *testing.T) {
 	// would show up as a wrong count in every one of the fixtures.
 	say("tick freeze")
 	say("forceload add 0 0")
+	waitMachineChunk(t, say, vDir)
 	sprintVanilla(t, say, vDir, furnaceTicks)
 	// The world is read after the flush and *before* the stop, because
 	// the shutdown save that follows a flush can write the older of the
 	// two copies of a chunk back out (see buildFurnaceWorld). Reading
 	// first makes the comparison the flushed world whichever the
 	// shutdown writes over it.
-	say("save-all flush")
+	flushMachineWorld(t, say, vDir)
 	want := chunkBlockEntitiesByPos(t, vWorld)
 	say("stop")
 	if code := wait(); code != 0 {
@@ -190,6 +191,7 @@ func buildFurnaceWorld(t *testing.T, jar string) string {
 	// over exactly as built rather than after a few seconds of furnaces
 	// already cooking.
 	say("tick freeze")
+	waitMachineChunk(t, say, dir)
 	// No `/forceload` anywhere in this builder: the player's own
 	// connection is what keeps the chunk loaded while the commands run,
 	// and a ticket would be written into the world and loaded again by
@@ -215,7 +217,7 @@ func buildFurnaceWorld(t *testing.T, jar string) string {
 	// always the last-written chunk, which is why it is worth a comment
 	// rather than a shrug: a fixture that is silently one item short
 	// would be compared as though it had been built.
-	say("save-all flush")
+	flushMachineWorld(t, say, dir)
 	worldDir := filepath.Join(dir, "world")
 	be := chunkBlockEntitiesByPos(t, worldDir)
 	if n, want := countItems(be), int64(furnaceFixtureItems()); n != want {

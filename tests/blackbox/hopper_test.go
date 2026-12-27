@@ -11,6 +11,41 @@ import (
 	"mc-go/internal/server"
 )
 
+// Both arrangements fit inside (0,0). The builder may rely on a
+// transient player ticket, so observe that chunk without adding a ticket
+// that would change the state of the next server at startup.
+func waitMachineChunk(t *testing.T, say func(string), dir string) {
+	t.Helper()
+	const ready = "MACHINE_FIXTURE_LOADED"
+	before := strings.Count(vanillaLogText(dir), ready)
+	deadline := time.Now().Add(45 * time.Second)
+	for time.Now().Before(deadline) {
+		say("execute if loaded 8 -60 8 run say " + ready)
+		if strings.Count(vanillaLogText(dir), ready) > before {
+			return
+		}
+	}
+	t.Fatalf("missing loaded machine chunk, log tail:\n%s", vanillaLogTailText(dir))
+}
+
+// A command being written to stdin is not a completed region flush.
+// Require a fresh server receipt before inspecting or copying the world.
+// This keeps a slow save from supplying a partial fixture.
+func flushMachineWorld(t *testing.T, say func(string), dir string) {
+	t.Helper()
+	const marker = "[Server thread/INFO]: Saved the game"
+	before := strings.Count(vanillaLogText(dir), marker)
+	say("save-all flush")
+	deadline := time.Now().Add(45 * time.Second)
+	for time.Now().Before(deadline) {
+		if strings.Count(vanillaLogText(dir), marker) > before {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("missing completed world flush, log tail:\n%s", vanillaLogTailText(dir))
+}
+
 // hopperTicks is how long both servers are given to move their items.
 // It is well past the slowest arrangement: eight items at one per
 // transfer, and a transfer every eight ticks, is 64 ticks of work.
@@ -96,9 +131,10 @@ func TestHopperTransferParity(t *testing.T) {
 	_, say, wait := vanillaConsole(t, jar, vPort, map[string]string{"level-name": "world"}, nil, vDir)
 	say("forceload add 0 0")
 	say("tick freeze")
+	waitMachineChunk(t, say, vDir)
 	say(fmt.Sprintf("tick sprint %d", hopperTicks))
 	waitVanillaTicks(t, say, vDir, hopperTicks)
-	say("save-all flush")
+	flushMachineWorld(t, say, vDir)
 	say("stop")
 	if code := wait(); code != 0 {
 		t.Fatalf("vanilla exited with code %d, log tail:\n%s", code, vanillaLogTailText(vDir))
@@ -136,10 +172,11 @@ func buildHopperWorld(t *testing.T, jar string) string {
 	// over exactly as built rather than after a few seconds of hoppers
 	// already working.
 	say("tick freeze")
+	waitMachineChunk(t, say, dir)
 	for _, c := range hopperFixtures {
 		say(c)
 	}
-	say("save-all flush")
+	flushMachineWorld(t, say, dir)
 	say("stop")
 	if code := wait(); code != 0 {
 		t.Fatalf("the real server exited with code %d while building the fixtures, log tail:\n%s",

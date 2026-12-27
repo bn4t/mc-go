@@ -599,7 +599,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
       recipe id each counts it under, are compared against the real
-      server's own blocks (`TestFurnaceRecipeParity`). Native structure/jigsaw
+      server's own blocks (`TestFurnaceRecipeParity`). That comparison and
+      `TestHopperTransferParity` verify the loaded chunk and completed flush
+      before relying on the native region. Native structure/jigsaw
       and test-block editor workflows and coalesced update packets now have
       scoped coverage; complete block-entity runtime behavior remains open.
       The survival nest break comparison checks the released bees' stored
@@ -38061,3 +38063,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestHopperPowerCycleParity` compares 25 observations of state, hopper and output contents, and cooldowns including locked ticks and release. `TestHopperPowerPlacementParity` requires held stacks before and after each acknowledged use, both state updates, facing and the new block entity's delay. The four floor and wall results agree. `TestHopperPowerControls` checks locking and release in process.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These fixtures use direct redstone blocks. Compound circuits, mobile hoppers and loose items need separate checks.
+
+## Slice — Machine save fixtures wait for the server (2026-12-27)
+
+- **Measured** The official builder sometimes exposed just 7, 12 or 33 of 39 input and fuel items when the fixture reader ran. Only the first two furnaces were visible in the seven-item region. All three runs failed the input check before the Go server started. The console helper's 400 ms pause did not establish either chunk readiness or completion of the disk write.
+- **Implemented** Wait for a successful loaded check on the shared chunk and a new official save confirmation on each of the four console paths. Keep the furnace builder's temporary player ticket and the existing read before shutdown. Record the procedure in the testing guidance.
+- **Pinned** `TestFurnaceRecipeParity` still checks all nine arrangements, all 39 items, cold timers, resulting recipe counts and block entity state. `TestHopperTransferParity` retains its inventory checks and comparison after 240 ticks. The first paired run with explicit flush receipts passed both comparisons.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Fixture synchronization only. No gameplay behavior changes. A missing receipt fails the test.
