@@ -582,6 +582,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestFurnaceTimerWriteParity`, `TestFurnaceHopperSidesParity`,
       `TestFurnaceHopperOptionsParity` and `TestFurnaceCrafterFeedParity`
       cover input identity, hopper choices, bucket returns and crafter feeds.
+      `TestFurnaceHopperRegistrationParity` checks both placement orders
+      and replacement during side, top and bottom transfers.
       `TestFurnaceShiftWireParity`, `TestFurnaceClickWireParity`,
       `TestFurnaceClickLimitsParity` and `TestFurnacePredictionParity` cover
       shift destinations, pickup, swaps, clone, throw and revision repairs.
@@ -38011,3 +38013,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestVehicleCorrectionWireParity`, `TestVehicleAnglesParity`, `TestVehicleWallsParity`, `TestVehicleContactParity` and `TestVehicleBarrierParity` check 105 observations including exact driver bytes, observer silence, both queried poses, floor, roof, diagonal and overlap cases. `TestBoatMoveFrameParity` checks each accepted or rejected move and the final position on the observer. Unit tests cover the correction types, frame origin and signed float bounds.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Factual checks used `ServerGamePacketListenerImpl`, `AbstractBoat`, `LivingEntity` and `FloatTag` for motion thresholds, body eligibility and zero encoding. The inventory now counts 190 checked and 66 partial packet rows. This covers the reply format and measured boat cases. Other mount physics, world borders and compound obstacle combinations remain open.
+
+## Slice — Furnace and hopper registration order (2026-12-27)
+
+- **Measured** On the frozen official server, reversed placement changed which tick consumed incoming fuel, accepted input or extracted the result or bucket. Replacing the earlier block reversed the order again. Running all furnaces first missed 42 of 128 paired observations.
+- **Implemented** Each dimension assigns a sequence when it registers a furnace or hopper. Both run in that order. A cached view avoids sorting and allocating on steady ticks. A block replaced during the pass cannot run as the old instance.
+- **Pinned** `TestFurnaceHopperRegistrationParity` checks both block tags and enabled state before stepping and at ticks 1, 2 and 9 across eight layouts and four placement histories. `TestStorageTickRegistration` checks immediate ignition, replacement, removal and steady allocations.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers live registration. Interleaving with other block entity types and order after chunk reload remain open.

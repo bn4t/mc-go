@@ -21,6 +21,7 @@ const (
 // and reads back, and the first tick it takes turns it into the 0 an
 // idle hopper keeps.
 type hopperData struct {
+	tickOrder uint64
 	slots     [hopperSlots]ItemStack
 	cooldown  int32
 	lootTable string
@@ -45,7 +46,7 @@ func (s *Server) ensureHopper(d *dimension, pos world.Pos) {
 		d.hoppers.hoppers = make(map[world.Pos]*hopperData)
 	}
 	if _, ok := d.hoppers.hoppers[pos]; !ok {
-		d.hoppers.hoppers[pos] = &hopperData{cooldown: hopperFreshCooldown}
+		d.hoppers.hoppers[pos] = &hopperData{cooldown: hopperFreshCooldown, tickOrder: d.storageTicks.revision.Add(1)}
 	}
 	d.hoppers.mu.Unlock()
 }
@@ -69,6 +70,9 @@ func (s *Server) removeHopper(d *dimension, pos world.Pos) {
 	d.hoppers.mu.Lock()
 	data, ok := d.hoppers.hoppers[pos]
 	delete(d.hoppers.hoppers, pos)
+	if ok {
+		d.storageTicks.revision.Add(1)
+	}
 	d.hoppers.mu.Unlock()
 	if !ok {
 		return
@@ -369,7 +373,7 @@ const hopperTransferEvery = 8
 // but the absence of one.
 const hopperFreshCooldown = -1
 
-// hopperTickStep advances every hopper in every dimension. A hopper
+// hopperTick advances one hopper. A hopper
 // pushes one item into the container it faces and pulls one item out of
 // the container above it.
 //
@@ -398,59 +402,46 @@ const hopperFreshCooldown = -1
 //   - a hopper that has never ticked carries -1 rather than 0, which is
 //     what the real server reads back from its own fresh hopper: the
 //     first tick a hopper takes turns that into the 0 of an idle one.
-func (s *Server) hopperTickStep() {
-	for _, d := range s.dims {
-		d.hoppers.mu.Lock()
-		type entry struct {
-			pos world.Pos
-			h   *hopperData
+func (s *Server) hopperTick(d *dimension, pos world.Pos, h *hopperData) {
+	// The cooldown counts down before the hopper acts, and a
+	// hopper that never had one starts at -1: the real server's
+	// first tick turns that into 0, which is the value an idle
+	// hopper keeps and the value it is saved with.
+	if h.cooldown > 0 {
+		h.cooldown--
+		if h.cooldown > 0 {
+			return
 		}
-		var current []entry
-		for pos, h := range d.hoppers.hoppers {
-			current = append(current, entry{pos, h})
-		}
-		d.hoppers.mu.Unlock()
-		for _, e := range current {
-			// The cooldown counts down before the hopper acts, and a
-			// hopper that never had one starts at -1: the real server's
-			// first tick turns that into 0, which is the value an idle
-			// hopper keeps and the value it is saved with.
-			if e.h.cooldown > 0 {
-				e.h.cooldown--
-				if e.h.cooldown > 0 {
-					continue
-				}
-			} else if e.h.cooldown < 0 {
-				e.h.cooldown = 0
-			}
-			blk := d.w.GetBlock(e.pos)
-			if !isHopperBlock(blk) {
-				continue
-			}
-			// A disabled hopper still counts down, but cannot inspect its
-			// neighbors' inventories (and must not unpack their loot).
-			if world.BlockProperties(blk)["enabled"] == "false" {
-				continue
-			}
-			face := hopperFacing(blk)
-			target := world.Pos{X: e.pos.X + face[0], Y: e.pos.Y + face[1], Z: e.pos.Z + face[2]}
-			moved := s.hopperPush(d, e.pos, target, e.h)
-			if face != hopperUp && s.hopperPull(d, e.pos, e.h) {
-				moved = true
-			}
-			if moved {
-				e.h.cooldown = hopperTransferEvery
-				// setChanged on each touched container — the hopper
-				// itself plus whichever of the push target or the pull
-				// source actually took part.
-				s.rsContainerChanged(d, e.pos)
-				s.rsContainerChanged(d, target)
-				if face != hopperUp {
-					s.rsContainerChanged(d, world.Pos{X: e.pos.X, Y: e.pos.Y + 1, Z: e.pos.Z})
-				}
-			}
+	} else if h.cooldown < 0 {
+		h.cooldown = 0
+	}
+	blk := d.w.GetBlock(pos)
+	if !isHopperBlock(blk) {
+		return
+	}
+	// A disabled hopper still counts down, but cannot inspect its
+	// neighbors' inventories (and must not unpack their loot).
+	if world.BlockProperties(blk)["enabled"] == "false" {
+		return
+	}
+	face := hopperFacing(blk)
+	target := world.Pos{X: pos.X + face[0], Y: pos.Y + face[1], Z: pos.Z + face[2]}
+	moved := s.hopperPush(d, pos, target, h)
+	if face != hopperUp && s.hopperPull(d, pos, h) {
+		moved = true
+	}
+	if moved {
+		h.cooldown = hopperTransferEvery
+		// setChanged on each touched container — the hopper
+		// itself plus whichever of the push target or the pull
+		// source actually took part.
+		s.rsContainerChanged(d, pos)
+		s.rsContainerChanged(d, target)
+		if face != hopperUp {
+			s.rsContainerChanged(d, world.Pos{X: pos.X, Y: pos.Y + 1, Z: pos.Z})
 		}
 	}
+
 }
 
 // hopperUp is the one facing a hopper does not pull from.

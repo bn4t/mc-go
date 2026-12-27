@@ -18,7 +18,7 @@ func TestFurnaceSmelts(t *testing.T) {
 	f.slots[furnaceFuel] = ItemStack{ID: world.ItemIDs["coal"], Count: 1}
 
 	for i := 0; i < furnaceCookTicks+2; i++ {
-		s.furnaceTickStep()
+		s.storageTickStep()
 	}
 	s.dims[dimOverworld].furnaces.mu.Lock()
 	defer s.dims[dimOverworld].furnaces.mu.Unlock()

@@ -735,7 +735,7 @@ func TestBlastFurnaceAndSmokerSmelt(t *testing.T) {
 		f.slots[furnaceFuel] = ItemStack{ID: world.ItemIDs["coal"], Count: 1}
 
 		for i := int32(0); i < f.cookTicks; i++ {
-			s.furnaceTickStep()
+			s.storageTickStep()
 		}
 		s.dims[dimOverworld].furnaces.mu.Lock()
 		got := f.slots[furnaceOutput]

@@ -21,7 +21,7 @@ func TestHopperTransfersChestToChest(t *testing.T) {
 	s.chestAt(s.dims[dimOverworld], above).slots[0] = ItemStack{ID: world.ItemIDs["stone"], Count: 3}
 
 	for i := 0; i < 20; i++ {
-		s.hopperTickStep()
+		s.storageTickStep()
 	}
 	h := s.hopperAt(s.dims[dimOverworld], base)
 	if !h.slots[0].Empty() && h.slots[0].ID == world.ItemIDs["stone"] {

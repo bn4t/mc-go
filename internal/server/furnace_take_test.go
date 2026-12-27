@@ -36,7 +36,7 @@ func TestFurnaceTakeRecipeCraftedCriterion(t *testing.T) {
 	f.refreshCookTotal()
 	f.slots[furnaceFuel] = ItemStack{ID: world.ItemIDs["coal"], Count: 1}
 	for tick := 0; tick < 2*int(furnaceCookTicks)+2; tick++ {
-		s.furnaceTickStep()
+		s.storageTickStep()
 	}
 	if got := f.slots[furnaceOutput]; got.ID != world.ItemIDs["glass"] || got.Count != 2 {
 		t.Fatalf("cooked output=%+v", got)

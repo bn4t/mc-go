@@ -40,9 +40,9 @@ func TestPendingHopperLootNativePersistence(t *testing.T) {
 	checkSealed(s, 2)
 	s = restart(s)
 	checkSealed(s, 2)
-	s.hopperTickStep()
+	s.storageTickStep()
 	checkSealed(s, 1)
-	s.hopperTickStep()
+	s.storageTickStep()
 	d := s.dims[dimOverworld]
 	want := []ItemStack{
 		{ID: world.ItemIDs["gunpowder"], Count: 3},

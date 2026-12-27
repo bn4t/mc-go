@@ -626,9 +626,8 @@ func (s *Server) gameTickOwned() {
 	s.fishTickStep()
 	s.sleepTickStep()
 	s.tickSignEditors()
-	s.furnaceTickStep()
 	s.containerTickStep()
-	s.hopperTickStep()
+	s.storageTickStep()
 	s.spawnerTickStep()
 	s.postProcessStep()
 	// VibrationSystem$Ticker.tick: sculk sensors select and travel

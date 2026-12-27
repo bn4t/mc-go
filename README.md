@@ -675,6 +675,10 @@ Adding more of the same input preserves cooking progress. Replacing it with
 a different item or changing its components starts a new batch. A hopper
 can insert an empty bucket from the side. A hopper below takes the result
 first, then an empty or water-filled bucket if it has room.
+A hopper placed before its furnace can supply fuel or ingredients for
+that same tick. A hopper below a furnace can collect a new result on
+the tick it finishes if the furnace runs first. Breaking and replacing
+either block moves it after the one left in place.
 In furnace menus you can put any stack in the input by hand. Shift-click
 tries a matching cooking recipe before fuel and stops if the chosen slot
 is blocked. A Shift-clicked result goes to a matching stack first, then

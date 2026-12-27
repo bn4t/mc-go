@@ -22,12 +22,12 @@ func TestFurnaceHeatTransitions(t *testing.T) {
 			t.Fatalf("timers %v, want %v", got, want)
 		}
 	}
-	s.furnaceTickStep()
+	s.storageTickStep()
 	check("true", [4]int32{25, 25, 1, 2})
-	s.furnaceTickStep()
+	s.storageTickStep()
 	check("true", [4]int32{24, 25, 0, 100})
 	for range 24 {
-		s.furnaceTickStep()
+		s.storageTickStep()
 	}
 	check("false", [4]int32{0, 25, 0, 100})
 	if !f.slots[0].Empty() || !f.slots[1].Empty() || !itemNamed(f.slots[2], "cooked_beef") || f.used["minecraft:cooked_beef_from_smoking"] != 1 {

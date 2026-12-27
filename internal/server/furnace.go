@@ -33,6 +33,7 @@ const (
 
 // furnaceData is one furnace block entity's state.
 type furnaceData struct {
+	tickOrder uint64
 	slots     [furnaceSlots]ItemStack
 	burn      int32 // remaining burn ticks
 	burnTotal int32
@@ -238,7 +239,7 @@ func (s *Server) ensureFurnace(d *dimension, pos world.Pos) {
 		// and only changes menu and cook time.
 		f.kind, f.cookTicks, f.title = kind, ticks, title
 	} else {
-		d.furnaces.furnaces[pos] = &furnaceData{kind: kind, cookTicks: ticks, title: title}
+		d.furnaces.furnaces[pos] = &furnaceData{kind: kind, cookTicks: ticks, title: title, tickOrder: d.storageTicks.revision.Add(1)}
 	}
 	d.furnaces.mu.Unlock()
 }
@@ -256,6 +257,9 @@ func (s *Server) removeFurnace(d *dimension, pos world.Pos) {
 	d.furnaces.mu.Lock()
 	data, ok := d.furnaces.furnaces[pos]
 	delete(d.furnaces.furnaces, pos)
+	if ok {
+		d.storageTicks.revision.Add(1)
+	}
 	d.furnaces.mu.Unlock()
 	if !ok {
 		return
@@ -476,25 +480,6 @@ func (f *furnaceData) properties() [4]int32 {
 // itemNameOf resolves an item id back to its registry name.
 func itemNameOf(id int32) (string, bool) {
 	return world.ItemName(id)
-}
-
-// furnaceTickStep advances every furnace one tick, in every dimension.
-func (s *Server) furnaceTickStep() {
-	for _, d := range s.dims {
-		d.furnaces.mu.Lock()
-		type change struct {
-			pos world.Pos
-			f   *furnaceData
-		}
-		var current []change
-		for pos, f := range d.furnaces.furnaces {
-			current = append(current, change{pos, f})
-		}
-		d.furnaces.mu.Unlock()
-		for _, c := range current {
-			s.furnaceTick(d, c.pos, c.f)
-		}
-	}
 }
 
 // furnaceTick advances one furnace and syncs viewers when values
