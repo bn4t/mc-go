@@ -119,21 +119,10 @@ func requireBlackboxFiles(t *testing.T, vanillaProps, vanillaFiles map[string]st
 	if !ok {
 		t.Skip("loopback binds blocked in this environment")
 	}
-	// Two consecutive freePort calls can hand back the same port; a
-	// collision makes the probe see mc-go answering on the vanilla
-	// addr and the whole vanilla leg silently runs against mc-go.
-	mPort, ok := 0, false
-	for i := 0; i < 10; i++ {
-		if mPort, ok = freePort(); ok && mPort != vPort {
-			break
-		}
-	}
-	if !ok || mPort == vPort {
-		t.Skip("loopback binds blocked in this environment")
-	}
-
 	vAddr, stopVanilla := startVanillaCfgFiles(t, jar, vPort, vanillaProps, vanillaFiles)
-	mAddr := startMcGoCfg(t, mPort, mcgo)
+	// A second freePort result can be claimed while the JVM starts.
+	// Let the actual Go listener choose its own port after vanilla binds.
+	mAddr := startMcGoCfg(t, 0, mcgo)
 	return targets{
 		vanilla: vAddr,
 		mcgo:    mAddr,
@@ -507,8 +496,15 @@ func startMcGoWithProbe(t *testing.T, port int, mutate func(*server.Server), rea
 		}
 		return target
 	}
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		t.Skipf("bind blocked: %v", err)
+	}
+	addr := ln.Addr().String()
 	s := server.New(addr)
+	// Register last so a temporary world created by the setup callback
+	// outlives shutdown. A failed setup must still release the socket.
+	defer t.Cleanup(func() { _ = ln.Close(); s.Stop() })
 	// Match the vanilla harness properties so join values compare.
 	s.ViewDistance = 8
 	s.SimulationDistance = 8
@@ -519,12 +515,7 @@ func startMcGoWithProbe(t *testing.T, port int, mutate func(*server.Server), rea
 	if err := s.InitPlugins(); err != nil {
 		t.Fatal(err)
 	}
-	ln, err := net.Listen("tcp", addr)
-	if err != nil {
-		t.Skipf("bind blocked: %v", err)
-	}
 	go func() { _ = s.Serve(ln) }()
-	t.Cleanup(func() { _ = ln.Close(); s.Stop() })
 	if !s.EnableStatus {
 		return addr
 	}

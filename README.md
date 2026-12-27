@@ -2887,7 +2887,10 @@ swings and check the main-hand break event, attack sounds and health.
 
 Differential blackbox tests boot mc-go and the vanilla jar and compare wire
 behavior using scripted protocol clients. The suite also exercises mc-go
-directly in tests that need a single runtime. Oracle comparisons skip with
+directly in tests that need a single runtime. Paired tests start vanilla
+first. The local Go server binds an available loopback port and keeps
+that socket through setup, readiness checks and the test.
+Oracle comparisons skip with
 an explicit reason unless `MCGO_BLACKBOX=1` is set and Java and the oracle jar
 are available. Environment knobs:
 

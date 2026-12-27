@@ -38518,3 +38518,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWindBurstCoverParity` and `TestWindPlayerCoverParity` check 46 mob and 30 player floor contacts. They bind each source ID, exact motion or inline vector, packet order, continued health and absence of direct damage. Two unit tests cover the radius boundary, retained velocity, attribute modifiers and inactive targets.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Targets are stationary at contact. Earlier fixture runs showed interference from dying neighbors and player regeneration. The final fixtures move mobs away before killing them and require full player health with regeneration disabled. Direct projectile hits, flight controls and exact observer motion cadence need separate checks.
+
+## Slice — reserve the in-process comparison listener during setup (2026-12-27)
+
+- **Measured** A recorded `TestSetblockContainerPayloadParity` run skipped after the operating system reassigned the Go port during official-server startup. It took a separate invocation to obtain a valid comparison. A zero-port probe of the original Go helper saw an unbound address during configuration.
+- **Implemented** After the official endpoint is ready, request a kernel-assigned port on the actual Go listener. Pass its address into configuration and readiness, and retain it until cleanup. Explicit ports and external targets keep their existing selection. Register shutdown after any temporary-world cleanup hooks, so shutdown runs first.
+- **Pinned** `TestBlackboxListenerReservation` starts two local endpoints, verifies exclusive ownership during setup, checks both status replies and rebinds each address after cleanup. The paired regression includes `TestSetblockContainerPayloadParity`, status and pick-block requests.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The change concerns test infrastructure only. The official process still requires a configured port. A skipped or empty comparison remains insufficient evidence.
