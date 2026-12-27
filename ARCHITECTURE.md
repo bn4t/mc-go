@@ -631,8 +631,9 @@ snapshot of active players comes first, followed by reliable revisioned added,
 moved, removed and correction values. Revisions increase within each stream;
 gaps are allowed. Pose, dimension, game mode and entity identity changes are
 coalesced at complete ownership boundaries, including Java command and tick
-paths. Dirty records are collected without a global player comparison after
-every action; full-state equality suppresses unchanged updates. Pending changes
+paths. The first changed record occupies a single slot. A second distinct
+record moves both into a set for that action. Retirement clears either
+form and full-state equality suppresses unchanged updates. Pending changes
 flush before a new snapshot is captured and registered. Queries by incarnation
 read the last committed immutable state, including inside hooks.
 

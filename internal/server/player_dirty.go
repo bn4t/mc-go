@@ -11,33 +11,50 @@ func (s *Server) markPlayerDirty(p *playerRecord) {
 		return
 	}
 	s.playerDirtyMu.Lock()
+	defer s.playerDirtyMu.Unlock()
+	if !p.active.Load() {
+		return
+	}
+	// A single move typically marks the same record several times.
+	// Promote to the ordinary set only for a multi-record action.
 	if s.playerDirty == nil {
-		s.playerDirty = make(map[*playerRecord]struct{})
+		if s.playerDirtyOne == nil || s.playerDirtyOne == p {
+			s.playerDirtyOne = p
+			return
+		}
+		s.playerDirty = map[*playerRecord]struct{}{s.playerDirtyOne: {}}
+		s.playerDirtyOne = nil
 	}
 	s.playerDirty[p] = struct{}{}
-	s.playerDirtyMu.Unlock()
 }
 
 func (s *Server) flushPlayerUpdatesOwned() {
 	s.playerDirtyMu.Lock()
-	dirty := s.playerDirty
-	s.playerDirty = nil
+	one, dirty := s.playerDirtyOne, s.playerDirty
+	s.playerDirtyOne, s.playerDirty = nil, nil
 	s.playerDirtyMu.Unlock()
-	for p := range dirty {
-		if !p.active.Load() || p.left {
-			continue
-		}
-		s.playersMu.RLock()
-		registered := s.players[p.ID()] == p
-		s.playersMu.RUnlock()
-		if !registered {
-			continue
-		}
-		state := p.snapshot()
-		if previous := p.published.Load(); previous != nil && *previous == state {
-			continue
-		}
-		p.published.Store(&state)
-		s.publishPlayerUpdateOwned(player.Update{Kind: player.Moved, Player: state}, nil)
+	if one != nil {
+		s.flushPlayerRecordOwned(one)
 	}
+	for p := range dirty {
+		s.flushPlayerRecordOwned(p)
+	}
+}
+
+func (s *Server) flushPlayerRecordOwned(p *playerRecord) {
+	if !p.active.Load() || p.left {
+		return
+	}
+	s.playersMu.RLock()
+	registered := s.players[p.ID()] == p
+	s.playersMu.RUnlock()
+	if !registered {
+		return
+	}
+	state := p.snapshot()
+	if previous := p.published.Load(); previous != nil && *previous == state {
+		return
+	}
+	p.published.Store(&state)
+	s.publishPlayerUpdateOwned(player.Update{Kind: player.Moved, Player: state}, nil)
 }

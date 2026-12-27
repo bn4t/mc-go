@@ -39892,3 +39892,19 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   sorting and concurrent remove and reinsert cycles. The combined build
   passed 37 focused checks with and without race detection, including
   connection-order pickup and avatar presence.
+
+## Slice — Coalesce one changed player without a map (2026-12-27)
+
+- **Measured** — A player can change several fields during one
+  movement. The revision feed publishes the final committed value and
+  suppresses an unchanged state. The first dirty record allocated a map
+  even when no other record changed in the action.
+- **Implemented** — Keep a single pending pointer until a second
+  distinct record changes, then coalesce in the existing set. Clear
+  both forms on detachment and check activity again inside the lock.
+  Retain registration checks before publishing the final state.
+- **Pinned** — TestPlayerDirtyCoalescing and TestPlayerDirtyConcurrent
+  cover duplicate marks, promotion, unchanged state, replacement,
+  retirement and concurrent publication. The combined build passed
+  37 focused checks normally and under race detection. The tests
+  include move hooks, typed mailbox overflow and Java avatar updates.

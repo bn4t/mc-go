@@ -270,6 +270,9 @@ func (s *Server) deactivatePlayerPresenceOwned(p *playerRecord, reason string) *
 	state := p.snapshot()
 	p.published.Store(nil)
 	s.playerDirtyMu.Lock()
+	if s.playerDirtyOne == p {
+		s.playerDirtyOne = nil
+	}
 	delete(s.playerDirty, p)
 	s.playerDirtyMu.Unlock()
 	if p.java != nil {

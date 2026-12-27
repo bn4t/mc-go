@@ -30,6 +30,7 @@ type Server struct {
 	playerRevision  uint64          // simulation-owned replication sequence
 	avatarReceivers []*playerRecord // simulation-owned, only admitted avatar mailboxes
 	playerDirtyMu   sync.Mutex
+	playerDirtyOne  *playerRecord
 	playerDirty     map[*playerRecord]struct{}
 	worldviewBudget worldviewBudget
 	worldviews      map[*worldviewSubscription]struct{} // simulation-owned
