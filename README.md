@@ -640,6 +640,13 @@ keep running. Completing a smelt, changing a block in that chunk or
 editing a timer with `/data` saves the current values on the next flush.
 Changing a block in the neighboring chunk leaves them alone.
 
+`/item replace block` updates the visible inventory immediately. Writing
+a hopper slot, a furnace's fuel or output, or more of the same input
+can leave the old contents on disk and nearby comparators unchanged.
+Starting a different batch or changing a chest slot marks the chunk
+for saving and wakes the affected comparators. A player changing either
+machine through its menu also commits the live slots on the next save.
+
 The 26.2 recipe book shows a ghost recipe when ingredients run short
 at the crafting table or in the player's 2×2 grid. The table centers a
 one-column or one-row pattern. Both menus check the full ingredient list

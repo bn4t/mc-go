@@ -612,8 +612,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       shelf crafting, fuel exhaustion, a restart one tick before completion
       and the resulting 15 ingots and nine XP. Forced saves now distinguish
       live furnace and hopper timers from the last stored values at 17
-      checkpoints (`TestDedicatedStorageTimersParity`). Automatic save
-      timing during longer client sessions still needs comparison.
+      checkpoints (`TestDedicatedStorageTimersParity`). Slot commands have
+      separate live, disk and comparator checks in
+      `TestDedicatedStorageCommandSaveParity` and
+      `TestDedicatedStorageCommandSignalParity`. Automatic save timing
+      during longer client sessions still needs comparison.
       The furnace
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
@@ -38183,3 +38186,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDedicatedHopperLootSaveParity` checks five live hoppers and eight separate saves including the initial −1 cooldown, a plain empty hopper, the empty table and power release. `TestPendingHopperLootNativePersistence` now reloads both before and after the block edit and still compares all five item slots, name and lock. Updated the fixture guidance for tick admission and saved loot.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This isolates idle attempts, explicit flushes and local block changes. It does not establish general loot parity or timing for automatic saves.
+
+## Slice — Machine slot commands, comparator signals and saved inventories (2026-12-27)
+
+- **Measured** The official server acknowledged a stone stack in a hopper immediately but left its saved slot empty. An apple in a chest in the same chunk committed both. Coal, an output stack and two same-kind input writes remained live only until a change to raw gold started a new batch. The old Go build changed the saved timers at five of those checkpoints. It also powered readers after hopper, fuel, result and count commands that left vanilla comparators quiet.
+- **Implemented** Keep menu notifications independent of the change that wakes a comparator and marks a chunk for saving. A furnace slot write reports whether it started a new batch. For a saved or pending machine, keep a detached copy of the slots before its first command-only edit. Discard it on the next ordinary inventory or block change.
+- **Pinned** `TestDedicatedStorageCommandSaveParity` checks command receipts, live slot data and 11 flushed world copies, including removal and reinstallation of the input and zero recipe credit for command output. `TestDedicatedStorageCommandSignalParity` checks three comparator outputs on the command tick and the next two ticks, including an independent hopper wake. `TestStorageCommandThenMenuSave` interrupts a native write with four commands and reloads both before and after a menu edit in either machine.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers isolated direct slot replacements and the measured comparator arrangement. More complex item modifiers, arbitrary circuits and the save schedule with active players remain open.

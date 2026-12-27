@@ -1728,6 +1728,7 @@ func (s *Server) assignItemBlock(d *dimension, pos world.Pos, id int32, st ItemS
 		return componentReply(overstackedItem(st))
 	}
 	var old ItemStack
+	markChanged := true
 	switch {
 	case isChestBlock(blk):
 		c := s.chestAt(d, pos)
@@ -1739,14 +1740,20 @@ func (s *Server) assignItemBlock(d *dimension, pos world.Pos, id int32, st ItemS
 	case isFurnaceBlock(blk):
 		f := s.furnaceAt(d, pos)
 		d.furnaces.mu.Lock()
-		old = f.slots[id]
-		f.writeSlot(int(id), st)
+		previous := f.slots
+		old = previous[id]
+		markChanged = f.writeSlot(int(id), st)
+		if !markChanged {
+			d.retainCommandSlots(pos, previous[:])
+		}
 		d.furnaces.mu.Unlock()
 	case isHopperBlock(blk):
 		h := s.hopperAt(d, pos)
 		d.hoppers.mu.Lock()
 		s.unpackHopperLoot(d, pos, h, nil)
 		old = h.slots[id]
+		markChanged = false
+		d.retainCommandSlots(pos, h.slots[:])
 		h.slots[id] = st
 		d.hoppers.mu.Unlock()
 	default:
@@ -1761,9 +1768,11 @@ func (s *Server) assignItemBlock(d *dimension, pos world.Pos, id int32, st ItemS
 		return reply{}
 	}
 	s.queueMenuCommandSlot(d, pos, int(id), old)
-	// BlockEntity.setChanged on the slot write wakes comparators
-	// reading this block's analog level.
-	s.rsContainerChanged(d, pos)
+	// The menu sees every successful write. A hopper or a furnace
+	// continuing the same batch leaves the chunk and comparators alone.
+	if markChanged {
+		s.rsContainerChanged(d, pos)
+	}
 	return opsEchoReply(translatable("commands.item.block.set.success",
 		nestedCompound{key: "", value: x},
 		nestedCompound{key: "", value: y},

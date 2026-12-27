@@ -3,6 +3,7 @@ package server
 import (
 	"sync"
 
+	"mc-go/internal/nbt"
 	"mc-go/internal/world"
 )
 
@@ -16,7 +17,7 @@ type storageSave struct {
 
 type savedStorageColumn struct {
 	written *storageSaveResult
-	clocks  map[world.Pos]storageClock
+	blocks  map[world.Pos]savedStorageBlock
 }
 
 // Only the simulation owner publishes a successful capture. A mutation
@@ -24,16 +25,54 @@ type savedStorageColumn struct {
 // write cannot put that column back.
 type storageSaveResult struct{ ok bool }
 
-type storageClock struct {
+type savedStorageBlock struct {
 	kind      string
 	remaining int32
 	cook      int16
 	lootTable string
 	lootSeed  int64
+	items     *nbt.List
 }
 
 func (d *dimension) storageChanged(p world.Pos) {
 	d.storageSave.columns.Delete([2]int{p.X >> 4, p.Z >> 4})
+}
+
+// A slot command may change only the live inventory. Remember the contents
+// before the first such edit, and only for machines with a saved or pending
+// record. Any ordinary inventory or block change discards the whole column.
+func (d *dimension) retainCommandSlots(p world.Pos, slots []ItemStack) {
+	prior, _ := d.storageSave.columns.Load([2]int{p.X >> 4, p.Z >> 4})
+	col, _ := prior.(*savedStorageColumn)
+	if col == nil {
+		return
+	}
+	block, ok := col.blocks[p]
+	if !ok || block.items != nil || block.lootTable != "" {
+		return
+	}
+	items := cloneNativeNBT(itemsNBT(slots)).(nbt.List)
+	block.items = &items
+	col.blocks[p] = block
+}
+
+func (saved savedStorageBlock) apply(row map[string]any) {
+	if saved.items != nil {
+		row["Items"] = cloneNativeNBT(*saved.items)
+	}
+	if saved.kind == "minecraft:hopper" {
+		row["TransferCooldown"] = saved.remaining
+		// An idle transfer attempt can unpack loot without moving an item.
+		// Until a chunk edit, a reload still sees the original sealed table.
+		if saved.lootTable != "" {
+			delete(row, "Items")
+			delete(row, "LootTableSeed")
+			blockEntityContainerContents(row, nil, saved.lootTable, saved.lootSeed)
+		}
+	} else {
+		row["lit_time_remaining"] = int16(saved.remaining)
+		row["cooking_time_spent"] = saved.cook
+	}
 }
 
 // SetChangeHook runs on the mutator, possibly outside the simulation.
@@ -46,21 +85,21 @@ func (s *Server) watchColumnEdits(d *dimension) {
 	})
 }
 
-// Apply the saved timers and sealed hopper records to detached rows.
+// Apply the saved machine state to detached rows.
 // Leave menu data, /data queries and all runtime counters untouched.
 // A nil result is a read-only snapshot with no write to acknowledge.
 func (s *Server) storageSaveRows(d *dimension, rows []map[string]any, result *storageSaveResult) []map[string]any {
 	for _, row := range rows {
 		kind, _ := row["id"].(string)
-		var clock storageClock
+		var record savedStorageBlock
 		switch kind {
 		case "minecraft:hopper":
-			clock.remaining = nbtNumberOr(row["TransferCooldown"], -1)
-			clock.lootTable, _ = row["LootTable"].(string)
-			clock.lootSeed, _ = row["LootTableSeed"].(int64)
+			record.remaining = nbtNumberOr(row["TransferCooldown"], -1)
+			record.lootTable, _ = row["LootTable"].(string)
+			record.lootSeed, _ = row["LootTableSeed"].(int64)
 		case "minecraft:furnace", "minecraft:smoker", "minecraft:blast_furnace":
-			clock.remaining = nbtNumberOr(row["lit_time_remaining"], 0)
-			clock.cook = int16(nbtNumberOr(row["cooking_time_spent"], 0))
+			record.remaining = nbtNumberOr(row["lit_time_remaining"], 0)
+			record.cook = int16(nbtNumberOr(row["cooking_time_spent"], 0))
 		default:
 			continue
 		}
@@ -81,20 +120,8 @@ func (s *Server) storageSaveRows(d *dimension, rows []map[string]any, result *st
 		prior, _ := state.columns.Load(key)
 		col, _ := prior.(*savedStorageColumn)
 		if col != nil && col.written.ok && col.written != result {
-			if saved, ok := col.clocks[p]; ok && saved.kind == kind {
-				if kind == "minecraft:hopper" {
-					row["TransferCooldown"] = saved.remaining
-					// An idle transfer attempt can unpack loot without moving an item.
-					// Until a chunk edit, a reload still sees the original sealed table.
-					if saved.lootTable != "" {
-						delete(row, "Items")
-						delete(row, "LootTableSeed")
-						blockEntityContainerContents(row, nil, saved.lootTable, saved.lootSeed)
-					}
-				} else {
-					row["lit_time_remaining"] = int16(saved.remaining)
-					row["cooking_time_spent"] = saved.cook
-				}
+			if saved, ok := col.blocks[p]; ok && saved.kind == kind {
+				saved.apply(row)
 			}
 			continue
 		}
@@ -102,11 +129,11 @@ func (s *Server) storageSaveRows(d *dimension, rows []map[string]any, result *st
 			continue
 		}
 		if col == nil || col.written != result {
-			col = &savedStorageColumn{written: result, clocks: make(map[world.Pos]storageClock)}
+			col = &savedStorageColumn{written: result, blocks: make(map[world.Pos]savedStorageBlock)}
 			state.columns.Store(key, col)
 		}
-		clock.kind = kind
-		col.clocks[p] = clock
+		record.kind = kind
+		col.blocks[p] = record
 	}
 	return rows
 }

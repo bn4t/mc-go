@@ -373,14 +373,17 @@ func (s *Server) insertFurnaceStack(d *dimension, pos world.Pos, above bool, mov
 // An external input write starts a new batch unless both stacks
 // contain the same item and components. Counts can change without
 // disturbing a saved duration. An explicit empty write always resets
-// both fields. Cooking and NBT loads update the slots directly.
-func (f *furnaceData) writeSlot(slot int, it ItemStack) {
+// both fields. The return value reports a batch change. Cooking and
+// NBT loads update the slots directly.
+func (f *furnaceData) writeSlot(slot int, it ItemStack) bool {
 	old := f.slots[slot]
 	f.slots[slot] = it
 	if slot == furnaceInput && !old.Stackable(it) {
 		f.cook = 0
 		f.refreshCookTotal()
+		return true
 	}
+	return false
 }
 
 // A new input uses the recipe's duration. Empty or unrecognized
