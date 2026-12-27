@@ -1569,10 +1569,7 @@ func (s *Server) respawnPlayer(sess *Session) {
 
 	sess.setPos(x, y, z, yaw, pitch, false)
 	s.entities.Update(sess.entityID.Load(), x, y, z, yaw, pitch, false)
-	sess.trackMu.Lock()
-	sess.trackedEnts = nil
-	sess.trackedBars = nil
-	sess.trackMu.Unlock()
+	sess.clearTracked()
 	sendArrival()
 	sendInventoryAndAnchorSound()
 	sess.resetChunks()

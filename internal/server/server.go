@@ -441,7 +441,7 @@ type Server struct {
 	seenMu   sync.Mutex
 	seenJoin map[string]bool
 
-	sessions      sync.Map // int64 -> *Session
+	sessions      sessionDirectory // session ID -> *Session and tracking indexes
 	nextID        atomic.Int64
 	online        atomic.Int32
 	occupiedSlots atomic.Int32  // simulation-owned writes, lock-free Java Login read

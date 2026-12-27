@@ -1253,8 +1253,11 @@ type Entity struct {
 // Manager owns entity ids and the live set. All methods are safe for
 // concurrent use; entity AI ticks read snapshots.
 type Manager struct {
-	mu               sync.RWMutex
-	byID             map[int32]*Entity
+	mu   sync.RWMutex
+	byID map[int32]*Entity
+	// Bodies without a Java session at registration, including neutral
+	// avatars. Their positions are maintained by the simulation itself.
+	unbound          map[int32]*Entity
 	trackers         map[string]*trackerSlots
 	nextID           atomic.Int32
 	nextSectionEntry atomic.Uint64
@@ -1347,6 +1350,12 @@ func (m *Manager) register(e *Entity) *Entity {
 	e.firstTick = true
 	m.mu.Lock()
 	m.byID[e.ID] = e
+	if e.javaPlayer == nil {
+		if m.unbound == nil {
+			m.unbound = make(map[int32]*Entity)
+		}
+		m.unbound[e.ID] = e
+	}
 	e.trackerDim = ""
 	if !e.Dormant && !e.presenceOnly {
 		m.addTrackerLocked(e)
@@ -1978,6 +1987,7 @@ func (m *Manager) Remove(id int32) bool {
 	}
 	m.dropTrackerLocked(m.byID[id])
 	delete(m.byID, id)
+	delete(m.unbound, id)
 	return true
 }
 

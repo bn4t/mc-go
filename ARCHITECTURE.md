@@ -1190,17 +1190,23 @@ registry records which blocks have a supported criterion after data-pack
 replacements are loaded. Ordinary blocks skip the game advancement scan.
 Blocks with a match still use the existing criterion and reward path.
 
-Movement reevaluation still visits all entities for one moving player. It
-now builds a pass-local lookup from entity ID to live player session once,
-instead of scanning every session for every entity. This reduces that
-lookup portion from O(entities × players) to O(entities + players), keeps
-live positions and the range/dimension/delivered-chunk predicate, and adds
-no shared cache lifecycle. It is not a spatial index or parallel tracker.
+Java movement uses 64-block horizontal cells for potential observers.
+The search spans the server's view distance. The regular pairing predicate
+still checks dimension, the individual radius, exact distance, retirement
+state and delivered columns. Each moving body also visits existing viewers
+outside those cells, and a moving viewer retires old distant subjects.
+A reverse index lets body movement visit the paired recipients directly.
+The directory takes a snapshot of candidates and releases its lock before
+sending packets. Registration, movement, death, reconfiguration, dimension
+changes and disconnects update or clear the relevant memberships.
 
-The tracking benchmark compares the frozen previous scan, kept only in a
-test file, with the new lookup under identical steady pairings. World read
-and chunk encoding benchmarks establish separate costs. Reproduce with
-the supported Go toolchain:
+The entity manager keeps a separate set of bodies without attached Java
+sessions, including neutral avatars. Movement still checks these bodies.
+Unbound player registrations use a full lookup of live session positions.
+The tracking microbenchmark below measures that fallback against a previous
+scan. `TestCapacityFrames` exercises the indexed Java path. World read
+and chunk encoding benchmarks measure separate costs. Run them with the
+supported Go toolchain.
 
 ```sh
 go test ./internal/server -run '^$' -bench 'Benchmark(RetrackSession|TrackingWorldRead|TrackingChunkEncoding)$' -benchmem -benchtime=300ms -count=3

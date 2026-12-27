@@ -674,19 +674,12 @@ func (s *Server) broadcastToTrackers(e *Entity, body []byte, id func(idSet) int3
 }
 
 func (s *Server) forEachEntityTracker(e *Entity, send func(*Session)) {
-	s.sessions.Range(func(_, v any) bool {
-		other := v.(*Session)
-		if other.state.Load() != StatePlay || !other.spawned.Load() || other.dimName() != e.Dim {
-			return true
-		}
-		if !other.tracksEntity(e.ID) {
-			return true
-		}
-		if s.canSendTrackedMove(other, e) {
+	var local [16]*Session
+	for _, other := range s.sessions.viewersOf(e.ID, local[:0]) {
+		if other.state.Load() == StatePlay && other.spawned.Load() && other.dimName() == e.Dim && other.tracksEntity(e.ID) && s.canSendTrackedMove(other, e) {
 			send(other)
 		}
-		return true
-	})
+	}
 }
 
 func bytesEq(a, b []byte) bool {

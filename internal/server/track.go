@@ -300,6 +300,9 @@ func (sess *Session) tracksEntity(id int32) bool {
 // The entity itself may already be gone. Enqueue outside trackMu.
 func (sess *Session) setTracked(id int32, on bool) {
 	sess.trackMu.Lock()
+	if sess.directory != nil {
+		sess.directory.observe(sess, id, on)
+	}
 	if on {
 		if sess.trackedEnts == nil {
 			sess.trackedEnts = make(map[int32]struct{})
@@ -353,7 +356,7 @@ func trackingEligible(sess *Session, e *Entity) bool {
 // A paired living entity keeps its viewers between section changes.
 // Leaving the radius within a section does not cut off movement.
 func (s *Server) canSendTrackedMove(sess *Session, e *Entity) bool {
-	if s.isPlayerEntity(e.ID) {
+	if e.Type == EntityTypePlayer || s.isPlayerEntity(e.ID) {
 		return true
 	}
 	if e.Living && e.lastSect == sectOf(e.X, e.Y, e.Z) {
@@ -363,11 +366,15 @@ func (s *Server) canSendTrackedMove(sess *Session, e *Entity) bool {
 }
 
 func (s *Server) pairable(sess *Session, e *Entity) bool {
+	return s.pairableAt(sess, e, e.X, e.Z)
+}
+
+func (s *Server) pairableAt(sess *Session, e *Entity, x, z float64) bool {
 	if !trackingEligible(sess, e) {
 		return false
 	}
 	px, _, pz, _, _, _ := sess.Pos()
-	dx, dz := e.X-px, e.Z-pz
+	dx, dz := x-px, z-pz
 	span := sess.viewBlocks()
 	if tr := s.trackRangeBlocks(e); tr < span {
 		span = tr
@@ -375,7 +382,7 @@ func (s *Server) pairable(sess *Session, e *Entity) bool {
 	if dx*dx+dz*dz > span*span {
 		return false
 	}
-	return sess.chunkSeen(int(math.Floor(e.X/16)), int(math.Floor(e.Z/16)))
+	return sess.chunkSeen(int(math.Floor(x/16)), int(math.Floor(z/16)))
 }
 
 // pairEnt pairs the session with the entity: the spawn packet plus
@@ -530,6 +537,9 @@ func (s *Server) refreshMovementTracking(sess *Session) {
 // without advancing the shared tracker or changing its baseline.
 func (s *Server) refreshPlayerPairs(sess *Session, e *Entity) {
 	if e != nil && sess.ver.Protocol == ProtocolVersion {
+		if e.javaPlayer == sess && s.refreshIndexedPairs(sess, e) {
+			return
+		}
 		x, y, z, _, _, _ := sess.Pos()
 		if x != e.X || y != e.Y || z != e.Z {
 			live := *e

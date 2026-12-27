@@ -38920,3 +38920,11 @@ Go 1.27.3, linux/amd64. Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a
   exact packet list and authoritative state. Compare alongside
   TestRespawnTrackerWireParity, TestChangeGameModeAudienceParity,
   TestChangeGameModeParity and TestPlayerRespawnAttributeLifecycleParity.
+
+## Slice — nearby Java players and existing viewers (2026-12-27)
+
+- **Measured** Movement profiles at 1,000 players showed the tracker rebuilding a full player position table for each mover and broadcasts checking every session. The protocol 776 pairing and return traces distinguish current visibility, deferred terrain delivery, removals and the first accepted movement after a teleport.
+- **Implemented** Use 64-block cells to find potential viewers, with a reverse set of prior viewers for movement broadcasts and long departures. Keep the exact pairing predicate, individual chunk delivery gates and the shared tracker baseline. Recheck previously tracked subjects beyond the search area. Update membership when positions, pairings or sessions change. Reset the indexes along with the existing tracker on death, reconfiguration and dimension changes. Retain the full lookup for player bodies without a Java owner.
+- **Pinned** `TestIndexedMovementTracking` checks both directions against the exact predicate at 18 positions including negative boundaries, teleports and a newly delivered column. `TestSessionDirectoryTransitions` and `TestSessionDirectoryConcurrentUpdates` cover replacement, removal and concurrent registration and movement. Wire checks include `TestFrozenPlayerObserverPairingParity`, `TestReturningViewerTrackingWireParity`, `TestJoinTrackingWireParity`, `TestRespawnTrackerWireParity`, `TestCrossDimensionDeathTrackingParity` and `TestPairingBundleParity`.
+
+Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temurin 25.0.5+8 and Go 1.27.3. A profile with 1,000 players, the locator bar disabled and 14 frames measured 11.92 MB allocated per frame and a median of 376.76 ms on the shared four-core host during other test jobs. That diagnostic isolates ordinary tracking and simulation. It leaves sustained performance with the default locator bar open.

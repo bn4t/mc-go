@@ -431,10 +431,7 @@ func (s *Server) moveToDimension(sess *Session, dst *dimension, x, y, z float64,
 		s.wpRetireSource(eid)
 		sess.wpSourceWithdrawn = false
 	} else {
-		sess.trackMu.Lock()
-		sess.trackedEnts = nil
-		sess.trackedBars = nil
-		sess.trackMu.Unlock()
+		sess.clearTracked()
 	}
 	sess.sentMu.Lock()
 	sess.centerSet = false

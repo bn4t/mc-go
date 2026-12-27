@@ -1,0 +1,166 @@
+package server
+
+import (
+	"math"
+	"sync"
+)
+
+// A session has two distinct neighbourhoods. Cells supply possible new
+// pairings. Existing viewers must also be visited after long teleports.
+// These indexes are conservative. Protocol state, dimension, exact range
+// and column delivery still determine visibility.
+type sessionDirectory struct {
+	entries    sync.Map
+	membership sync.Mutex
+	mu         sync.RWMutex
+	cells      map[[2]int]map[*Session]struct{}
+	viewers    map[int32]map[*Session]struct{}
+}
+
+func (d *sessionDirectory) Load(key any) (any, bool)          { return d.entries.Load(key) }
+func (d *sessionDirectory) Range(f func(key, value any) bool) { d.entries.Range(f) }
+
+func (d *sessionDirectory) Store(key, value any) {
+	d.membership.Lock()
+	defer d.membership.Unlock()
+	if old, ok := d.entries.Load(key); ok {
+		if old == value {
+			return
+		}
+		d.entries.Delete(key)
+		d.attach(old.(*Session), false)
+	}
+	d.attach(value.(*Session), true)
+	d.entries.Store(key, value)
+}
+
+func (d *sessionDirectory) Delete(key any) {
+	d.membership.Lock()
+	defer d.membership.Unlock()
+	if old, ok := d.entries.LoadAndDelete(key); ok {
+		d.attach(old.(*Session), false)
+	}
+}
+
+// Registration holds both locks that guard the directory pointer.
+// Coordinates and pairings can then change under their individual locks.
+// Never lock a session or enqueue packets while holding d.mu.
+func (d *sessionDirectory) attach(q *Session, on bool) {
+	q.posMu.Lock()
+	defer q.posMu.Unlock()
+	q.trackMu.Lock()
+	defer q.trackMu.Unlock()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if on {
+		q.directory = d
+		d.addLocked(q, trackingCell(q.px, q.pz))
+	} else {
+		q.directory = nil
+		d.removeLocked(q)
+	}
+	for id := range q.trackedEnts {
+		d.observeLocked(q, id, on)
+	}
+}
+
+func trackingCell(x, z float64) [2]int {
+	return [2]int{int(math.Floor(x / 64)), int(math.Floor(z / 64))}
+}
+
+func (d *sessionDirectory) addLocked(q *Session, cell [2]int) {
+	if d.cells == nil {
+		d.cells = make(map[[2]int]map[*Session]struct{})
+	}
+	if d.cells[cell] == nil {
+		d.cells[cell] = make(map[*Session]struct{})
+	}
+	d.cells[cell][q] = struct{}{}
+	q.trackingCell = cell
+}
+
+func (d *sessionDirectory) removeLocked(q *Session) {
+	cell := q.trackingCell
+	delete(d.cells[cell], q)
+	if len(d.cells[cell]) == 0 {
+		delete(d.cells, cell)
+	}
+}
+
+// Called under posMu. The common case stays in the current cell.
+func (d *sessionDirectory) move(q *Session, x, z float64) {
+	next := trackingCell(x, z)
+	if next == q.trackingCell {
+		return
+	}
+	d.mu.Lock()
+	d.removeLocked(q)
+	d.addLocked(q, next)
+	d.mu.Unlock()
+}
+
+func (d *sessionDirectory) observeLocked(q *Session, id int32, on bool) {
+	if on {
+		if d.viewers == nil {
+			d.viewers = make(map[int32]map[*Session]struct{})
+		}
+		if d.viewers[id] == nil {
+			d.viewers[id] = make(map[*Session]struct{})
+		}
+		d.viewers[id][q] = struct{}{}
+		return
+	}
+	delete(d.viewers[id], q)
+	if len(d.viewers[id]) == 0 {
+		delete(d.viewers, id)
+	}
+}
+
+func (d *sessionDirectory) observe(q *Session, id int32, on bool) {
+	d.mu.Lock()
+	d.observeLocked(q, id, on)
+	d.mu.Unlock()
+}
+
+func (q *Session) clearTracked() {
+	q.trackMu.Lock()
+	defer q.trackMu.Unlock()
+	if d := q.directory; d != nil {
+		d.mu.Lock()
+		for id := range q.trackedEnts {
+			d.observeLocked(q, id, false)
+		}
+		d.mu.Unlock()
+	}
+	q.trackedEnts = nil
+	q.trackedBars = nil
+}
+
+func (d *sessionDirectory) viewersOf(id int32, dst []*Session) []*Session {
+	d.mu.RLock()
+	for q := range d.viewers[id] {
+		dst = append(dst, q)
+	}
+	d.mu.RUnlock()
+	return dst
+}
+
+func (d *sessionDirectory) nearby(x, z, span float64, body int32, dst []*Session) []*Session {
+	minCell, maxCell := trackingCell(x-span, z-span), trackingCell(x+span, z+span)
+	d.mu.RLock()
+	for cx := minCell[0]; cx <= maxCell[0]; cx++ {
+		for cz := minCell[1]; cz <= maxCell[1]; cz++ {
+			for q := range d.cells[[2]int{cx, cz}] {
+				dst = append(dst, q)
+			}
+		}
+	}
+	for q := range d.viewers[body] {
+		c := q.trackingCell
+		if c[0] < minCell[0] || c[0] > maxCell[0] || c[1] < minCell[1] || c[1] > maxCell[1] {
+			dst = append(dst, q)
+		}
+	}
+	d.mu.RUnlock()
+	return dst
+}
