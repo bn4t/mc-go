@@ -40149,3 +40149,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   three 370 ms samples on loaded flat terrain without spawning or TCP.
   Both arena fixtures now prepare blocks before admitting a viewer,
   consume spawn traffic and reject a disconnected observer.
+
+## Slice — Exact nearest player for natural spawn attempts (2026-12-27)
+
+- **Measured** — Pack walks request the nearest non-spectator at
+  unbounded distance, including height. A local-cap query can miss that
+  player. On a spread-out grid of 1,000 players, 32 distance queries per
+  player took a median 45.08 ms with a linear scan.
+- **Implemented** — For dimensions with at least 32 players and an
+  eligible category, partition a copy of the finite non-spectator
+  positions along the largest axis. Search the closest box first,
+  skipping a subtree only when its lower bound cannot improve the
+  squared distance. Preserve the original player list and all random
+  draws. Small dimensions keep their linear lookup.
+- **Pinned** — Compared exact distances and absence against the scalar
+  path over counts 0 through 1,025, vertical columns, ties, coincident
+  points, invalid coordinates, excluded spectators and a nearest player
+  2,000 blocks away. Median index construction and 32,000 queries took
+  8.18 ms and 34,048 B over three 370 ms samples. Go 1.27.3 on CPUs
+  0–3, GOMAXPROCS 4, GOMEMLIMIT 3500 MiB. This component measurement
+  excludes eligibility, terrain checks and actual mob creation.

@@ -1372,7 +1372,12 @@ entire union of the 17 by 17 tickets and check candidate chunks and their
 eight neighbors without generating terrain. Local cap checks visit only
 the tile's players and require a non-spectator strictly within 128 blocks
 horizontally. The simulation owner merges tiles in first-encounter order,
-shuffles and applies all spawn attempts and cap updates. See
+shuffles and applies all spawn attempts and cap updates. When there are
+at least 32 players and categories eligible to spawn, pack attempts use
+a per-tick spatial index of non-spectator positions. Bounding boxes in
+all three dimensions reject only subtrees that cannot improve the nearest
+distance. The search has no maximum radius. Small lists keep the linear
+scan. `BenchmarkNearestSpawnPlayer` includes one rebuild per tick. See
 `BenchmarkSpawnCandidateTiles` for a dense grid and two separated layouts.
 
 Immediate movement and command updates

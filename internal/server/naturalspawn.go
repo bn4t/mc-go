@@ -576,6 +576,7 @@ type spawnTickContext struct {
 	lastType    string
 	lastCharge  float64
 	lastChecked bool
+	search      spawnSearch
 	catMask     map[[2]int]uint8
 }
 
@@ -767,6 +768,9 @@ func (s *Server) naturalSpawnDim(d *dimension, spawnEnemies, spawnPersistent boo
 	if len(cats) == 0 {
 		return
 	}
+	// A pack can query the closest player many times. Reuse the
+	// dimension's initial snapshot even for walks crossing a tile edge.
+	c.search = buildSpawnSearch(players)
 	r := s.spawnRng()
 	// Util.shuffle(spawningChunks, level.random).
 	for i := len(cands) - 1; i > 0; i-- {
@@ -1014,6 +1018,10 @@ func (s *Server) spawnCategoryForChunk(c *spawnTickContext, cat mobCategory, cx,
 // nearestSpawnPlayer is getNearestPlayer(x, y, z, -1, false): the
 // closest non-spectator, unbounded.
 func (c *spawnTickContext) nearestSpawnPlayer(x, y, z float64) (float64, bool) {
+	if c.search != nil {
+		best := c.search.nearest(1, [3]float64{x, y, z}, math.MaxFloat64)
+		return best, best < math.MaxFloat64
+	}
 	best, ok := math.MaxFloat64, false
 	for _, p := range c.players {
 		if p.spectator {
