@@ -708,16 +708,11 @@ func (s *Server) mobEffectTickStep() {
 	// applyEffectTick hooks run first — the same periodic rates as
 	// the session arm (poison 25, wither 40, regen 50 >>amplifier).
 	cloudType, cloudOK := EntityTypeID("area_effect_cloud")
-	for _, e := range s.entities.All() {
-		if e.awaitingColumn || e.Dying || len(e.Effects) == 0 {
-			continue
-		}
-		// AreaEffectCloud isn't a LivingEntity — its effects map is the
-		// dose payload, not active effects, so it never expires or
-		// apply-ticks here.
-		if cloudOK && e.Type == cloudType {
-			continue
-		}
+	affected := s.entities.tickMembers(func(e *Entity) bool {
+		// A cloud carries a dose. Only active effects tick here.
+		return !e.awaitingColumn && !e.Dying && len(e.Effects) != 0 && (!cloudOK || e.Type != cloudType)
+	})
+	for _, e := range affected {
 		ep, ok := s.entities.GetPtr(e.ID)
 		if !ok {
 			continue

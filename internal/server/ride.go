@@ -1137,7 +1137,7 @@ func (s *Server) boatControlTick(e *Entity) {
 }
 
 func (s *Server) vehicleTickStep() {
-	for _, e := range s.entities.All() {
+	for _, e := range s.entities.tickMembers(nil) {
 		ep, ok := s.entities.GetPtr(e.ID)
 		if !ok {
 			continue
@@ -1305,11 +1305,12 @@ var railBlockNames = map[string]bool{
 // tail chases the displacement, and pushAndPickupEntities closes the
 // tick.
 func (s *Server) minecartTickStep() {
-	for _, e := range s.entities.All() {
+	carts := s.entities.tickMembers(func(e *Entity) bool {
 		name, ok := EntityTypeName(e.Type)
-		if !ok || !isMinecartName(name) {
-			continue
-		}
+		return ok && isMinecartName(name)
+	})
+	for _, e := range carts {
+		name, _ := EntityTypeName(e.Type)
 		ep, ok := s.entities.GetPtr(e.ID)
 		if !ok || ep.Dying {
 			continue

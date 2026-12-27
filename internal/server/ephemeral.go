@@ -65,18 +65,20 @@ var summonPlainNames = map[string]bool{
 // ephemeralTickStep runs the per-tick end conditions of the summoned
 // non-living entities — see the file header for each type's fate.
 func (s *Server) ephemeralTickStep() {
-	for _, snap := range s.entities.All() {
+	bobber := mustEntityType("fishing_bobber")
+	pending := s.entities.tickMembers(func(e *Entity) bool {
+		return e.Type != EntityTypePlayer && (e.Type != bobber || e.fishing == nil)
+	})
+	for _, snap := range pending {
 		name, ok := EntityTypeName(snap.Type)
 		if !ok {
 			continue
 		}
 		switch name {
 		case "fishing_bobber":
-			if snap.fishing == nil {
-				if e, ok := s.entities.GetPtr(snap.ID); ok {
-					// getPlayerOwner()==null → discard on the first tick.
-					s.ephemeralDiscard(e)
-				}
+			if e, ok := s.entities.GetPtr(snap.ID); ok {
+				// getPlayerOwner()==null → discard on the first tick.
+				s.ephemeralDiscard(e)
 			}
 		case "evoker_fangs":
 			// EvokerFangs.tick — evoker.go.

@@ -1046,6 +1046,54 @@ at view distance 10 in the tested flat-world fixture. This checks startup
 headroom for that fixture, not every possible join, modded registry or
 production backlog.
 
+## Single-world capacity
+
+The first target is 1,000 active players in one world on one server near
+20 TPS. The longer-term goal is to increase sustained player capacity as
+cores and memory are added. Measure independent work and dense interactions
+separately. Shared state, memory bandwidth and packet fan-out all affect
+where a particular machine saturates.
+A frame has a 50 ms budget. Count movement handling as well as the player
+and world phases. A tick timer that starts after the input queue drains
+can miss most of the cost.
+
+`TestCapacityFrames` is an opt-in simulation workload. Use the same test
+file, settings, host and Go version when comparing two revisions. Avoid
+overlapping compiles, other game instances or race instrumentation during a
+timing run. For example, to take a short baseline at two CPU limits, run
+
+```sh
+for cores in 1 4
+do
+  GOMAXPROCS=$cores MCGO_PLAYERS=1000 MCGO_FRAMES=6 MCGO_WARMUP=3 \
+    go test -count=1 -timeout=30m -v -run '^TestCapacityFrames$' ./internal/server
+done
+go test -run '^$' -bench '^BenchmarkEntityTickSelection$' -benchmem -cpu=1,4 ./internal/server
+```
+
+Each admitted protocol 776 player moves once per frame along a radius
+1.25 circle on a grid in the same flat Overworld. View and simulation
+distances are four. `MCGO_SPACING` accepts 16, 32 (default) or 48 blocks.
+The locator bar uses the server default unless `MCGO_CAPACITY_LOCATOR` is
+set explicitly. Each input must reach its requested coordinates. During
+the measurement every player must remain connected, receive another
+player's movement and be observed moving by a peer.
+
+The test reports phase means and total frame percentiles in milliseconds.
+Allocation is decimal MB per frame, and heap size is a final sample.
+Packet counts and unframed payload bytes are per-frame averages.
+Warmup includes initial pairing. The test runs without pacing and drains
+the real outbound queues in memory after each frame. It starts with
+delivered windows and excludes the login exchange, terrain streaming,
+skylight, wire compression and TCP. Small samples identify expensive paths.
+Use sustained network sessions for capacity and tail-latency claims.
+
+The vehicle, minecart, knot, cloud, effect and short-lived entity passes
+capture eligible IDs and types at each phase boundary. The simulation
+rechecks the live body before use. No manager lock spans the tick callbacks.
+This keeps removals visible and admits newly created entities to later
+phases without copying every player's full entity six times.
+
 ## Tracking and performance evidence
 
 For ordinary grounded protocol 776 player movement, the observer tracker

@@ -428,10 +428,8 @@ func (s *Server) leashKnotCreate(d *dimension, pos world.Pos) *Entity {
 // leashed to discards itself eagerly via notifyLeasheeRemoved (see
 // leashDrop), not on this pass.
 func (s *Server) knotTickStep() {
-	for _, snap := range s.entities.All() {
-		if n, _ := EntityTypeName(snap.Type); n != "leash_knot" {
-			continue
-		}
+	knot := mustEntityType("leash_knot")
+	for _, snap := range s.entities.tickMembers(func(e *Entity) bool { return e.Type == knot }) {
 		e, ok := s.entities.GetPtr(snap.ID)
 		if !ok {
 			continue

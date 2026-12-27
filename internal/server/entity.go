@@ -2016,6 +2016,28 @@ func (m *Manager) Live() []*Entity {
 	return out
 }
 
+// tickMembers captures eligibility at the start of one simulation pass.
+// The caller rechecks membership with GetPtr before ticking each body.
+// A preceding callback may remove an entity or create a new one, so don't
+// walk the live map during callbacks or share a list between phases.
+// The predicate runs under the manager read lock and only inspects fields.
+func (m *Manager) tickMembers(accept func(*Entity) bool) []tickMember {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var members []tickMember
+	if accept == nil {
+		members = make([]tickMember, 0, len(m.byID))
+	}
+	for _, e := range m.byID {
+		if accept == nil || accept(e) {
+			members = append(members, tickMember{e.ID, e.Type})
+		}
+	}
+	return members
+}
+
+type tickMember struct{ ID, Type int32 }
+
 func (m *Manager) All() []Entity {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

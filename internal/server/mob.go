@@ -8351,10 +8351,8 @@ func (s *Server) cloudTickStep() {
 	if !cok {
 		return
 	}
-	for _, e := range s.entities.All() {
-		if e.Type != cloudType || e.CloudDuration == 0 {
-			continue
-		}
+	clouds := s.entities.tickMembers(func(e *Entity) bool { return e.Type == cloudType && e.CloudDuration != 0 })
+	for _, e := range clouds {
 		ep, ok := s.entities.GetPtr(e.ID)
 		if !ok {
 			continue

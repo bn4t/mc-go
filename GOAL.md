@@ -36,6 +36,20 @@ runtime performance, maintainable code and current repository documentation.
 - The runtime workloads below have throughput, latency or allocation evidence
   as applicable, with one-core and multicore runs against a pinned baseline.
   Race and stress tests verify ownership, backpressure and shutdown.
+- One server process running one shared world must sustain 1,000 concurrent
+  active players near 20 TPS. Verify actions and peer observations over real
+  protocol 776 connections, including movement, interaction and chunk changes.
+  Report tick and response latency percentiles, queue pressure, disconnects,
+  memory and CPU for a named workload and hardware. Include comparable
+  one-core and multicore runs. Keep initial joins, concentrated crowds and
+  distributed play separate. Idle connections alone cannot prove capacity.
+- The same world must use additional CPU cores for simulation, with capacity
+  and bounded memory budgets that can grow as hardware grows. Keep player
+  limits configurable. Measure sustainable load across CPU and RAM settings,
+  including saturation, remaining serial work, shared player interactions,
+  cross-region movement, ordering, persistence and race safety. The first
+  capacity milestone is 1,000 active players. Larger loads remain part of
+  the scaling objective.
 - Build, vet, changed-code formatting and relevant tests pass. The README,
   architecture notes and this matrix reflect the supported settings,
   implementation and reproduction commands.
@@ -112,7 +126,7 @@ restart after collection exposed an empty offhand.
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures a four-client 776 control and an eight-client 775/776 cohort with ordered ping replies, rotation queries and per-version block-update delivery. A scratch 16-client mixed cohort passed three comparable one- and four-core pairs. Larger or longer sustained workloads and additional normal terrain profiles remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkBatchLoopback` measures compressed opening writes on one and four processors. The unmodified client acknowledged the complete distance-22 window after grouping. `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Streaming padded palette words further reduced that to 2,529 and reached 71.25 MB/s with four workers on four cores. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. The generated-column scan benchmark measures the shared block-state classification table at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
-| World simulation | `TestSustainedTickRateParity` measures sustained game passes with up to four moving clients. `BenchmarkWorldPointRead` measures scalar reads through eight shards with generated and overridden positions. The high-speed crop sprint compares elapsed game ticks, crop outcomes and total allocations after the shard read changes. Generated cold joins and warm bulk reads have scoped performance controls. Larger sustained simulation workloads need separate evidence. |
+| World simulation | `TestSustainedTickRateParity` measures sustained game passes with up to four moving clients. `BenchmarkWorldPointRead` measures scalar reads through eight shards with generated and overridden positions. The high-speed crop sprint compares elapsed game ticks, crop outcomes and total allocations after the shard read changes. Generated cold joins and warm bulk reads have scoped performance controls. `TestCapacityFrames` measures movement, player and world work together with delivered flat windows. The 1,000-player single-world target still needs sustained networked gameplay with measured response latency and backpressure. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -2092,7 +2106,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       The earlier pacing slice passed at Go 20.138 / Java 20.038 TPS.
       An isolated four-core profile without race instrumentation held 19.989 TPS.
       Packet-writer microbenchmarks track zlib allocation costs separately.
-      Server capacity and tail-latency targets remain open.
+      TestCapacityFrames checks admitted movement and bidirectional visibility
+      on a single flat Overworld. The 1,000-player single-server target, tick
+      budget, vertical scaling of simulation with CPU and RAM, and network
+      latency under sustained gameplay remain open.
 
 ## Progress log
 
@@ -38847,3 +38864,20 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSpectralArrowPlayerParity` compares the two streams on eight shots including two permanent effects in succession, a piercing arrow and a zero-damage control. The unit checks cover particle replacement, clearing, hidden flags, private packet order and respawn.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The observers are in the same dimension. A restored player’s initial effect display and every ordering of multiple simultaneous effects still need measurements.
+
+## Slice — single-world movement baseline and entity tick selection (2026-12-27)
+
+- **Measured** Protocol 776 comparisons covered hanging supports, leash knots, a cloud and its copied duration, passengers and rail motion. A CPU and heap profile of admitted movement in one world identified six per-tick copies of the whole entity table. The isolated parent baseline below includes movement, player and world work and outbound queue draining.
+- **Implemented** Capture eligible IDs and types separately at each of those six phase boundaries. Check membership again before applying changes. Keep the all-body metadata pass. Added the single-world capacity and vertical scaling goals and a repeatable frame workload.
+- **Pinned** `TestEntityTickSelection` checks removal, replacement and changing eligibility. `TestCapacityFrames` checks every requested position, peer movement in both directions and connected sessions. `TestLeashSummonWireParity`, `TestHangingSolidSupportParity`, `TestCloudMetaParity`, `TestCreeperCloudCopiedDurationParity`, `TestSummonedVehiclePassengerParity`, `TestMinecartRailParity` and `TestFrozenMountedEffectsParity` cover the affected simulation paths.
+
+Go 1.27.3 on linux/amd64, AMD EPYC 9V74, four CPU quota and 16 GiB. Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temurin 25.0.5+8. On parent `e6dd54ff` with this test file overlaid, 1,000 players on a 32-block grid, view and simulation distance four, default locator bar, three warmup and six measured frames gave the following observations.
+
+| GOMAXPROCS | Median frame | Slowest frame | Allocated per frame | Mean peer moves delivered per frame |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 10,115.90 ms | 16,212.38 ms | 207.74 MB | 4,739 |
+| 4 | 8,520.75 ms | 10,224.43 ms | 207.74 MB | 4,739 |
+
+Both runs exceeded 50 ms. This short simulation sample cannot establish sustained TPS, tail latency or network capacity. See ARCHITECTURE.md for the workload and limits.
+
+In three 425 ms samples per CPU setting, `BenchmarkEntityTickSelection` on 1,000 players and a single knot allocated 13,156,352–13,156,354 bytes per selection with the old full copy and 8 bytes with the new filter. The timing range was 7.26–147.53 ms versus 12.42–40.54 µs. This is a selection benchmark only.
