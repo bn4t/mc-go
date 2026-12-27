@@ -39874,3 +39874,21 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   baseline values, hidden objectives, reset, removal and re-creation.
   The combined build passed 66 targeted tests normally and with race
   detection, including scoreboard commands and equipment pairing.
+
+## Slice — Share connection membership between directory scans (2026-12-27)
+
+- **Measured** — The player pass and selectors use socket acceptance
+  order even when the later connection finishes login first. A profile
+  with 512 clients found many separate full directory scans. The list
+  of registered connections usually outlives each player's current
+  protocol state, position and name.
+- **Implemented** — Build a membership list once on first use. Replace
+  its generation on insertion, removal or replacement. Cache acceptance
+  order separately in that generation. Recheck live state and return a
+  private slice for selectors. Call visitors outside membership locks.
+  A scan that overlaps removal cannot republish its older generation.
+- **Pinned** — TestConnectionMembership and TestConnectionMembershipConcurrent
+  check state transitions, replacement, nested visits, early termination,
+  sorting and concurrent remove and reinsert cycles. The combined build
+  passed 37 focused checks with and without race detection, including
+  connection-order pickup and avatar presence.

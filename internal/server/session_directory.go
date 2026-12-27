@@ -1,8 +1,11 @@
 package server
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"sync"
+	"sync/atomic"
 )
 
 // A session has two distinct neighbourhoods. Cells supply possible new
@@ -11,6 +14,7 @@ import (
 // and column delivery still determine visibility.
 type sessionDirectory struct {
 	entries    sync.Map
+	members    atomic.Pointer[sessionMembership]
 	columns    columnAudience
 	membership sync.Mutex
 	mu         sync.RWMutex
@@ -19,8 +23,63 @@ type sessionDirectory struct {
 	bodies     map[int32]*Session
 }
 
-func (d *sessionDirectory) Load(key any) (any, bool)          { return d.entries.Load(key) }
-func (d *sessionDirectory) Range(f func(key, value any) bool) { d.entries.Range(f) }
+func (d *sessionDirectory) Load(key any) (any, bool) { return d.entries.Load(key) }
+
+// Membership changes invalidate the list even while another reader
+// builds it. That reader can finish its own traversal but has no way to
+// publish into the next generation. A scan holds no session or directory
+// locks while calling its visitor. Only membership is shared across scans.
+// Protocol state, admission, name and position can change independently.
+type sessionMembership struct {
+	scan, order sync.Once
+	entries     []sessionMember
+	ordered     []*Session
+}
+type sessionMember struct {
+	key    any
+	player *Session
+}
+
+func (d *sessionDirectory) snapshot() *sessionMembership {
+	m := d.members.Load()
+	if m == nil {
+		return nil
+	}
+	m.scan.Do(func() {
+		d.entries.Range(func(k, v any) bool {
+			m.entries = append(m.entries, sessionMember{k, v.(*Session)})
+			return true
+		})
+	})
+	return m
+}
+
+func (d *sessionDirectory) Range(f func(key, value any) bool) {
+	m := d.snapshot()
+	if m == nil {
+		return
+	}
+	for _, e := range m.entries {
+		if !f(e.key, e.player) {
+			return
+		}
+	}
+}
+
+func (d *sessionDirectory) connectionsInOrder() []*Session {
+	m := d.snapshot()
+	if m == nil {
+		return nil
+	}
+	m.order.Do(func() {
+		m.ordered = make([]*Session, len(m.entries))
+		for i, e := range m.entries {
+			m.ordered[i] = e.player
+		}
+		slices.SortFunc(m.ordered, func(a, b *Session) int { return cmp.Compare(a.id, b.id) })
+	})
+	return m.ordered
+}
 
 func (d *sessionDirectory) Store(key, value any) {
 	d.membership.Lock()
@@ -30,16 +89,19 @@ func (d *sessionDirectory) Store(key, value any) {
 			return
 		}
 		d.entries.Delete(key)
+		d.members.Store(new(sessionMembership))
 		d.attach(old.(*Session), false)
 	}
 	d.attach(value.(*Session), true)
 	d.entries.Store(key, value)
+	d.members.Store(new(sessionMembership))
 }
 
 func (d *sessionDirectory) Delete(key any) {
 	d.membership.Lock()
 	defer d.membership.Unlock()
 	if old, ok := d.entries.LoadAndDelete(key); ok {
+		d.members.Store(new(sessionMembership))
 		d.attach(old.(*Session), false)
 	}
 }

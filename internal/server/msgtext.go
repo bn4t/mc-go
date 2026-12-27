@@ -231,16 +231,17 @@ func (s *Server) selectorSessions(sender *Session, spec messageSelector) []*Sess
 // playSessionsOrdered snapshots play connections in socket acceptance
 // order. A later connection can finish login before an earlier one.
 func (s *Server) playSessionsOrdered() []*Session {
+	// Selectors can reorder their own results. Never hand the shared
+	// connection order to a caller that might sort or reverse it.
+	ordered := s.sessions.connectionsInOrder()
 	var out []*Session
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
+	for _, sess := range ordered {
 		if sess.state.Load() == StatePlay {
+			if out == nil {
+				out = make([]*Session, 0, len(ordered))
+			}
 			out = append(out, sess)
 		}
-		return true
-	})
-	if len(out) > 1 {
-		sort.Slice(out, func(i, j int) bool { return out[i].id < out[j].id })
 	}
 	return out
 }

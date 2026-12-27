@@ -1464,6 +1464,13 @@ registry records which blocks have a supported criterion after data-pack
 replacements are loaded. Ordinary blocks skip the game advancement scan.
 Blocks with a match still use the existing criterion and reward path.
 
+Full connection scans share a list of registered sessions until a join,
+replacement or disconnect. The first ordered scan sorts by connection ID.
+Selectors get their own slice and each pass tests live protocol state.
+An older scan may finish after a disconnect, as with the underlying
+session map. It cannot restore the old membership. Visitors run without
+the registration lock and can change membership themselves.
+
 Java movement uses 64-block horizontal cells for potential observers.
 The search spans the server's view distance. The regular pairing predicate
 still checks dimension, the individual radius, exact distance, retirement
