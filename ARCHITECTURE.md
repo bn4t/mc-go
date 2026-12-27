@@ -2148,6 +2148,11 @@ reverting an edit before the sample cannot fire a false advancement.
 Live slot mutations must hold the exclusive lock. Selecting a hand and
 updating held maps still run independently of the revision.
 
+A new viewer receives only the occupied equipment slots of a player.
+The pairing encoder reads the selected hand and the seven other slots
+under the inventory read lock and writes directly to detached packet
+bytes. Later updates can also transmit empty slots to clear equipment.
+
 Equipment uses a separate, in-place comparison. All visible slots must
 agree with the last broadcast, and the held item and armor must agree
 with the modifier inputs of the current body. This avoids constructing

@@ -39843,3 +39843,20 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   fell from 2.66 to 1.40 µs. Dispatch dropped from seven allocations
   (184 bytes) to one (48 bytes). Wall time varied substantially. This
   isolates dispatch overhead and does not measure server capacity.
+
+## Slice — Write pairing equipment directly from occupied slots (2026-12-27)
+
+- **Measured** — Existing pairing probes cover occupied equipment
+  and later empty-slot deltas. A new pairing copied all eight equipment
+  stacks into a temporary slice even for an unarmed player.
+- **Implemented** — Locate the last occupied slot under the inventory
+  read lock. Encode the occupied slots in order into owned wire bytes.
+  Preserve the continuation bit, selected hotbar behavior and separate
+  equipment delta path.
+- **Pinned** — TestPairingEquipmentSubsets compares nil status and every
+  byte with the full snapshot encoder across 256 masks and four selected
+  hand values. Later edits cannot change the encoded result. The combined
+  build passed all 66 targeted checks normally and with race detection.
+  BenchmarkPairingEquipmentWire ran three 300 ms samples on CPUs 0–3
+  at GOMAXPROCS four. The empty, hand and full cases allocated 0, 320
+  and 1,776 bytes respectively, saving 8,192 bytes per pairing in each.

@@ -237,17 +237,34 @@ func equipMatch(a, b ItemStack) bool {
 // Player pairing uses only occupied slots. Later changes can also
 // carry an empty slot to clear previously visible equipment.
 func playerPairingEquipment(sess *Session) []byte {
-	slots := playerEquipment(sess)
-	occupied := slots[:0]
-	for _, item := range slots {
-		if !item.stack.Empty() {
-			occupied = append(occupied, item)
+	// The encoded packet owns its bytes. Nothing from this read,
+	// including the selected hand, may outlive the inventory lock.
+	sess.invMu.RLock()
+	defer sess.invMu.RUnlock()
+	slots := sess.visibleEquipmentLocked()
+	last := -1
+	for i, p := range slots {
+		if p != nil && p.ID != 0 && p.Count > 0 {
+			last = i
 		}
 	}
-	if len(occupied) == 0 {
+	if last < 0 {
 		return nil
 	}
-	return encodeEquipment(sess.entityID.Load(), occupied)
+	var b protocol.Buffer
+	b.VarInt(sess.entityID.Load())
+	for i, p := range slots[:last+1] {
+		if p == nil || p.ID == 0 || p.Count <= 0 {
+			continue
+		}
+		slot := byte(i)
+		if i != last {
+			slot |= 0x80
+		}
+		b.Byte(slot)
+		writeSlot(&b, *p)
+	}
+	return b.Bytes()
 }
 
 func (s *Server) broadcastEquipment(sess *Session) {
