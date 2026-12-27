@@ -2058,6 +2058,7 @@ type livingMeta struct {
 	nameVis    bool
 	frozen     int32
 	health     float32
+	arrows     int32
 	asFlags    byte
 	standPose  *standPose
 	mobFlags   byte
@@ -2129,6 +2130,7 @@ func snapLivingMeta(e *Entity) livingMeta {
 		nameVis:    e.CustomNameVisible,
 		frozen:     e.TicksFrozen,
 		health:     e.Health,
+		arrows:     e.embedded.count,
 		asFlags:    encodeArmorStandFlags(e),
 		standPose:  e.standPose,
 		mobFlags:   mobFlagsByte(e),
@@ -2456,6 +2458,7 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 		b.Byte(17) // PARTICLES serializer
 		b.Raw(particles)
 	}
+	e.embedded.writeChange(&b, last.arrows)
 	if fl := mobFlagsByte(e); fl != last.mobFlags {
 		b.Byte(15)
 		b.Byte(0) // type: byte
@@ -3050,6 +3053,7 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 		b.Byte(17) // PARTICLES serializer
 		b.Raw(particles)
 	}
+	e.embedded.writeChange(&b, 0)
 	if flags := mobFlagsByte(e); flags != 0 {
 		b.Byte(15)
 		b.Byte(0) // type: byte
@@ -4412,7 +4416,7 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 			e.Interested = interested
 			e.MetaDirty = true
 		}
-		e.livingEffectTickSerial++
+		e.beginLivingTick()
 		// Entity.tick's boardingCooldown countdown — a just-dismounted
 		// mob can't be scooped again until it reaches zero.
 		if e.BoardingCooldown > 0 {

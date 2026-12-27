@@ -874,6 +874,7 @@ type Entity struct {
 	// The live shared byte can differ from a freshly loaded timer.
 	// The fire bit is decided after the first living frame.
 	livingFlags byte
+	embedded    embeddedArrows // live tracker state, absent from the save
 	// HurtTime is vanilla's LivingEntity.hurtTime: set to 10 on every
 	// landed hit (hurt flash duration), counted down in the living
 	// baseTick, and saved as the HurtTime NBT key.

@@ -135,6 +135,10 @@ func (s *Server) shaftHitsMob(e, t *Entity, shooter *Session, kind string, damag
 	if !h.accepted {
 		return false
 	}
+	if kind == "arrow" && e.arrowPierce <= 0 && t.Living {
+		t.embedded.count++
+		t.MetaDirty = true
+	}
 	for _, eff := range e.arrowEffects {
 		mobAddEffect(t, eff.id, 0, s.gameTime()+int64(eff.dur), s.gameTime())
 	}

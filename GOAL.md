@@ -1523,6 +1523,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       identity, victim effect and removal in one ordered trace.
       Sixteen pearl impacts check eight kinds of non-player owners
       at rest and in flight, including the teleport sound before removal.
+      Villager metadata tracks three embedded arrows until all disappear.
+      The test checks the last tick before each change and its exact payload.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
@@ -38795,3 +38797,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEnderPearlEntityOwnerParity` checks eight owner types on one- and two-step paths. It verifies the owner and projectile IDs, position, velocity, fall distance, applicable rotation and health, the sound fields except for the random seed and removal order. Unit tests exercise inactive, removed and unresolved owners.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measured paths end at a solid wall. Passengers, portal transfers and saved pearls crossing unloaded chunks need separate evidence.
+
+## Slice — visible arrows and the removal clock on a mob (2026-12-27)
+
+- **Measured** The official server sent field 12 with the new health after each of three arrows struck a villager 18 ticks apart. Starting just before the first hit, the count fell at world steps 581, 1141 and 1721. A zero-damage hit increased the count without changing health. A trident and a level-one piercing arrow damaged the target without adding to the count.
+- **Implemented** Keep the visible count on the living body. Start each countdown at 20 times the difference between 30 and the current count. Advance it only on a living tick. Include changed counts in metadata order, omit the default on pairing and send the final zero explicitly.
+- **Pinned** `TestEmbeddedArrowsParity` checks seven shots and three removals. A play-time objective lets the tracker flush while the world stays frozen on either side of every removal. Unit tests cover zero and negative piercing, rejection, spectral arrows, pairing, repeat updates and ticks while riding.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The live comparison uses stationary villagers. Player targets, spectator tracking, passengers and world reloads need separate comparisons.

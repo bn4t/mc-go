@@ -462,7 +462,7 @@ func (s *Server) dragonTick(e *Entity) {
 	s.dragonMarkDirty(e)
 	s.mobSyncFlush(e)
 	e.TickCount++
-	e.livingEffectTickSerial++
+	e.beginLivingTick()
 	if e.invulnTicks > 0 {
 		e.invulnTicks--
 	}

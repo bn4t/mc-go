@@ -720,7 +720,7 @@ func (s *Server) mobEffectTickStep() {
 // spent zero at game time zero.
 func (s *Server) frozenMountedEffects(e *Entity) {
 	e.TickCount++
-	e.livingEffectTickSerial++
+	e.beginLivingTick()
 	if len(e.Effects) == 0 {
 		return
 	}

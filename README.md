@@ -1127,6 +1127,12 @@ applies 100 ticks of poison. Players see the arrow tint at spawn and
 on the first tracking update. Plain skeleton arrows carry neither tint
 nor effect. Bow attacks respect the shooter’s movement speed attribute.
 
+Ordinary arrows stay visible on a mob after a hit. The first arrow
+starts a 580-tick countdown on the next living tick. Later hits leave
+that countdown running. After each removal, the number of remaining
+arrows determines the next wait. Piercing shots and tridents leave
+no visible arrows.
+
 A fast wind charge can hit a player, mob or large fireball between
 ticks. The burst starts at the first face it enters before a wall.
 A charge starting inside one target can still strike another farther
