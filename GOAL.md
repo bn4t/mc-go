@@ -39450,3 +39450,25 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   trials of BenchmarkInventoryRevisionFrame on 512 unchanged inventories
   had a median 4,932,957 ns per forced comparison pass and 8,387 ns per
   revision pass, both with zero allocations. This measures sampling alone.
+
+## Slice — Gate scheduled dispatch on due chunks and combine player ticket coverage (2026-12-27)
+
+- **Measured** — The 512-player profile attributed 2.57% of sampled CPU
+  to scheduled admission. Even a quiet scheduler gathered four player
+  range lists and copied whole entities for a presence flag. Official
+  dispenser and block and fluid owner comparisons cover the boundary
+  between pending and eligible callbacks.
+- **Implemented** — Collect due chunks first and avoid a roster scan
+  without due callbacks. Look up only the required presence flag.
+  Build separate loading and simulation masks for large batches using
+  the configured simulation workers. The owner retains terrain preparation, queue
+  membership, current owner checks, callback ordering and persistence.
+- **Pinned** — TestScheduledCoverageMatchesAreas checks 13,836 chunks
+  at worker limits 1, 2 and 4, including negative edges and separate
+  ticket witnesses. TestScheduledDispatchFirstDue covers future,
+  due and overdue callbacks after movement. Across three 300 ms
+  four-CPU trials, BenchmarkScheduledCoverage checked 8,000 candidates
+  and 1,000 player ranges in a median 1.73 ms with masks and 96.64 ms
+  with direct scans. Masks allocated about 43 KB per batch. Empty
+  dispatch measured 114 ns and 48 B compared with 2.01 ms and
+  359,040 B for gathering admissions alone. Neither measures callbacks.

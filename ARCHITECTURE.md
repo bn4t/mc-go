@@ -2873,6 +2873,14 @@ strictly to their next day-period occurrence, even at an exact marker boundary;
 valid identifiers normalize default namespaces before lookup. Custom resources,
 remaining delimiter/error precedence and completions remain partial.
 
+Scheduled block and fluid dispatch inspects due positions before gathering
+player ranges. With 256 or more due chunks and at least 32 loading areas,
+the server builds independent loading and simulation masks in parallel
+within its worker budget. A mask groups 32 by 32 chunks per dimension and
+exists for one dispatch. Only the simulation owner prepares terrain,
+checks current block and fluid identities and runs callbacks in order.
+Smaller sets use direct range checks.
+
 Fluid scheduler keys retain exact builtin registered owners, distinguishing
 source from flowing water/lava. A duplicate same-position/owner request retains
 its first deadline and priority; different owners coexist. Dispatch rejects stale

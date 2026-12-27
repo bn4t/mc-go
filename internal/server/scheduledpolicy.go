@@ -51,7 +51,7 @@ func (s *Server) scheduledAdmissionsOwned() scheduledAdmissions {
 		if !p.gameplayTickReady() || !p.spawned.Load() {
 			return true
 		}
-		if e, ok := playerEntity(p); ok && e.presenceOnly {
+		if e, ok := s.entities.GetPtr(p.entityID.Load()); ok && e.presenceOnly {
 			return true
 		}
 		out.controllers = true
@@ -151,11 +151,8 @@ func (s *Server) activateSavedTicksOwned(manual bool) {
 }
 
 func (s *Server) scheduledDispatchOwned() map[scheduledChunk]bool {
-	admission := s.scheduledAdmissionsOwned()
-	// Keep existing no-session/manual simulation embeddings unrestricted.
-	if !admission.controllers {
-		return nil
-	}
+	// Snapshot due positions before looking up ticket coverage. Even
+	// several thousand connected players cost nothing on a quiet tick.
 	chunks := map[scheduledChunk]bool{}
 	now := s.TickCount()
 	s.ticks.mu.Lock()
@@ -168,8 +165,19 @@ func (s *Server) scheduledDispatchOwned() map[scheduledChunk]bool {
 		}
 	}
 	s.ticks.mu.Unlock()
-	for chunk := range chunks {
-		chunks[chunk] = scheduledContains(admission.loading, chunk) && scheduledContains(admission.simulation, chunk) && s.prepareScheduledChunkOwned(chunk)
+	if len(chunks) == 0 {
+		return chunks
+	}
+	admission := s.scheduledAdmissionsOwned()
+	// Keep existing no-session/manual simulation embeddings unrestricted.
+	if !admission.controllers {
+		return nil
+	}
+	s.coverScheduledChunks(chunks, admission)
+	for chunk, covered := range chunks {
+		if covered {
+			chunks[chunk] = s.prepareScheduledChunkOwned(chunk)
+		}
 	}
 	return chunks
 }
