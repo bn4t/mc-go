@@ -173,7 +173,7 @@ func rotateTowardsMovement(e *Entity, dx, dy, dz float64, f float32) {
 	e.Yaw += f * (ty - e.Yaw)
 }
 
-// Small fireballs, wind charges and rockets must cross an entry face.
+// A target is struck when a moving shot crosses an entry face.
 // A box around the origin cannot shield another target downrange.
 // Use the current flight age and float-sized hitboxes.
 func projectileEntryFraction(from, to [3]float64, ticks int32, x, y, z, width, height float64) (float64, bool) {
@@ -187,7 +187,7 @@ func projectileEntryFraction(from, to [3]float64, ticks int32, x, y, z, width, h
 }
 
 func projectileTargetFraction(e *Entity, ox, oy, oz, x, y, z, width, height float64) (float64, bool) {
-	if e.Type == mustEntityType("small_fireball") {
+	if !shaftType(e.Type) {
 		return projectileEntryFraction([3]float64{ox, oy, oz}, [3]float64{e.X, e.Y, e.Z}, e.TicksLived, x, y, z, width, height)
 	}
 	return segmentHitsBoxT(ox, oy, oz, e.X, e.Y, e.Z, x, y, z, width, height, projectilePickMargin(e.TicksLived))
@@ -218,12 +218,50 @@ func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(t *Enti
 		}
 		bb := entityBBDims(t)
 		t0, hit := projectileTargetFraction(e, ox, oy, oz, t.X, t.Y, t.Z, bb[0], bb[1])
-		if !hit || t0 >= bt {
+		if !hit || t0 > bt || t0 == bt && best != nil && compareSectionEntries(t, best) >= 0 {
 			continue
 		}
 		best, bt = t, t0
 	}
 	return best, bt
+}
+
+// A projectile may cross several bodies in one step. Select the first
+// entry along the already clipped segment, then place the projectile
+// at that point before any damage, splash or explosion is evaluated.
+// Players have a separate pose-aware box held by the session.
+func (s *Server) firstProjectileBody(e *Entity, ox, oy, oz float64, includePlayers bool) (*Entity, *Session) {
+	mob, at := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, _ string) bool {
+		return t.Living && !t.Dying && t.Type != EntityTypePlayer && t.ID != e.arrowShooter
+	})
+	var player *Session
+	if includePlayers {
+		fireball := e.Type == mustEntityType("fireball") || e.Type == mustEntityType("small_fireball")
+		s.sessions.Range(func(_, v any) bool {
+			p := v.(*Session)
+			if p.state.Load() != StatePlay || !p.spawned.Load() || p.dead || p.dimName() != e.Dim || p.mode() == GameModeSpectator {
+				return true
+			}
+			if fireball && p.mode() == GameModeCreative {
+				return true
+			}
+			if p.entityID.Load() == e.arrowShooter && (!fireball || !e.LeftOwner) {
+				return true
+			}
+			x, y, z, _, _, _ := p.Pos()
+			half, h := s.playerCollisionDims(&p.playerRecord)
+			if a, hit := projectileTargetFraction(e, ox, oy, oz, x, y, z, 2*half, h); hit && a < at {
+				at, player, mob = a, p, nil
+			}
+			return true
+		})
+	}
+	if mob != nil || player != nil {
+		e.X = ox + (e.X-ox)*at
+		e.Y = oy + (e.Y-oy)*at
+		e.Z = oz + (e.Z-oz)*at
+	}
+	return mob, player
 }
 
 // deflectAimProjectile is ProjectileDeflection.AIM_DEFLECT plus
@@ -760,7 +798,7 @@ func (s *Server) arrowTickStep() {
 			collided = s.arrowCollide(e, ox, oy, oz)
 		case name == "llama_spit":
 			// LlamaSpit.onHitEntity hurts only through a living owner
-			// — a summoned spit just pops on contact, no hurt tail.
+			// and an ownerless shot keeps flying.
 			collided = s.spitCollide(e, ox, oy, oz)
 		case name == "egg" || name == "snowball" ||
 			name == "experience_bottle" || name == "ender_pearl":
@@ -1482,38 +1520,8 @@ func (sess *Session) takeOneOf(item string) bool {
 // Projectile.canHitEntity skips the owner until it leaves). A potion
 // never damages on contact; the caller splashes.
 func (s *Server) potionCollide(e *Entity, ox, oy, oz float64) bool {
-	s.entities.mu.RLock()
-	targets := make([]*Entity, 0, len(s.entities.byID))
-	for _, t := range s.entities.byID {
-		targets = append(targets, t)
-	}
-	s.entities.mu.RUnlock()
-	nearest := math.Inf(1)
-	consider := func(tx, ty, tz, width, height float64) {
-		if at, hit := segmentHitsBoxT(ox, oy, oz, e.X, e.Y, e.Z, tx, ty, tz, width, height, projectilePickMargin(e.TicksLived)); hit && at < nearest {
-			nearest = at
-		}
-	}
-	for _, t := range targets {
-		if !t.Living || t.Dying || t.ID == e.ID || t.ID == e.arrowShooter || t.Dim != e.Dim {
-			continue
-		}
-		bb := entityBBDims(t)
-		consider(t.X, t.Y, t.Z, bb[0], bb[1])
-	}
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess.state.Load() == StatePlay && !sess.dead && sess.mode() != GameModeSpectator && sess.dimName() == e.Dim && sess.entityID.Load() != e.arrowShooter {
-			px, py, pz, _, _, _ := sess.Pos()
-			consider(px, py, pz, 0.6, 1.8)
-		}
-		return true
-	})
-	if math.IsInf(nearest, 1) {
-		return false
-	}
-	e.X, e.Y, e.Z = ox+nearest*(e.X-ox), oy+nearest*(e.Y-oy), oz+nearest*(e.Z-oz)
-	return true
+	mob, player := s.firstProjectileBody(e, ox, oy, oz, true)
+	return mob != nil || player != nil
 }
 
 // splashEffect is one potion-content entry: effect name, base
@@ -1745,114 +1753,53 @@ func (s *Server) splashApplyPlayer(e *Entity, sess *Session, effects []splashEff
 // thrown items: the hurt amount is 0 (a knockback/animation-only hit)
 // except a snowball's 3 damage to blazes.
 func (s *Server) thrownCollide(e *Entity, ox, oy, oz float64, name string) bool {
-	shooter := s.sessionByEntityID(e.arrowShooter)
-	hit := false
-	s.entities.mu.RLock()
-	targets := make([]*Entity, 0, len(s.entities.byID))
-	for _, t := range s.entities.byID {
-		targets = append(targets, t)
-	}
-	s.entities.mu.RUnlock()
-	for _, t := range targets {
-		if hit || !t.Living || t.Dying || t.ID == e.ID || t.ID == e.arrowShooter {
-			continue
-		}
-		if t.Dim != e.Dim {
-			continue
-		}
-		bb := entityBBDims(t)
-		if !segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, t.X, t.Y, t.Z, bb[0], bb[1], projectilePickMargin(e.TicksLived)) {
-			continue
-		}
-		hit = true
-		// Egg and snowball onHitEntity run hurt(source, 0); the xp
-		// bottle doesn't override onHitEntity at all — its entity hit
-		// only runs the onHit splash (no hurt tail on the wire).
-		if name != "experience_bottle" {
-			dmg := float32(0)
-			if name == "snowball" {
-				if tn, ok := EntityTypeName(t.Type); ok && tn == "blaze" {
-					dmg = 3
-				}
-			}
-			// DamageSources.thrown -> damage_type minecraft:thrown (45).
-			s.damageMob(t, dmg, "thrown", shooter, &damageInfo{
-				typeName: "thrown",
-				cause:    e.arrowShooter,
-				direct:   e.ID,
-			})
-		}
-	}
-	return hit
-}
-
-// spitCollide is LlamaSpit.onHitEntity: through a living owner the
-// hit lands hurtServer(1.0) with damageSources.spit(this, owner) —
-// an ownerless spit just pops on contact like any hit.
-func (s *Server) spitCollide(e *Entity, ox, oy, oz float64) bool {
-	owner, ownerOK := s.entities.Get(e.arrowShooter)
-	living := ownerOK && owner.Living && !owner.Dying
-	s.entities.mu.RLock()
-	targets := make([]*Entity, 0, len(s.entities.byID))
-	for _, t := range s.entities.byID {
-		targets = append(targets, t)
-	}
-	s.entities.mu.RUnlock()
-	for _, t := range targets {
-		if !t.Living || t.Dying || t.ID == e.ID || t.ID == e.arrowShooter {
-			continue
-		}
-		if t.Dim != e.Dim {
-			continue
-		}
-		bb := entityBBDims(t)
-		if segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, t.X, t.Y, t.Z, bb[0], bb[1], projectilePickMargin(e.TicksLived)) {
-			if living {
-				s.damageMob(t, 1, "spit", nil, &damageInfo{
-					typeName: "spit",
-					cause:    e.arrowShooter,
-					direct:   e.ID,
-				})
-			}
-			return true
-		}
-	}
-	if !living {
+	t, _ := s.firstProjectileBody(e, ox, oy, oz, false)
+	if t == nil {
 		return false
 	}
-	// Player victims sit in sessions, not byID — the scan includes
-	// creatives (their hurt() no-ops but the spit still pops).
-	hit := false
-	s.sessions.Range(func(_, v any) bool {
-		if hit {
-			return false
-		}
-		sess := v.(*Session)
-		if sess.state.Load() != StatePlay || sess.dead || sess.mode() == GameModeSpectator {
-			return true
-		}
-		if sess.dimName() != e.Dim {
-			return true
-		}
-		px, py, pz, _, _, _ := sess.Pos()
-		if segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, px, py, pz, 0.6, 1.8, projectilePickMargin(e.TicksLived)) {
-			hit = true
-			if sess.mode() != GameModeCreative {
-				oname := "llama"
-				if n, ok := EntityTypeName(owner.Type); ok {
-					oname = n
-				}
-				s.damageWith(sess, 1, translatable("death.attack.mob",
-					literal(sess.getName()), literal(mobDisplayName(oname))), damageSource{
-					typeName: "spit",
-					cause:    e.arrowShooter,
-					direct:   e.ID,
-				})
+	shooter := s.sessionByEntityID(e.arrowShooter)
+	// Egg and snowball onHitEntity run hurt(source, 0); the xp
+	// bottle doesn't override onHitEntity at all — its entity hit
+	// only runs the onHit splash (no hurt tail on the wire).
+	if name != "experience_bottle" {
+		dmg := float32(0)
+		if name == "snowball" {
+			if tn, ok := EntityTypeName(t.Type); ok && tn == "blaze" {
+				dmg = 3
 			}
 		}
+		// DamageSources.thrown -> damage_type minecraft:thrown (45).
+		s.damageMob(t, dmg, "thrown", shooter, &damageInfo{
+			typeName: "thrown",
+			cause:    e.arrowShooter,
+			direct:   e.ID,
+		})
+	}
+	return true
+}
+
+// Spit without a living owner travels through mobs.
+func (s *Server) spitCollide(e *Entity, ox, oy, oz float64) bool {
+	owner, ok := s.entities.Get(e.arrowShooter)
+	if !ok || !owner.Living || owner.Dying {
+		return false
+	}
+	t, player := s.firstProjectileBody(e, ox, oy, oz, true)
+	if t != nil {
+		s.damageMob(t, 1, "spit", nil, &damageInfo{typeName: "spit", cause: e.arrowShooter, direct: e.ID})
 		return true
-	})
-	return hit
+	}
+	if player == nil {
+		return false
+	}
+	if player.mode() != GameModeCreative {
+		name, ok := EntityTypeName(owner.Type)
+		if !ok {
+			name = "llama"
+		}
+		s.damageWith(player, 1, translatable("death.attack.mob", literal(player.getName()), literal(mobDisplayName(name))), damageSource{typeName: "spit", cause: e.arrowShooter, direct: e.ID})
+	}
+	return true
 }
 
 // fireballCollide is SmallFireball.onHitEntity: igniteForSeconds(5)
@@ -1863,11 +1810,9 @@ func (s *Server) spitCollide(e *Entity, ox, oy, oz float64) bool {
 // saved remainingFireTicks are restored — the victim doesn't keep
 // the ignition.
 func (s *Server) fireballCollide(e *Entity, ox, oy, oz float64) bool {
-	t, at := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, _ string) bool {
-		return t.Living && !t.Dying && t.Type != EntityTypePlayer && t.ID != e.arrowShooter
-	})
-	if s.fireballHitPlayers(e, ox, oy, oz, 5, true, at) {
-		return true
+	t, player := s.firstProjectileBody(e, ox, oy, oz, true)
+	if player != nil {
+		return s.fireballHitPlayer(e, player, 5, true)
 	}
 	if t == nil {
 		return false
@@ -2206,26 +2151,7 @@ func (s *Server) enderPearlImpact(e *Entity, ox, oy, oz float64) {
 // type. A landed hit then applies wither for 10s on NORMAL or 40s on
 // HARD (amplifier 1, skipped entirely on easy/peaceful).
 func (s *Server) witherSkullCollide(e *Entity, ox, oy, oz float64) bool {
-	s.entities.mu.RLock()
-	targets := make([]*Entity, 0, len(s.entities.byID))
-	for _, t := range s.entities.byID {
-		targets = append(targets, t)
-	}
-	s.entities.mu.RUnlock()
-	var hit *Entity
-	for _, t := range targets {
-		if hit != nil || !t.Living || t.Dying || t.ID == e.ID || t.ID == e.arrowShooter {
-			continue
-		}
-		if t.Dim != e.Dim {
-			continue
-		}
-		bb := entityBBDims(t)
-		if !segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, t.X, t.Y, t.Z, bb[0], bb[1], projectilePickMargin(e.TicksLived)) {
-			continue
-		}
-		hit = t
-	}
+	hit, _ := s.firstProjectileBody(e, ox, oy, oz, false)
 	if hit == nil {
 		return false
 	}
@@ -2280,55 +2206,39 @@ func (s *Server) witherSkullExplode(e *Entity) {
 // fireball(ball, getOwner()) — the owner may be null on a summon, in
 // which case the source's cause field wires 0 and direct is the ball.
 func (s *Server) largeFireballCollide(e *Entity, ox, oy, oz float64) bool {
-	s.entities.mu.RLock()
-	targets := make([]*Entity, 0, len(s.entities.byID))
-	for _, t := range s.entities.byID {
-		targets = append(targets, t)
+	t, player := s.firstProjectileBody(e, ox, oy, oz, true)
+	if player != nil {
+		return s.fireballHitPlayer(e, player, 6, false)
 	}
-	s.entities.mu.RUnlock()
-	for _, t := range targets {
-		if !t.Living || t.Dying || t.ID == e.ID || t.ID == e.arrowShooter {
-			continue
-		}
-		if t.Dim != e.Dim {
-			continue
-		}
-		bb := entityBBDims(t)
-		if !segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, t.X, t.Y, t.Z, bb[0], bb[1], projectilePickMargin(e.TicksLived)) {
-			continue
-		}
-		// DamageSources.fireball picks unattributed_fireball when
-		// the shot has no owner; the source's entity then reports
-		// as the projectile itself on the wire.
-		typeName := "fireball"
-		cause := e.arrowShooter
-		owner := s.sessionByEntityID(cause)
-		if e.HasProjOwner {
-			if current := s.sessionByUUID(e.ProjOwner); current != nil {
-				owner = current
-				cause = current.entityID.Load()
-			}
-		}
-		if cause == 0 {
-			typeName = "unattributed_fireball"
-			cause = e.ID
-		}
-		s.damageMob(t, 6, typeName, owner, &damageInfo{
-			typeName: typeName, cause: cause, direct: e.ID,
-		})
-		return true
+	if t == nil {
+		return false
 	}
-	// The player victims (flyer.go) — the same 6.0 hit.
-	return s.fireballHitPlayers(e, ox, oy, oz, 6.0, false, 2)
+	// DamageSources.fireball picks unattributed_fireball when
+	// the shot has no owner; the source's entity then reports
+	// as the projectile itself on the wire.
+	typeName := "fireball"
+	cause := e.arrowShooter
+	owner := s.sessionByEntityID(cause)
+	if e.HasProjOwner {
+		if current := s.sessionByUUID(e.ProjOwner); current != nil {
+			owner = current
+			cause = current.entityID.Load()
+		}
+	}
+	if cause == 0 {
+		typeName = "unattributed_fireball"
+		cause = e.ID
+	}
+	s.damageMob(t, 6, typeName, owner, &damageInfo{
+		typeName: typeName, cause: cause, direct: e.ID,
+	})
+	return true
 }
 
 // largeFireballExplode is LargeFireball.onHit's tail: explode(
 // this, pos, explosionPower, setFire=MOB_GRIEFING, MOB) then discard.
 func (s *Server) largeFireballExplode(e *Entity) {
 	power := e.ExplosionPower
-	if power == 0 {
-		power = 1
-	}
 	grief := s.gameRuleBool("minecraft:mob_griefing")
 	s.explodePowerFire(e, e.X, e.Y, e.Z, power, grief, grief)
 }
@@ -2336,7 +2246,7 @@ func (s *Server) largeFireballExplode(e *Entity) {
 // dragonFireballImpact is DragonFireball.onHit's cloud arm: a fresh
 // AreaEffectCloud at the hit spot (radius 3.0 growing toward 7.0 over
 // 600 ticks, waitTime 10, potionDurationScale 0.25, contents
-// INSTANT_DAMAGE amp 1), relocated onto the nearest living entity the
+// INSTANT_DAMAGE amp 1), relocated onto the first living entity the
 // inflated hit box catches within 4 blocks, a levelEvent 2006
 // (data 1 — the ball isn't silent), and then the caller discards.
 func (s *Server) dragonFireballImpact(e *Entity) {
@@ -2353,7 +2263,8 @@ func (s *Server) dragonFireballImpact(e *Entity) {
 		cands = append(cands, t)
 	}
 	s.entities.mu.RUnlock()
-	best := -1.0
+	// The cloud follows the first eligible section entry, which can
+	// differ from the body that intercepted the projectile.
 	var near *Entity
 	for _, t := range cands {
 		if !t.Living || t.Dying || t.Dim != e.Dim || t.ID == e.ID {
@@ -2368,8 +2279,8 @@ func (s *Server) dragonFireballImpact(e *Entity) {
 		}
 		dx, dy, dz := t.X-cx, t.Y-cy, t.Z-cz
 		ds := dx*dx + dy*dy + dz*dz
-		if ds < 16.0 && (best < 0 || ds < best) {
-			best, near = ds, t
+		if ds < 16 && (near == nil || compareSectionEntries(t, near) < 0) {
+			near = t
 		}
 	}
 	if near != nil {
@@ -2414,25 +2325,8 @@ func (s *Server) dragonFireballImpact(e *Entity) {
 // is empty on the base class, and onHit's cloud spawn is shared with
 // the block-hit arm in dragonFireballImpact.
 func (s *Server) dragonFireballCollide(e *Entity, ox, oy, oz float64) bool {
-	s.entities.mu.RLock()
-	targets := make([]*Entity, 0, len(s.entities.byID))
-	for _, t := range s.entities.byID {
-		targets = append(targets, t)
-	}
-	s.entities.mu.RUnlock()
-	for _, t := range targets {
-		if !t.Living || t.Dying || t.ID == e.ID || t.ID == e.arrowShooter {
-			continue
-		}
-		if t.Dim != e.Dim {
-			continue
-		}
-		bb := entityBBDims(t)
-		if segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, t.X, t.Y, t.Z, bb[0], bb[1], projectilePickMargin(e.TicksLived)) {
-			return true
-		}
-	}
-	return false
+	t, _ := s.firstProjectileBody(e, ox, oy, oz, false)
+	return t != nil
 }
 
 // shulkerBulletCollide is ShulkerBullet.onHitEntity: hurtOrSimulate
@@ -2440,68 +2334,36 @@ func (s *Server) dragonFireballCollide(e *Entity, ox, oy, oz float64) bool {
 // cause = the shooter when it is a LivingEntity, 0 for /summon —
 // then LEVITATION 200t on the victim when the hurt lands.
 func (s *Server) shulkerBulletCollide(e *Entity, ox, oy, oz float64) bool {
+	t, sess := s.firstProjectileBody(e, ox, oy, oz, true)
 	shooter := s.sessionByEntityID(e.arrowShooter)
-	hit := false
 	levID, levOK := MobEffectID("levitation")
-	s.entities.mu.RLock()
-	targets := make([]*Entity, 0, len(s.entities.byID))
-	for _, t := range s.entities.byID {
-		targets = append(targets, t)
+	if t != nil {
+		dealt, graced, _ := s.damageMob(t, 4.0, "mob_projectile", shooter, &damageInfo{
+			typeName: "mob_projectile",
+			cause:    e.arrowShooter,
+			direct:   e.ID,
+		})
+		if dealt > 0 && !graced && levOK {
+			s.mobGiveEffect(t, levID, 0, 200, false)
+		}
+		return true
 	}
-	s.entities.mu.RUnlock()
-	for _, t := range targets {
-		if hit || !t.Living || t.Dying || t.ID == e.ID || t.ID == e.arrowShooter {
-			continue
-		}
-		if t.Dim != e.Dim {
-			continue
-		}
-		bb := entityBBDims(t)
-		if segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, t.X, t.Y, t.Z, bb[0], bb[1], projectilePickMargin(e.TicksLived)) {
-			hit = true
-			dealt, graced, _ := s.damageMob(t, 4.0, "mob_projectile", shooter, &damageInfo{
-				typeName: "mob_projectile",
-				cause:    e.arrowShooter,
-				direct:   e.ID,
-			})
-			if dealt > 0 && !graced && levOK {
-				s.mobGiveEffect(t, levID, 0, 200, false)
-			}
-		}
+	if sess == nil {
+		return false
 	}
-	s.sessions.Range(func(_, v any) bool {
-		if hit {
-			return false
-		}
-		sess := v.(*Session)
-		if sess.state.Load() != StatePlay || sess.dead || sess.mode() == GameModeSpectator {
-			return true
-		}
-		if sess.entityID.Load() == e.arrowShooter {
-			return true
-		}
-		if sess.dimName() != e.Dim {
-			return true
-		}
-		px, py, pz, _, _, _ := sess.Pos()
-		if segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, px, py, pz, 0.6, 1.8, projectilePickMargin(e.TicksLived)) {
-			hit = true
-			msg := translatable("death.attack.mob_projectile", literal(sess.getName()))
-			if shooter != nil {
-				msg = translatable("death.attack.mob", literal(sess.getName()), literal(shooter.getName()))
-			}
-			dealt := s.damageWith(sess, 4.0, msg, damageSource{
-				typeName: "mob_projectile",
-				cause:    e.arrowShooter,
-				direct:   e.ID,
-			})
-			if dealt > 0 && levOK {
-				s.playerGiveEffect(sess, levID, 0, 200, false)
-			}
-		}
-		return !hit
+	msg := translatable("death.attack.mob_projectile", literal(sess.getName()))
+	if shooter != nil {
+		msg = translatable("death.attack.mob", literal(sess.getName()), literal(shooter.getName()))
+	}
+	dealt := s.damageWith(sess, 4.0, msg, damageSource{
+		typeName: "mob_projectile",
+		cause:    e.arrowShooter,
+		direct:   e.ID,
 	})
-	return hit
+	if dealt > 0 && levOK {
+		s.playerGiveEffect(sess, levID, 0, 200, false)
+	}
+	return true
 }
 
 // A bullet's hit particles and hostile sound use its full step even

@@ -1502,6 +1502,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       border checks and 144 block contact checks. These cover impact
       order and surviving trajectories. Targeted bullet steering and
       all possible entity collisions remain outside this evidence.
+      `TestProjectileBodyContactParity` adds 120 villager contact
+      cases across those twelve types, including enclosing and
+      overlapping paths, impact order and ownerless damage sources.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38644,3 +38647,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDispenseProjectileParity` requires the ten shots to be absent at step three and present at step four. It checks an armor stand, side and bottom ignition, a missed log, arrow and egg consumption, the potion cloud and the state after 100 steps. Each endpoint must produce the expected result independently.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparison covers these trajectories in loaded columns. Random launch vectors, ammunition-specific metadata and later tracking updates require separate checks.
+
+## Slice — first body along a projectile path (2026-12-27)
+
+- **Measured** The official server hit the villager at X=8.5 before the one at X=11.5 even when the latter spawned first. A shot from X=8.19999998 entered the near body, while one from X=8.19999999 reached the far one. On step four, a slower shot struck at X=8.099999986588955. A dragon fireball splashed at the first contact and created its cloud at X=11.5. Ownerless spit passed through both bodies. A zero-power fireball dealt direct damage and sent a radius-zero explosion.
+- **Implemented** Find the nearest entry on the clipped path using flight age and entity dimensions. Resolve equal mob entries in section order. Move the shot to the point of contact before damage and effects. Place the dragon cloud separately. Keep explicit zero power and report the projectile as the direct source of ownerless fireball and skull explosions.
+- **Pinned** `TestProjectileBodyContactParity` follows 120 shots through the two targets, with an optional third enclosing the origin. It checks live misses, ordered damage, source IDs, impact effects, cloud and orb positions, explosion center and radius, and removal. `TestProjectileBodyOrder`, `TestProjectileContactBeforeWall` and `TestOwnerlessProjectileBlastSource` cover ties after section changes, wall occlusion and attribution.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire cases use villagers with AI disabled, no projectile owner and no gravity. They leave player contact, returning shots, live pursuit and deflection to separate checks.

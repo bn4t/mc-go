@@ -397,46 +397,13 @@ func flyerMetaDirty(b *protocol.Buffer, e *Entity, name string) {
 	}
 }
 
-// fireballHitPlayers is the player half of Fireball.onHitEntity for
-// both fireball types — SmallFireball ignites the victim for five
-// seconds (igniteForSeconds(5), restored when hurtServer refuses) and
-// hurts 5.0, LargeFireball hurts 6.0. The source is
-// DamageSources.fireball(ball, owner): minecraft:fireball credited to
-// the owner, unattributed_fireball (death.attack.onFire) without one.
-// The owner is skipped until the ball has left it.
-func (s *Server) fireballHitPlayers(e *Entity, ox, oy, oz float64, dmg float32, ignite bool, before float64) bool {
-	var victim *Session
+// A player intercepted this fireball before another body or wall.
+func (s *Server) fireballHitPlayer(e *Entity, sess *Session, dmg float32, ignite bool) bool {
 	var owner *Entity
 	if e.arrowShooter != 0 {
 		owner, _ = s.entities.GetPtr(e.arrowShooter)
 	}
 	ownerSess := s.sessionByEntityID(e.arrowShooter)
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess.state.Load() != StatePlay || sess.dead || !sess.spawned.Load() {
-			return true
-		}
-		if m := sess.mode(); m != GameModeSurvival && m != GameModeAdventure {
-			return true
-		}
-		if sess.dimName() != e.Dim {
-			return true
-		}
-		if e.arrowShooter != 0 && sess.entityID.Load() == e.arrowShooter && !e.LeftOwner {
-			return true
-		}
-		px, py, pz, _, _, _ := sess.Pos()
-		half, height := s.playerCollisionDims(&sess.playerRecord)
-		t, ok := projectileTargetFraction(e, ox, oy, oz, px, py, pz, 2*half, height)
-		if ok && t < before {
-			before, victim = t, sess
-		}
-		return true
-	})
-	if victim == nil {
-		return false
-	}
-	sess := victim
 	typeName, cause := "fireball", e.arrowShooter
 	var msg component
 	switch {

@@ -38,6 +38,7 @@ type contactTraceBB struct {
 	births                  []dfSpawn
 	level, particles, sound []byte
 	blast                   contactVecBB
+	radius                  float32
 }
 
 func (o *contactTraceBB) observe(t *testing.T, p conformance.Packet) {
@@ -78,6 +79,7 @@ func (o *contactTraceBB) observe(t *testing.T, p conformance.Packet) {
 	case 0x24:
 		b := decodeExplode(t, p.Data)
 		o.blast = contactVecBB{b.x, b.y, b.z}
+		o.radius = b.radius
 		record("explode")
 	case 0x2f:
 		if o.kind == "shulker_bullet" {

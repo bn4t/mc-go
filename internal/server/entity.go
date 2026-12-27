@@ -366,10 +366,8 @@ type Entity struct {
 	Interested bool
 	BegLook    int32
 	BegTarget  int32
-	// ExplosionPower is LargeFireball.explosionPower — the MOB
-	// explosion radius onHit (ghast shoots 1, the summon NBT
-	// ExplosionPower reads anything). Zero is treated as 1, the
-	// vanilla default, for types that carry the field.
+	// Fireball launchers supply the default power of one.
+	// A large fireball can also have an explicit zero radius.
 	ExplosionPower float32
 	// AccelPower is AbstractHurtingProjectile.accelerationPower —
 	// the power a hurting projectile's motion sync rides on (NBT

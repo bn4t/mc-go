@@ -249,6 +249,11 @@ type explosionSource struct {
 func entityExplosion(src *Entity) explosionSource {
 	damage := damageSource{typeName: "explosion", cause: src.ID}
 	switch src.Type {
+	case mustEntityType("fireball"), mustEntityType("wither_skull"):
+		if src.arrowShooter == 0 {
+			// An ownerless projectile is the direct source only.
+			damage.cause, damage.direct = 0, src.ID
+		}
 	case mustEntityType("tnt"):
 		// Unowned primed TNT is the direct source only.
 		damage.cause, damage.direct = 0, src.ID

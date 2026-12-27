@@ -1143,6 +1143,13 @@ disappears. Experience orbs emerge a quarter block along the impact
 normal. Untargeted shulker bullets fall as they fly and show the
 hit effect at the end of the movement step.
 
+A shot that passes through several mobs in one tick hits the first
+body it enters. It can leave a mob that enclosed its starting point
+and hit one farther ahead. A dragon fireball can center its breath
+cloud on a nearby mob while the splash marks the actual impact.
+An explicit zero-power fireball can hurt the mob it strikes without
+damaging its neighbors.
+
 Both kinds of wind charge account for solid and partial cover when
 pushing players and mobs. The push uses the target’s size, eye height
 and explosion knockback resistance. A wall can stop the entire push.

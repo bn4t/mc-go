@@ -29,10 +29,12 @@ func (m *Manager) noteMobSection(e *Entity) {
 // A charged creeper awards at most one head. The first eligible
 // victim in the area query receives it, even if another is closer.
 func orderBlastVictims(mobs []*Entity) {
-	slices.SortFunc(mobs, func(a, b *Entity) int {
-		if a.sectionKey != b.sectionKey {
-			return cmp.Compare(a.sectionKey, b.sectionKey)
-		}
-		return cmp.Compare(a.sectionEntry, b.sectionEntry)
-	})
+	slices.SortFunc(mobs, compareSectionEntries)
+}
+
+func compareSectionEntries(a, b *Entity) int {
+	if a.sectionKey != b.sectionKey {
+		return cmp.Compare(a.sectionKey, b.sectionKey)
+	}
+	return cmp.Compare(a.sectionEntry, b.sectionEntry)
 }
