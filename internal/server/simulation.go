@@ -18,6 +18,7 @@ import (
 type simulationExecutor struct {
 	mu           sync.Mutex
 	movement     movementQueue
+	workers      simulationWorkers
 	trackViewers []*Session // owner scratch for a single player's movement and head update
 
 	// Deferred mutations use a separate mutex so a synchronous gameplay hook can

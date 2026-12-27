@@ -1271,7 +1271,16 @@ concurrency of a simulation phase, including the calling goroutine. The
 default follows `GOMAXPROCS`. One forces a serial phase. Locator updates
 use at least 16 receivers per lane for the full pass. Smaller groups can
 run in parallel when only published view centers changed.
-Workers last only for that phase. Immediate movement and command updates
+A running server creates workers lazily as phases grow. Each has a
+single buffered invitation. Every range is claimed once, with the first
+range reserved for the calling goroutine. Workers and the caller may
+finish any ranges that have not started. The caller waits for all active
+work and clears the reference to the phase inputs. A delayed invitation
+cannot run completed work. Idle goroutines stay parked until shutdown,
+bounded by the largest worker count used. Shutdown closes their channels
+and joins them. Calls outside the runtime use temporary workers.
+
+Immediate movement and command updates
 still run at the point of the original action. The periodic pass shares
 input proportional to the number of sources and receivers. The persistent
 connection tables can still grow with every reachable source per player.

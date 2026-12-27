@@ -534,6 +534,7 @@ func (s *Server) shutdown(reason component) {
 		<-nativeSave.done
 		s.simulationAction(func() { s.recordNativeSaveOwned(nativeSave) })
 	}
+	s.simulation.workers.stop()
 	s.stopChunkEncoder()
 	for _, d := range s.dims {
 		d.w.Stop()

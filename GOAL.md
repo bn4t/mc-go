@@ -39822,3 +39822,24 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   build passed all 48 targeted tests normally and under race detection.
   Four active TCP clients crossed 18 view centers in the race build,
   completed all 24 actions and ended with complete column sets.
+
+## Slice — Reuse simulation workers and share unstarted ranges (2026-12-27)
+
+- **Measured** — The simulation dispatched temporary goroutines on
+  every parallel phase. The owner waited even for work a delayed
+  goroutine had yet to start. Player terrain, scheduled coverage and
+  tracker phases already separate read work from ordered publication.
+- **Implemented** — Reuse helpers in a running server. Send at most one
+  outstanding invitation per helper. Allow the owner and each worker to
+  claim unstarted ranges. Wait for every range before dropping the
+  closure. Join all workers when the runtime stops. Standalone callers
+  still release temporary helpers on each invocation.
+- **Pinned** — TestSimulationPhaseDelayedWorker, TestSimulationPhaseWorkers
+  and TestSimulationWorkerLifecycle check saturation, exactly-once work,
+  parallel starts, changing limits, stale invitations and shutdown. The
+  map and worker build passed 48 targeted checks normally and with race
+  detection. In BenchmarkSimulationWorkers on CPUs 0–3 with GOMAXPROCS
+  four, the median of three 350 ms samples for 512 short row updates
+  fell from 2.66 to 1.40 µs. Dispatch dropped from seven allocations
+  (184 bytes) to one (48 bytes). Wall time varied substantially. This
+  isolates dispatch overhead and does not measure server capacity.
