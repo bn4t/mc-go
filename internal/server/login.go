@@ -170,6 +170,9 @@ func (s *Server) handleLogin(sess *Session) {
 	if err != nil || ack.ID != IDLoginAcknowledged || len(ack.Data) != 0 {
 		return
 	}
+	// Login has accepted the last frame that can switch input streams.
+	// Configuration and Play keep one reader, even during reconfiguration.
+	sess.pr.EnableReadAhead()
 	sess.configBroadcastMu.Lock()
 	sess.configBroadcastOpen = true
 	sess.state.Store(StateConfiguration)

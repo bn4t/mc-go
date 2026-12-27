@@ -39114,3 +39114,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   and TestNearbySensorSneaking check both radii, a same-position type
   change and suppression. BenchmarkSensorFreeBlockEvent includes the
   edit. Recheck official sensor, criterion, pick, debug and chest cases.
+
+## Slice — Read adjacent frames after login and write small frames in one call (2026-12-27)
+
+- **Measured** — TestLoginCompressionThresholdParity,
+  TestLoginCompressionInboundThresholdParity and TestMovementParity
+  use official 26.2 (Temurin 25.0.5+8 and server SHA-1
+  823e2250d24b3ddac457a60c92a6a941943fcd6a). Each frame keeps its own
+  length, compression decision and packet ID. The loopback profile
+  showed the cost of reading a length byte and body separately and
+  issuing two writes even for small movement updates.
+- **Implemented** — Read ahead through a 4 KiB buffer once Login
+  Acknowledged has fixed the input stream. Keep the underlying
+  connection for deadlines. Combine framing and a fitting body in the
+  writer's 512-byte scratch space. Large bodies retain the two writes.
+- **Pinned** — TestSmallFrameStream counts calls across four framing
+  choices. TestStreamSwitchPreservesNextByte checks a replacement
+  reader. Exercise every deadline offset with and without read ahead
+  and both small and large short writes. Replay encrypted login, queue
+  receipts, movement, configuration, compression and chunk order.

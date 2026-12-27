@@ -77,12 +77,26 @@ func (w *shortPacketWriter) Write(p []byte) (int, error) {
 }
 
 func TestWriterRejectsShortFrames(t *testing.T) {
+	// Exercise the header and body separately even under compression.
+	large := make([]byte, 4096)
+	x := uint32(1)
+	for i := range large {
+		x ^= x << 13
+		x ^= x >> 17
+		x ^= x << 5
+		large[i] = byte(x)
+	}
 	for _, threshold := range []int32{-1, 1, 1024} {
+		small := NewWriter(&shortPacketWriter{shortAt: 1})
+		small.SetThreshold(threshold)
+		if err := small.WritePacket(5, []byte("payload")); !errors.Is(err, io.ErrShortWrite) {
+			t.Fatalf("threshold %d short small frame: %v", threshold, err)
+		}
 		for _, shortAt := range []int{1, 2} {
 			t.Run(fmt.Sprintf("threshold=%d/part=%d", threshold, shortAt), func(t *testing.T) {
 				w := NewWriter(&shortPacketWriter{shortAt: shortAt})
 				w.SetThreshold(threshold)
-				if err := w.WritePacket(5, []byte("payload")); !errors.Is(err, io.ErrShortWrite) {
+				if err := w.WritePacket(5, large); !errors.Is(err, io.ErrShortWrite) {
 					t.Fatalf("write error = %v, want short write", err)
 				}
 			})

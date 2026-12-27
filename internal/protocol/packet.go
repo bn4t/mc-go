@@ -1,6 +1,7 @@
 package protocol
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/binary"
 	"errors"
@@ -35,8 +36,8 @@ type Writer struct {
 	w         io.Writer
 	threshold int32
 	noComp    bool
-	header    [15]byte // length, optional data length, and packet ID
-	batch     []byte   // allocated only for grouped writes
+	header    [512]byte // framing and small packet body, under mu
+	batch     []byte    // allocated only for grouped writes
 }
 
 func NewWriter(w io.Writer) *Writer { return &Writer{w: w, threshold: -1, noComp: true} }
@@ -144,6 +145,11 @@ func (pw *Writer) frame(id int32, data []byte) ([]byte, []byte, error) {
 }
 
 func (pw *Writer) writeFrame(header, body []byte) error {
+	// A movement or marker update normally fits beside its prefix.
+	// Keep the two-part path for large bodies to avoid copying them.
+	if len(body) <= cap(header)-len(header) {
+		return pw.writePart(append(header, body...))
+	}
 	if err := pw.writePart(header); err != nil || len(body) == 0 {
 		return err
 	}
@@ -198,6 +204,7 @@ func (b *Buffer) Raw(p []byte) { _, _ = b.Write(p) }
 // so the caller can clear the deadline and resume without losing bytes.
 type Reader struct {
 	r                 io.Reader
+	buffered          *bufio.Reader
 	threshold         int32
 	validateThreshold bool
 	length            [frameLengthBytes]byte
@@ -207,6 +214,16 @@ type Reader struct {
 }
 
 func NewReader(r io.Reader) *Reader { return &Reader{r: r, threshold: -1} }
+
+// EnableReadAhead lets a burst of adjacent frames share socket reads.
+// Call on the read goroutine only once the input stream is final. Before
+// the encryption switch the next byte can belong to a different stream.
+// Keep r for deadlines and preserve any partially decoded frame.
+func (pr *Reader) EnableReadAhead() {
+	if pr.buffered == nil {
+		pr.buffered = bufio.NewReader(pr.r)
+	}
+}
 
 // SetDeadline bounds the next reads when the reader wraps a net.Conn;
 // a no-op otherwise. Tests use it to drain a burst until quiet.
@@ -232,6 +249,10 @@ func (pr *Reader) SetServerboundThreshold(n int32) {
 // readFrame retains only interrupted deadline reads. Terminal I/O errors and
 // malformed lengths keep their previous behavior and discard partial state.
 func (pr *Reader) readFrame() ([]byte, error) {
+	source := pr.r
+	if pr.buffered != nil {
+		source = pr.buffered
+	}
 	readError := func(err error) ([]byte, error) {
 		var ne net.Error
 		if !errors.As(err, &ne) || !ne.Timeout() {
@@ -241,7 +262,7 @@ func (pr *Reader) readFrame() ([]byte, error) {
 	}
 	if pr.frame == nil {
 		for {
-			n, err := io.ReadFull(pr.r, pr.length[pr.lengthN:pr.lengthN+1])
+			n, err := io.ReadFull(source, pr.length[pr.lengthN:pr.lengthN+1])
 			pr.lengthN += n
 			if err != nil {
 				return readError(err)
@@ -265,7 +286,7 @@ func (pr *Reader) readFrame() ([]byte, error) {
 			break
 		}
 	}
-	n, err := io.ReadFull(pr.r, pr.frame[pr.frameN:])
+	n, err := io.ReadFull(source, pr.frame[pr.frameN:])
 	pr.frameN += n
 	if err != nil {
 		return readError(err)

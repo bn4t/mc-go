@@ -45,6 +45,10 @@ func (r *oneFrameTimeout) Read(p []byte) (int, error) {
 }
 
 func TestReaderResumesEveryFrameDeadline(t *testing.T) {
+	t.Run("direct", func(t *testing.T) { checkFrameDeadlines(t, false) })
+	t.Run("buffered", func(t *testing.T) { checkFrameDeadlines(t, true) })
+}
+func checkFrameDeadlines(t *testing.T, buffered bool) {
 	payload := make([]byte, 300)
 	x := uint32(1)
 	for i := range payload {
@@ -67,6 +71,9 @@ func TestReaderResumesEveryFrameDeadline(t *testing.T) {
 		wire := buf.Bytes()
 		for split := 0; split < firstLen; split++ {
 			r := NewReader(&oneFrameTimeout{wire: wire, split: split})
+			if buffered {
+				r.EnableReadAhead()
+			}
 			r.SetThreshold(threshold)
 			_, err := r.ReadPacket()
 			var ne net.Error
