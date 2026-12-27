@@ -1467,33 +1467,51 @@ func (s *Server) sendLightUpdate(d *dimension, cx, cz int, skySecs, blkSecs []in
 	if len(skySecs) == 0 && len(blkSecs) == 0 {
 		return
 	}
-	body := lightUpdateBody(d, cx, cz, skySecs, blkSecs)
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess.state.Load() != StatePlay || sess.dimName() != d.name || !sess.chunkSeen(cx, cz) {
-			return true
+	// Many interior changes have no recipients. Pack the arrays once,
+	// on the first eligible viewer, and share the immutable body.
+	var packet []byte
+	s.sessions.visitColumn(cx, cz, func(q *Session) {
+		if q.state.Load() != StatePlay || q.dimName() != d.name || !q.observesLightEdge(cx, cz) {
+			return
 		}
-		border := false
-		for dx := -1; dx <= 1 && !border; dx++ {
-			for dz := -1; dz <= 1 && !border; dz++ {
-				if dx == 0 && dz == 0 {
-					continue
-				}
-				if !sess.chunkSeen(cx+dx, cz+dz) {
-					border = true
-				}
+		if packet == nil {
+			var b protocol.Buffer
+			b.VarInt(int32(cx))
+			b.VarInt(int32(cz))
+			b.Raw(lightUpdateBody(d, cx, cz, skySecs, blkSecs))
+			packet = b.Bytes()
+		}
+		_ = q.write(q.ids().PlayUpdateLight, packet)
+	})
+}
+
+// The view may have advanced beyond the last window publication.
+// Take one center and radius, then check all nine delivery bits under
+// one lock. A queued column is sufficient for blocks but not for light.
+func (q *Session) observesLightEdge(cx, cz int) bool {
+	x, _, z, _, _, _ := q.Pos()
+	pcx, pcz := chunkCenterAt(x, z)
+	radius := q.viewRadius(q.server.currentViewDistance())
+	if !chunkInTrackingView(pcx, pcz, radius, cx, cz) {
+		return false
+	}
+	q.sentMu.Lock()
+	defer q.sentMu.Unlock()
+	if !q.sent[[2]int{cx, cz}] {
+		return false
+	}
+	for dx := -1; dx <= 1; dx++ {
+		for dz := -1; dz <= 1; dz++ {
+			if dx == 0 && dz == 0 {
+				continue
+			}
+			nx, nz := cx+dx, cz+dz
+			if !chunkInTrackingView(pcx, pcz, radius, nx, nz) || !q.sent[[2]int{nx, nz}] {
+				return true
 			}
 		}
-		if !border {
-			return true
-		}
-		var b protocol.Buffer
-		b.VarInt(int32(cx))
-		b.VarInt(int32(cz))
-		b.Raw(body)
-		_ = sess.write(sess.ids().PlayUpdateLight, b.Bytes())
-		return true
-	})
+	}
+	return false
 }
 
 // savedLight is the dimension's ChunkLight provider for a save: a sky

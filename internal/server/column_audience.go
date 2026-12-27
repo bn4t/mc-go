@@ -1,0 +1,160 @@
+package server
+
+import "sync"
+
+// One bit per column in an 8x8 tile. A nearby player can have hundreds
+// of queued columns. Store a single entry per occupied tile and only
+// visit tiles that can contain recipients. Coordinates use floor
+// division for negative positions, just like chunk keys.
+type columnAudience struct {
+	mu          sync.RWMutex
+	members     int
+	tiles       map[[2]int]map[*Session]uint64
+	unpublished map[*Session]struct{}
+}
+
+func columnTile(key [2]int) ([2]int, uint64) {
+	x, z := key[0], key[1]
+	return [2]int{x >> 3, z >> 3}, uint64(1) << uint((x&7)<<3|z&7)
+}
+
+// Membership changes use the same session lock as window publication.
+// Always take sentMu before mu. Readers release mu before checking
+// the session's current dimension, protocol state or delivery bits.
+func (a *columnAudience) attach(q *Session, on bool) {
+	q.sentMu.Lock()
+	defer q.sentMu.Unlock()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if on {
+		a.members++
+		q.audience = a
+		// A session may already have columns at registration. Include it
+		// conservatively until its first ordinary window publication.
+		if a.unpublished == nil {
+			a.unpublished = make(map[*Session]struct{})
+		}
+		a.unpublished[q] = struct{}{}
+	} else {
+		a.dropLocked(q)
+		delete(a.unpublished, q)
+		a.members--
+		q.audience = nil
+	}
+}
+
+func (a *columnAudience) addLocked(q *Session, k [2]int) {
+	tile, bit := columnTile(k)
+	occupants := a.tiles[tile]
+	if occupants == nil {
+		if a.tiles == nil {
+			a.tiles = make(map[[2]int]map[*Session]uint64)
+		}
+		occupants = make(map[*Session]uint64)
+		a.tiles[tile] = occupants
+	}
+	occupants[q] |= bit
+}
+
+// Called under sentMu after adding every new key. A delivered column
+// belongs to the queued set until it is forgotten. Leave a nonstandard
+// pre-existing window on the conservative path until that holds.
+func (q *Session) publishColumnsLocked(fresh [][2]int) {
+	a := q.audience
+	if a == nil || len(fresh) == 0 {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if _, first := a.unpublished[q]; first {
+		for k, seen := range q.sent {
+			if seen && !q.queued[k] {
+				return
+			}
+		}
+		for k, present := range q.queued {
+			if present {
+				a.addLocked(q, k)
+			}
+		}
+		delete(a.unpublished, q)
+		return
+	}
+	for _, k := range fresh {
+		a.addLocked(q, k)
+	}
+}
+
+func (a *columnAudience) removeLocked(q *Session, k [2]int) {
+	tile, bit := columnTile(k)
+	occupants := a.tiles[tile]
+	if rest := occupants[q] &^ bit; rest != 0 {
+		occupants[q] = rest
+		return
+	}
+	delete(occupants, q)
+	if len(occupants) == 0 {
+		delete(a.tiles, tile)
+	}
+}
+
+func (q *Session) forgetColumnLocked(k [2]int) {
+	if a := q.audience; a != nil {
+		a.mu.Lock()
+		a.removeLocked(q, k)
+		a.mu.Unlock()
+	}
+}
+
+func (a *columnAudience) dropLocked(q *Session) {
+	for k := range q.queued {
+		a.removeLocked(q, k)
+	}
+}
+
+// Reset precedes a replacement window. The old and new positions can
+// be in different dimensions even if the column numbers are identical.
+func (q *Session) resetAudienceLocked() {
+	if a := q.audience; a != nil {
+		a.mu.Lock()
+		a.dropLocked(q)
+		a.unpublished[q] = struct{}{}
+		a.mu.Unlock()
+	}
+}
+
+// Callers recheck the actual queue or delivery state. No membership
+// or window lock is held during encoding, backpressure or disconnect.
+func (a *columnAudience) candidates(cx, cz int, dst []*Session) ([]*Session, bool) {
+	tile, bit := columnTile([2]int{cx, cz})
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	nearby := a.tiles[tile]
+	// A crowd can occupy the same column. At high density iterating the
+	// existing directory avoids copying most sessions into a new slice.
+	possible := len(nearby) + len(a.unpublished)
+	if possible > 64 && possible >= a.members/2 {
+		return dst, false
+	}
+	for q, mask := range nearby {
+		if mask&bit != 0 {
+			dst = append(dst, q)
+		}
+	}
+	for q := range a.unpublished {
+		dst = append(dst, q)
+	}
+	return dst, true
+}
+
+func (d *sessionDirectory) visitColumn(cx, cz int, send func(*Session)) {
+	var local [64]*Session
+	viewers, indexed := d.columns.candidates(cx, cz, local[:0])
+	if !indexed {
+		d.Range(func(_, value any) bool { send(value.(*Session)); return true })
+		return
+	}
+	for _, q := range viewers {
+		send(q)
+	}
+}

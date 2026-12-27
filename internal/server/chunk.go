@@ -832,6 +832,7 @@ func (s *Server) finishWindowOwned(sess *Session, ccx, ccz, radius int, fresh []
 			continue
 		}
 		delete(sess.queued, k)
+		sess.forgetColumnLocked(k)
 		if sess.sent[k] {
 			delete(sess.sent, k)
 			forgot = append(forgot, k)
@@ -856,6 +857,7 @@ func (sess *Session) queuePreparedColumnsLocked(fresh [][2]int) {
 	for _, key := range fresh {
 		sess.queued[key] = true
 	}
+	sess.publishColumnsLocked(fresh)
 	sess.pending = append(sess.pending, fresh...)
 }
 
@@ -957,6 +959,7 @@ func (sess *Session) resetChunks() {
 	sess.deferChunkPairing = false
 	sess.beforeTeleportColumns = nil
 	sess.sentMu.Lock()
+	sess.resetAudienceLocked()
 	sess.queued = nil
 	sess.sent = nil
 	sess.pending = nil

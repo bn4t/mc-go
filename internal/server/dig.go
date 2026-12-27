@@ -669,15 +669,14 @@ func (s *Server) broadcastProjectedBlocks(d *dimension, cx, cz int, section bool
 		err  error
 	}
 	payloads := map[*javaProfile]result{}
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
+	s.sessions.visitColumn(cx, cz, func(sess *Session) {
 		if sess.state.Load() != StatePlay || sess.dimName() != d.name || !sess.hasChunk(cx, cz) {
-			return true
+			return
 		}
 		profile, err := sess.javaProfile()
 		if err != nil {
 			sess.closeQueue()
-			return true
+			return
 		}
 		packet, ok := payloads[profile]
 		if !ok {
@@ -686,13 +685,12 @@ func (s *Server) broadcastProjectedBlocks(d *dimension, cx, cz int, section bool
 		}
 		if packet.err != nil {
 			sess.closeQueue()
-			return true
+			return
 		}
 		id := sess.ids().PlayBlockUpdateCB
 		if section {
 			id = sess.ids().PlaySectionBlocksUpdate
 		}
 		_ = sess.write(id, packet.body)
-		return true
 	})
 }

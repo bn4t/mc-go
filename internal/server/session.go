@@ -509,6 +509,7 @@ type Session struct {
 	liveTarget       joinPreparationTarget
 	liveTargetSet    bool
 	sentMu           sync.Mutex
+	audience         *columnAudience // guarded by sentMu
 	queued           map[[2]int]bool
 	sent             map[[2]int]bool
 	pending          [][2]int

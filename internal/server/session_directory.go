@@ -11,6 +11,7 @@ import (
 // and column delivery still determine visibility.
 type sessionDirectory struct {
 	entries    sync.Map
+	columns    columnAudience
 	membership sync.Mutex
 	mu         sync.RWMutex
 	cells      map[[2]int]map[*Session]struct{}
@@ -47,6 +48,7 @@ func (d *sessionDirectory) Delete(key any) {
 // Coordinates and pairings can then change under their individual locks.
 // Never lock a session or enqueue packets while holding d.mu.
 func (d *sessionDirectory) attach(q *Session, on bool) {
+	d.columns.attach(q, on)
 	q.posMu.Lock()
 	defer q.posMu.Unlock()
 	q.trackMu.Lock()

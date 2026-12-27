@@ -1314,6 +1314,23 @@ The directory takes a snapshot of candidates and releases its lock before
 sending packets. Registration, movement, death, reconfiguration, dimension
 changes and disconnects update or clear the relevant memberships.
 
+Block and light updates use the queued window, which can lag behind a
+player's new position. A reverse index groups 8 by 8 chunk columns into
+tiles and stores one 64-bit mask per player present in the tile. The
+publisher updates membership when it queues or forgets columns and
+discards it on a reset or disconnect. Players still waiting for their
+first publication are considered for every update. When a tile has more
+than 64 candidates and covers at least half the directory, broadcasts
+scan the directory directly to avoid copying a large crowd.
+
+The sender checks the current dimension and play state after releasing
+the index lock. A queued column can receive block changes. A light
+update requires a delivered column with at least one missing neighbor
+in the current view. The sender takes one snapshot of position and
+radius, checks the nine delivery bits together and only builds a light
+packet on the first matching viewer. Run `BenchmarkColumnAudience` and
+`BenchmarkLightBorder` to measure these checks separately.
+
 The entity manager keeps a separate set of bodies without attached Java
 sessions, including neutral avatars. Movement still checks these bodies.
 Unbound player registrations use a full lookup of live session positions.
