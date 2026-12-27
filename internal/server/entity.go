@@ -366,9 +366,9 @@ type Entity struct {
 	Interested bool
 	BegLook    int32
 	BegTarget  int32
-	// Fireball launchers supply the default power of one.
-	// A large fireball can also have an explicit zero radius.
-	ExplosionPower float32
+	// Ghasts pass their signed ExplosionPower byte to large fireballs.
+	// Zero is a valid radius.
+	ExplosionPower int8
 	// AccelPower is AbstractHurtingProjectile.accelerationPower —
 	// the power a hurting projectile's motion sync rides on (NBT
 	// acceleration_power, constructor and load default 0.1). A tag
@@ -1296,6 +1296,10 @@ func (m *Manager) register(e *Entity) *Entity {
 	// meaningful zero or negative signed-byte value.
 	if name, _ := EntityTypeName(e.Type); name == "creeper" && e.BlastPower == 0 {
 		e.BlastPower = 3
+	}
+	if e.Type == mustEntityType("ghast") && e.ExplosionPower == 0 {
+		// Summon and restore apply explicit values after allocation.
+		e.ExplosionPower = 1
 	}
 	if e.Type == mustEntityType("tnt") {
 		e.tnt = defaultPrimedTNTData()

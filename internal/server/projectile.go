@@ -2238,7 +2238,7 @@ func (s *Server) largeFireballCollide(e *Entity, ox, oy, oz float64) bool {
 // largeFireballExplode is LargeFireball.onHit's tail: explode(
 // this, pos, explosionPower, setFire=MOB_GRIEFING, MOB) then discard.
 func (s *Server) largeFireballExplode(e *Entity) {
-	power := e.ExplosionPower
+	power := float32(e.ExplosionPower)
 	grief := s.gameRuleBool("minecraft:mob_griefing")
 	s.explodePowerFire(e, e.X, e.Y, e.Z, power, grief, grief)
 }

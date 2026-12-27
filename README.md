@@ -179,7 +179,10 @@ as its responsible attacker to trigger the ghast's special hit.
 A ghast warns ten ticks before launch, starts charging on the next tick
 and clears its charge when it fires. With a target in sight, subsequent
 shots are sixty ticks apart. The spawn packet carries the shooter's ID
-and the original projectile velocity.
+and the original projectile velocity. Ghasts and large fireballs
+store `ExplosionPower` as a signed byte. A ghast passes that value to
+its shots, including after a restart. Removing the field restores
+the default of one. Fractional values round down before conversion.
 Supported block and vehicle containers with a zero loot seed use the same stream for both
 rolling items and assigning slots.
 

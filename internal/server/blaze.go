@@ -194,7 +194,7 @@ func (s *Server) blazeAttackTick(e *Entity, st *flyerState, t *Session, follow f
 // normalize(movement)·accelerationPower (0.1); the caller's setPos
 // moves it to the muzzle. addFreshEntity pairs it with the owner's id
 // riding add_entity's data field.
-func (s *Server) spawnMobFireball(owner *Entity, name string, x, y, z, ax, ay, az float64, power float32) *Entity {
+func (s *Server) spawnMobFireball(owner *Entity, name string, x, y, z, ax, ay, az float64, power int8) *Entity {
 	l := math.Sqrt(ax*ax + ay*ay + az*az)
 	if l < 1e-4 {
 		// Vec3.normalize of a near-zero vector is ZERO.

@@ -843,6 +843,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       ghast hits. `TestGhastShootParity` and `TestGhastDiagonalParity` check
       three consecutive fireballs per bearing, exact launch bytes, owner,
       charge transitions, warning, recovery and a redirected hit.
+      `TestFireballPowerParity` and `TestGhastPowerParity` check the
+      signed power byte on summon, data edits, launch and explosion.
+      A separate restart test covers ghast power on disk.
       Mob reward tests check 148 deaths, including juvenile
       and equipment cases. `TestMobExperienceMergeParity` covers seven
       award placements with all forty ID residues represented.
@@ -38655,3 +38658,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestProjectileBodyContactParity` follows 120 shots through the two targets, with an optional third enclosing the origin. It checks live misses, ordered damage, source IDs, impact effects, cloud and orb positions, explosion center and radius, and removal. `TestProjectileBodyOrder`, `TestProjectileContactBeforeWall` and `TestOwnerlessProjectileBlastSource` cover ties after section changes, wall occlusion and attribution.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The wire cases use villagers with AI disabled, no projectile owner and no gravity. They leave player contact, returning shots, live pursuit and deflection to separate checks.
+
+## Slice — fireball power on summon, edit and launch (2026-12-27)
+
+- **Measured** On 26.2, both ghasts and large fireballs returned `1b` for a missing or nonnumeric `ExplosionPower`. The lowercase `explosion_power` did not change it. `-0.5f` read back as `-1b`, `257` as `1b` and `2147483651L` as `3b`. Removing the key twice succeeded both times. On contact the explosion carried the signed radius, including negative one.
+- **Implemented** Store the signed power byte. Reuse the saved numeric conversion for integral low bits and floored floating-point values. Read and write the key in entity data, consume the unsupported lowercase spelling, and let the ghast pass its exact power through to the shot.
+- **Pinned** `TestFireballPowerParity` checks 30 summons, 46 data changes and 15 explosions at a fixed border. `TestGhastPowerParity` checks the shooter ID and value on four live launches. `TestFireballPowerSavedTypes` also exercises exceptional floating-point and long inputs. `TestGhastPowerRestart` saves four ghasts, reloads them by UUID and fires from each.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The restart check covers living shooters. Saving and reactivating projectiles already in flight, sampling affected blocks and blast damage at unusual radii need separate measurements.

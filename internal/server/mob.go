@@ -893,12 +893,11 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				noGrav = true
 			}
 		}
-		// LargeFireball's ExplosionPower NBT default is the ghast
-		// power 1; acceleration_power's is 0.1.
-		power := float32(1)
-		if tag != nil {
-			if pv, ok := tag.vals["ExplosionPower"]; ok {
-				power = float32(snbtNum(pv))
+		var power int8
+		if name == "fireball" {
+			power = 1
+			if tag != nil && tag.vals["ExplosionPower"] != nil {
+				power = savedFireballPower(snbtToValue(tag.vals["ExplosionPower"]))
 			}
 		}
 		e := s.entities.spawnSummoned(tag, &Entity{

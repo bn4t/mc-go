@@ -714,6 +714,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	if hurtingProjectileTypes[typeName] {
 		m["acceleration_power"] = e.AccelPower
 	}
+	if typeName == "fireball" || typeName == "ghast" {
+		m["ExplosionPower"] = e.ExplosionPower
+	}
 	// Projectile.addAdditionalSaveData: Owner is the [I;] uuid array
 	// while set, LeftOwner only once latched, HasBeenShot
 	// unconditionally — the shared projectile tail every
@@ -1352,7 +1355,7 @@ var entitySaveSeq = []string{
 	"IsImmuneToZombification", "TimeInOverworld", "CannotHunt", "Inventory",
 	"home_radius", "home_pos", "Wave", "CanJoinRaid", "RaidId",
 	"Passengers",
-	"powered", "Fuse", "ExplosionRadius", "ignited",
+	"powered", "Fuse", "ExplosionRadius", "ignited", "ExplosionPower",
 	"Variant", "RabbitType", "MoreCarrotTicks", "FromBucket",
 	"Trusted", "Sleeping", "Sitting", "Crouching",
 	"MainGene", "HiddenGene",
@@ -1512,6 +1515,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		}
 	}
 	name, _ := EntityTypeName(e.Type)
+	if name == "fireball" || name == "ghast" {
+		e.ExplosionPower = savedFireballPower(save["ExplosionPower"])
+	}
 	if name == "allay" {
 		eligible := e.DupCooldown <= 0
 		e.DupCooldown = int64(nbtNumberOr(save["DuplicationCooldown"], 0))
@@ -2159,6 +2165,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if name == "creeper" {
 		known["ExplosionRadius"] = true
 	}
+	if name == "fireball" || name == "ghast" {
+		known["ExplosionPower"], known["explosion_power"] = true, true
+	}
 	if name == "area_effect_cloud" {
 		known["DurationOnUse"] = true
 	}
@@ -2312,6 +2321,12 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.dataSyncTick = s.gameTime()
 	}
 	e.dataSyncAttrs = true
+}
+
+// Integer tags keep their low byte. Floating tags floor before
+// narrowing, with the same saturation as a saved item timer.
+func savedFireballPower(value any) int8 {
+	return int8(itemSavedShort(value, 1))
 }
 
 // Numeric tags keep their original precision, including explicit zero.

@@ -147,11 +147,7 @@ func (s *Server) ghastShootTick(e *Entity, st *flyerState, tx, ty, tz float64) {
 			if !e.Silent {
 				s.broadcastLevelEvent(e.Dim, 1016, bp, 0)
 			}
-			power := e.ExplosionPower
-			if power == 0 {
-				power = 1
-			}
-			s.spawnMobFireball(e, "fireball", fx, fy, fz, tx-fx, ty+0.9-fy, tz-fz, power)
+			s.spawnMobFireball(e, "fireball", fx, fy, fz, tx-fx, ty+0.9-fy, tz-fz, e.ExplosionPower)
 			st.chargeTime = -40
 		}
 	} else if st.chargeTime > 0 {
@@ -228,7 +224,7 @@ func (s *Server) flyerSummonNBT(e *Entity, name string, tag *snbtTag) {
 	switch name {
 	case "ghast":
 		if v, ok := tag.vals["ExplosionPower"]; ok {
-			e.ExplosionPower = float32(int8(int64(snbtNum(v))))
+			e.ExplosionPower = savedFireballPower(snbtToValue(v))
 		}
 	case "phantom":
 		s.phantomSummonNBT(e, tag)
