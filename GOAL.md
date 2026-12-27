@@ -39370,3 +39370,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   inputs, angle wrap, missing and invalid positions. A 48-player
   correctness trial with the stationary locator patch received all 384
   replies and matched all final positions after 7,680 inputs.
+
+## Slice — Stationary locator pairs during admission (2026-12-27)
+
+- **Measured** — The 1,000-client run took 404.68 s for admission
+  with eight simultaneous joins. Each world frame visited all existing
+  pairs even when every old input remained fixed during another join.
+  A visible bearing over 332 blocks and a chunk marker newly moved into
+  view can need another packet without another movement.
+- **Implemented** — For a regular stationary group keep a linear map of
+  the last settled inputs. Verify every old receiver and source before
+  visiting only new endpoints. Explicit visits to old entries invalidate
+  reuse. Full and incremental receiver passes both report unstable links
+  and preserve the update-before-create phases. Movement demand uses
+  the separate bounded pair table.
+- **Pinned** — TestWaypointStationaryArrivals matched all 3,634 packets
+  from full visits over 54 steps including 28 arrivals, partial opening
+  tables, direct edits, passengers, spectator state and withdrawals. It
+  also rejects reuse for the visible bearing and newly visible chunk.
+  TestWaypointUnstableRemakes continues to require all three repeats.

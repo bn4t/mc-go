@@ -122,24 +122,46 @@ func (s *Server) captureWaypointFrame() wpFrame {
 }
 
 func (s *Server) refreshWaypointFrame(frame *wpFrame, v *wpView) {
+	s.wpSettleReceiver(frame, v, nil)
+}
+
+// A nil list visits the entire row, including withdrawals. A restricted
+// list only visits new sources. Preserve the existing-connection pass
+// before the missing-connection pass in both cases.
+func (s *Server) wpSettleReceiver(frame *wpFrame, v *wpView, sources []*wpFrameSource) bool {
+	stable := true
 	r := v.session
 	r.wpMu.Lock()
 	defer r.wpMu.Unlock()
-	for id, conn := range r.wpConns {
-		f := frame.byID[id]
-		if f == nil {
-			s.wpSend(r, wpEncodeOp(1, conn))
-			delete(r.wpConns, id)
-			continue
+	if sources == nil {
+		sources = frame.senders
+		for id, conn := range r.wpConns {
+			f := frame.byID[id]
+			if f == nil {
+				s.wpSend(r, wpEncodeOp(1, conn))
+				delete(r.wpConns, id)
+				continue
+			}
+			if !s.wpRefresh(v, f.forPlayer(v.id), conn, &f.marker, false) {
+				stable = false
+			}
 		}
-		s.wpRefresh(v, f.forPlayer(v.id), conn, &f.marker, false)
+	} else {
+		for _, f := range sources {
+			if c := r.wpConns[f.source.id]; c != nil && !s.wpRefresh(v, f.source, c, &f.marker, false) {
+				stable = false
+			}
+		}
 	}
 	dim := v.dimension
-	for _, f := range frame.senders {
+	for _, f := range sources {
 		id := f.source.id
 		if id == v.id || dim != f.dimension || r.wpConns[id] != nil {
 			continue
 		}
-		s.wpRefresh(v, f.forPlayer(v.id), nil, &f.marker, false)
+		if !s.wpRefresh(v, f.forPlayer(v.id), nil, &f.marker, false) {
+			stable = false
+		}
 	}
+	return stable
 }

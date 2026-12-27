@@ -97,6 +97,7 @@ func (s *Server) waypointTickStep() {
 		s.wpRemakeConnections(e)
 	}
 	if !s.gameRuleBool("minecraft:locator_bar") {
+		s.wpStationary = nil
 		return
 	}
 	var views []wpView
@@ -108,10 +109,14 @@ func (s *Server) waypointTickStep() {
 		return true
 	})
 	if len(views) == 0 {
+		s.wpStationary = nil
 		return
 	}
 	frame := s.captureWaypointFrame()
 	if s.wpMotion != nil && s.wpReuseFrame(views, &frame) {
+		return
+	}
+	if s.wpStationaryStep(views, &frame) {
 		return
 	}
 	// One receiver owns all of its waypoint transitions and outbound
@@ -133,7 +138,7 @@ func (s *Server) waypointTickStep() {
 func (s *Server) waypointUpdatePlayer(r *Session) { s.wpVisitPlayer(r, false) }
 
 func (s *Server) wpVisitPlayer(r *Session, replace bool) {
-	s.wpMotion = nil
+	s.wpInvalidateFrame(r.entityID.Load())
 	if r.entityID.Load() == 0 || !s.wpLocatorBar(r) {
 		return
 	}
@@ -196,7 +201,7 @@ func (s *Server) refreshMovementWaypoints(p *Session, moved bool) {
 // Movement temporarily changes the source seen by observers. The
 // accepted client position remains the basis of the next frame.
 func (s *Server) wpMoveSource(e *Entity, at *[3]float64) {
-	s.wpMotion = nil
+	s.wpInvalidateFrame(0)
 	src := s.wpSourceOf(e, nil)
 	if src.transmit <= 0 || !s.gameRuleBool("minecraft:locator_bar") {
 		return
@@ -334,7 +339,11 @@ func (s *Server) wpChunkVisible(chunk [2]int32, r *Session) bool {
 // TRACK (no UNTRACK; Table.put drops the old silently), a dead one drops
 // with UNTRACK. Fires from the scoreboard's team callbacks.
 func (s *Server) wpRemakeConnections(e *Entity) {
-	s.wpMotion = nil
+	if e.javaPlayer == nil {
+		s.wpInvalidateFrame(0)
+	} else {
+		s.wpInvalidateFrame(e.ID)
+	}
 	s.sessions.Range(func(_, v any) bool {
 		r := v.(*Session)
 		if r.state.Load() != StatePlay || r.entityID.Load() == 0 || r.dimName() != e.Dim {
@@ -406,7 +415,7 @@ func (s *Server) wpToggleBar(enabled bool) {
 }
 
 func (s *Server) wpClearReceiver(r *Session) {
-	s.wpMotion = nil
+	s.wpInvalidateFrame(0)
 	r.wpMu.Lock()
 	defer r.wpMu.Unlock()
 	for _, c := range r.wpConns {
@@ -535,14 +544,14 @@ func wpAzimuthAngle(src wpSource, rx, _, rz float64) float32 {
 
 // Refresh one connection while holding the receiver's waypoint lock.
 // A forced remake replaces a live marker without an intervening removal.
-func (s *Server) wpRefresh(view *wpView, src wpSource, conn *wpConn, marker *wpMarker, force bool) {
+// Return whether repeating the same visit would leave the link alone.
+func (s *Server) wpRefresh(view *wpView, src wpSource, conn *wpConn, marker *wpMarker, force bool) bool {
 	if src.id == view.id {
-		return
+		return true
 	}
 	r := view.session
 	if conn != nil && !force && !view.broken(conn, src) {
-		s.wpConnUpdate(conn, src, r, view.x, view.y, view.z)
-		return
+		return s.wpConnUpdate(conn, src, view)
 	}
 	next := s.wpMakeConnection(view, src, marker)
 	if next == nil {
@@ -550,13 +559,15 @@ func (s *Server) wpRefresh(view *wpView, src wpSource, conn *wpConn, marker *wpM
 			s.wpSend(r, wpEncodeOp(1, conn))
 			delete(r.wpConns, src.id)
 		}
-		return
+		return true
 	}
 	if r.wpConns == nil {
 		r.wpConns = make(map[int32]*wpConn)
 	}
 	r.wpConns[src.id] = next
 	s.wpSend(r, wpEncodeOp(0, next))
+	// A high source can be far away but still in a visible column.
+	return next.kind != wpKindAzimuth || !view.visible(src.chunk)
 }
 
 // broken is the per-kind Connection.isBroken.
@@ -597,7 +608,8 @@ func (view *wpView) broken(conn *wpConn, src wpSource) bool {
 
 // wpConnUpdate is Connection.update: emit UPDATE when the kind's
 // contents moved.
-func (s *Server) wpConnUpdate(conn *wpConn, src wpSource, r *Session, rx, ry, rz float64) {
+func (s *Server) wpConnUpdate(conn *wpConn, src wpSource, view *wpView) bool {
+	r := view.session
 	switch conn.kind {
 	case wpKindVec3i:
 		if src.blockPos != conn.lastPos {
@@ -608,14 +620,17 @@ func (s *Server) wpConnUpdate(conn *wpConn, src wpSource, r *Session, rx, ry, rz
 		if src.chunk != conn.lastChunk {
 			conn.lastChunk = src.chunk
 			s.wpSend(r, wpEncodeOp(2, conn))
+			// Moving a chunk marker into view breaks it on the next visit.
+			return !view.visible(src.chunk)
 		}
 	case wpKindAzimuth:
-		angle := wpAzimuthAngle(src, rx, ry, rz)
+		angle := wpAzimuthAngle(src, view.x, view.y, view.z)
 		if d := angle - conn.lastAngle; d > wpAzimuthEpsilon || d < -wpAzimuthEpsilon {
 			conn.lastAngle = angle
 			s.wpSend(r, wpEncodeOp(2, conn))
 		}
 	}
+	return true
 }
 
 // wpSend writes one tracked_waypoint packet to the receiver.
@@ -662,7 +677,7 @@ func wpEncodeOp(op int32, conn *wpConn) []byte {
 // Player withdrawal clears any waypoint after the tracked body and
 // before the global roster entry. This also reaches distant receivers.
 func (s *Server) wpRetireSource(id int32) {
-	s.wpMotion = nil
+	s.wpInvalidateFrame(0)
 	s.sessions.Range(func(_, v any) bool {
 		r := v.(*Session)
 		r.wpMu.Lock()
@@ -677,7 +692,7 @@ func (s *Server) wpRetireSource(id int32) {
 
 // wpDropAll forgets a receiver that has left Play.
 func (s *Server) wpDropAll(r *Session) {
-	s.wpMotion = nil
+	s.wpInvalidateFrame(0)
 	r.wpMu.Lock()
 	r.wpConns = nil
 	r.wpMu.Unlock()

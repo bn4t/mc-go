@@ -1226,6 +1226,15 @@ still run at the point of the original action. The periodic pass shares
 input proportional to the number of sources and receivers. The persistent
 connection tables can still grow with every reachable source per player.
 
+During a wave of logins, most existing player pairs can be stationary.
+With at least 32 ordinary players in one dimension and no movement
+request for a pair table, remember each receiver's last settled inputs.
+If all of those players remain unchanged, visit new receivers in full
+and existing receivers only for the arrivals. A change to an existing
+receiver or source, a removal or a still-broken link can require the
+full pass. The saved inputs take linear space. Each new player can
+still require a marker in every existing client and vice versa.
+
 For an ordinary group of at least 32 Java players sharing a dimension,
 the owner can reuse the last locator frame between movement packets.
 For each distant pair, the last two transmitted bearings determine a

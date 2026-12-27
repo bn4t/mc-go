@@ -210,9 +210,10 @@ type Server struct {
 
 	// Owned by the simulation. Only admitted movement actions may reuse
 	// the last validated locator snapshot between world frames.
-	wpMover  *Session
-	wpMotion *wpMotionIndex
-	wpDemand bool
+	wpMover      *Session
+	wpMotion     *wpMotionIndex
+	wpStationary map[int32]wpView
+	wpDemand     bool
 	// Initial Java joins prepare shared column caches in separate owner turns.
 	joinPreparationMu sync.Mutex
 	joinPreparer      *joinPreparationScheduler
