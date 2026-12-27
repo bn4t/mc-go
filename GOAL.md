@@ -1598,6 +1598,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestWeatherCommandGrammarParity` checks 117 player commands and
   `TestDedicatedWeatherCountersParity` covers 122 console responses
   and 24 weather saves, including omitted durations.
+  `TestDedicatedWeatherCycleParity` checks 28 saved states and
+  `TestWeatherCycleLevelsParity` compares 308 weather packets during
+  pauses, expiration and the next rain and thunder phases.
   `TestRandomCommandWireParity` checks the operator
   and regular-player trees and the server's sequence suggestion replies.
   Named draws, resets and loot rolls check the typed native sequence file
@@ -38265,3 +38268,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWeatherCommandGrammarParity` compares 117 player System Chat sequences. `TestDedicatedWeatherCountersParity` checks 122 RCON replies with score controls, 15 exact `weather.dat` saves and nine omitted-duration saves against their ranges and flags. `TestWeatherCommandTimers` checks that invalid values leave both flags, timers and generator untouched.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. RCON covers literal tabs separately. The random values are checked against their inclusive ranges. Matching a specific random sequence and natural weather transitions remain open.
+
+## Slice — weather counters and visible rain across rule changes (2026-12-27)
+
+- **Measured** Froze the 26.2 server and saved after controlled steps with `advance_weather` disabled and enabled. Three ticks of rain left both timers at zero with rain off and thunder on. Thunder expired with both flags off. Clear held both counters at one through its last tick. The next tick turned both flags on. Packet captures showed the levels continued changing while the clocks were held. Checked the sampling order and the clear overlap case against the official server's branch behavior.
+- **Implemented** Gated all three native countdowns on the game rule. Preserved the observable zero tick, sampled independent delayed or active phases in thunder then rain order and kept interpolation and threshold notifications running during a hold.
+- **Pinned** `TestDedicatedWeatherCycleParity` checks 28 fresh saves on each server, the exact elapsed ticks, the phase ranges and the subsequent counters relative to each draw. `TestWeatherCycleLevelsParity` compares all 308 Game Event payloads at 27 boundaries over 252 ticks. Unit tests check overlap with clear, independent timer expiration and draw order.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The draws use the existing server RNG. Exact random sequences, sleep transitions and storm effects remain open.

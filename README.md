@@ -1778,7 +1778,12 @@ accepts ticks by default. For example, `/weather rain 30s` requests 600
 ticks and `/weather clear 0.5d` requests 12,000. The duration rounds to
 a whole tick and must be at least one. Omitting it samples a duration
 for that weather type and returns -1 to `execute store result`.
-Natural weather cycles and exact random sequences remain partial.
+Setting `advance_weather` to false holds all three countdowns. Rain and
+thunder still fade toward their selected levels. When a rain or thunder
+timer expires, its flag flips. The next tick with the rule enabled picks
+a new duration or delay. A clear interval holds both flags off through
+its last tick. The next tick normally enables both. Exact random sequences,
+sleep-driven resets and natural storm effects remain partial.
 
 Scheduled block and fluid callbacks retain the registered type that queued them;
 source and flowing fluid types remain distinct. Duplicate pending requests

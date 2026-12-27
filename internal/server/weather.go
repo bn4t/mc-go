@@ -15,26 +15,47 @@ type weatherTimers struct {
 // summoned right after /weather thunder still sees clear skies.
 func (s *Server) isThundering() bool { return float64(s.effectiveThunderLevel()) > 0.9 }
 
-// weatherTickStep advances explicit countdowns and lerps both intensity
-// levels toward their flags at 0.01 per tick. This retains the command
-// expiry policy of clearing the corresponding flag.
+// Expiration toggles a flag. The zero counter remains observable until
+// the following admitted tick chooses the length of the new phase.
+func (s *Server) weatherPhase(ticks int32, on *atomic.Bool, mode string) int32 {
+	switch {
+	case ticks > 1:
+		return ticks - 1
+	case ticks == 1:
+		on.Store(!on.Load())
+		return 0
+	case on.Load():
+		return s.defaultWeatherTicks(mode)
+	default:
+		return s.defaultWeatherTicks("clear")
+	}
+}
+
+func (s *Server) advanceWeatherTimers() {
+	w := &s.weatherTimers
+	if w.clear > 0 {
+		w.clear--
+		// Clear holds both flags off and primes the next transition.
+		w.rain, w.thunder = 1, 1
+		if s.weatherRaining.Swap(false) {
+			w.rain = 0
+		}
+		if s.weatherThunder.Swap(false) {
+			w.thunder = 0
+		}
+		return
+	}
+	w.thunder = s.weatherPhase(w.thunder, &s.weatherThunder, "thunder")
+	w.rain = s.weatherPhase(w.rain, &s.weatherRaining, "rain")
+}
+
+// The game rule gates the counters. Both intensities continue moving
+// toward their respective flags, even while those counters are held.
 func (s *Server) weatherTickStep() {
 	beforeRain, beforeThunder := s.rainLevel(), s.thunderLevel()
 	wasRaining := s.isRaining()
-	if s.weatherTimers.clear > 0 {
-		s.weatherTimers.clear--
-	}
-	if s.weatherTimers.rain > 0 {
-		s.weatherTimers.rain--
-		if s.weatherTimers.rain == 0 {
-			s.weatherRaining.Store(false)
-		}
-	}
-	if s.weatherTimers.thunder > 0 {
-		s.weatherTimers.thunder--
-		if s.weatherTimers.thunder == 0 {
-			s.weatherThunder.Store(false)
-		}
+	if s.gameRuleBool("minecraft:advance_weather") {
+		s.advanceWeatherTimers()
 	}
 	s.lerpWeather(&s.weatherRain, s.weatherRaining.Load())
 	s.lerpWeather(&s.weatherThundLv, s.weatherThunder.Load())
