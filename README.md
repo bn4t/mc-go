@@ -1100,6 +1100,13 @@ A charge starting inside one target can still strike another farther
 along its path. A direct hit pushes along the shot as well as away
 from the burst. A spectator lets it pass through.
 
+Thrown items, spit, fireballs, wither skulls and shulker bullets
+keep an absent shooter’s UUID. Editing `Owner` changes who gets
+credit for later hits. A minecart can own a fireball, but only a
+living shooter gets credit for the blast. A lethal skull hit heals
+its living shooter by up to five health points. Spit can hit one
+target per tick and continue through to another on the next tick.
+
 A wind charge keeps its shooter’s UUID even while that player or mob
 is absent. The initial packet gives the live shooter’s ID when one is
 available. A charge can cross its shooter safely until their collision

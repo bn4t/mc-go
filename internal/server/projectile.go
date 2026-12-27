@@ -537,11 +537,18 @@ func (s *Server) arrowTickStep() {
 			s.windChargeTick(e, name)
 			continue
 		}
+		if e.HasProjOwner && usesProjectileFlight(name) {
+			s.resolveProjectileOwner(e)
+		}
 		// A llama can launch during the mob pass of this same tick.
 		// Its projectile pairs at the muzzle and first travels on the
-		// next tick. A command-summoned spit has no shooter.
-		if name == "llama_spit" && e.firstTick && e.arrowShooter != 0 {
-			continue
+		// next tick. A summoned spit can have an owner and still
+		// travel immediately.
+		if e.deferSpitFlight {
+			e.deferSpitFlight = false
+			if e.firstTick {
+				continue
+			}
 		}
 		// Entity.tick's tickCount++ — feeds computeMargin's pick
 		// ramp on the swept entity scan below.
@@ -797,8 +804,7 @@ func (s *Server) arrowTickStep() {
 		case sticks:
 			collided = s.arrowCollide(e, ox, oy, oz)
 		case name == "llama_spit":
-			// LlamaSpit.onHitEntity hurts only through a living owner
-			// and an ownerless shot keeps flying.
+			// Spit can hurt one target per step through a living owner.
 			collided = s.spitCollide(e, ox, oy, oz)
 		case name == "egg" || name == "snowball" ||
 			name == "experience_bottle" || name == "ender_pearl":
@@ -843,6 +849,12 @@ func (s *Server) arrowTickStep() {
 			// hit result's location.
 			if d := s.dimensionByName(e.Dim); d != nil {
 				s.emitGameEvent(d, "projectile_land", e.X, e.Y, e.Z, nil, "")
+			}
+			if name == "llama_spit" {
+				// Record the impact at entry, but finish the movement. A
+				// different body can be hit on the following step.
+				e.X, e.Y, e.Z = end[0], end[1], end[2]
+				continue
 			}
 			if isPotion {
 				s.thrownPotionImpact(e, name, e.X, e.Y, e.Z)
@@ -1778,26 +1790,29 @@ func (s *Server) thrownCollide(e *Entity, ox, oy, oz float64, name string) bool 
 	return true
 }
 
-// Spit without a living owner travels through mobs.
+// A spit travels through bodies. Only a living shooter can damage one.
 func (s *Server) spitCollide(e *Entity, ox, oy, oz float64) bool {
-	owner, ok := s.entities.Get(e.arrowShooter)
-	if !ok || !owner.Living || owner.Dying {
+	shooter, owner := s.livingProjectileOwner(e)
+	if shooter == nil && (owner == nil || owner.Dying) {
 		return false
 	}
 	t, player := s.firstProjectileBody(e, ox, oy, oz, true)
 	if t != nil {
-		s.damageMob(t, 1, "spit", nil, &damageInfo{typeName: "spit", cause: e.arrowShooter, direct: e.ID})
+		s.damageMob(t, 1, "spit", shooter, &damageInfo{typeName: "spit", cause: e.arrowShooter, direct: e.ID})
 		return true
 	}
 	if player == nil {
 		return false
 	}
 	if player.mode() != GameModeCreative {
-		name, ok := EntityTypeName(owner.Type)
-		if !ok {
-			name = "llama"
+		var display string
+		if shooter != nil {
+			display = shooter.getName()
+		} else {
+			name, _ := EntityTypeName(owner.Type)
+			display = mobDisplayName(name)
 		}
-		s.damageWith(player, 1, translatable("death.attack.mob", literal(player.getName()), literal(mobDisplayName(name))), damageSource{typeName: "spit", cause: e.arrowShooter, direct: e.ID})
+		s.damageWith(player, 1, translatable("death.attack.mob", literal(player.getName()), literal(display)), damageSource{typeName: "spit", cause: e.arrowShooter, direct: e.ID})
 	}
 	return true
 }
@@ -2156,18 +2171,18 @@ func (s *Server) witherSkullCollide(e *Entity, ox, oy, oz float64) bool {
 		return false
 	}
 	var graced, died bool
-	if shooter := s.sessionByEntityID(e.arrowShooter); shooter != nil {
+	if shooter, owner := s.livingProjectileOwner(e); shooter != nil || owner != nil {
 		var dealt float32
 		dealt, graced, died = s.damageMob(hit, 8.0, "wither_skull", shooter, &damageInfo{
 			typeName: "wither_skull", cause: e.arrowShooter, direct: e.ID,
 		})
 		if dealt > 0 && died {
-			// The kill heals the wither's shooter — the leech arm.
-			shooter.health += 5.0
-			if shooter.health > 20 {
-				shooter.health = 20
+			if shooter != nil {
+				shooter.health = min(shooter.health+5, 20)
+				shooter.healthDirty.Store(true)
+			} else {
+				s.entities.Heal(owner.ID, 5)
 			}
-			shooter.healthDirty.Store(true)
 		}
 	} else {
 		_, graced, _ = s.damageMob(hit, 5.0, "magic", nil, &damageInfo{
@@ -2335,12 +2350,16 @@ func (s *Server) dragonFireballCollide(e *Entity, ox, oy, oz float64) bool {
 // then LEVITATION 200t on the victim when the hurt lands.
 func (s *Server) shulkerBulletCollide(e *Entity, ox, oy, oz float64) bool {
 	t, sess := s.firstProjectileBody(e, ox, oy, oz, true)
-	shooter := s.sessionByEntityID(e.arrowShooter)
+	shooter, owner := s.livingProjectileOwner(e)
+	cause := e.arrowShooter
+	if shooter == nil && owner == nil {
+		cause = 0
+	}
 	levID, levOK := MobEffectID("levitation")
 	if t != nil {
 		dealt, graced, _ := s.damageMob(t, 4.0, "mob_projectile", shooter, &damageInfo{
 			typeName: "mob_projectile",
-			cause:    e.arrowShooter,
+			cause:    cause,
 			direct:   e.ID,
 		})
 		if dealt > 0 && !graced && levOK {
@@ -2357,7 +2376,7 @@ func (s *Server) shulkerBulletCollide(e *Entity, ox, oy, oz float64) bool {
 	}
 	dealt := s.damageWith(sess, 4.0, msg, damageSource{
 		typeName: "mob_projectile",
-		cause:    e.arrowShooter,
+		cause:    cause,
 		direct:   e.ID,
 	})
 	if dealt > 0 && levOK {

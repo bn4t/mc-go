@@ -1765,24 +1765,11 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if v, ok := nbtInt32(save["Air"]); ok {
 		e.AirSupply = int16(v)
 	}
-	// AbstractHurtingProjectile.readAdditionalSaveData:
-	// acceleration_power is a plain double with a 0.1 fallback; only
-	// hurting projectiles read the key.
-	if name, ok2 := EntityTypeName(e.Type); ok2 && hurtingProjectileTypes[name] {
-		if name == "wither_skull" {
-			// readAdditionalSaveData's getBooleanOr("dangerous",
-			// false) — absent reads as the false default. The write
-			// goes through entityData.set: a value change dirties the
-			// synched data, an equal value does not.
-			if d := nbtTruth(save["dangerous"]); d != e.Dangerous {
-				e.Dangerous = d
-				e.MetaDirty = true
-			}
-		}
+	if hurtingProjectileTypes[name] {
 		e.AccelPower = projectilePower(save["acceleration_power"])
-		if isWindCharge(name) {
-			s.loadWindFlight(e, save)
-		}
+	}
+	if usesProjectileFlight(name) {
+		s.loadProjectileFlight(e, save)
 	}
 	if v, ok := nbtFloat(save["AbsorptionAmount"]); ok {
 		e.AbsorptionAmount = float32(v)
@@ -2118,8 +2105,11 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		known["Item"], known["Age"], known["PickupDelay"] = true, true, true
 		known["Owner"], known["Thrower"] = true, true
 	}
-	if isWindCharge(name) {
+	if usesProjectileFlight(name) {
 		known["Owner"], known["LeftOwner"], known["HasBeenShot"] = true, true, true
+		if name == "wither_skull" {
+			known["dangerous"] = true
+		}
 	}
 	if name == "firework_rocket" {
 		for _, key := range []string{"Life", "LifeTime", "ShotAtAngle", "FireworksItem", "HasBeenShot", "LeftOwner", "Owner"} {

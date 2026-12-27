@@ -228,7 +228,14 @@ func (s *Server) explodePower(src *Entity, x, y, z float64, radius float32, grie
 // carve light 1-in-3 air-over-solid cells on fire in the finalize
 // pass (finalizedExplosion's second loop).
 func (s *Server) explodePowerFire(src *Entity, x, y, z float64, radius float32, grief, setFire bool) {
-	s.explodeWith(entityExplosion(src), x, y, z, radius, grief, setFire, true)
+	blast := entityExplosion(src)
+	if src.Type == mustEntityType("fireball") || src.Type == mustEntityType("wither_skull") {
+		if shooter, owner := s.livingProjectileOwner(src); shooter != nil || owner != nil {
+			blast.damage.typeName = "player_explosion"
+			blast.damage.cause = src.arrowShooter
+		}
+	}
+	s.explodeWith(blast, x, y, z, radius, grief, setFire, true)
 }
 
 // explodeKeepBlocks is a NONE-interaction ServerLevel.explode (the
@@ -250,10 +257,8 @@ func entityExplosion(src *Entity) explosionSource {
 	damage := damageSource{typeName: "explosion", cause: src.ID}
 	switch src.Type {
 	case mustEntityType("fireball"), mustEntityType("wither_skull"):
-		if src.arrowShooter == 0 {
-			// An ownerless projectile is the direct source only.
-			damage.cause, damage.direct = 0, src.ID
-		}
+		// Only a resolved living owner can also be the cause.
+		damage.cause, damage.direct = 0, src.ID
 	case mustEntityType("tnt"):
 		// Unowned primed TNT is the direct source only.
 		damage.cause, damage.direct = 0, src.ID

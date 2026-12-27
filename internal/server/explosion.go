@@ -11,26 +11,6 @@ import (
 
 func isWindCharge(name string) bool { return name == "wind_charge" || name == "breeze_wind_charge" }
 
-// Keep a saved owner even if its chunk has not loaded yet. Only a
-// resolved entity has an ID for the spawn packet and damage event.
-func (s *Server) loadWindFlight(e *Entity, save map[string]any) {
-	e.ProjOwner, e.HasProjOwner = numericEntityUUID(save["Owner"])
-	e.arrowShooter = 0
-	s.resolveWindOwner(e)
-	// Numeric flags narrow through a floored signed byte.
-	e.LeftOwner = int8(itemSavedShort(save["LeftOwner"], 0)) != 0
-	e.HasBeenShot = int8(itemSavedShort(save["HasBeenShot"], 0)) != 0
-}
-
-func (s *Server) resolveWindOwner(e *Entity) {
-	if e.HasProjOwner {
-		if owner, ok := s.entities.GetPtr(e.arrowShooter); !ok || owner.UUID != e.ProjOwner {
-			e.arrowShooter = s.entityIDByUUID(e.ProjOwner)
-		}
-	}
-	e.Data = e.arrowShooter
-}
-
 // A wind charge accelerates without gravity until its first contact.
 func (s *Server) windChargeTick(e *Entity, name string) {
 	// Entity.tick's tickCount++ — feeds computeMargin's pick
@@ -43,7 +23,7 @@ func (s *Server) windChargeTick(e *Entity, name string) {
 	// AbstractHurtingProjectile.tick's ownerless discard: an
 	// unowned charge drops the tick its position leaves every
 	// player-ticketed chunk.
-	s.resolveWindOwner(e)
+	s.resolveProjectileOwner(e)
 	if e.arrowShooter == 0 && !s.chunkTicketed(e.Dim, e.X, e.Z) {
 		s.entities.Remove(e.ID)
 		s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})

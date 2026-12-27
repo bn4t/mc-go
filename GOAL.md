@@ -1516,6 +1516,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestProjectileBodyContactParity` adds 120 villager contact
       cases across those twelve types, including enclosing and
       overlapping paths, impact order and ownerless damage sources.
+      Twelve projectile types also have 72 owner edits and 36 impact
+      cases covering live, absent and nonliving shooters, plus four
+      two-tick health checks for skulls, fireballs and spit.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38690,3 +38693,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDispenserLaunchParity` reverses each first step to recover the shot before drag, gravity or acceleration. It verifies the packed velocity, angle bins, exit point, event order, item metadata, input and output counts, shooter absence, arrow pickup and rocket state across 72 launches. `TestDispenserLaunchSettings` checks fixed deviations and exact speeds. `TestDispenserProjectileStack` checks the single-item payload and absence of an owner.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Public ProjectileItem dispersion settings and JDK 25 javap measurements of launch constants supplemented the wire. The checks bound random spread per axis without testing the distribution. Custom component effects after pickup, special rocket payloads and obstruction of every exit need separate evidence.
+
+## Slice — projectile owners, blast credit and skull healing (2026-12-27)
+
+- **Measured** On the official server, a villager or minecart supplied its runtime ID in the launch packet. An unresolved owner kept its UUID in the save and sent zero. Direct hits from fireballs credited the cart, but their explosions credited only a living shooter. Skulls without living owners used magic damage. A lethal skull hit raised its shooter’s health from 7 to 12. A surviving victim finished at 10.527499 health. Llama spit passed through two villagers, hurt the first and continued into a third on the next tick.
+- **Implemented** Resolve saved owners on load, pairing and flight. Apply live owner and flight flag edits to twelve more projectile types. Clear charged skull metadata on a reset. Use the resolved owner separately for direct damage, explosion credit and healing. Let a spit finish moving through its target and defer movement for a shot from the current llama tick.
+- **Pinned** `TestProjectileOwnerDataParity` checks 36 launches through two edits each, charged and ordinary skull drag and metadata. `TestProjectileOwnerImpactParity` checks the launch ID, ordered damage events, blast position and removal in 36 contacts. `TestProjectileLivingShooterParity` checks all four health traces over two steps. Unit tests replace an owner with the same UUID, cap healing and distinguish natural from summoned launches.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Wire observations on a frozen server exercise same-dimension targets. Passenger movement, cross-dimensional ownership, all owner death cases and arbitrary saved payloads still need independent evidence.

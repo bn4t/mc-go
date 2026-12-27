@@ -717,6 +717,7 @@ type Entity struct {
 	// A world step paired with a player frame may already have
 	// published this projectile's previous pose before play_time advanced.
 	projectileTracked bool
+	deferSpitFlight   bool // a llama can fire during the current mob tick
 	// TicksLived is Entity.tickCount — incremented each projectile
 	// tick. It feeds ProjectileUtil.computeMargin's pick-radius ramp
 	// (margin = min(0.3, max(0, (tickCount-2)/20))) on the swept
@@ -2370,9 +2371,11 @@ func (s *Server) sendEntityTo(sess *Session, e *Entity) error {
 		sess.closeQueue()
 		return err
 	}
-	// A returning owner can have a new ID since the charge loaded.
-	if e.HasProjOwner && (e.Type == mustEntityType("wind_charge") || e.Type == mustEntityType("breeze_wind_charge")) {
-		s.resolveWindOwner(e)
+	// A returning owner can have a different runtime ID.
+	if e.HasProjOwner {
+		if name, _ := EntityTypeName(e.Type); usesProjectileFlight(name) {
+			s.resolveProjectileOwner(e)
+		}
 	}
 	spawn, err := profile.encodeSpawn(e)
 	if err != nil {

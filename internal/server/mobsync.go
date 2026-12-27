@@ -384,12 +384,8 @@ func (s *Server) mobSyncFlush(e *Entity) {
 		} else if e.Type == mustEntityType("tnt") {
 			meta = e.primedTNTMetadata(false)
 		} else if name, ok := EntityTypeName(e.Type); ok && name == "wither_skull" {
-			// DATA_DANGEROUS — the skull's only non-living entry —
-			// emits when it is set (a reset to the false default
-			// writes an empty pack, like packDirty with no diff).
-			if e.Dangerous {
-				meta = []byte{8, 8, 1, 0xFF}
-			}
+			// A reset to false must clear the client's previous value.
+			meta = []byte{8, 8, byte(boolByte(e.Dangerous)), 0xff}
 		} else {
 			meta = encodeLivingMetadataDirty(e, s.effectParticlesValue(e))
 		}

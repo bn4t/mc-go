@@ -791,23 +791,22 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
-	// Throwable projectiles: the same Motion-NBT arm as the arrow —
-	// snowballs, eggs, pearls, potions and llama spit all spawn with
-	// the summon SNBT's Motion list and fly on their own gravities.
-	if summonThrownNames[name] {
-		e := &Entity{
-			Type: mustEntityType(name),
-			Dim:  d.name,
-			X:    x, Y: y, Z: z,
-		}
-		if tag != nil {
-			if nv, ok := tag.vals["NoGravity"]; ok && (nv.num == "1b" || nv.num == "1" || nv.str == "true") {
-				e.NoGravity = true
-			}
-		}
-		e.readSummonRotation(tag)
+	if usesProjectileFlight(name) {
+		e := s.entities.spawnSummoned(tag, &Entity{Type: mustEntityType(name), Dim: d.name, X: x, Y: y, Z: z})
 		e.readSummonBase(tag)
-		s.entities.spawnSummoned(tag, e)
+		e.readSummonRotation(tag)
+		var save map[string]any
+		if tag != nil {
+			save, _ = snbtToValue(tag).(map[string]any)
+		}
+		e.NoGravity = int8(itemSavedShort(save["NoGravity"], 0)) != 0
+		if hurtingProjectileTypes[name] {
+			e.readSummonPower(tag)
+		}
+		if name == "fireball" {
+			e.ExplosionPower = savedFireballPower(save["ExplosionPower"])
+		}
+		s.loadProjectileFlight(e, save)
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
@@ -861,75 +860,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			}
 		}
 		s.entities.spawnSummoned(tag, e)
-		s.broadcastEntitySpawn(nil, *e)
-		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
-	}
-	// A small fireball summoned with Motion flies like a dispenser
-	// shot — ownerless; acceleration_power rides the bundled motion
-	// sync.
-	if name == "small_fireball" {
-		e := s.entities.spawnSummoned(tag, &Entity{
-			Type: mustEntityType(name),
-			Dim:  d.name,
-			X:    x, Y: y, Z: z,
-		})
-		e.readSummonBase(tag)
-		e.readSummonRotation(tag)
-		e.readSummonPower(tag)
-		s.broadcastEntitySpawn(nil, *e)
-		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
-	}
-	// Wind charges fly straight (no gravity) and burst on contact.
-	if name == "wind_charge" || name == "breeze_wind_charge" || name == "wither_skull" || name == "fireball" || name == "dragon_fireball" || name == "shulker_bullet" {
-		dangerous := false
-		noGrav := false
-		if tag != nil {
-			if name == "wither_skull" {
-				if dv, ok := tag.vals["dangerous"]; ok && (dv.num == "1b" || dv.num == "1" || dv.str == "true") {
-					dangerous = true
-				}
-			}
-			if nv, ok := tag.vals["NoGravity"]; ok && (nv.num == "1b" || nv.num == "1" || nv.str == "true") {
-				noGrav = true
-			}
-		}
-		var power int8
-		if name == "fireball" {
-			power = 1
-			if tag != nil && tag.vals["ExplosionPower"] != nil {
-				power = savedFireballPower(snbtToValue(tag.vals["ExplosionPower"]))
-			}
-		}
-		e := s.entities.spawnSummoned(tag, &Entity{
-			Type: mustEntityType(name),
-			Dim:  d.name,
-			X:    x, Y: y, Z: z,
-			ExplosionPower: power,
-			Dangerous:      dangerous,
-			NoGravity:      noGrav,
-		})
-		e.readSummonBase(tag)
-		e.readSummonRotation(tag)
-		if hurtingProjectileTypes[name] {
-			e.readSummonPower(tag)
-		}
-		if isWindCharge(name) {
-			var save map[string]any
-			if tag != nil {
-				save, _ = snbtToValue(tag).(map[string]any)
-			}
-			s.loadWindFlight(e, save)
-		} else if tag != nil {
-			if u, ok := snbtUUID(tag, "Owner"); ok && s.sessionByUUID(u) != nil {
-				e.ProjOwner, e.HasProjOwner = u, true
-			}
-		}
-		// readAdditionalSaveData routes dangerous through
-		// entityData.set — a non-default write dirties the synched
-		// data, which re-opens sendChanges for one extra bundle.
-		if dangerous {
-			e.MetaDirty = true
-		}
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}
@@ -9190,6 +9120,8 @@ func (s *Server) llamaSpitLaunch(e *Entity, px, py, pz, targetH float64) {
 		Data: e.ID,
 	})
 	sp.arrowShooter = e.ID
+	sp.ProjOwner, sp.HasProjOwner = e.UUID, true
+	sp.deferSpitFlight = true
 	s.broadcastEntitySpawn(nil, *sp)
 	s.mobPositionedSound(e, sndLlamaSpit, srcNeutral, 1, 1+(rand.Float32()-rand.Float32())*.2)
 }

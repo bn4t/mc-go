@@ -216,6 +216,7 @@ func (s *Server) spawnMobFireball(owner *Entity, name string, x, y, z, ax, ay, a
 		Data:           owner.ID,
 	})
 	fb.arrowShooter = owner.ID
+	fb.ProjOwner, fb.HasProjOwner = owner.UUID, true
 	s.broadcastEntitySpawn(nil, *fb)
 	return fb
 }
