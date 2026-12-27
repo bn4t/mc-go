@@ -329,7 +329,7 @@ func (s *Server) blockEntitySaveMap(d *dimension, pos world.Pos) (map[string]any
 		return nil, false
 	case "minecraft:sculk_sensor", "minecraft:calibrated_sculk_sensor":
 		// A sensor block always carries its block entity — a
-		// never-triggered one saves the -1 default frequency and an
+		// never-triggered one saves the zero default frequency and an
 		// idle listener.
 		sen := d.sculk[pos]
 		if sen == nil {

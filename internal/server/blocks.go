@@ -294,7 +294,7 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	}
 	beSpec, hasEntity := blockEntityOf(blk)
 	ownFields := hasEntity && hasStorageFields(beSpec.name)
-	if tag != nil && hasEntity && (ownFields || beSpec.name == "minecraft:copper_golem_statue" || isSignLikeBlock(blk)) {
+	if tag != nil && hasEntity && (ownFields || beSpec.name == "minecraft:copper_golem_statue" || isSignLikeBlock(blk) || isSculkSensor(bstate(blk))) {
 		be := snbtToValue(tag).(map[string]any)
 		be["id"], be["x"], be["y"], be["z"] = beSpec.name, int32(x), int32(y), int32(z)
 		s.restoreBlockEntity(d, be)

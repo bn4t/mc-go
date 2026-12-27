@@ -71,15 +71,9 @@ func (s *Server) addPickedBlockData(d *dimension, pos world.Pos, state world.Blo
 	for _, key := range []string{"x", "y", "z", "id", "keepPacked", "components", "Items", "CustomName", "lock", "LootTable", "LootTableSeed"} {
 		delete(fields, key)
 	}
-	switch kind {
-	case "command_block":
+	if kind == "command_block" {
 		delete(fields, "conditionMet")
 		delete(fields, "powered")
-	case "sculk_sensor", "calibrated_sculk_sensor":
-		// The internal sentinel for an idle sensor is not a saved frequency.
-		if fields["last_vibration_frequency"] == int32(-1) {
-			fields["last_vibration_frequency"] = int32(0)
-		}
 	}
 	if len(fields) > 0 {
 		stack.BlockEntityData, _ = orderedItemBlockEntityData(spec.name, fields, blockEntityFieldOrder(kind))

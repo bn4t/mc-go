@@ -131,7 +131,9 @@ type sculkSensor struct {
 	lastFreq int
 }
 
-func newSculkSensor() *sculkSensor { return &sculkSensor{lastFreq: -1} }
+// A new sensor starts at frequency zero. Only the idle listener's
+// selection tick is -1. A supplied negative frequency is retained.
+func newSculkSensor() *sculkSensor { return &sculkSensor{} }
 
 // isSculkSensor covers both sensor blocks; the calibrated variant's
 // differences all hang off its facing property.

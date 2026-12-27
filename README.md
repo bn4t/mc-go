@@ -2920,6 +2920,10 @@ Tests cover Overworld surfaces, the Nether ceiling pattern and an edited
 platform in the End. A copy in storage receives other players' edits but
 doesn't explore. Returning carriers rejoin at the end of the marker list.
 Banner interactions and map display in item frames remain incomplete.
+Ordinary and calibrated sculk sensors start with a last vibration
+frequency of zero. Setting a frequency through `/setblock` preserves
+the supplied integer in live queries, saves and creative data picks.
+Removing the field resets it to zero.
 The 26.2 game-event debug subscription reports events that reach sculk
 sensor listeners to authorized players tracking the source chunk.
 The hive debug subscription reports occupant count, honey level and smoke

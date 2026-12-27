@@ -569,7 +569,10 @@ four moving players, and cold four-client joins with exact terrain readback.
 - [~] Block entities (chests, furnaces, signs, hoppers, barrels, ...):
       saved and loaded in the real server's own chunk format, compared
       block entity for block entity both ways
-      (`TestWorldBlockEntityParity`). Sign editor tests compare 366
+      (`TestWorldBlockEntityParity`). Ordinary and calibrated sensors
+      check idle listener data, explicit and default frequencies, edits,
+      twelve saved records and eight creative pick slot bodies.
+      Sign editor tests compare 366
       opening views, both sides of an authorized write, a replay, wax
       and 30 frozen or ticking movements at different reach values.
       Placement tests cover front editors, authorized item data, a
@@ -38406,3 +38409,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRespawnAnchorFuelParity` covers 25 actions in two dimensions and four game modes. It verifies installed slots, before and after hand counts, last-item removal, mode and spawn controls, placement versus consumption statistics, packet order and charge states. Four charge transitions check the initial signal, immediate result and steps one through four. `TestRespawnAnchorChargeComparator` checks the comparator input after every increment, the scheduled update and the full-state rejection. The first full blast run observed a separate End victim (entity 24) before the explosion while the creative player took no damage. The rerun of `TestRespawnBlockExplosionParity` checks each victim's damage source and includes only the acting player in the personal death sequence.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are individual uses on clear pads. Item components that alter interactions, rapid held-use timing, automated charging, sound random seeds and simultaneous actors are outside this comparison.
+
+## Slice — sensor frequency defaults, edited block data and creative picks (2026-12-27)
+
+- **Measured** Both 26.2 sensor types exposed a fresh frequency of zero and an idle selection tick of -1. Explicit integers including -1 and 31 survived placement. Removing the field returned it to zero. Initial Go reads and saved records reported -1 even after a placement with frequency 7. A creative data pick retained an explicitly supplied -1 on the official server.
+- **Implemented** Initialize inactive sensors at zero. Apply their placement data through the same typed loader used for restores and edits. Keep an explicit negative value when forming the item data. The selector retains its own independent idle tick.
+- **Pinned** `TestSensorFrequencyParity` checks 18 live typed compounds and 12 decoded block entities after a fresh save at a frozen age. `TestSensorFrequencyPickParity` checks eight input values, the decoded item and the official slot-body digest. `TestSensorFrequencyRestore` checks replacement, omitted fields and the original block identity across save-map restoration.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons exercise idle listener state on these two sensors. In-flight vibrations, arbitrary listener edits, and changes to unrelated block entity types require separate coverage.
