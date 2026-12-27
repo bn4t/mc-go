@@ -1499,6 +1499,14 @@ still checks dimension, the individual radius, exact distance, retirement
 state and delivered columns. Each moving body also visits existing viewers
 outside those cells, and a moving viewer retires old distant subjects.
 A reverse index lets body movement visit the paired recipients directly.
+Absolute movement takes a single snapshot of the moving body if any
+viewers are paired. The directory keeps one reusable recipient buffer
+and clears its pointers after all writers finish. For a player
+with 128 or more viewers the simulation workers can admit the packets to separate queues in parallel, preserving
+the individual protocol and impulse order. Other bodies still check
+tracking range and section rules on the owner. Use
+`BenchmarkAbsolutePlayerUpdate` for 0, 12 and 1,000 paired viewers in
+a directory of 1,000 connections.
 The directory takes a snapshot of candidates and releases its lock before
 sending packets. Registration, movement, death, reconfiguration, dimension
 changes and disconnects update or clear the relevant memberships.

@@ -13,14 +13,15 @@ import (
 // These indexes are conservative. Protocol state, dimension, exact range
 // and column delivery still determine visibility.
 type sessionDirectory struct {
-	entries    sync.Map
-	members    atomic.Pointer[sessionMembership]
-	columns    columnAudience
-	membership sync.Mutex
-	mu         sync.RWMutex
-	cells      map[[2]int][]trackingLocation
-	viewers    map[int32]map[*Session]struct{}
-	bodies     map[int32]*Session
+	entries       sync.Map
+	members       atomic.Pointer[sessionMembership]
+	columns       columnAudience
+	membership    sync.Mutex
+	mu            sync.RWMutex
+	cells         map[[2]int][]trackingLocation
+	viewers       map[int32]map[*Session]struct{}
+	unusedViewers atomic.Pointer[pairedViewers]
+	bodies        map[int32]*Session
 }
 
 func (d *sessionDirectory) Load(key any) (any, bool) { return d.entries.Load(key) }
@@ -276,11 +277,32 @@ func (q *Session) clearTracked() {
 
 func (d *sessionDirectory) viewersOf(id int32, dst []*Session) []*Session {
 	d.mu.RLock()
+	dst = slices.Grow(dst, len(d.viewers[id]))
 	for q := range d.viewers[id] {
 		dst = append(dst, q)
 	}
 	d.mu.RUnlock()
 	return dst
+}
+
+// Reuse one backing array across absolute updates. Each caller has
+// exclusive access, including during concurrent or nested broadcasts.
+// No session references survive the return of the array.
+type pairedViewers struct{ list []*Session }
+
+func (d *sessionDirectory) takePairedViewers(id int32) *pairedViewers {
+	a := d.unusedViewers.Swap(nil)
+	if a == nil {
+		a = &pairedViewers{}
+	}
+	a.list = d.viewersOf(id, a.list[:0])
+	return a
+}
+
+func (d *sessionDirectory) releasePairedViewers(a *pairedViewers) {
+	clear(a.list)
+	a.list = a.list[:0]
+	d.unusedViewers.CompareAndSwap(nil, a)
 }
 
 type trackingNeighbor struct {

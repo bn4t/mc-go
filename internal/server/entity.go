@@ -2759,51 +2759,81 @@ func (s *Server) flushSeatChanges() {
 	}
 }
 
-// broadcastEntityTeleport fans one entity movement to every other
-// spawned play-stage session sharing the entity's dimension.
+// broadcastEntityTeleport sends one absolute move to the body's paired viewers.
 func (s *Server) broadcastEntityTeleport(except *Session, id int32, x, y, z float64, yaw, pitch float32, onGround bool) {
 	s.broadcastEntityPositionSync(except, id, x, y, z, yaw, pitch, onGround, [3]float64{}, false)
 }
 
 func (s *Server) broadcastEntityPositionSync(except *Session, id int32, x, y, z float64, yaw, pitch float32, onGround bool, motion [3]float64, sendMotion bool) {
-	dim := dimOverworld
+	audience := s.sessions.takePairedViewers(id)
+	defer s.sessions.releasePairedViewers(audience)
+	viewers := audience.list
+	if len(viewers) == 0 {
+		return
+	}
+	// The position change belongs to one body. Capture it once, after
+	// releasing the directory lock and before publishing to the queues.
+	e, found := s.entities.Get(id)
+	u := absoluteUpdate{id: id, except: except, dim: dimOverworld}
 	if except != nil {
-		dim = except.dimName()
-	} else if e, ok := s.entities.Get(id); ok {
-		dim = e.Dim
+		u.dim = except.dimName()
+	} else if found {
+		u.dim = e.Dim
 	}
-	body := encodeEntityTeleport(id, x, y, z, yaw, pitch, onGround)
-	var motionBody, movingBody []byte
+	u.still = encodeEntityTeleport(id, x, y, z, yaw, pitch, onGround)
 	if motion != [3]float64{} {
-		movingBody = encodeEntityPositionSync(id, x, y, z, yaw, pitch, onGround, motion)
+		u.moving = encodeEntityPositionSync(id, x, y, z, yaw, pitch, onGround, motion)
 		if sendMotion {
-			motionBody = encodeEntityMotion(id, motion[0], motion[1], motion[2])
+			u.impulse = encodeEntityMotion(id, motion[0], motion[1], motion[2])
 		}
 	}
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess == except || sess.state.Load() != StatePlay || !sess.spawned.Load() {
-			return true
+
+	// canSendTrackedMove always admits paired players. Only this
+	// case can be published without reading any live tracking fields.
+	if found && e.Type == EntityTypePlayer && len(viewers) >= 128 {
+		u.publishPlayers(s, viewers)
+		return
+	}
+	for _, q := range viewers {
+		if u.eligible(q) && (!found || s.canSendTrackedMove(q, &e)) {
+			u.send(q)
 		}
-		if sess.dimName() != dim || !sess.tracksEntity(id) {
-			return true
-		}
-		if e, ok := s.entities.Get(id); ok && !s.canSendTrackedMove(sess, &e) {
-			return true
-		}
-		ids := sess.ids()
-		if movingBody != nil && sess.ver.Protocol == ProtocolVersion {
-			// A takeoff sends the standalone impulse before its absolute pose.
-			if motionBody != nil {
-				if err := sess.write(ids.PlaySetEntityMotion, motionBody); err != nil {
-					return true
-				}
+	}
+}
+
+type absoluteUpdate struct {
+	id                     int32
+	except                 *Session
+	dim                    string
+	still, moving, impulse []byte
+}
+
+func (u *absoluteUpdate) eligible(q *Session) bool {
+	return q != u.except && q.state.Load() == StatePlay && q.spawned.Load() && q.dimName() == u.dim && q.tracksEntity(u.id)
+}
+
+func (u *absoluteUpdate) send(q *Session) {
+	ids := q.ids()
+	body := u.still
+	if u.moving != nil && q.ver.Protocol == ProtocolVersion {
+		// A takeoff sends the standalone impulse before its absolute pose.
+		if u.impulse != nil {
+			if err := q.write(ids.PlaySetEntityMotion, u.impulse); err != nil {
+				return
 			}
-			_ = sess.write(ids.PlayEntityTeleportCB, movingBody)
-		} else {
-			_ = sess.write(ids.PlayEntityTeleportCB, body)
 		}
-		return true
+		body = u.moving
+	}
+	_ = q.write(ids.PlayEntityTeleportCB, body)
+}
+
+func (u absoluteUpdate) publishPlayers(s *Server, viewers []*Session) {
+	s.simulationRanges(len(viewers), 64, func(first, last int) {
+		for _, q := range viewers[first:last] {
+			if u.eligible(q) {
+				u.send(q)
+			}
+		}
 	})
 }
 

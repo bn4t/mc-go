@@ -40018,3 +40018,25 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   pose and clamping. TestPortalRelativeEdges covers both directions
   and exhausted room. Obstructed exits, irregular frames and the
   generated-site difference in the long trip remain open.
+
+## Slice — Absolute movement for paired viewers (2026-12-27)
+
+- **Measured** — With 1,000 connections and 12 viewers, an absolute
+  movement plus impulse on four CPUs took a median 79 µs in the full
+  scan and 3.8 µs with direct selection. With 1,000 viewers the median
+  changed from 3.05 ms to 0.29 ms. A first version used 17 KB per
+  crowded update. Reusing the list took 630 B including retirement.
+  The final one-CPU measurement was 0.35 ms for 1,000 viewers.
+- **Implemented** — Take a private list of paired viewers and read
+  the body once. Recheck play state, dimension and pairing. Preserve
+  protocol-specific impulses and the visibility tests for other bodies.
+  For crowds of at least 128, let workers send to disjoint player
+  queues, then clear and return the list. At most one is kept per
+  directory.
+- **Pinned** — All 18 selected tests passed normally and under race
+  detection, including 775 and 776 bytes, queue pressure, pairing
+  churn, absent bodies, nested lists and reference release. Measured
+  BenchmarkAbsolutePlayerUpdate on processors 0–3 with Go 1.27.3,
+  GOMEMLIMIT 3500 MiB, GOMAXPROCS 1 and 4, three 360 ms original and
+  five 350 ms final samples. This isolated path includes queue retirement
+  and omits sockets and world simulation.
