@@ -188,32 +188,24 @@ func (s *Server) playerRecordPoseDims(player *playerRecord, pose int32) (float64
 }
 
 func (s *Server) playerEffectiveScale(player *playerRecord) float32 {
-	scale := 1.0
 	m := s.entities
 	m.mu.RLock()
-	if entity := m.byID[player.entityID.Load()]; entity != nil {
+	defer m.mu.RUnlock()
+	return effectiveScaleOf(m.byID[player.entityID.Load()])
+}
+
+func effectiveScaleOf(entity *Entity) float32 {
+	scale := 1.0
+	if entity != nil {
 		if base, ok := entity.AttrBase["scale"]; ok {
 			scale = base
 		}
 		scale = attrValue(scale, entity.AttrMods["scale"])
 	}
-	m.mu.RUnlock()
 	if math.IsNaN(scale) {
 		scale = .0625
 	}
-	scale = math.Max(.0625, math.Min(16, scale))
-	return float32(scale)
-}
-
-// Living attribute updates refresh the current box at the end of the living
-// tick. Hypothetical pose-fit queries still read effective attributes directly.
-func (s *Server) playerCollisionScaleTick() {
-	for _, player := range s.activePlayersOwned() {
-		if player.java != nil && !player.java.gameplayTickReady() {
-			continue
-		}
-		s.refreshPlayerCollisionScale(player)
-	}
+	return float32(math.Max(.0625, math.Min(16, scale)))
 }
 
 // Pose changes can refresh dimensions before the dirty-attribute tick pass.

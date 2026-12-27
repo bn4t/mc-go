@@ -1105,6 +1105,17 @@ empty. Publishing a revision visits only those mailboxes, and failed
 recipients retire after the current publication finishes. The full active
 player list remains available for snapshots and admission checks.
 
+### Parallel player attributes
+
+At the end of each player frame, the simulation owner takes one roster
+of active players. Workers read the current bodies under a shared manager
+read lock. Each worker updates only its own players' collision scales and
+applies health limits to active Java players. Presence-only avatars keep
+their scale updates. The server finishes this work before starting the
+next action. This phase uses the same worker setting as the locator,
+with at least 64 records per worker. Item pickup, combat, callbacks and
+packet publication retain their existing order.
+
 ### Parallel locator updates
 
 The simulation owner snapshots each receiver's position, published view,

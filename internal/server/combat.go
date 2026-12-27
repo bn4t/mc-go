@@ -419,7 +419,9 @@ func (sess *Session) sessAttr(attr string, table map[string]float32) float64 {
 	base := playerAttrBases[attr]
 	mods := map[string]attrMod{}
 	materialized := false
-	if e, ok := sess.server.entities.Get(sess.entityID.Load()); ok {
+	m := sess.server.entities
+	m.mu.RLock()
+	if e := m.byID[sess.entityID.Load()]; e != nil {
 		materialized = e.playerArmorAttrsInit
 		if v, is := e.AttrBase[attr]; is {
 			base = v
@@ -428,6 +430,7 @@ func (sess *Session) sessAttr(attr string, table map[string]float32) float64 {
 			mods[k] = m
 		}
 	}
+	m.mu.RUnlock()
 	if !materialized {
 		for i, iname := range sess.sessArmorNames() {
 			if v := table[iname]; v != 0 {

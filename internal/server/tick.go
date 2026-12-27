@@ -862,8 +862,7 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		}
 	}
 	s.updateMapCarriers(mapCarriers)
-	s.playerCollisionScaleTick()
-	s.playerHealthAttributeTick()
+	s.refreshPlayerAttributesOwned()
 	if s.EnableStatus {
 		if now := time.Now(); !now.Before(s.statusRefreshAt) {
 			s.refreshStatusPlayersOwned(now)

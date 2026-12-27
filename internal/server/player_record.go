@@ -142,15 +142,25 @@ func (s *Server) findPlayerByNameOwned(name string) *playerRecord {
 	}
 	return nil
 }
-func (s *Server) activePlayersOwned() []*playerRecord {
-	s.playersMu.RLock()
-	defer s.playersMu.RUnlock()
-	var out []*playerRecord
+
+// A detached, unordered roster for phases with independent outputs.
+func (s *Server) activePlayerRecordsLocked() []*playerRecord {
+	if len(s.players) == 0 {
+		return nil
+	}
+	out := make([]*playerRecord, 0, len(s.players))
 	for _, p := range s.players {
 		if p.active.Load() {
 			out = append(out, p)
 		}
 	}
+	return out
+}
+
+func (s *Server) activePlayersOwned() []*playerRecord {
+	s.playersMu.RLock()
+	defer s.playersMu.RUnlock()
+	out := s.activePlayerRecordsLocked()
 	sort.Slice(out, func(i, j int) bool { return out[i].profile().Name < out[j].profile().Name })
 	return out
 }

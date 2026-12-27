@@ -378,6 +378,9 @@ func (s *Server) attrInstance(t *dataEntity, name string) (e *Entity, base float
 // base for every multiplied_base modifier. multiplied_total scales the
 // running total. Modifier iteration order within each pass is unchanged.
 func attrValue(base float64, mods map[string]attrMod) float64 {
+	if len(mods) == 0 {
+		return base
+	}
 	v := base
 	for pass := 0; pass < 3; pass++ {
 		if pass == 1 {

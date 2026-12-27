@@ -39035,3 +39035,25 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   1,000 players, three warm-up frames and 32-block spacing retained
   13,970 packets, 4,603 movement packets and 268,966 bytes per frame
   (integer means). This excludes login and network delivery.
+
+## Slice — Bounded parallel player attribute refresh (2026-12-27)
+
+- **Measured** — The official Java Edition 26.2 server (Temurin
+  25.0.5+8, SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a)
+  distinguishes current and hypothetical dimensions, effective maximum
+  health and armor modifiers. Compare TestPlayerScalePoseMovementParity,
+  TestPlayerMaxHealthConsumersParity and TestPlayerArmorAttributeParity.
+  Profiling the Go player frame exposed two name-sorted passes and
+  copies of entire bodies for single attribute values.
+- **Implemented** — Take one unordered roster at the existing refresh
+  boundary. Hold a shared body read lock, assign disjoint records to
+  bounded workers and join before publication. Refresh the size of
+  presence-only avatars without running Java survival logic. Avoid
+  copying the body for scale, health and armor. Retain the ordered API
+  for gameplay, hooks and packet recipients.
+- **Pinned** — TestParallelPlayerAttributeFrame compares one, two,
+  four and automatic worker settings with individual reads across 525
+  records. It covers inactive, configuring, missing and neutral bodies,
+  explicit modifiers, clamping and queued health updates. Replay pose,
+  initial and maximum health, mounted and equipment comparisons.
+  BenchmarkPlayerAttributeFrame measures a separate 1,000-record pass.
