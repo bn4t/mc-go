@@ -1094,6 +1094,12 @@ rechecks the live body before use. No manager lock spans the tick callbacks.
 This keeps removals visible and admits newly created entities to later
 phases without copying every player's full entity six times.
 
+The simulation owner keeps the active neutral avatar mailboxes in name
+order. Java movement still advances the shared revision when the list is
+empty. Publishing a revision visits only those mailboxes, and failed
+recipients retire after the current publication finishes. The full active
+player list remains available for snapshots and admission checks.
+
 ## Tracking and performance evidence
 
 For ordinary grounded protocol 776 player movement, the observer tracker

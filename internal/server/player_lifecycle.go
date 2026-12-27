@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"slices"
+	"strings"
 	"time"
 
 	"mc-go/api/player"
@@ -174,6 +175,15 @@ func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
 	p.admitted = true
 	p.bodyWithdrawn = false
 	p.active.Store(true)
+	if p.avatar != nil {
+		// activePlayersOwned orders recipients by name. Keep that order
+		// for simultaneous overflows without sorting the whole Java roster
+		// on each move. Admitted avatar names are immutable.
+		i, _ := slices.BinarySearchFunc(s.avatarReceivers, p.profile().Name, func(a *playerRecord, name string) int {
+			return strings.Compare(a.profile().Name, name)
+		})
+		s.avatarReceivers = slices.Insert(s.avatarReceivers, i, p)
+	}
 	if p.java != nil {
 		p.java.lastPlayerAction = time.Now()
 		s.statusPlayers = append(s.statusPlayers, p.java)
@@ -246,6 +256,11 @@ func (s *Server) deactivatePlayerPresenceOwned(p *playerRecord, reason string) *
 	if !p.active.Swap(false) {
 		return nil
 	}
+	if p.avatar != nil {
+		if i := slices.Index(s.avatarReceivers, p); i >= 0 {
+			s.avatarReceivers = slices.Delete(s.avatarReceivers, i, i+1)
+		}
+	}
 	state := p.snapshot()
 	p.published.Store(nil)
 	s.playerDirtyMu.Lock()
@@ -291,8 +306,10 @@ func (s *Server) publishPlayerUpdateOwned(update player.Update, except *playerRe
 			current.update.Revision = s.playerRevision
 		}
 		var failed []*playerRecord
-		for _, p := range s.activePlayersOwned() {
-			if p != current.except && p.avatar != nil && !p.avatar.mailbox.tryPublish(current.update) {
+		// Java sessions consume protocol packets. A movement still advances
+		// the shared revision when nobody is listening to the typed feed.
+		for _, p := range s.avatarReceivers {
+			if p != current.except && !p.avatar.mailbox.tryPublish(current.update) {
 				failed = append(failed, p)
 			}
 		}

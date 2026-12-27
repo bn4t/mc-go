@@ -27,7 +27,8 @@ import (
 type Server struct {
 	playersMu       sync.RWMutex
 	players         map[player.ID]*playerRecord
-	playerRevision  uint64 // simulation-owned replication sequence
+	playerRevision  uint64          // simulation-owned replication sequence
+	avatarReceivers []*playerRecord // simulation-owned, only admitted avatar mailboxes
 	playerDirtyMu   sync.Mutex
 	playerDirty     map[*playerRecord]struct{}
 	worldviewBudget worldviewBudget

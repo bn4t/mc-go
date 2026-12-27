@@ -38881,3 +38881,11 @@ Go 1.27.3 on linux/amd64, AMD EPYC 9V74, four CPU quota and 16 GiB. Official ser
 Both runs exceeded 50 ms. This short simulation sample cannot establish sustained TPS, tail latency or network capacity. See ARCHITECTURE.md for the workload and limits.
 
 In three 425 ms samples per CPU setting, `BenchmarkEntityTickSelection` on 1,000 players and a single knot allocated 13,156,352–13,156,354 bytes per selection with the old full copy and 8 bytes with the new filter. The timing range was 7.26–147.53 ms versus 12.42–40.54 µs. This is a selection benchmark only.
+
+## Slice — Java movement and subscribed avatar mailboxes (2026-12-27)
+
+- **Measured** A profile of 1,000 admitted Java players moving around a shared grid attributed about 5% of CPU samples to publishing typed player updates. Each movement collected and sorted every active player by name, including when there were no avatar mailboxes.
+- **Implemented** Maintain a name-ordered recipient list at admission and deactivation. Keep revision advancement, excluded senders, deferred retirements and the order of overflow removals.
+- **Pinned** `TestAvatarReceiverOrder` checks out-of-order admissions and a middle removal. `TestPlayerReplicationAdmissionOverflowCascadeHasNoGhost` checks the remaining recipient and continued revisions after retirement. `TestSharedAvatarFeedTracksLegacyJavaMutations` and `TestSharedAvatarJavaPresenceMovementAndLeave` verify the shared feed. `BenchmarkJavaOnlyPlayerFeed` measured zero bytes and zero allocations per publication with 1,000 Java records.
+
+Go 1.27.3, linux/amd64, GOMAXPROCS=4. The typed feed is a host API. Protocol 776 observation is checked separately with `TestObserverParity`, `TestJoinTrackingWireParity` and `TestPlayerListPresentationWireParity` against the official 26.2 server, SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temurin 25.0.5+8.
