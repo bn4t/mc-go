@@ -183,8 +183,13 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 			return s.executeSummon(ctx, player, args[i+1:], argTokBase+i+1)
 		case "run":
 			sub := args[i+1:]
+			if source != nil {
+				if bad := executeRunSeparator(source.input, argTokBase+i); bad != nil {
+					return *bad
+				}
+			}
 			if len(sub) == 0 {
-				return textReply("Usage: /execute ... run <command>")
+				return errTokenEnd("command.unknown.command", argTokBase+i)
 			}
 			if !ctx.alive {
 				// A failed conditional ends the chain with no output
@@ -482,33 +487,24 @@ func (s *Server) chunkLoaded(d *dimension, cx, cz int) bool {
 // and `if items entity <sel> <slots> <pred>`. The result is the sum of
 // the matching stack sizes over the selected slots and entities.
 func (s *Server) executeIfItems(ctx *executeContext, player string, args []string, tokBase int) (consumed, count int, err *reply) {
-	if len(args) < 2 {
-		return 0, 0, errp(textReply("Usage: /execute if items <block|entity> ..."))
+	input := ""
+	if f := s.commandFrame(player); f != nil {
+		input = f.input
 	}
-	var pos world.Pos
-	var slotArg int
-	switch args[1] {
-	case "block":
-		if len(args) < 7 {
-			return 0, 0, errp(textReply("Usage: /execute if items block <x> <y> <z> <slots> <item>"))
-		}
-		var failed *reply
-		pos, failed = s.executeSourceBlockPos(ctx, args[2:], tokBase+2)
-		if failed != nil {
-			return 0, 0, failed
-		}
-		slotArg = 5
-	case "entity":
-		if len(args) < 5 {
-			return 0, 0, errp(textReply("Usage: /execute if items entity <sel> <slots> <item>"))
-		}
-		slotArg = 3
-	default:
-		return 0, 0, errp(textReply("Usage: /execute if items <block|entity> ..."))
+	src, parseErr := s.parseItemConditionSource(ctx, args, tokBase, input)
+	if parseErr != nil {
+		return 0, 0, parseErr
 	}
+	slotArg := src.slot
 	slots, ok := expandSlotRange(args[slotArg])
 	if !ok {
 		return 0, 0, errp(errTokenEnd("slot.unknown", tokBase+slotArg, args[slotArg]))
+	}
+	if len(args) == slotArg+1 {
+		if pos, more := extraCommandSpace(input, tokBase+slotArg); more {
+			return 0, 0, errp(errAbsCmd("argument.id.invalid", snbtSkipWhitespace(input, pos)))
+		}
+		return 0, 0, incompleteItemSource(input, tokBase+slotArg)
 	}
 	// Parse before a container read can open loot or a missing target can
 	// obscure a malformed filter.
@@ -527,6 +523,7 @@ func (s *Server) executeIfItems(ctx *executeContext, player string, args []strin
 		ctx.condErr = &r
 	}
 	if args[1] == "block" {
+		pos := src.pos
 		if !s.executePositionReadReady(ctx, pos, player) {
 			ctx.condErr.hasResult = true
 			return consumed, 0, nil
@@ -544,7 +541,14 @@ func (s *Server) executeIfItems(ctx *executeContext, player string, args []strin
 		}
 		return consumed, count, nil
 	}
-	targets, selectionError := s.selectDataEntities(s.findSessionByName(player), args[2], tokBase+2, false, ctx.dim)
+	sender := s.findSessionByName(player)
+	var targets []*dataEntity
+	var selectionError *reply
+	if src.selector != nil {
+		targets, selectionError = s.matchDataEntities(sender, *src.selector, false, ctx.dim, false)
+	} else {
+		targets, selectionError = s.selectDataEntities(sender, src.name, tokBase+2, false, ctx.dim)
+	}
 	if selectionError != nil && selectionError.fail != nil {
 		return 0, 0, selectionError
 	}
@@ -1608,9 +1612,29 @@ func typedStoreValue(typ string, v int64, scale float64) any {
 // chain's frame bound on the sender's session: the forked executor for
 // @s reads, the forked origin for ~, restored after.
 func (s *Server) execRun(ctx *executeContext, player string, sub []string, subTok int) reply {
-	return s.functionExecuteLeaf(player, sub, func() reply {
-		return s.execRunNow(ctx, player, sub, subTok)
-	})
+	run := func() reply {
+		return s.functionExecuteLeaf(player, sub, func() reply {
+			return s.execRunNow(ctx, player, sub, subTok)
+		})
+	}
+	// A nested execute starts its own token numbering. Give it the
+	// corresponding input slice, then translate byte offsets back once.
+	// execRunNow already rebases relative token failures.
+	if frame := s.commandFrame(player); frame != nil && frame.input != "" && len(sub) > 0 && sub[0] == "execute" {
+		first, end := tokenBounds(frame.input, subTok)
+		if frame.input[first:end] == sub[0] {
+			child := *frame
+			child.input = frame.input[first:]
+			r := s.withCommandFrame(&child, run)
+			if r.fail != nil && r.fail.hasAbs {
+				mark := *r.fail
+				mark.abs += first
+				r.fail = &mark
+			}
+			return r
+		}
+	}
+	return run()
 }
 
 func (s *Server) execRunNow(ctx *executeContext, player string, sub []string, subTok int) reply {

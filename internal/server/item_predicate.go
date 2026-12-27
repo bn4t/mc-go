@@ -70,16 +70,8 @@ func (s *Server) executeItemFilter(args []string, next, base int) (itemPredicate
 		}
 		return p, 0, bad
 	}
-	if end < len(input) {
-		if input[end] != ' ' {
-			return p, 0, errp(errAbsCmd("command.expected.separator", end))
-		}
-		if end+1 == len(input) {
-			return p, 0, errp(errAbsCmd("command.unknown.command", end+1))
-		}
-		if input[end+1] == ' ' || input[end+1] == '\t' {
-			return p, 0, errp(errAbsCmd("command.unknown.argument", end+1))
-		}
+	if bad := executeRedirectEnd(input, end); bad != nil {
+		return p, 0, bad
 	}
 	return p, endArg, nil
 }

@@ -2154,6 +2154,9 @@ Slot names include `contents` for slot zero and `weapon` for the main
 hand. Numbered slots use unpadded decimal indices. `horse.*` spans 15
 slots and overlaps the four player crafting slots. A command that
 expects a single slot reports a separate error for a known range.
+Item conditions validate names, selectors, positions and filters even
+when execution is skipped. Errors in nested `execute run execute`
+commands point into the original command text.
 
 `/execute if items` and `unless items` can test for the presence or exact
 contents of `enchantments` and `stored_enchantments`. For example,

@@ -1581,6 +1581,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   vehicle inventory checks in `TestExecuteItemVehicleCargoParity`.
   `TestItemSlotAliasesParity` checks 252 alias, range and invalid-slot
   results across item edits, item conditions and loot replacement.
+  `TestExecuteItemSyntaxParity` checks 291 complete and partial
+  conditions, including nested redirects and error positions.
   Item counts include 203 player edits and 216 copy and recovery steps.
   These check effective stack limits, rounding, component retention and
   the distinction between a zero-count chest slot and a copy of it.
@@ -38244,3 +38246,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestItemSlotAliasesParity` compares 252 command and System Chat pairs. A fixed summoned UUID preserves the insertion text in the entity feedback. `TestItemSlotRangeAliases` checks the expansion order and overlap, and `TestItemSlotRegistry` rejects padded indices.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks cover the selected slots and inventories. Additional equipment rules, command completion and incomplete command branches remain separate.
+
+## Slice — Item condition parsing and nested source positions (2026-12-27)
+
+- **Measured** An invalid selector option took precedence over an invalid filter. Missing targets did not hide parse errors. The official server distinguished a missing coordinate, an empty middle axis and an invalid earlier number. Extra spaces before the slot and before the predicate produced different results. Errors after nested redirects retained the full original input.
+- **Implemented** Separated syntax checks from entity lookup and preserved individual argument boundaries. Item sources accept quoted player names and reject invalid or incomplete names and selectors. Nested fallback dispatch now gives the next command its own input span and rebases byte cursors once. Each `run` checks its own separator.
+- **Pinned** `TestExecuteItemSyntaxParity` compares 291 full player responses, including slot names, missing and extra arguments, nested successes and errors, and repeated spaces. `TestItemConditionSyntaxOnly` supplies no world to a skipped branch. `TestItemConditionSourceOffsets` checks blank and relative axes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks are specific to item conditions and redirects. Other command grammars and trailing input after the final subcommand remain separate.

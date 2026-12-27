@@ -29,6 +29,11 @@ func (s *Server) compileExecutePlan(player string, args []string, base int) (*ex
 		need := 0
 		switch args[i] {
 		case "run":
+			if f := s.commandFrame(player); f != nil {
+				if bad := executeRunSeparator(f.input, base+i); bad != nil {
+					return nil, bad, true
+				}
+			}
 			if i+1 >= len(args) {
 				r := errTokenEnd("command.unknown.command", base+i)
 				return nil, &r, true
