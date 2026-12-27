@@ -1537,6 +1537,16 @@ radius, checks the nine delivery bits together and only builds a light
 packet on the first matching viewer. Run `BenchmarkColumnAudience` and
 `BenchmarkLightBorder` to measure these checks separately.
 
+For 256 or more candidates the owner can divide block and section
+updates into ranges of at least 128 recipients. Workers share a single
+encoding per protocol profile. A failed encoding only closes viewers on
+that profile. The owner still generates light on the first eligible
+border and can divide the remaining viewers into ranges using the same
+threshold. Each pass finishes before later sends. Each viewer retains
+its own queue limits. `BenchmarkColumnPublication` compares serial and
+automatic worker counts for one edit seen by 1,000 viewers. It times
+admission and checks each packet count outside the timed interval.
+
 The entity manager keeps a separate set of bodies without attached Java
 sessions, including neutral avatars. Movement still checks these bodies.
 Unbound player registrations use a full lookup of live session positions.

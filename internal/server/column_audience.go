@@ -147,14 +147,32 @@ func (a *columnAudience) candidates(cx, cz int, dst []*Session) ([]*Session, boo
 	return dst, true
 }
 
-func (d *sessionDirectory) visitColumn(cx, cz int, send func(*Session)) {
+// Small audiences finish on the caller with stack scratch. For a
+// crowd, return an immutable membership snapshot or a detached list
+// to partition. Never expose the scratch or hold the audience lock
+// during a send.
+const columnLaneSize = 128
+
+func (d *sessionDirectory) routeColumn(cx, cz int, send func(*Session)) []*Session {
 	var local [64]*Session
 	viewers, indexed := d.columns.candidates(cx, cz, local[:0])
 	if !indexed {
-		d.Range(func(_, value any) bool { send(value.(*Session)); return true })
-		return
+		all := d.connectionsInOrder()
+		if len(all) >= 2*columnLaneSize {
+			return all
+		}
+		viewers = all
+	} else if len(viewers) >= 2*columnLaneSize {
+		return append([]*Session(nil), viewers...)
 	}
 	for _, q := range viewers {
+		send(q)
+	}
+	return nil
+}
+
+func (d *sessionDirectory) visitColumn(cx, cz int, send func(*Session)) {
+	for _, q := range d.routeColumn(cx, cz, send) {
 		send(q)
 	}
 }

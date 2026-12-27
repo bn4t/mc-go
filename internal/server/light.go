@@ -1470,8 +1470,8 @@ func (s *Server) sendLightUpdate(d *dimension, cx, cz int, skySecs, blkSecs []in
 	// Many interior changes have no recipients. Pack the arrays once,
 	// on the first eligible viewer, and share the immutable body.
 	var packet []byte
-	s.sessions.visitColumn(cx, cz, func(q *Session) {
-		if q.state.Load() != StatePlay || q.dimName() != d.name || !q.observesLightEdge(cx, cz) {
+	send := func(q *Session) {
+		if !receivesColumnLight(q, d, cx, cz) {
 			return
 		}
 		if packet == nil {
@@ -1482,7 +1482,16 @@ func (s *Server) sendLightUpdate(d *dimension, cx, cz int, skySecs, blkSecs []in
 			packet = b.Bytes()
 		}
 		_ = q.write(q.ids().PlayUpdateLight, packet)
-	})
+	}
+	crowd := s.sessions.routeColumn(cx, cz, send)
+	// Only the owner can perform the first light read.
+	for i, q := range crowd {
+		send(q)
+		if packet != nil {
+			s.publishLightCrowd(crowd[i+1:], d, cx, cz, packet)
+			return
+		}
+	}
 }
 
 // The view may have advanced beyond the last window publication.

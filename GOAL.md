@@ -39970,3 +39970,27 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   view 2, gap 16, 8 joiners and default workers on 7c104da2 with this
   test patch. Pitch was 176 and 160 respectively. All clients moved,
   saw peer traffic and shut down. This measures the test workload only.
+
+## Slice — Share crowded block and light publication across workers (2026-12-27)
+
+- **Measured** — A block or light update for a crowded column still
+  visited every connection on the owner. The four-core 1,000-viewer
+  queue benchmark took a median 464 µs per block update with a single
+  worker and 296 µs with automatic workers. Two cores measured 358 and
+  254 µs. One core uses the same path in both modes and varied from
+  330 to 534 µs across the two medians. This shared host is noisy.
+- **Implemented** — Keep small lists local. Divide at least 256
+  candidates into ranges of 128 or more. Encode block or section
+  data once per actual profile. Build light on the owner only upon
+  finding an eligible edge. Workers check live windows and admit to
+  distinct bounded queues. Join before publishing the next change.
+- **Pinned** — TestColumnCrowdRoutes, Order, Profiles and Churn cover
+  both index paths, mixed recipients, ordering, one failed profile,
+  backpressure and view changes. The 39 focused checks passed normally
+  and under race detection. Four race clients crossed 18 view centers
+  and completed 25 actions, one late and none skipped.
+  BenchmarkColumnPublication checks every recipient outside timing.
+  Five 650 ms samples per mode, Go 1.27.3, CPUs 0–3 and GOMEMLIMIT
+  3500 MiB, based on 7c104da2 with this patch. Enabling parallelism adds
+  one allocation and 48 bytes per publication. Socket delivery and
+  overall gameplay capacity need separate tests.

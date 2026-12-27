@@ -664,33 +664,11 @@ func (s *Server) handleDig(sess *Session, p protocol.Packet) {
 // terminal for that viewer; silently emitting a different state's ID would
 // corrupt its world view. Authoritative blocks are never replaced by fallback.
 func (s *Server) broadcastProjectedBlocks(d *dimension, cx, cz int, section bool, encode func(*javaProfile) ([]byte, error)) {
-	type result struct {
-		body []byte
-		err  error
-	}
-	payloads := map[*javaProfile]result{}
-	s.sessions.visitColumn(cx, cz, func(sess *Session) {
-		if sess.state.Load() != StatePlay || sess.dimName() != d.name || !sess.hasChunk(cx, cz) {
-			return
-		}
-		profile, err := sess.javaProfile()
-		if err != nil {
-			sess.closeQueue()
-			return
-		}
-		packet, ok := payloads[profile]
-		if !ok {
-			packet.body, packet.err = encode(profile)
-			payloads[profile] = packet
-		}
-		if packet.err != nil {
-			sess.closeQueue()
-			return
-		}
-		id := sess.ids().PlayBlockUpdateCB
-		if section {
-			id = sess.ids().PlaySectionBlocksUpdate
-		}
-		_ = sess.write(id, packet.body)
+	local := map[*javaProfile]columnBlockPacket{}
+	crowd := s.sessions.routeColumn(cx, cz, func(q *Session) {
+		publishColumnBlock(q, d, cx, cz, section, local, encode)
 	})
+	if len(crowd) > 0 {
+		s.publishBlockCrowd(crowd, d, cx, cz, section, encode)
+	}
 }
