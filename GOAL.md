@@ -1458,6 +1458,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       rules, the saved rain and thunder counters and the next two steps.
       Individual daylight wakes release both halves at the clear and rainy
       thresholds, across a clock step and during a midday storm fade.
+      Sleep interruptions compare 17 sequences including two position
+      corrections on teleport, a blocked repeat hit, spectator entry,
+      bed replacement and both missing halves.
       `TestSleepBedParity` uses confirmed player and bed locations and
       measured level ticks for night entry and the daytime rejection.
       Bed entry, time since rest and wake-up match in running and frozen worlds
@@ -38375,3 +38378,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDaylightWakeParity` holds the night-skip threshold above 100%, verifies live sleeping position and both occupied halves, observes the held player timer reaching 100, and checks the two clear and rainy boundaries, a natural clock step and a storm fade. `TestIndividualDaylightWake` covers both clear boundaries before the player is rested. Existing frozen clock tests now enter a real bed.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases test established sky transitions. They do not settle the ordering of a click received alongside a clock command or every wake caused by an external event.
+
+## Slice — interrupted sleep, progress order and relative teleports (2026-12-27)
+
+- **Measured** At a frozen world age, the 26.2 sleeper woke with `SleepTimer` zero on a teleport, a switch to spectator, loss of the bed or a positive hit, including a repeat still inside the damage cooldown. Creative and survival mode changes, zero damage and clearing only the occupied bit left the player asleep. A manual or daylight wake retained the short timer interval starting at 100. The animation preceded the progress line and position correction. Spectator eligibility changed before the game mode event, followed by the wake on a player update. Relative commands retained the original packet offsets and applied them to the standing pose.
+- **Implemented** Distinguish interrupted, normal and night-skip wakes. Update sleep counts before sending the position correction, keep the roster notification separate for spectator entry, and check bed existence on player frames. Interrupt on positive hits before comparing the prior damage amount. A player teleport first releases the bed, then composes the relative fields against the corrected position and angles.
+- **Pinned** `TestSleepInterruptionParity` compares 17 sequences, checking admission, live sleeping position, ordered mode, animation, progress, damage and position packets, occupied halves, timer outcomes, and typed live position, rotation and health fields. `TestInterruptedSleepTimer` checks the exact first update, a rejected hit and the deferred spectator transition. `TestRelativeTeleportAfterBedExit` checks the player pose after the two corrections.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The official server sometimes returned the in-bed position immediately after its daylight or spectator correction. Repeated reads showed the standing position on the following update. The test allows the old bed value only during this transition and requires the final coordinates. These commands exercise ordinary Overworld beds and one player at a time. Simultaneous roster changes, mounted transfers, other causes of forced movement and every damage type remain outside this comparison.

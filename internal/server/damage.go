@@ -206,6 +206,11 @@ func (s *Server) applyPlayerHit(sess *Session, amount float32, message component
 	if amount == 0 {
 		return 0, false
 	}
+	// A positive hit interrupts sleep even when the recent-hit
+	// window prevents it from dealing additional damage.
+	if sess.sleeping.Load() {
+		s.stopSleeping(sess, wakeInterrupted)
+	}
 	// Vanilla grants twenty ticks of invulnerability after a hit; while
 	// more than half remains, a hit no stronger than the last is ignored
 	// and a stronger one lands only for its excess. That excess branch

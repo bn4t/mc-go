@@ -40,6 +40,11 @@ func (s *Server) changePlayerGameModeOwned(sess *Session, mode byte) bool {
 		return false
 	}
 	sess.setMode(mode)
+	if mode == GameModeSpectator && sess.sleeping.Load() {
+		// The count changes with eligibility. The next player update
+		// wakes the sleeper after the mode packet and command reply.
+		s.announceSleepChange(sess)
+	}
 	sess.applyGameModeFlight(old, mode)
 	_ = s.sendAbilities(sess)
 	s.broadcastPlayerInfoGamemode(sess)

@@ -72,6 +72,10 @@ updates both halves' occupied state. Use Leave Bed to stand beside an intact
 bed and face it. Nearby players see the wake animation and head turn.
 The sleeper receives the position correction. Repeating the request
 while awake has no effect.
+Teleport commands, a positive damage attempt, entering spectator mode,
+and losing the bed interrupt sleep and reset the sleep timer. Relative
+teleport offsets apply to the standing position after waking. Changing
+to creative or survival mode and zero damage leave the player in bed.
 
 The Statistics screen receives changed counters on each request. A
 stack drop adds its full size to the item count and one to the number

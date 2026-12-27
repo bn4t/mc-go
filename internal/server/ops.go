@@ -616,6 +616,13 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 		groundedArrival := v.sess.ver.Protocol == ProtocolVersion && !v.sess.fallFlying
 		trackCommand := groundedArrival && v.sess.riding.Load() == 0 && !v.sess.flying && v.sess.mode() != GameModeSpectator
 		s.detachPlayerVehicle(v.sess)
+		// Determine packet offsets against the original pose, even under
+		// execute. A bed exit delivers a separate position before this packet.
+		before := v.sess.position()
+		if v.sess.sleeping.Load() {
+			s.stopSleeping(v.sess, wakeInterrupted)
+			pose = resolveWakeTeleport(pose, syncPose, before, v.sess.position(), relMask)
+		}
 		if tdim != "" && tdim != v.sess.dimName() {
 			if destination := s.dimensionByName(tdim); destination != nil {
 				// The command's cross-dimension mask keeps rotation and
@@ -624,13 +631,10 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 				if v.sess.ver.Protocol != ProtocolVersion {
 					flags = 0
 				}
-				s.changeDimensionSync(v.sess, destination, x, y, z, pose.Yaw, pitch, flags, syncPose.Yaw, syncPose.Pitch, groundedArrival)
+				s.changeDimensionSync(v.sess, destination, x, y, z, pose.Yaw, pose.Pitch, flags, syncPose.Yaw, syncPose.Pitch, groundedArrival)
 				return
 			}
 		}
-		// Packet offsets use the recipient's pre-teleport pose. The command
-		// source may have different coordinates or angles under execute.
-		before := v.sess.position()
 		pose.OnGround = before.OnGround || groundedArrival
 		if relMask&relPosX != 0 {
 			syncPose.X -= before.X
@@ -665,6 +669,27 @@ func (s *Server) tpMove(v *dataEntity, x, y, z float64,
 			e.Grounded = true
 		}
 	}
+}
+
+// The client applies relative fields to the standing pose it just
+// received. Absolute axes still use the requested destination.
+func resolveWakeTeleport(dest, packet, sleeping, standing player.Pose, flags int32) player.Pose {
+	if flags&relPosX != 0 {
+		dest.X = standing.X + (packet.X - sleeping.X)
+	}
+	if flags&relPosY != 0 {
+		dest.Y = standing.Y + (packet.Y - sleeping.Y)
+	}
+	if flags&relPosZ != 0 {
+		dest.Z = standing.Z + (packet.Z - sleeping.Z)
+	}
+	if flags&relYRot != 0 {
+		dest.Yaw = float32(math.Mod(float64(standing.Yaw+packet.Yaw), 360))
+	}
+	if flags&relXRot != 0 {
+		dest.Pitch = max(float32(-90), min(float32(90), standing.Pitch+packet.Pitch))
+	}
+	return dest
 }
 
 // tpMountTeleport is Entity.teleport's same-dimension branch: a mount

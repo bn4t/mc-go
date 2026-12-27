@@ -183,13 +183,21 @@ func (s *Server) setBedHalfOccupied(d *dimension, pos world.Pos, block world.Blo
 	s.broadcastBlockState(d, pos, next)
 }
 
+type wakeReason uint8
+
+const (
+	wakeNormal wakeReason = iota // manual wake or daylight
+	wakeNightSkip
+	wakeInterrupted
+)
+
 // stopSleeping wakes one session. Vanilla's LivingEntity.stopSleeping
 // first runs the bed lambda — only when the head half is still a bed:
 // both halves become free, findStandUpPosition picks a spot,
 // and the sleeper's position snaps there with the yaw swung to face
 // the bed (xRot zeroed). Then pose returns to standing and
 // sleeping_pos clears — the meta broadcast carries both.
-func (s *Server) stopSleeping(sess *Session) {
+func (s *Server) stopSleeping(sess *Session, reason wakeReason) {
 	if !sess.sleeping.Load() {
 		return
 	}
@@ -198,10 +206,12 @@ func (s *Server) stopSleeping(sess *Session) {
 		s.sendEntityAnimation(nil, sess.entityID.Load(), leaveBed, true)
 	}
 	sess.sleeping.Store(false)
-	// Player.stopSleepInBed: sleepCounter = forcefulWakeUp ? 0 : 100 —
-	// the normal morning wake leaves the timer at 100 so the lying
-	// cat's stop() gift check (getSleepTimer() >= 100) still sees it.
-	sess.sleepTicks.Store(100)
+	// An interruption never leaves a rested player for a cat's gift.
+	if reason == wakeInterrupted {
+		sess.sleepTicks.Store(0)
+	} else {
+		sess.sleepTicks.Store(100)
+	}
 	h, _ := sess.sleepingPos.Load().(world.Pos)
 	sess.sleepingPos.Store(world.Pos{})
 	d := sess.dimension()
@@ -230,6 +240,11 @@ func (s *Server) stopSleeping(sess *Session) {
 		s.moveForBed(sess, sx, sy, sz, newYaw, 0, og)
 	}
 	s.publishBedState(sess, h, foot, false)
+	// A changed count precedes the position correction. Entering
+	// spectator mode already removed this player from the roster.
+	if reason != wakeNightSkip && sess.mode() != GameModeSpectator {
+		s.announceSleepChange(sess)
+	}
 	if sess.ver.Protocol == ProtocolVersion {
 		x, y, z, _, _, _ := sess.Pos()
 		_ = s.sendSyncPos(sess, x, y, z)
@@ -714,11 +729,15 @@ func (s *Server) advancePlayerSleepTimers() {
 			return true
 		}
 		if sess.sleeping.Load() {
+			head, _ := sess.sleepingPos.Load().(world.Pos)
+			if sess.mode() == GameModeSpectator || !isBedBlock(sess.dimension().w.GetBlock(head)) {
+				s.stopSleeping(sess, wakeInterrupted)
+				return true
+			}
 			// Daylight wakes an individual even when the roster cannot
 			// skip the night. This check also runs on frozen player frames.
 			if !s.bedSkyAllowsSleep(sess.dimension()) {
-				s.stopSleeping(sess)
-				s.announceSleepChange(sess)
+				s.stopSleeping(sess, wakeNormal)
 				return true
 			}
 			// Player.tick: sleepCounter++ capped at 100 while asleep.
@@ -770,7 +789,7 @@ func (s *Server) countSleepers(counts map[string]sleepCount) {
 func (s *Server) announceSleepChange(player *Session) {
 	percentage := int64(s.gameRuleInt("minecraft:players_sleeping_percentage"))
 	if percentage > 100 {
-		if player.sleeping.Load() {
+		if player.sleeping.Load() && player.mode() != GameModeSpectator {
 			s.sendActionBar(player, translatable("sleep.not_possible"))
 		}
 		return
@@ -815,7 +834,7 @@ func (s *Server) sleepTickStep() {
 		s.sessions.Range(func(_, v any) bool {
 			p := v.(*Session)
 			if p.gameplayTickReady() && p.dimName() == dim {
-				s.stopSleeping(p)
+				s.stopSleeping(p, wakeNightSkip)
 			}
 			return true
 		})

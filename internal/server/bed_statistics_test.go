@@ -45,7 +45,7 @@ func TestSleepStatTransitions(t *testing.T) {
 			s.playerTickOwned()
 		}
 		check(0, 1, 4)
-		s.stopSleeping(p)
+		s.stopSleeping(p, wakeNormal)
 		check(0, 1, 4)
 		s.playerTickOwned()
 		check(1, 1, 5)
