@@ -19,15 +19,17 @@ type chunkSnapshot struct {
 	biome  int32
 	// biomes holds 64 wire biome ids per section when the world carries
 	// per-chunk biomes; nil sends the single biome.
-	biomes        []int32
-	states        []world.Block
-	blockEntities []chunkSnapshotBlockEntity
-	light         []byte
-	mapping       *registry.BlockMapping
-	catalog       *registry.BlockCatalog
-	projectionErr error
-	bedType       int32
-	bedStates     []bool // Shared immutable canonical-state membership.
+	biomes         []int32
+	states         []world.Block
+	terrain        []byte // immutable cached heightmaps and sections
+	publishTerrain *terrainResult
+	blockEntities  []chunkSnapshotBlockEntity
+	light          []byte
+	mapping        *registry.BlockMapping
+	catalog        *registry.BlockCatalog
+	projectionErr  error
+	bedType        int32
+	bedStates      []bool // Shared immutable canonical-state membership.
 }
 
 type chunkSnapshotBlockEntity struct {
@@ -50,17 +52,17 @@ func chunkSnapshotUpperBound(d *dimension, blockEntities []clientBlockEntity) in
 
 func captureChunkSnapshot(d *dimension, cx, cz int, blockEntities []clientBlockEntity, mapping *registry.BlockMapping) *chunkSnapshot {
 	profile, _ := javaProfileFor(776)
-	return captureProjectedChunkSnapshot(d, cx, cz, blockEntities, mapping, profile)
+	return captureProjectedChunkSnapshot(d, cx, cz, blockEntities, mapping, profile, nil)
 }
 
 // captureChunkSnapshotForProfile resolves all non-block registry IDs on the
 // simulation owner. Workers receive only detached payloads and immutable block
 // projections, never a mutable session or a live configuration registry.
 func captureChunkSnapshotForProfile(d *dimension, cx, cz int, blockEntities []clientBlockEntity, profile *javaProfile) *chunkSnapshot {
-	return captureProjectedChunkSnapshot(d, cx, cz, blockEntities, profile.blocks, profile)
+	return captureProjectedChunkSnapshot(d, cx, cz, blockEntities, profile.blocks, profile, nil)
 }
 
-func captureProjectedChunkSnapshot(d *dimension, cx, cz int, blockEntities []clientBlockEntity, mapping *registry.BlockMapping, profile *javaProfile) *chunkSnapshot {
+func captureProjectedChunkSnapshot(d *dimension, cx, cz int, blockEntities []clientBlockEntity, mapping *registry.BlockMapping, profile *javaProfile, s *Server) *chunkSnapshot {
 	snapshot := &chunkSnapshot{
 		cx: cx, cz: cz, height: d.height, minY: d.minY, mapping: mapping, catalog: world.BlockCatalog(), bedType: -1,
 	}
@@ -90,11 +92,16 @@ func captureProjectedChunkSnapshot(d *dimension, cx, cz int, blockEntities []cli
 		}
 		copy(snapshot.blockEntities[i].nbt, be.nbt)
 	}
-	snapshot.states = make([]world.Block, 16*d.height*16)
-	d.w.FillBox(
-		world.Pos{X: cx * 16, Y: d.minY, Z: cz * 16},
-		world.Pos{X: cx*16 + 15, Y: d.minY + d.height - 1, Z: cz*16 + 15}, snapshot.states,
-	)
+	if s != nil && profile.version.Protocol == ProtocolVersion {
+		s.prepareChunkTerrain(d.w, snapshot)
+	}
+	if snapshot.terrain == nil {
+		snapshot.states = make([]world.Block, 16*d.height*16)
+		d.w.FillBox(
+			world.Pos{X: cx * 16, Y: d.minY, Z: cz * 16},
+			world.Pos{X: cx*16 + 15, Y: d.minY + d.height - 1, Z: cz*16 + 15}, snapshot.states,
+		)
+	}
 	light := encodeLightDataFor(d, cx, cz)
 	snapshot.light = make([]byte, len(light))
 	copy(snapshot.light, light)
@@ -105,7 +112,7 @@ func captureProjectedChunkSnapshot(d *dimension, cx, cz int, blockEntities []cli
 // The small struct/slice headers are conservatively included in the fixed and
 // per-entry allowances, shared immutable mapping tables are not job-owned.
 func (snapshot *chunkSnapshot) retainedBytes() int64 {
-	n := int64(len(snapshot.states))*4 + int64(cap(snapshot.light)) + int64(cap(snapshot.biomes))*4 + 256
+	n := int64(len(snapshot.states))*4 + int64(cap(snapshot.terrain)) + int64(cap(snapshot.light)) + int64(cap(snapshot.biomes))*4 + 384
 	for _, be := range snapshot.blockEntities {
 		n += int64(cap(be.nbt)) + 128
 	}
@@ -130,44 +137,14 @@ func encodeChunkSnapshot(snapshot *chunkSnapshot) ([]byte, error) {
 		return nil, fmt.Errorf("chunk block mapping lacks an exact air state")
 	}
 	var b protocol.Buffer
-	b.Int(int32(snapshot.cx))
-	b.Int(int32(snapshot.cz))
-	b.VarInt(int32(len(heightmapTypes)))
-	for _, hm := range heightmapValues(snapshot.states, snapshot.height) {
-		heightVals := packPadded(hm.vals, heightmapBits)
-		b.VarInt(hm.typ)
-		b.VarInt(int32(len(heightVals)))
-		writeLongs(&b, heightVals)
-	}
-	var data protocol.Buffer
-	vals := make([]int32, 4096)
-	for sy := 0; sy < snapshot.height/16; sy++ {
-		var blockCount, fluidCount int16
-		for i, block := range snapshot.states[sy*4096 : (sy+1)*4096] {
-			wire, err := snapshot.mapping.Encode(block)
-			if err != nil {
-				return nil, fmt.Errorf("encode chunk %d,%d: %w", snapshot.cx, snapshot.cz, err)
-			}
-			vals[i] = wire
-			// Section counts describe the encoded presentation. A visual
-			// fallback may turn an authoritative solid into target air.
-			// Heightmaps above continue to describe authoritative geometry.
-			// LevelChunkSection counts states that are not isAir (cave
-			// and void air included) and those carrying a fluid.
-			if wire != air && !worldgen.IsAir(block) {
-				blockCount++
-				if worldgen.HasFluid(block) {
-					fluidCount++
-				}
-			}
+	if snapshot.terrain != nil {
+		b.Raw(snapshot.terrain)
+	} else {
+		if err := snapshot.writeTerrain(&b, air); err != nil {
+			return nil, err
 		}
-		data.Short(blockCount)
-		data.Short(fluidCount)
-		encodePalettedContainer(&data, vals, 4096, 4)
-		writeChunkBiomeSection(&data, snapshot.biome, snapshot.biomes, sy)
+		snapshot.publishTerrain.publish(b.Bytes())
 	}
-	b.VarInt(int32(data.Len()))
-	b.Raw(data.Bytes())
 	bedCount := 0
 	if snapshot.bedType >= 0 {
 		for _, state := range snapshot.states {
@@ -201,4 +178,46 @@ func encodeChunkSnapshot(snapshot *chunkSnapshot) ([]byte, error) {
 	}
 	b.Raw(snapshot.light)
 	return b.Bytes(), nil
+}
+
+func (snapshot *chunkSnapshot) writeTerrain(b *protocol.Buffer, air int32) error {
+	b.Int(int32(snapshot.cx))
+	b.Int(int32(snapshot.cz))
+	b.VarInt(int32(len(heightmapTypes)))
+	for _, hm := range heightmapValues(snapshot.states, snapshot.height) {
+		heightVals := packPadded(hm.vals, heightmapBits)
+		b.VarInt(hm.typ)
+		b.VarInt(int32(len(heightVals)))
+		writeLongs(b, heightVals)
+	}
+	var data protocol.Buffer
+	vals := make([]int32, 4096)
+	for sy := 0; sy < snapshot.height/16; sy++ {
+		var blockCount, fluidCount int16
+		for i, block := range snapshot.states[sy*4096 : (sy+1)*4096] {
+			wire, err := snapshot.mapping.Encode(block)
+			if err != nil {
+				return fmt.Errorf("encode chunk %d,%d: %w", snapshot.cx, snapshot.cz, err)
+			}
+			vals[i] = wire
+			// Section counts describe the encoded presentation. A visual
+			// fallback may turn an authoritative solid into target air.
+			// Heightmaps above continue to describe authoritative geometry.
+			// LevelChunkSection counts states that are not isAir (cave
+			// and void air included) and those carrying a fluid.
+			if wire != air && !worldgen.IsAir(block) {
+				blockCount++
+				if worldgen.HasFluid(block) {
+					fluidCount++
+				}
+			}
+		}
+		data.Short(blockCount)
+		data.Short(fluidCount)
+		encodePalettedContainer(&data, vals, 4096, 4)
+		writeChunkBiomeSection(&data, snapshot.biome, snapshot.biomes, sy)
+	}
+	b.VarInt(int32(data.Len()))
+	b.Raw(data.Bytes())
+	return nil
 }

@@ -292,6 +292,7 @@ func (p *chunkEncodingPool) Stop() {
 }
 
 func (s *Server) stopChunkEncoder() {
+	s.chunkTerrain.clear()
 	s.chunkEncoderMu.Lock()
 	p := s.chunkEncoder
 	s.chunkEncoderMu.Unlock()

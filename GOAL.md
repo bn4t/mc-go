@@ -39743,3 +39743,24 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   At 340 bytes, allocation fell from 41,148 to 356 B per operation.
   At 4,096 bytes it fell from 51,040 to 4,138–4,151 B and at 65,536
   from 178,784 to 122,942–122,979 B. Timings varied significantly.
+
+## Slice — Reusing an unchanged encoded column across players (2026-12-27)
+
+- **Measured** — The 256-player compressed TCP profile attributed
+  4.7 GB of cumulative allocation to column capture across login
+  and play. The wire comparisons for chunks, changing biomes, light
+  and block entities require independently current state per send.
+- **Implemented** — Keep a bounded, direct-mapped cache of immutable
+  heightmap and section bytes. Validate the world revision, geometry,
+  mapping and biomes on the simulation owner. Each worker publishes
+  into its original entry only. Resolve light and block entities
+  afresh, preserve the full 775 bed projection and release cache
+  storage on stop. Reserve separate space for pending work.
+- **Pinned** — TestChunkTerrainChanges, TestChunkTerrainPublication
+  and TestChunkTerrainBudget cover changed inputs, late publication,
+  eviction and bounds. All 33 focused checks passed. Four repetitions
+  of BenchmarkChunkTerrainReuse on four CPUs (400 ms, 3,500 MiB Go
+  limit) compared bytes on every iteration. Uncached captures and
+  encoding took 2.04–3.81 ms and about 425 kB per column. A warm
+  hit on the same column took 2.60–3.21 µs and 3,576 B. This measures
+  repeated terrain only. New or changed columns still pay full cost.

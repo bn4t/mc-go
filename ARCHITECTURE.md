@@ -1021,6 +1021,22 @@ That fallback, capture temporaries, encoded outputs and GC overhead are outside
 the asynchronous input quota; the quota is not a total heap cap. Light capture
 reservation includes both edge sections and copied block-entity NBT.
 
+An additional cache can reuse protocol 776 heightmaps and encoded
+sections when nearby players see the same terrain. The simulation owner
+checks the world, column revision, coordinates, vertical bounds, block
+mapping and all biome entries. A collision or a pending worker means a
+fresh capture. Workers publish detached bytes only to the result object
+for that revision. Every send still captures block entities and lighting,
+and each session retains its own packet and delivery charges. Protocol
+775 still inspects the full block array for bed projection.
+
+`Server.ChunkTerrainCacheBytes` sets a separate retention budget. The
+default is 1/128 of a configured Go soft memory limit or 32 MiB without
+one. A negative value disables reuse. Each 64 KiB slot allows up to 30
+KiB for the biome key and encoded prefix together. The remainder covers
+a column revision table and slot overhead. Larger prefixes bypass the
+cache. In-flight inputs still count against the encoder reservation.
+
 The chunk pacing fixture advances simulation ticks to verify acknowledgment
 credit and batch spacing. The TCP fixture verifies the batch stream and uses
 wall-clock deadlines for liveness.

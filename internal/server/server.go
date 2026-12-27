@@ -97,8 +97,13 @@ type Server struct {
 	ChunkEncodingWorkers int
 	ChunkEncodingJobs    int
 	ChunkEncodingBytes   int64
-	chunkEncoderMu       sync.Mutex
-	chunkEncoder         *chunkEncodingPool
+	// ChunkTerrainCacheBytes bounds reusable protocol 776 terrain.
+	// Negative disables it. Zero uses 1/128 of the Go soft memory
+	// limit, or 32 MiB without a limit. Configure before serving.
+	ChunkTerrainCacheBytes int64
+	chunkTerrain           chunkTerrainCache
+	chunkEncoderMu         sync.Mutex
+	chunkEncoder           *chunkEncodingPool
 
 	// WorldPath is the save file for block overrides (see world.Save).
 	// Empty disables persistence: SaveWorld reports an error and boot
