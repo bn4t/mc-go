@@ -34,6 +34,13 @@ type hopperStore struct {
 	hoppers map[world.Pos]*hopperData
 }
 
+func hopperSignalState(blk world.Block, powered bool) world.Block {
+	if next, ok := world.WithProperty(blk, "enabled", boolStr(!powered)); ok {
+		return next
+	}
+	return blk
+}
+
 // isHopperBlock reports whether a block state is a hopper.
 func isHopperBlock(b world.Block) bool {
 	name, ok := world.StateOwner(b)

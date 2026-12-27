@@ -442,6 +442,13 @@ func (s *Server) writeOnPlaceWithEntityPolicy(d *dimension, pos world.Pos, blk, 
 		short := strings.TrimPrefix(name, "minecraft:")
 		oldName, _ := world.StateOwner(old)
 		oldShort := strings.TrimPrefix(oldName, "minecraft:")
+		// Placement samples existing power. Explicit edits within the
+		// hopper block type survive until the next neighbor update.
+		if short == "hopper" && oldShort != short {
+			if next := hopperSignalState(blk, rsHasNeighborSignal(d, pos)); next != blk {
+				d.w.SetBlock(pos, next)
+			}
+		}
 		// BaseRailBlock.onPlace updates straight rails' own signal
 		// after a type change, including power that already exists.
 		if (short == "powered_rail" || short == "activator_rail") && oldShort != short {

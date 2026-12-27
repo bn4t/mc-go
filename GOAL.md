@@ -588,6 +588,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       and replacement during side, top and bottom transfers.
       `TestHopperChainOrderParity` and `TestHopperMachineInputParity`
       check cooldowns and inventories after automatic deposits.
+      `TestHopperPowerCycleParity` and `TestHopperPowerPlacementParity`
+      cover direct power, cooldowns and held placement on floors and walls.
       `TestFurnaceShiftWireParity`, `TestFurnaceClickWireParity`,
       `TestFurnaceClickLimitsParity` and `TestFurnacePredictionParity` cover
       shift destinations, pickup, swaps, clone, throw and revision repairs.
@@ -38051,3 +38053,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLightSectionCycleParity` and `TestLightSectionOffsetParity` check a completed view window, all 33 target updates, decoded masks, block arrays and whole payload hashes. `TestLightSectionRetirement` covers the 377 cells, exact non-air counts and a still-active neighboring column. The normal registration test went from 18.22 s in an earlier run to 0.04 s in the candidate run.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These probes cover one isolated high section in a flat world. The observed timings are diagnostic and do not set a performance threshold. Wider generated terrain and ambient light remain separate.
+
+## Slice — Hopper power on placement and neighbor updates (2026-12-27)
+
+- **Measured** On the official server a freshly installed hopper samples adjacent power even when the command supplies the opposite enabled state. A property edit to an existing hopper lasts until a neighbor changes. A second source holds the lock. A diagonal block leaves it open. The previous Go build diverged at 20 of 25 checkpoints and sent the unpowered state twice for both powered hand placements.
+- **Implemented** Sample the signal on first installation and update the enabled state when a neighbor changes the signal or invalidates a manual override. Keep the hopper, contents, facing and ticking cooldown across those updates.
+- **Pinned** `TestHopperPowerCycleParity` compares 25 observations of state, hopper and output contents, and cooldowns including locked ticks and release. `TestHopperPowerPlacementParity` requires held stacks before and after each acknowledged use, both state updates, facing and the new block entity's delay. The four floor and wall results agree. `TestHopperPowerControls` checks locking and release in process.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These fixtures use direct redstone blocks. Compound circuits, mobile hoppers and loose items need separate checks.

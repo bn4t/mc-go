@@ -78,6 +78,45 @@ func TestHopperTransferDelay(t *testing.T) {
 	}
 }
 
+func TestHopperPowerControls(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	d := s.dims[dimOverworld]
+	p := world.Pos{X: 2, Y: 70, Z: 2}
+	below := world.Pos{X: 2, Y: 69, Z: 2}
+	west := world.Pos{X: 1, Y: 70, Z: 2}
+	east := world.Pos{X: 3, Y: 70, Z: 2}
+	power, air := world.BlockStateMust("redstone_block"), world.Air
+	set := func(pos world.Pos, b world.Block) { s.setBlockAndBroadcast("T", pos, b) }
+	set(below, world.BlockStateMust("barrel"))
+	set(east, power)
+	set(p, world.BlockStateMust("hopper"))
+	h := s.hopperAt(d, p)
+	h.cooldown = 2
+	h.slots[2] = ItemStack{ID: world.ItemIDs["sand"], Count: 2}
+	check := func(enabled bool, count, cooldown int32) {
+		t.Helper()
+		state := world.BlockProperties(d.w.GetBlock(p))
+		if state["enabled"] != boolStr(enabled) || state["facing"] != "down" || h != s.peekHopper(d, p) || h.cooldown != cooldown || h.slots[2].Count != count {
+			t.Fatalf("hopper state %v, item count %d, cooldown %d", state, h.slots[2].Count, h.cooldown)
+		}
+	}
+	check(false, 2, 2)
+	set(west, power)
+	set(east, air)
+	for i := 0; i < 3; i++ {
+		s.storageTickStep()
+	}
+	check(false, 2, 0)
+	set(west, air)
+	check(true, 2, 0)
+	s.storageTickStep()
+	check(true, 1, 8)
+	set(east, power)
+	s.storageTickStep()
+	check(false, 1, 7)
+}
+
 func TestHopperOpenPackets(t *testing.T) {
 	s := New("unused")
 	c, pr, _ := joinPlay(t, s, "Hopper")

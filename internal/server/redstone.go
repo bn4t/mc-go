@@ -429,6 +429,11 @@ func (s *Server) rsNeighborChanged(d *dimension, pos world.Pos) {
 		strings.HasSuffix(name, "_trapdoor") ||
 		strings.HasSuffix(name, "_fence_gate"):
 		s.explodeNeighborChanged(d, pos)
+	case name == "hopper":
+		if next := hopperSignalState(blk, sig); next != blk {
+			d.w.SetBlock(pos, next)
+			s.broadcastBlockState(d, pos, next)
+		}
 	case name == "note_block":
 		s.noteBlockPowerChanged(d, pos, blk, sig)
 	case name == "redstone_lamp":

@@ -683,6 +683,9 @@ An empty hopper that receives items from another hopper, a dropper
 or a crafter normally ends the tick with seven ticks of cooldown left.
 An already occupied hopper keeps its own timing. A custom delay above
 eight at the moment of insertion is preserved.
+A new hopper checks for power even when you place it against a wall.
+An adjacent power source locks transfers while the cooldown continues
+to count down. Removing the last source lets transfers resume.
 In furnace menus you can put any stack in the input by hand. Shift-click
 tries a matching cooking recipe before fuel and stops if the chosen slot
 is blocked. A Shift-clicked result goes to a matching stack first, then
