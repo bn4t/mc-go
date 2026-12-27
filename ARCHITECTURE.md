@@ -1126,10 +1126,12 @@ connection tables can still grow with every reachable source per player.
 
 For an ordinary group of at least 32 Java players sharing a dimension,
 the owner can reuse the last locator frame between movement packets.
-Both ends of a connection have to remain within the bounds from its
-last evaluation. For distant players, these bounds leave room for
-rounding, angle wrap and the transition at 332 blocks. Movement beyond
-a bound runs the usual packet decision. A new view center takes effect
+For each distant pair, the last two transmitted bearings determine a
+range of directions where neither viewer needs an update. Compare the
+current relative position against this range. Parallel motion or motion
+along the line between players can preserve both bearings. The ordinary
+packet path handles the edge of the range, signed angle wrap, near-vertical
+views and the transition at 332 blocks. A new view center takes effect
 on the next applicable visit. Generic actions revalidate all inputs
 before reuse. Changed connections, custom ranges, spectators, additional
 transmitters and passenger trees can require the full path.

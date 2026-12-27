@@ -39011,3 +39011,27 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   covers the steady empty case. Replay the same-frame and respawn
   equipment comparisons, armor and body attributes, scale and both
   stationary and moving pose checks. No gameplay capacity claim.
+
+## Slice — Relative movement and locator bearings (2026-12-27)
+
+- **Measured** — TestWaypointMovementParity, TestWaypointRangeParity
+  and the join and dimension comparisons with official 26.2 (Temurin
+  25.0.5+8, server SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a)
+  distinguish unchanged bearings, threshold updates and replacements.
+  A 65-frame, 1,000-player CPU profile put about 45% of samples in
+  movement-triggered visits. Independent displacement limits still visit
+  pairs moving together or along the same line.
+- **Implemented** — Intersect the two angular intervals for an ordinary
+  distant pair. Test its current relative direction with dot and cross
+  products. Preserve both exact packet histories and route threshold,
+  range, signed wrap, mixed and near-vertical cases through the original
+  visitor. The optional table remains 32 bytes per ordered pair.
+- **Pinned** — TestWaypointAngleBound checks both directions
+  at points on each side of the angle and distance boundaries
+  over 50,000 deterministic inputs. TestWaypointTurnWithoutPacket
+  checks radial movement and explicit fallbacks. Replay the full
+  movement equivalence test, invalidation, backpressure, center changes
+  and eight waypoint comparisons. An in-process 35-frame replay with
+  1,000 players, three warm-up frames and 32-block spacing retained
+  13,970 packets, 4,603 movement packets and 268,966 bytes per frame
+  (integer means). This excludes login and network delivery.

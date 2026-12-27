@@ -6,11 +6,9 @@ import (
 	"sync/atomic"
 )
 
-// Only an ordinary Java movement can use this index. The simulation
-// owner maintains both directions of each link together. An edge can be
-// skipped while neither endpoint has left its own safe neighborhood.
-// Queuing a packet, altering a connection and deciding on a remake always
-// use the same routines as the general path.
+// Only ordinary Java movement can use this index. The simulation
+// owner maintains both directions of every link. Visits that might
+// send a packet or remake a connection use the general packet path.
 type wpMotionIndex struct {
 	peers   []wpMotionPeer
 	slot    map[*Session]int
@@ -28,43 +26,48 @@ type wpMotionPeer struct {
 
 type wpPending struct {
 	other    int
-	outgoing float64
+	outgoing wpLimit
 }
 
-// Positive values are squared 3D radii. The two endpoint balls are
-// anchored at the last visit of this pair, not the last player step.
+// Angular limits are measured relative to the horizontal line joining
+// the two players. Both directions rotate by the same angle, even when
+// both players are moving. A pair also has two independent packet
+// histories. Only a turn inside *both* limits can skip both visits.
 type wpLimit struct {
-	origin [3]float64
-	room   float64
+	x, z         float64
+	lower, upper float32
+	kind         uint8
 }
 
 const (
-	wpOnBlock  = -1.0
-	wpOnChunk  = -2.0
-	wpUnstable = -3.0
+	wpUnstable uint8 = iota
+	wpOnBlock
+	wpOnChunk
+	wpInCone
+	wpAlways
 )
 
-// Markers seen on every refresh (e.g. a visible but very high azimuth
-// source) cannot be skipped, even if both players are stationary.
-func wpMotionRoom(from, to *wpMotionPeer, c *wpConn) float64 {
+func wpMotionLimit(from, to *wpMotionPeer, c *wpConn) wpLimit {
 	if c == nil || c.uuid != from.source.uuid {
-		return wpUnstable
+		return wpLimit{}
 	}
 	switch c.kind {
 	case wpKindVec3i:
 		if c.lastPos == from.source.blockPos {
-			return wpOnBlock
+			return wpLimit{kind: wpOnBlock}
 		}
 	case wpKindChunk:
 		if c.lastChunk == from.source.chunk && !to.view.visible(c.lastChunk) {
-			return wpOnChunk
+			return wpLimit{kind: wpOnChunk}
 		}
 	case wpKindAzimuth:
 		if !to.view.visible(from.source.chunk) {
-			return wpAzimuthRoom(to.view.x-from.view.x, to.view.y-from.view.y, to.view.z-from.view.z, c.lastAngle)
+			return wpAngleLimit(to.view.x-from.view.x, to.view.y-from.view.y, to.view.z-from.view.z, c.lastAngle)
 		}
 	}
-	return wpUnstable
+	// A marker already broken at rest (such as a visible but very high
+	// azimuth source) must take the full path even on a stationary tick.
+	return wpLimit{}
 }
 
 // mthAtan2 normalizes with a single reciprocal-root refinement.
@@ -72,42 +75,58 @@ func wpMotionRoom(from, to *wpMotionPeer, c *wpConn) float64 {
 // The 1/256 sine grid therefore misses the acute angle by at most
 // (0.003 + 1/512)/0.69 < 0.0072 radians. After the residual correction
 // the error is below 0.003 * 0.0072 + 1e-7. Reserve 0.00005 radians
-// including float rounding. Near the limit always run the original test.
+// including float rounding of the packet and both interval endpoints.
 const wpAngleReserve = 0.00005
 
-func wpAzimuthRoom(dx, dy, dz float64, last float32) float64 {
-	horizontal2 := dx*dx + dz*dz
-	distance := math.Sqrt(horizontal2 + dy*dy)
-	if distance <= wpAzimuthDist {
-		return wpUnstable
+func wpAngleLimit(x, y, z float64, last float32) wpLimit {
+	if math.Sqrt(x*x+y*y+z*z) <= wpAzimuthDist {
+		return wpLimit{}
 	}
-	if horizontal2 < 1 || dx == 0 {
-		return 0
+	if x*x+z*z < 1 || x == 0 {
+		return wpLimit{kind: wpAlways}
 	}
-	slack := wpAzimuthEpsilon - wpAngleReserve - math.Abs(float64(last)-math.Atan2(dx, -dz))
-	if slack <= 0 {
-		return 0
+	const margin = wpAzimuthEpsilon - wpAngleReserve
+	shift := float64(last) - math.Atan2(x, -z)
+	if math.Abs(shift) >= margin {
+		return wpLimit{kind: wpAlways}
 	}
-	// For equal displacements of length r at both ends the relative
-	// vector can move by at most 2r. Stay strictly outside the 332-block
-	// sphere, away from the signed angle cut, and within the angular
-	// cone. For these small angles 0.96*slack < sin(slack).
-	clearance := min(distance-wpAzimuthDist, math.Abs(dx))
-	return (0.48 * 0.48) * min(clearance*clearance, horizontal2*slack*slack)
+	return wpLimit{x: x, z: z, lower: float32(shift - margin), upper: float32(shift + margin), kind: wpInCone}
 }
 
-func wpLinkRooms(a, b *wpMotionPeer, i, j int, ab, ba float64) bool {
-	if ab == wpUnstable || ba == wpUnstable {
+// A positive dot product puts the turn within a quarter revolution.
+// The cross product divided by the dot product is tan(turn). Between
+// zero and pi/2 the tangent's magnitude exceeds the turn's, so these
+// strict comparisons are conservative. Crossing the X axis sign cut,
+// entering the 332-block sphere or moving close to vertical always
+// goes through the exact packet decision.
+func (l *wpLimit) contains(x, y, z float64) bool {
+	if l.x*x <= 0 {
 		return false
 	}
-	if ab >= 0 || ba >= 0 {
-		// A vector can persist after crossing the distance threshold. A
-		// mixed vector/azimuth pair needs the exact check on the next step.
-		ab = max(0, min(ab, ba))
-		ba = ab
+	h := x*x + z*z
+	if h < 1 || (h <= wpAzimuthDist*wpAzimuthDist+1 && math.Sqrt(x*x+y*y+z*z) <= wpAzimuthDist) {
+		return false
 	}
-	a.limits[j] = wpLimit{a.source.pos, ab}
-	b.limits[i] = wpLimit{b.source.pos, ba}
+	dot := l.x*x + l.z*z
+	cross := l.x*z - l.z*x
+	return dot > 0 && cross > float64(l.lower)*dot && cross < float64(l.upper)*dot
+}
+
+func wpLinkLimits(a, b *wpMotionPeer, i, j int, ab, ba wpLimit) bool {
+	if ab.kind == wpUnstable || ba.kind == wpUnstable {
+		return false
+	}
+	if ab.kind == wpInCone && ba.kind == wpInCone {
+		ab.lower = max(ab.lower, ba.lower)
+		ab.upper = min(ab.upper, ba.upper)
+		ba.lower, ba.upper = ab.lower, ab.upper
+	} else if ab.kind >= wpInCone || ba.kind >= wpInCone {
+		// A vector can persist after a range change. Mixed pairs and
+		// directions at the edge of the trigger get a full refresh.
+		ab, ba = wpLimit{kind: wpAlways}, wpLimit{kind: wpAlways}
+	}
+	a.limits[j] = ab
+	b.limits[i] = ba
 	return true
 }
 
@@ -202,7 +221,7 @@ func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 					continue
 				}
 				b := &m.peers[j]
-				a.limits[j].room = wpMotionRoom(b, a, q.wpConns[b.source.id])
+				a.limits[j] = wpMotionLimit(b, a, q.wpConns[b.source.id])
 			}
 			q.wpMu.Unlock()
 		}
@@ -215,7 +234,7 @@ func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 			a := &m.peers[i]
 			for j := i + 1; j < n; j++ {
 				b := &m.peers[j]
-				if !wpLinkRooms(a, b, i, j, b.limits[i].room, a.limits[j].room) {
+				if !wpLinkLimits(a, b, i, j, b.limits[i], a.limits[j]) {
 					failed.Store(true)
 				}
 			}
@@ -298,20 +317,23 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 	a.view, a.source = view, src
 	m.pending = m.pending[:0]
 	// A center or column change can make even an unchanged stored
-	// chunk visible. Never use a distance bound across that transition.
+	// chunk visible. Always evaluate those edges at both ends.
 	for j := range a.limits {
 		if i == j {
 			continue
 		}
 		if !center && (m.centers == 0 || !m.peers[j].centerChanged) {
 			l := &a.limits[j]
-			if l.room < 0 {
-				if !block || l.room == wpOnChunk {
+			switch l.kind {
+			case wpOnChunk:
+				continue
+			case wpOnBlock:
+				if !block {
 					continue
 				}
-			} else {
-				dx, dy, dz := view.x-l.origin[0], view.y-l.origin[1], view.z-l.origin[2]
-				if dx*dx+dy*dy+dz*dz < l.room {
+			case wpInCone:
+				p := &m.peers[j].source.pos
+				if l.contains(p[0]-view.x, p[1]-view.y, p[2]-view.z) {
 					continue
 				}
 			}
@@ -320,9 +342,9 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 		other := b.view.session
 		other.wpMu.Lock()
 		s.wpRefresh(&b.view, src, other.wpConns[src.id], nil, false)
-		room := wpMotionRoom(a, b, other.wpConns[src.id])
+		limit := wpMotionLimit(a, b, other.wpConns[src.id])
 		other.wpMu.Unlock()
-		m.pending = append(m.pending, wpPending{j, room})
+		m.pending = append(m.pending, wpPending{j, limit})
 	}
 	// As in the full visitor, the source leg precedes the receiver leg.
 	if len(m.pending) != 0 {
@@ -331,8 +353,8 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 			b := &m.peers[p.other]
 			id := b.source.id
 			s.wpRefresh(&view, b.source, q.wpConns[id], nil, false)
-			incoming := wpMotionRoom(b, a, q.wpConns[id])
-			if !wpLinkRooms(a, b, i, p.other, p.outgoing, incoming) {
+			incoming := wpMotionLimit(b, a, q.wpConns[id])
+			if !wpLinkLimits(a, b, i, p.other, p.outgoing, incoming) {
 				// Complete this action, then let the next visitor handle any
 				// connection that is already broken with static inputs.
 				s.wpMotion = nil
@@ -402,7 +424,7 @@ func (s *Server) wpSettleCenters(m *wpMotionIndex, frame *wpFrame) {
 				continue
 			}
 			b := &m.peers[j]
-			a.limits[j].room = wpMotionRoom(b, a, q.wpConns[b.source.id])
+			a.limits[j] = wpMotionLimit(b, a, q.wpConns[b.source.id])
 		}
 		q.wpMu.Unlock()
 		for j := range m.peers {
@@ -412,9 +434,9 @@ func (s *Server) wpSettleCenters(m *wpMotionIndex, frame *wpFrame) {
 			b := &m.peers[j]
 			other := b.view.session
 			other.wpMu.Lock()
-			out := wpMotionRoom(a, b, other.wpConns[a.source.id])
+			out := wpMotionLimit(a, b, other.wpConns[a.source.id])
 			other.wpMu.Unlock()
-			if !wpLinkRooms(a, b, i, j, out, a.limits[j].room) {
+			if !wpLinkLimits(a, b, i, j, out, a.limits[j]) {
 				s.wpMotion = nil
 				return
 			}

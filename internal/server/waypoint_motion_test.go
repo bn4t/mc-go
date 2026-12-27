@@ -44,26 +44,66 @@ func TestWaypointAngleBound(t *testing.T) {
 			t.Fatal("angle", x, z, got, want)
 		}
 		last := got + float32((rng.Float64()*2-1)*wpAzimuthEpsilon)
-		r2 := wpAzimuthRoom(x, y, z, last)
-		if r2 <= 0 {
+		reverse := float32(mthAtan2(-x, z)) + float32((rng.Float64()*2-1)*wpAzimuthEpsilon)
+		a := wpMotionPeer{limits: make([]wpLimit, 2)}
+		b := wpMotionPeer{limits: make([]wpLimit, 2)}
+		ab := wpAngleLimit(x, y, z, last)
+		ba := wpAngleLimit(-x, -y, -z, reverse)
+		if !wpLinkLimits(&a, &b, 0, 1, ab, ba) || a.limits[1].kind != wpInCone {
 			continue
 		}
-		accepted++
-		change := 1.999 * math.Sqrt(r2)
-		// Move along the angular tangent, toward the distance bound, and
-		// toward the sign cut. Zero to two endpoint displacements are safe.
-		h := math.Hypot(x, z)
-		length := math.Sqrt(x*x + y*y + z*z)
-		for _, delta := range [][3]float64{{change * z / h, 0, -change * x / h}, {-change * z / h, 0, change * x / h}, {-change * x / length, -change * y / length, -change * z / length}, {-math.Copysign(change, x), 0, 0}} {
-			nx, ny, nz := x+delta[0], y+delta[1], z+delta[2]
-			bearing := float32(mthAtan2(nx, -nz))
-			if math.Sqrt(nx*nx+ny*ny+nz*nz) <= wpAzimuthDist || math.Abs(float64(bearing-last)) > wpAzimuthEpsilon {
-				t.Fatalf("unsafe room %g at %v,%v,%v last=%g after %v bearing=%g", r2, x, y, z, last, delta, bearing)
+		safe := func(nx, ny, nz float64) bool {
+			stable := a.limits[1].contains(nx, ny, nz)
+			if stable != b.limits[0].contains(-nx, -ny, -nz) {
+				t.Fatalf("asymmetric check for %v,%v,%v", nx, ny, nz)
 			}
+			if !stable {
+				return false
+			}
+			angle := float32(mthAtan2(nx, -nz))
+			back := float32(mthAtan2(-nx, nz))
+			if math.Sqrt(nx*nx+ny*ny+nz*nz) <= wpAzimuthDist || math.Abs(float64(angle-last)) > wpAzimuthEpsilon || math.Abs(float64(back-reverse)) > wpAzimuthEpsilon {
+				t.Fatalf("unsafe turn %v,%v,%v to %v,%v,%v, angle %g to %g, reverse %g to %g", x, y, z, nx, ny, nz, last, angle, reverse, back)
+			}
+			return true
+		}
+		if safe(x, y, z) {
+			accepted++
+		}
+		// Exercise both boundaries including the tangent rounding gap,
+		// signed cut, changing height and the exact distance threshold.
+		l := a.limits[1]
+		for _, d := range []float64{float64(l.lower), float64(l.upper), (rng.Float64()*2 - 1) * wpAzimuthEpsilon * 2} {
+			for _, factor := range []float64{.99999, 1.00001} {
+				sin, cos := math.Sincos(d * factor)
+				safe(x*cos-z*sin, y, z*cos+x*sin)
+			}
+		}
+		safe(-x, y, z)
+		safe(x*3, -y, z*3)
+		safe(0, y, z)
+		h := math.Hypot(x, z)
+		for _, dist := range []float64{wpAzimuthDist - 1e-7, wpAzimuthDist, wpAzimuthDist + 1e-7} {
+			safe(x/h*dist, 0, z/h*dist)
 		}
 	}
 	if accepted < samples/2 {
-		t.Fatalf("only %d useful radii", accepted)
+		t.Fatalf("only %d useful bounds", accepted)
+	}
+}
+
+func TestWaypointTurnWithoutPacket(t *testing.T) {
+	// Radial movement and equal translations can be arbitrarily long
+	// without affecting the bearing. Each active direction still gets
+	// its own exact range, sign and send threshold.
+	l := wpAngleLimit(400, 0, 0, float32(math.Pi/2))
+	if l.kind != wpInCone || !l.contains(50000, 0, 0) || !l.contains(400, 1000, 3) {
+		t.Fatal("stable bearing")
+	}
+	for _, v := range [][3]float64{{332, 0, 0}, {1, 0, 1}, {0, 2000, 0}, {-400, 0, 0}, {400, 0, 4}, {400, 0, -4}} {
+		if l.contains(v[0], v[1], v[2]) {
+			t.Fatal("should visit", v)
+		}
 	}
 }
 
