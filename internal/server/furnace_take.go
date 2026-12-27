@@ -15,7 +15,9 @@ import (
 // createExperience operations: XP is rounded per recipe, emitted at the
 // player's feet, and the recipe ledger is cleared only after the awards.
 func (s *Server) furnaceOutputTaken(sess *Session, w *openWindow, taken ItemStack) {
-	sess.addItemStat(statCrafted, taken.ID, taken.Count)
+	// A swap settles a zero award for the product. It still creates
+	// scoreboard entries and marks the statistic for its next response.
+	sess.awardStat(statCrafted, taken.ID, taken.Count)
 	w.dim.furnaces.mu.Lock()
 	used := w.furnace.used
 	var grid craftGrid

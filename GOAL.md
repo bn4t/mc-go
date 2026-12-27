@@ -587,6 +587,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestFurnaceShiftWireParity`, `TestFurnaceClickWireParity`,
       `TestFurnaceClickLimitsParity` and `TestFurnacePredictionParity` cover
       shift destinations, pickup, swaps, clone, throw and revision repairs.
+      `TestFurnaceResultStatisticsParity` follows output clicks through
+      dirty statistics, zero scores, product totals and menu revisions.
       The furnace
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
@@ -38021,3 +38023,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFurnaceHopperRegistrationParity` checks both block tags and enabled state before stepping and at ticks 1, 2 and 9 across eight layouts and four placement histories. `TestStorageTickRegistration` checks immediate ignition, replacement, removal and steady allocations.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers live registration. Interleaving with other block entity types and order after chunk reload remain open.
+
+## Slice — Furnace result statistics and zero scores (2026-12-27)
+
+- **Measured** A stock 26.2 client requested statistics after Shift-clicking the last two iron ingots from a furnace. Java reported eight crafted ingots and an explicit zero for air. Twelve controlled gestures found five differing responses. A hotbar or offhand swap touched the product with zero, a completed quick move touched air with zero and a blocked move created neither score.
+- **Implemented** Result takes now send the product increment through the statistics path that preserves zero. A successful quick move that empties the output also awards zero for air. Partial moves retain only the product increment.
+- **Pinned** `TestFurnaceResultStatisticsParity` queries fresh objectives and cumulative dirty counters alongside output tags and window changes for regular furnaces, smokers and blast furnaces. `TestFurnaceZeroAwards` checks blocked, partial and complete shifts against stored and dirty counters.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The client observation covers iron smelting. The differential cases seed glass in the result slot to isolate click behavior from XP rounding and recipe settlement.

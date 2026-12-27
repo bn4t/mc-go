@@ -45,6 +45,45 @@ func TestFurnaceShiftTargets(t *testing.T) {
 	}
 }
 
+func TestFurnaceZeroAwards(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	p := placeSession(t, s, "AwardShift", 7, 70, 9)
+	d := p.dimension()
+	pos := world.Pos{X: 7, Y: 70, Z: 8}
+	d.w.SetBlock(pos, world.BlockStateMust("furnace"))
+	f := s.furnaceAt(d, pos)
+	w := &openWindow{id: 4, kind: f.kind, furnace: f, dim: d, pos: pos}
+	p.window = w
+	glass := ItemStack{ID: world.ItemIDs["glass"], Count: 4}
+	f.slots[furnaceOutput] = glass
+	for i := slotMainStart; i < slotOffhand; i++ {
+		p.inv[i] = ItemStack{ID: world.ItemIDs["stone"], Count: 64}
+	}
+	shift := func(remaining int32, wantGlass int32, wantAir bool) {
+		t.Helper()
+		s.shiftFurnaceSlot(p, w, furnaceOutput, &menuGestureChanges{})
+		if got := f.slots[furnaceOutput].Count; got != remaining {
+			t.Fatalf("remaining %d want %d", got, remaining)
+		}
+		p.statMu.Lock()
+		defer p.statMu.Unlock()
+		st := p.ensureStats()
+		product, air := statKey{statCrafted, glass.ID}, statKey{statCrafted, 0}
+		if got, ok := st.counts[product]; got != wantGlass || ok != (wantGlass != 0) || st.dirty[product] != ok {
+			t.Fatalf("glass award %d present %t want %d", got, ok, wantGlass)
+		}
+		if got, ok := st.counts[air]; got != 0 || ok != wantAir || st.dirty[air] != wantAir {
+			t.Fatalf("air award %d present %t want %t", got, ok, wantAir)
+		}
+	}
+	shift(4, 0, false)
+	p.inv[slotHotbarStart] = glass.withCount(62)
+	shift(2, 2, false)
+	p.inv[slotHotbarStart] = ItemStack{}
+	shift(0, 4, true)
+}
+
 func TestFurnacePredictionCorrections(t *testing.T) {
 	s := New("unused")
 	t.Cleanup(s.Stop)

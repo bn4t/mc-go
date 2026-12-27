@@ -688,6 +688,10 @@ With no ingredients, the player grid and furnace show a ghost for each
 unlocked display. An empty crafting table previews crafting displays only.
 The furnace output test checks XP, the smelting unlock and the crafted
 count for partial pickup, quick move, collect, hotbar and offhand swaps.
+Emptying a result with Shift-click also creates a zero crafted count
+for air. Swapping a result into an empty hotbar slot or the offhand
+records a zero increment for that product. Both affect the statistics
+response and any matching scoreboard objectives.
 Survival players need room to return the input. Excess output can drop.
 When ingredients are missing, the menu shows the requested preview.
 The choice among several suitable materials can differ across servers.

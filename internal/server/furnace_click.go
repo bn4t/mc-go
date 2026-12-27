@@ -31,6 +31,11 @@ func (s *Server) shiftFurnaceSlot(sess *Session, w *openWindow, slot int, change
 	s.gestureSetSlot(sess, w, slot, rest, changes)
 	if slot == furnaceOutput {
 		s.furnaceOutputTaken(sess, w, src.withCount(src.Count-rest.Count))
+		if rest.Empty() {
+			// A completed quick move also settles the emptied result slot.
+			// An explicit zero for air is visible in statistics and scores.
+			sess.awardStat(statCrafted, 0, 0)
+		}
 	}
 }
 
