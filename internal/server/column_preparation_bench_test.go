@@ -33,7 +33,7 @@ func columnPreparationFixture(b *testing.B) (*Server, *world.World) {
 
 func resetColumnPreparation(s *Server, w *world.World) *dimension {
 	d := testOverworld(w)
-	s.randColumns = map[randColumnKey][]uint8{}
+	s.randColumns = map[randColumnKey]sectionRow{}
 	s.dims[dimOverworld] = d
 	return d
 }

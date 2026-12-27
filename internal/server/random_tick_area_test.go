@@ -41,13 +41,13 @@ func TestRandomTickAreaTransitions(t *testing.T) {
 		t.Helper()
 		for _, dim := range s.dims {
 			got, want := s.randomTickTargets(dim), referenceTickTargets(s, dim)
-			if !maps.Equal(got, want) {
+			if !maps.EqualFunc(got, want, func(active activeTickColumn, expected uint16) bool { return active.centers == expected }) {
 				t.Fatalf("wrong union in %s got %d want %d", dim.name, len(got), len(want))
 			}
 		}
 	}
 	require()
-	if d.randomArea.chunks[[2]int{-67, -51}] != 1 || d.randomArea.chunks[[2]int{-62, -46}] != 0 {
+	if d.randomArea.chunks[[2]int{-67, -51}].centers != 1 || d.randomArea.chunks[[2]int{-62, -46}].centers != 0 {
 		t.Fatal("wrong negative fractional center")
 	}
 	for i := 2; i < 49; i++ {
@@ -62,7 +62,7 @@ func TestRandomTickAreaTransitions(t *testing.T) {
 	}
 	q.setPos(-1024, -60, -768, 0, 0, true)
 	require()
-	if d.randomArea.chunks[[2]int{-65, -49}] != 2 {
+	if d.randomArea.chunks[[2]int{-65, -49}].centers != 2 {
 		t.Fatal("overlap count")
 	}
 	q.dim.Store(s.dims[dimNether])
@@ -119,7 +119,7 @@ func TestRandomTickAreaChurn(t *testing.T) {
 		}
 		for _, d := range dims {
 			got, want := s.randomTickTargets(d), referenceTickTargets(s, d)
-			if !maps.Equal(got, want) {
+			if !maps.EqualFunc(got, want, func(active activeTickColumn, expected uint16) bool { return active.centers == expected }) {
 				t.Fatalf("pass=%d dim=%s got %d want %d", pass, d.name, len(got), len(want))
 			}
 		}
@@ -158,14 +158,14 @@ func BenchmarkRandomTickArea(b *testing.B) {
 	s.randomTickTargets(d)
 	for _, sample := range []struct {
 		name    string
-		targets func(*Server, *dimension) map[[2]int]uint16
+		targets func() int
 	}{
-		{"rebuilt", referenceTickTargets}, {"reused", (*Server).randomTickTargets},
+		{"rebuilt", func() int { return len(referenceTickTargets(s, d)) }}, {"reused", func() int { return len(s.randomTickTargets(d)) }},
 	} {
 		b.Run(sample.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
-				if got := len(sample.targets(s, d)); got != want {
+				if got := sample.targets(); got != want {
 					b.Fatal(got, want)
 				}
 			}

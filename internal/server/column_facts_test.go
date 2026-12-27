@@ -17,7 +17,7 @@ func columnFactsDimension(t *testing.T, name string, minY, height int, gen func(
 }
 
 func columnFactsServer(ds ...*dimension) *Server {
-	s := &Server{randColumns: map[randColumnKey][]uint8{}, dims: map[string]*dimension{}}
+	s := &Server{randColumns: map[randColumnKey]sectionRow{}, dims: map[string]*dimension{}}
 	for _, d := range ds {
 		s.dims[d.name] = d
 	}

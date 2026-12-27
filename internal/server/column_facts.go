@@ -138,8 +138,8 @@ func (s *Server) prepareColumnFactsOwned(d *dimension, cx, cz int) {
 	}
 	column := s.randColumnLocked(d, randColumnKey{dim: d.name, x: cx, z: cz}, true)
 	for sec, flags := range facts.sectionFlags {
-		if column[sec]&secFlagsKnown == 0 {
-			column[sec] = flags | secFlagsKnown
+		if column.flags(sec)&secFlagsKnown == 0 {
+			column.store(sec, flags|secFlagsKnown)
 		}
 	}
 }

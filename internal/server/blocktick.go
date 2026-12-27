@@ -100,10 +100,10 @@ const secFlagsKnown uint8 = 1 << 7
 // randColumnLocked requires randMu. A dimension's height stays fixed during
 // dispatch. Invalidation clears entries in place, so the dispatcher can keep
 // the column and reread it under the lock after each rule runs.
-func (s *Server) randColumnLocked(d *dimension, key randColumnKey, create bool) []uint8 {
+func (s *Server) randColumnLocked(d *dimension, key randColumnKey, create bool) sectionRow {
 	column := s.randColumns[key]
-	if create && s.randColumns != nil && len(column) < d.sections() {
-		grown := make([]uint8, d.sections())
+	if blocks := (d.sections() + 63) / 64; create && s.randColumns != nil && len(column) < blocks {
+		grown := make(sectionRow, blocks)
 		copy(grown, column)
 		column = grown
 		s.randColumns[key] = column
@@ -118,7 +118,7 @@ func (s *Server) cacheSectionFlags(d *dimension, sec randSectionKey, flags uint8
 	s.randMu.Lock()
 	defer s.randMu.Unlock()
 	if column := s.randColumnLocked(d, sec.column(), true); column != nil {
-		column[sec.y] = flags | secFlagsKnown
+		column.store(sec.y, flags|secFlagsKnown)
 	}
 }
 
@@ -176,17 +176,14 @@ func (s *Server) sectionFlagsWarm(sec randSectionKey) (uint8, bool) {
 	s.randMu.Lock()
 	defer s.randMu.Unlock()
 	column := s.randColumns[sec.column()]
-	if sec.y < 0 || sec.y >= len(column) {
-		return 0, false
-	}
-	flags := column[sec.y]
+	flags := column.flags(sec.y)
 	return flags &^ secFlagsKnown, flags&secFlagsKnown != 0
 }
 
 // nextRandomTickSection skips a run containing no work at this step.
 // Each returned section is processed after releasing randMu, so any
 // mutation it makes can affect the next lookup in the same column.
-func (s *Server) nextRandomTickSection(column []uint8, start, end int, scanCold bool) (section int, warm bool) {
+func (s *Server) nextRandomTickSection(column sectionRow, start, end int, scanCold bool) (section int, warm bool) {
 	s.randMu.Lock()
 	defer s.randMu.Unlock()
 	return nextSectionWithFlag(column, start, end, secTickable, scanCold)
@@ -201,20 +198,6 @@ func (s *Server) nextOpaqueSection(start randSectionKey, end int) (section int, 
 	s.randMu.Lock()
 	defer s.randMu.Unlock()
 	return nextSectionWithFlag(s.randColumns[start.column()], start.y, end, secOpaque, true)
-}
-
-// nextSectionWithFlag reads a cache row under randMu with a nonnegative start.
-func nextSectionWithFlag(column []uint8, start, end int, flag uint8, scanCold bool) (section int, warm bool) {
-	for ; start < min(len(column), end); start++ {
-		flags := column[start]
-		if flags&flag != 0 || scanCold && flags&secFlagsKnown == 0 {
-			return start, flags&secFlagsKnown != 0
-		}
-	}
-	if scanCold && start < end {
-		return start, false
-	}
-	return end, false
 }
 
 // randScanBudget caps how many cold section-flag scans one tick pays
@@ -253,8 +236,8 @@ func (s *Server) invalidateRandomTickSection(d *dimension, pos world.Pos) {
 	}
 	s.randMu.Lock()
 	column := s.randColumns[key.column()]
-	if key.y >= 0 && key.y < len(column) {
-		column[key.y] = 0
+	if key.y >= 0 && key.y < d.sections() && key.y>>6 < len(column) {
+		column.store(key.y, 0)
 	}
 	s.randMu.Unlock()
 }
@@ -297,21 +280,32 @@ type randomTickArea struct {
 	radius                  int
 	mark                    bool
 	centers                 map[[2]int]bool
-	chunks                  map[[2]int]uint16
+	chunks                  map[[2]int]activeTickColumn
 	peakCenters, peakChunks int
+}
+
+// An active column keeps a reference to its masks, never a copy of
+// their values. Dimension geometry stays fixed while the area is live.
+// Release this reference when the last contributing center leaves.
+type activeTickColumn struct {
+	centers uint16
+	flags   sectionRow
 }
 
 func (a *randomTickArea) change(center [2]int, add bool) {
 	for x := center[0] - a.radius; x <= center[0]+a.radius; x++ {
 		for z := center[1] - a.radius; z <= center[1]+a.radius; z++ {
 			k := [2]int{x, z}
+			column := a.chunks[k]
 			if add {
-				a.chunks[k]++
-			} else if n := a.chunks[k]; n <= 1 {
+				column.centers++
+			} else if column.centers <= 1 {
 				delete(a.chunks, k)
+				continue
 			} else {
-				a.chunks[k] = n - 1
+				column.centers--
 			}
+			a.chunks[k] = column
 		}
 	}
 }
@@ -342,7 +336,7 @@ func (a *randomTickArea) finish() {
 	}
 }
 
-func compactTickMap[T bool | uint16](old map[[2]int]T) map[[2]int]T {
+func compactTickMap[T bool | activeTickColumn](old map[[2]int]T) map[[2]int]T {
 	next := make(map[[2]int]T, len(old))
 	for k, v := range old {
 		next[k] = v
@@ -353,7 +347,7 @@ func compactTickMap[T bool | uint16](old map[[2]int]T) map[[2]int]T {
 // The returned map is valid only through the current pass. Each key is
 // visited exactly once, including in overlaps. Visibility and delivery
 // of the player's view are separate from this simulation radius.
-func (s *Server) randomTickTargets(d *dimension) map[[2]int]uint16 {
+func (s *Server) randomTickTargets(d *dimension) map[[2]int]activeTickColumn {
 	a := &d.randomArea
 	radius := s.currentSimulationDistance()
 	if a.radius != radius {
@@ -370,7 +364,7 @@ func (s *Server) randomTickTargets(d *dimension) map[[2]int]uint16 {
 		center := [2]int{cx, cz}
 		if a.centers == nil {
 			a.centers = make(map[[2]int]bool)
-			a.chunks = make(map[[2]int]uint16)
+			a.chunks = make(map[[2]int]activeTickColumn)
 		}
 		mark, exists := a.centers[center]
 		if !exists || mark != a.mark {
@@ -392,7 +386,7 @@ func (s *Server) randomTickDimension(d *dimension, speed int) {
 	}
 	sections := d.height / 16
 	scans := randScanBudget
-	for ck := range chunks {
+	for ck, active := range chunks {
 		cx, cz := ck[0], ck[1]
 		// tickChunk's iceandsnow pass: one 1/48 roll per speed unit
 		// picks a random column for freeze/snow-accumulate.
@@ -402,14 +396,19 @@ func (s *Server) randomTickDimension(d *dimension, speed int) {
 			}
 		}
 		s.randMu.Lock()
-		column := s.randColumnLocked(d, randColumnKey{dim: d.name, x: cx, z: cz}, scans > 0)
-		s.randMu.Unlock()
-		for sec := 0; sec < sections; sec++ {
-			var warm bool
-			sec, warm = s.nextRandomTickSection(column, sec, sections, scans > 0)
-			if sec == sections {
-				break
+		column := active.flags
+		if len(column)*64 < sections {
+			column = s.randColumnLocked(d, randColumnKey{dim: d.name, x: cx, z: cz}, scans > 0)
+			if len(column)*64 >= sections {
+				active.flags = column
+				chunks[ck] = active
 			}
+		}
+		// Consult the first mask under the same lock as the column.
+		// After each live callback, reload the masks under randMu.
+		sec, warm := nextSectionWithFlag(column, 0, sections, secTickable, scans > 0)
+		s.randMu.Unlock()
+		for ; sec < sections; sec, warm = s.nextRandomTickSection(column, sec+1, sections, scans > 0) {
 			if !warm {
 				scans--
 				key := randSectionKey{dim: d.name, x: cx, y: sec, z: cz}

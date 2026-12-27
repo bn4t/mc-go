@@ -346,15 +346,8 @@ func (s *Server) joinColumnFactsWarmOwned(d *dimension, key [2]int) bool {
 	s.randMu.Lock()
 	defer s.randMu.Unlock()
 	column := s.randColumns[randColumnKey{dim: d.name, x: key[0], z: key[1]}]
-	if len(column) < d.sections() {
-		return false
-	}
-	for _, flags := range column[:d.sections()] {
-		if flags&secFlagsKnown == 0 {
-			return false
-		}
-	}
-	return true
+	firstCold, _ := nextSectionWithFlag(column, 0, d.sections(), 0, true)
+	return firstCold == d.sections()
 }
 
 // Each turn completes at most one cold facts column or light initialization,

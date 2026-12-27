@@ -336,9 +336,13 @@ block sampling, rule execution and the per-pass cold scan budget run at
 their original point in the tick.
 
 Random-tick and opacity flags share one ordered row per dimension and chunk
-column. The tick pass looks up the column once and scans its current section
-flags under the existing lock. It releases the lock before scanning a cold
-section or applying a rule. Block edits invalidate entries in place, so later
+column. Each group of 64 sections uses three 64-bit masks for known,
+tickable and opaque sections. A trailing-zero count skips to the next
+section needing work. The active tick area keeps a reference to each
+complete row until the last overlapping center leaves the column. The
+first search shares the column lookup lock.
+The tick pass releases the lock before scanning a cold section or applying
+a rule. Block edits invalidate all three bits in place, so later
 sections see writes from earlier rules in the same pass. Cold scans retain
 their per-pass budget.
 Crop light checks use the same row to skip runs of known clear sections.

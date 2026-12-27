@@ -40063,3 +40063,25 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   default workers, the shared grid, and f0865794 with the first paired
   absolute-update and active random-tick column patches. The client
   driver is in the same process. No client was lost or corrected.
+
+## Slice — Live masks for active random tick columns (2026-12-27)
+
+- **Measured** — A four-CPU profile of 256 clients in 128 pairs
+  spent 4.90 CPU seconds in random block ticks including column lookups
+  and section scans. In isolated dispatch over 3,840 warm flat columns,
+  the median for one pass changed from 3.42 to 2.60 ms with one
+  processor and 5.71 to 4.02 ms with four. The pass still runs on the
+  simulation owner and samples varied across runs.
+- **Implemented** — Group known, tickable and opaque flags in three
+  masks per 64 sections. Keep live row references in the active area
+  until its final center leaves. Find the next cold or tickable section
+  under the existing lock, releasing it before callbacks. Recheck the
+  remaining mask after a rule runs, retaining the cold scan budget,
+  ascending section order and random draws.
+- **Pinned** — The 37 selected checks passed normally and under race
+  detection. Coverage includes group boundaries, short rows, partial
+  caches, overlap, departure, edits visible in the same pass and
+  concurrent readers. BenchmarkRandomTickPairs includes full random
+  draws with speed 3 on a flat world without edits. Go 1.27.3, CPUs
+  0–3, GOMEMLIMIT 3500 MiB, three 360 ms original and five 350 ms final
+  observations per GOMAXPROCS setting.
