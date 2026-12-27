@@ -1107,6 +1107,11 @@ living shooter gets credit for the blast. A lethal skull hit heals
 its living shooter by up to five health points. Spit can hit one
 target per tick and continue through to another on the next tick.
 
+A summoned egg, snowball, pearl, bottle, potion or fireball carries
+one item. Use `Item` to change the stack, including its potion
+contents. Removing it or giving an unknown item restores the
+default. A fireball’s default is a fire charge.
+
 A wind charge keeps its shooter’s UUID even while that player or mob
 is absent. The initial packet gives the live shooter’s ID when one is
 available. A charge can cross its shooter safely until their collision

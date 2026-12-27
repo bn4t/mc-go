@@ -807,6 +807,11 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			e.ExplosionPower = savedFireballPower(save["ExplosionPower"])
 		}
 		s.loadProjectileFlight(e, save)
+		// The initial pairing carries the current stack. The pending
+		// setter then sends its own copy on the next tracker pass.
+		if !e.Item.Empty() {
+			e.dataSync = encodeItemMetadata(e.Item)
+		}
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
 	}

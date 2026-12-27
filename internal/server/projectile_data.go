@@ -1,5 +1,7 @@
 package server
 
+import "mc-go/internal/world"
+
 // Thrown objects, fireballs and guided shots share this save data.
 // Arrows, tridents and fireworks have their own loading paths.
 func usesProjectileFlight(name string) bool {
@@ -12,6 +14,8 @@ func (s *Server) loadProjectileFlight(e *Entity, save map[string]any) {
 	e.ProjOwner, e.HasProjOwner = numericEntityUUID(save["Owner"])
 	e.arrowShooter = 0
 	s.resolveProjectileOwner(e)
+	kind, _ := EntityTypeName(e.Type)
+	e.loadProjectileItem(kind, save["Item"])
 	// Numeric flags narrow through a floored signed byte.
 	e.LeftOwner = int8(itemSavedShort(save["LeftOwner"], 0)) != 0
 	e.HasBeenShot = int8(itemSavedShort(save["HasBeenShot"], 0)) != 0
@@ -46,4 +50,42 @@ func (s *Server) livingProjectileOwner(e *Entity) (*Session, *Entity) {
 		return nil, m
 	}
 	return nil, nil
+}
+
+// Only the item-bearing families synchronize slot 8 as an item.
+// The two fireball sizes share the same default stack.
+func projectileItemName(kind string) string {
+	switch kind {
+	case "small_fireball", "fireball":
+		return "fire_charge"
+	case "egg", "snowball", "ender_pearl", "experience_bottle", "splash_potion", "lingering_potion":
+		return kind
+	}
+	return ""
+}
+
+func projectileItemStack(kind string, raw any) ItemStack {
+	name := projectileItemName(kind)
+	if name == "" {
+		return ItemStack{}
+	}
+	it := savedEntityStack(raw)
+	if it.Empty() {
+		it.ID, _ = world.ItemID(name)
+	}
+	it.Count = 1
+	return it
+}
+
+// An entity load replaces the carried stack even for an unrelated
+// edit. Reset any earlier potion when changing the item.
+func (e *Entity) loadProjectileItem(kind string, raw any) {
+	it := projectileItemStack(kind, raw)
+	if it.Empty() {
+		return
+	}
+	e.Item = it
+	if kind == "splash_potion" || kind == "lingering_potion" {
+		e.splashPotion = it.Potion
+	}
 }

@@ -1519,6 +1519,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Twelve projectile types also have 72 owner edits and 36 impact
       cases covering live, absent and nonliving shooters, plus four
       two-tick health checks for skulls, fireballs and spit.
+      `TestProjectileItemParity` checks the saved item and every
+      slot 8 update for 80 summoned projectiles through three edits.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38701,3 +38703,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestProjectileOwnerDataParity` checks 36 launches through two edits each, charged and ordinary skull drag and metadata. `TestProjectileOwnerImpactParity` checks the launch ID, ordered damage events, blast position and removal in 36 contacts. `TestProjectileLivingShooterParity` checks all four health traces over two steps. Unit tests replace an owner with the same UUID, cap healing and distinguish natural from summoned launches.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Wire observations on a frozen server exercise same-dimension targets. Passenger movement, cross-dimensional ownership, all owner death cases and arbitrary saved payloads still need independent evidence.
+
+## Slice — carried items on summoned projectiles (2026-12-27)
+
+- **Measured** Wire observations on the official server covered 132 summons across twelve projectile types. Eight carried an item. They kept exactly one, even after a count of zero or 100. The default for both fireball sizes was a fire charge. Unknown items, air and the lowercase key fell back to the default. The tracker sent the stack twice by the end of the first step and sent it again after loading unrelated data.
+- **Implemented** Load and save the uppercase item, use a single copy of the stack and send it at pairing and on the next tracker pass. Replace the item on later data loads and clear any old potion effect. Keep unsupported item fields out of the other projectile types.
+- **Pinned** `TestProjectileItemParity` checks the exact item metadata and saved compound across 80 launches, motion changes, replacements and removals. It includes custom data and a swiftness potion. The unchanged server returned no item on the first launch. Unit tests cover fallback counts, clearing potion effects and six families without a stack.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks isolate the item entry when a fireball also updates its fire flag. Natural mob launches, full component coverage and cold restoration require separate evidence.

@@ -733,6 +733,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	if typeName == "tnt" {
 		e.savePrimedTNT(m)
 	}
+	if projectileItemName(typeName) != "" && !e.Item.Empty() {
+		m["Item"] = itemNBT(e.Item)
+	}
 	if typeName == "firework_rocket" {
 		m["Life"] = e.RocketLife
 		m["LifeTime"] = e.Fuse
@@ -2106,6 +2109,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		known["Owner"], known["Thrower"] = true, true
 	}
 	if usesProjectileFlight(name) {
+		known["Item"], known["item"] = true, true
 		known["Owner"], known["LeftOwner"], known["HasBeenShot"] = true, true, true
 		if name == "wither_skull" {
 			known["dangerous"] = true
@@ -2287,7 +2291,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.dataSyncTick = s.gameTime()
 		return
 	}
-	if name == "item" {
+	if name == "item" || projectileItemName(name) != "" {
 		// An item load replaces the stack even for edits that only
 		// touch its age or velocity. The tracker can flush the stack
 		// on this frame, before the next physics step.
