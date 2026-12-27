@@ -56,7 +56,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   block completions, skipped actions, drain delay and tail latency alongside
   TPS. Compare frameMS and ownerWaitMS alongside the world timer, and
   include the input snapshot delay and unmatched count with backlog
-  measurements. A shortened or failed test provides diagnostic data only.
+  measurements. For TCP write comparisons, record serverWrites,
+  writesUpTo128 and wireBytes alongside uncompressed payload and completed
+  gameplay. A shorter or failed run provides diagnostic data only.
   Use MCGO_TCP_SEAMS=1 and spacing 16 for a separate moving-window
   workload. Report center changes and incomplete views as well as actions.
   Run throughput trials without unrelated builds or game instances.

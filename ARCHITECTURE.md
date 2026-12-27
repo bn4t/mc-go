@@ -1225,6 +1225,14 @@ includes the clients and network handling. The measurement excludes
 joining, draining and shutdown. `peakRSSMB` is the process high-water
 mark since startup through that window, including warmup. Other platforms
 report CPU use as unavailable.
+The TCP test samples completed server-side Write calls on the loopback
+sockets just before and after the active window. It reports the call
+count, calls of up to 128 bytes, total framed bytes after compression
+and mean bytes per call. These counts exclude the client writers.
+A single Write may contain several packets and may require more than
+one system call. The counter on each socket has its own lock. Sampling
+takes time, so the boundaries can differ slightly between connections.
+
 A disconnect can end a window early. Use the reported duration and test
 status when interpreting partial results. Queue peaks are per-connection lower
 bounds sampled every 250 ms. Payload volume excludes framing and counts

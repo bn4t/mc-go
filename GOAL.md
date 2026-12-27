@@ -39908,3 +39908,21 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   retirement and concurrent publication. The combined build passed
   37 focused checks normally and under race detection. The tests
   include move hooks, typed mailbox overflow and Java avatar updates.
+
+## Slice — Count framed server writes during TCP gameplay (2026-12-27)
+
+- **Measured** — A 512-client profile attributed 13.4 CPU-seconds
+  to server socket writes over gameplay and drain. Unframed packet
+  bytes do not say how many calls reached each connection or how much
+  compressed data those calls transferred.
+- **Implemented** — Wrap only the TCP test listener. Sample per-socket
+  completed Write calls, calls up to 128 bytes and bytes accepted
+  after framing and compression. Keep the TCP half-close method.
+  Counters exclude client writes and sample outside the socket call.
+- **Pinned** — TestCapacityWriteCounters verifies two sockets, isolation
+  of setup traffic, 128 and 129 byte writes, exact received lengths and
+  clean EOF. The combined build passed 37 focused checks normally and
+  under race detection. A separate four-client race run crossed 18 view
+  centers and finished all 25 block actions with no skips and complete
+  views. Of 1,068 measured writes, 1,045 were at most 128 bytes.
+  This small run checks instrumentation and delivery only.

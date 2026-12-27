@@ -734,7 +734,7 @@ func TestCapacityTCP(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 
 	run := &capacityTCPRun{s: s, clients: clients, ctx: ctx, cancel: cancel, failed: make(chan error, 1), served: make(chan error, 1), ln: ln, gap: gap, distance: distance, seconds: seconds}
-	go func() { run.served <- s.Serve(ln) }()
+	go func() { run.served <- s.Serve(capacityWriteListener{ln}) }()
 	defer run.shutdown(t)
 	run.join(t, parallel)
 	run.measure(t)
@@ -950,6 +950,7 @@ func (run *capacityTCPRun) measure(t *testing.T) {
 	cursor := s.clock.timesIdx
 	s.clock.mu.Unlock()
 	base := s.TickCount()
+	beforeWrites := run.writes(t)
 	usage := capacityProcessUsage(t)
 	w.started = time.Now()
 	playing, stop := context.WithCancel(ctx)
@@ -990,6 +991,8 @@ run:
 
 	w.ended = time.Now()
 	process := capacityProcessUsage(t)
+	afterWrites := run.writes(t)
+	t.Log(afterWrites.report(beforeWrites))
 	w.frames = s.TickCount() - base
 	t.Log(process.usage(usage, w.ended.Sub(w.started)))
 	if err := capacityTCPTicks(s, &cursor, &w); err != nil {
