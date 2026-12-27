@@ -16,7 +16,7 @@ func (s *Server) typedMenuSwap(sess *Session, w *openWindow, slot int, button by
 		return nil
 	}
 	c := w.container
-	if c == nil && w.mount == nil && w.merchant == nil {
+	if c == nil && w.mount == nil && w.merchant == nil && w.furnace == nil {
 		return nil
 	}
 	source := menuSlotForInventory(w, inv)

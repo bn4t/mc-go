@@ -106,12 +106,17 @@ func (s *Server) moveTableCell(sess *Session, w *openWindow, slot int, button by
 // The output scans the hotbar and main inventory in reverse. Returning
 // ingredients use the opposite direction. Both merge before filling holes.
 func (sess *Session) moveTableStorage(it ItemStack, first, last int, touched *[]int) ItemStack {
+	return sess.moveMenuStorage(it, first, last, tableStorageStart, touched)
+}
+
+// Convert inventory indices back to a menu's main rows and hotbar.
+func (sess *Session) moveMenuStorage(it ItemStack, first, last, base int, touched *[]int) ItemStack {
 	var changed []int
 	sess.invMu.Lock()
 	rest := sess.movePlayerStackLocked(it, first, last, &changed)
 	sess.invMu.Unlock()
 	for _, slot := range changed {
-		*touched = append(*touched, slot+tableSlotOffset)
+		*touched = append(*touched, slot-slotMainStart+base)
 	}
 	return rest
 }

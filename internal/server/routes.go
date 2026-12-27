@@ -406,6 +406,9 @@ func (s *Server) resyncClickWindow(sess *Session, window *openWindow, current in
 		if window.crafterPreview != nil {
 			s.sendCrafterProperties(sess, window)
 		}
+		if window.furnace != nil {
+			s.sendFurnaceProperties(sess, window, true)
+		}
 	}
 }
 

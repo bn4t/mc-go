@@ -582,6 +582,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestFurnaceTimerWriteParity`, `TestFurnaceHopperSidesParity`,
       `TestFurnaceHopperOptionsParity` and `TestFurnaceCrafterFeedParity`
       cover input identity, hopper choices, bucket returns and crafter feeds.
+      `TestFurnaceShiftWireParity`, `TestFurnaceClickWireParity`,
+      `TestFurnaceClickLimitsParity` and `TestFurnacePredictionParity` cover
+      shift destinations, pickup, swaps, clone, throw and revision repairs.
       The furnace
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
@@ -37979,3 +37982,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFurnaceTimerWriteParity` compares 60 command snapshots. `TestFurnaceHopperSidesParity` and `TestFurnaceHopperOptionsParity` compare 48 setups before movement, after one tick and at the next transfer. `TestFurnaceCrafterFeedParity` checks 40 snapshots from ten powered crafters. Unit tests cover distinct input components, empty writes and queued changes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Wire queries and single-step clock observations. Fixtures place the furnace first. Other ticking orders, long hopper chains and item drops outside the observed containers remain separate.
+
+## Slice — Furnace clicks, transfer priorities and predictions (2026-12-27)
+
+- **Measured** Official 26.2 menu packets and owner queries across the three cooking menus. Logs prefer the input when a recipe matches. A blocked recipe or fuel slot ends the move. Either pickup button can add a full matching result to a cursor with enough space. A stale click returns content followed by the four properties.
+- **Implemented** Routed protocol 776 furnace clicks through slot-specific moves and the shared prediction and correction path. Input and fuel return from the main rows forward, results from the hotbar backward. Manual placement keeps the bucket limit and output restriction. Count-only moves retain cooking progress.
+- **Pinned** `TestFurnaceShiftWireParity`, `TestFurnaceClickWireParity`, `TestFurnaceClickLimitsParity` and `TestFurnacePredictionParity` check 255 observations including menu bytes, inventories, offhand contents, cooking fields, correct and false predictions and stale revisions. `TestFurnaceShiftTargets` and `TestFurnacePredictionCorrections` cover blocked transfers, stack limits, timers and state wrap.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The comparisons cover the listed click sequences and track the offhand independently of empty player equipment compounds. Other component predictions and concurrent edits remain open.

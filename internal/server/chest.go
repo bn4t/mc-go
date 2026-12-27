@@ -933,6 +933,12 @@ func (s *Server) handleChestClickPacket(sess *Session, p protocol.Packet) {
 	if err != nil {
 		return
 	}
+	if sess.ver.Protocol == ProtocolVersion && w.furnace != nil {
+		if prediction, ok := sess.readClickPrediction(r, true); ok {
+			s.clickFurnace(sess, w, int(slot), button, mode, &prediction)
+		}
+		return
+	}
 	changed, ok := sess.readChangedSlots(r)
 	if !ok {
 		return
@@ -942,8 +948,7 @@ func (s *Server) handleChestClickPacket(sess *Session, p protocol.Packet) {
 		return
 	}
 	singleChest := w.chest != nil && w.chestOther == nil && w.chestBlockName == "chest"
-	furnace := w.furnace != nil && w.kind == menuFurnace
-	if sess.ver.Protocol == ProtocolVersion && (singleChest || furnace) {
+	if sess.ver.Protocol == ProtocolVersion && singleChest {
 		if s.handleOutsidePickup(sess, slot, button, mode, &prediction) || slot < 0 || int(slot) >= w.menuSize() {
 			return
 		}

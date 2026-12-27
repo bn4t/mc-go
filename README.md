@@ -675,6 +675,11 @@ Adding more of the same input preserves cooking progress. Replacing it with
 a different item or changing its components starts a new batch. A hopper
 can insert an empty bucket from the side. A hopper below takes the result
 first, then an empty or water-filled bucket if it has room.
+In furnace menus you can put any stack in the input by hand. Shift-click
+tries a matching cooking recipe before fuel and stops if the chosen slot
+is blocked. A Shift-clicked result goes to a matching stack first, then
+an empty slot starting at the right end of the hotbar. Picking up a
+matching result onto the cursor requires room for the entire result.
 With no ingredients, the player grid and furnace show a ghost for each
 unlocked display. An empty crafting table previews crafting displays only.
 The furnace output test checks XP, the smelting unlock and the crafted
