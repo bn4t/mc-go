@@ -834,9 +834,11 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		// criteria scan here on the tick boundary.
 		if sess.refreshInventorySnapshot() {
 			s.fireInventoryChanged(sess)
-			s.applyMapDecorations(&sess.invSnap)
+			sess.invMapSlots = s.indexInventoryMaps(&sess.invSnap)
 		}
-		s.syncInventoryMaps(sess, &sess.invSnap)
+		if sess.invMapSlots != 0 || len(sess.carriedMaps) != 0 {
+			s.syncInventoryMaps(sess)
+		}
 		s.fireEnterBlock(sess)
 		s.rideTickStep(sess)
 		if afterTravel || s.fallFlyingTick(sess, effectFrame) {

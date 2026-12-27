@@ -39805,3 +39805,20 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   column. A diagnostic with three setup and four post-ack ticks gave
   81/81 matches on the collision build. The full 20/24-tick run
   matched all 81 cases as well.
+
+## Slice — Index filled maps in each inventory snapshot (2026-12-27)
+
+- **Measured** — Map marker and terrain probes exercise held copies
+  and carried copies. Selecting a different hand can change the update
+  rate without changing any item. The player pass visited every storage
+  slot every frame, even for inventories that held no filled maps.
+- **Implemented** — Record a bit per filled map while applying decorations
+  to the changed inventory snapshot. Iterate those slots in order and
+  resolve the live world data and hands on each pass. Visit outstanding
+  carriers even when the last copy disappears.
+- **Pinned** — TestMapInventoryIndex and TestMapInventoryHandAndWorldChanges
+  cover valid slots, missing data supplied later, hand changes, duplicate
+  copies, snapshot isolation and retirement. The combined map and worker
+  build passed all 48 targeted tests normally and under race detection.
+  Four active TCP clients crossed 18 view centers in the race build,
+  completed all 24 actions and ended with complete column sets.

@@ -49,14 +49,22 @@ func (v *carriedMapView) delivered() {
 
 // Inspect each decorated copy on inventory changes, including a second
 // copy of the same ID with a different set of keys.
-func (s *Server) applyMapDecorations(inv *[slotCount]ItemStack) {
+// Return all occupied map slots, even if the world does not yet
+// have the corresponding map. A later frame can resolve that ID.
+func (s *Server) indexInventoryMaps(inv *[slotCount]ItemStack) uint64 {
+	var slots uint64
 	filled := world.ItemIDs["filled_map"]
-	for i := slotArmorStart; i < len(inv); i++ {
+	for i := slotArmorStart; i <= slotOffhand; i++ {
 		item := &inv[i]
-		if item.ID == filled && item.Count > 0 && item.MapID > 0 && item.MapPatch.Decorations != "" {
+		if item.ID != filled || item.Count <= 0 || item.MapID <= 0 {
+			continue
+		}
+		slots |= 1 << i
+		if item.MapPatch.Decorations != "" {
 			s.maps.addItemMarkers(item.MapID-1, item.MapPatch.Decorations)
 		}
 	}
+	return slots
 }
 
 // Existing markers keep their insertion order. New and returning

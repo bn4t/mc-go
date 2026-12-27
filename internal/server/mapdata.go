@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"math/bits"
 	"slices"
 	"sync"
 
@@ -184,17 +185,15 @@ func (s *Server) useEmptyMap(sess *Session, st ItemStack, slot int16) {
 
 // Keep one delivery clock per viewer and map ID. A second inventory copy
 // can select the map without resetting the first copy's color history.
-func (s *Server) syncInventoryMaps(sess *Session, inv *[slotCount]ItemStack) {
+// Recheck hand selection and missing world data every frame. The
+// mask and the item contents come from the same detached snapshot.
+func (s *Server) syncInventoryMaps(sess *Session) {
 	var seen [slotCount]int32
 	var n int
 	selected := int(invSlotForHotbar(sess.held.Load()))
-	filled := world.ItemIDs["filled_map"]
-	for slot := slotArmorStart; slot <= slotOffhand; slot++ {
-		item := &inv[slot]
-		if item.ID != filled || item.Count <= 0 || item.MapID <= 0 {
-			continue
-		}
-		id := item.MapID - 1
+	for slots := sess.invMapSlots; slots != 0; slots &= slots - 1 {
+		slot := bits.TrailingZeros64(slots)
+		id := sess.invSnap[slot].MapID - 1
 		view := sess.carriedMaps[id]
 		if view == nil {
 			if _, ok := s.maps.get(id); !ok {

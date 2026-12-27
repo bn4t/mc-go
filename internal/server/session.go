@@ -171,6 +171,7 @@ type Session struct {
 	invSnap         [slotCount]ItemStack
 	invSnapOK       bool
 	invSnapRevision uint64
+	invMapSlots     uint64 // filled maps in invSnap, independent of the selected hand
 	// The simulation owner tracks locked and marked maps by carried ID.
 	carriedMaps map[int32]*carriedMapView
 	// Player inventory window (46 slots), guarded by invMu. Slots are

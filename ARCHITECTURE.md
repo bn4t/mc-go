@@ -2147,7 +2147,12 @@ rebuilds its attributes. Soul Speed still follows the player's location
 and pending attribute updates still reach the appropriate viewers.
 
 During admitted player frames, locked-map delivery uses the existing player
-inventory snapshot to maintain carrier membership. The owner groups carriers
+inventory snapshot to maintain carrier membership. On a changed inventory,
+the owner records which slots contain filled maps while checking decorations.
+It still checks those slots every frame for hand selection and map data
+that became available. Removing the last copy retires the delivery state.
+Inventories with no maps or outstanding carriers need no per-frame slot
+scan. The owner groups carriers
 by map ID and reads its immutable record once. Each new carrier receives the
 full 128 × 128 color plane. A changed list of in-range, same-dimension player
 markers sends a decoration update. Removing a map drops that carrier's receipt
