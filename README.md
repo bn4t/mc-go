@@ -624,6 +624,13 @@ settings for crafting, smelting, blasting and smoking survive a native
 player save. Unread recipes stay highlighted. Taking away the crafting
 table recipe after its advancement is complete keeps it locked on rejoin.
 
+In a [stock client check](GOAL.md#slice--crafting-and-smelting-across-world-copies-2026-12-27),
+a Survival player crafted oak shelves, refueled a cooling furnace and
+collected iron ingots across server restarts. Both servers showed
+24 crafted shelves and 15 smelted ingots. The crafting and furnace
+filters remained independent. A partly cooked item can resume at an
+earlier point after a vanilla save if only the timers have changed.
+
 The 26.2 recipe book shows a ghost recipe when ingredients run short
 at the crafting table or in the player's 2×2 grid. The table centers a
 one-column or one-row pattern. Both menus check the full ingredient list

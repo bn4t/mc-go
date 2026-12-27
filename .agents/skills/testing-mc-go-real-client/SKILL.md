@@ -134,6 +134,26 @@ order in `/data` and the native player file before and after a restart.
 Slots 7, 8 and 9 should contain nine planks, eight sticks and 64 planks
 in that order. Sorting by slot before comparison hides ordering bugs.
 
+For a furnace restart, record the menu ID, each slot revision and the four
+timer properties in order. Use the recipe book to place three raw iron
+into a lit furnace. Start from zero cooking progress with at least 600
+ticks of fuel left. From a frozen game step 399 ticks. Confirm one raw
+iron, two results, two recipe uses and cooking progress of 199. Keep
+the UI open, query the furnace and run `save-all flush`. Wait for the
+save acknowledgement and read the actual region. A clean chunk can
+still hold the timers from the previous completion.
+
+Keep that first copy. For a live-timer copy, change an unused air block
+in the same chunk to stone and back to air, flush again and verify the
+saved timers and slots before copying. Exclude `session.lock` and check
+the source and destination file hashes. Queue `tick freeze` on stdin at
+startup and confirm the game time before the first input. Reopen the
+furnace in the client. One tick should produce three ingots and clear
+the input. Shift-click the result, check the crafted count and experience
+and confirm the empty recipe-use record. Compare the original and
+reopened menus from their respective opening revisions. Reopening counts
+as an extra station interaction.
+
 For number-key swaps, seed the first three Survival hotbar slots with
 four carved pumpkins, an iron helmet and two oak logs. Hover over the
 helmet slot and press 1, 2, 1, F and 4 separately. The displaced helmet

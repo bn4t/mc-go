@@ -606,6 +606,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       shift destinations, pickup, swaps, clone, throw and revision repairs.
       `TestFurnaceResultStatisticsParity` follows output clicks through
       dirty statistics, zero scores, product totals and menu revisions.
+      A stock Survival client verified recipe filters, ghost previews,
+      shelf crafting, fuel exhaustion, a restart one tick before completion
+      and the resulting 15 ingots and nine XP. Timer-only saves diverged.
       The furnace
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
@@ -38151,3 +38154,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestLivingItemSlotsParity` compares 1,034 command replies and 94 equipment reads. `TestLivingEquipmentFilterParity` adds 1,440 writes and copies on twenty types across three age and owner inputs. `TestCubeEquipmentFilterParity` checks 264 more commands on four types. Each test compares ordered rows with the native digest and the other server. `TestLivingCommandEquipment` exercises the individual filters and clears.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers command slot access. Manual equip interactions, mount controls, movement and automated item use require separate checks.
+
+## Slice — Crafting and smelting across world copies (2026-12-27)
+
+- **Measured** The stock Survival client made twelve planks, four sticks and a crafting table. On `b59b71fd` it predicted an extra shelf stack until resync and the shelf statistic was missing. Later runs preserved a single result stack and counted six shelves at a time. The client saw the same 159-byte chest preview on both servers. At a fresh furnace it requested a missing recipe, placed two raw iron with Shift and added coal. A later handoff started from one ingot and a second piece of ore. Fuel exhaustion lowered cooking progress to 87 ticks before refueling.
+- **Implemented** Kept twelve independent client sessions, each with a dedicated server and a loopback packet recording. The fixes under test included table result revisions, recipe settings, station statistics and furnace output credit. The player retained 24 shelves, six planks, four sticks and the table. Java read Go's partial batch with two raw iron, one result and one recorded recipe use. A copy made at 199 ticks went back to Go. Both runs finished with 15 ingots and nine XP after Shift-clicking the three results. Reopening the menu on the copy counted one more furnace interaction.
+- **Pinned** `TestRecipeBookTablePlacementWireParity`, `TestFurnaceTickWireParity`, `TestFurnaceResultStatisticsParity` and `TestFurnaceOutputAwardsParity` cover related protocol behavior. Local `qa-recipe-b59b/check.py` verifies 24,389 selected packets, 228 screenshots, player data, statistics and region contents. With only the window ID removed, 813 menu messages matched from missing input to two results, 373 matched through fuel exhaustion and recovery, and 485 matched during a partial batch. The 829-file manifest SHA-256 is `f2e8b2b7178d2c3ae79840d6f0d7d68040a16da4344043d12e0c7ff29cb5340d`.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Audio was disabled. Commands supplied ingredients, selected recipes and controlled difficulty, time and position. Admin resets separated the early failures from the later handoffs. XP rounding varied by one point on the two-result branch. At 37 and 199 ticks Java's first flush preserved earlier timers until a block changed in that column. Both frozen snapshots were retained at each boundary. Go `8eb2e169` wrote live timers in the 37-tick case. The full gameplay sequence is still open.
