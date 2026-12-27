@@ -1529,6 +1529,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       The test checks the last tick before each change and its exact payload.
       Two clients check a player’s health and embedded arrows across
       five shots, late tracking and 610 frames with the world frozen.
+      Spectral arrows add 17 duration and impact cases plus 13 overlaps
+      with existing effects on a villager. The checks include the hidden
+      duration, resuming particles and an independent `Glowing` tag.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
@@ -38825,3 +38828,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestThrownHitParity` retains its twelve stages, including exactly one return to the ground after the pearl, one last bullet and its removal. Both servers passed the revised trace.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes the test fixture only. It does not establish why the previous run lacked the last spawn packet.
+
+## Slice — spectral arrows and glowing villagers (2026-12-27)
+
+- **Measured** An omitted or invalid `Duration` gave 200 ticks. A floating value rounded down. A long narrowed to a signed integer. Only −1 persisted indefinitely. On a successful hit, the tracker combined the outline with other changes to the victim. Replacing an effect or resuming a weaker one could resend the same particle color.
+- **Implemented** Load, edit and save the arrow duration. Apply Glowing on an accepted hit, keep the permanent tag distinct and preserve a short-lived negative value through the hit. Compare deadlines when merging effects and send changed visibility and ambient fields together. A fresh tick on a frozen mount can expire a spent effect without triggering a pulse.
+- **Pinned** `TestSpectralArrowDurationParity` checks 17 inputs, including live edits, zero damage, piercing and immunity. `TestSpectralArrowMergeParity` checks 13 existing effects and follows the victim for five steps apiece. The tests compare the saved effects and raw metadata, including unchanged frames. `TestStandOutlineParity` edits a stand’s invisibility and glow independently and checks saved values and each metadata transition. `TestStandVisibilitySave` guards changes to an existing flags byte.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The impact traces use a villager. Other victim classes, player effect packets and cold chunk reloads need independent checks.

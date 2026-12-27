@@ -15,8 +15,8 @@ import (
 // "Key=value" string sorted by key; ItemStack stays usable with == and
 // the encoders render the typed compound back.
 //
-// Glowing has no modeled entity field (it is a tag, not the glow
-// effect). Axolotl/TropicalFish variants travel separately in vanilla,
+// The bucket path still omits the persistent Glowing tag.
+// Axolotl/TropicalFish variants travel separately in vanilla,
 // so they are not carried in this compound.
 
 // Names and wire IDs measured from Axolotl.Variant on 26.2; an unknown

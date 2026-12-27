@@ -1138,6 +1138,13 @@ shared health and visible arrow count. A new observer sees the current
 count immediately. A player’s countdown advances on player ticks even
 when the world is frozen. Respawning clears it.
 
+A spectral arrow gives a villager 200 ticks of Glowing by default.
+`Duration` sets the length in ticks. A value of −1 lasts indefinitely.
+Zero and other negative values last through the impact update and
+expire on the next living tick. A permanent `Glowing` tag keeps the
+outline after the particles disappear. A stronger effect can hide a
+longer one, whose remaining duration continues to decrease.
+
 A fast wind charge can hit a player, mob or large fireball between
 ticks. The burst starts at the first face it enters before a wall.
 A charge starting inside one target can still strike another farther

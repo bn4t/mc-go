@@ -1429,6 +1429,8 @@ func (s *Server) loadTaggedMob(d *dimension, e *Entity, name string, tag *snbtTa
 	if ae, ok := tag.vals["active_effects"]; ok {
 		e.Effects = mobEffectsFromNBT(snbtToValue(ae), s.clock.count)
 	}
+	e.glowTag = int8(itemSavedShort(tag.fieldValue("Glowing"), 0)) != 0
+	e.syncMobGlow()
 	// ConversionTime != -1 starts the zombie-villager cure
 	// countdown; ConversionPlayer is the EntityReference the
 	// trigger fires for. Silent mutes the cure sound. Vanilla's
@@ -2059,6 +2061,7 @@ type livingMeta struct {
 	frozen     int32
 	health     float32
 	arrows     int32
+	ambient    bool
 	asFlags    byte
 	standPose  *standPose
 	mobFlags   byte
@@ -2131,6 +2134,7 @@ func snapLivingMeta(e *Entity) livingMeta {
 		frozen:     e.TicksFrozen,
 		health:     e.Health,
 		arrows:     e.embedded.count,
+		ambient:    effectsAmbient(e.Effects),
 		asFlags:    encodeArmorStandFlags(e),
 		standPose:  e.standPose,
 		mobFlags:   mobFlagsByte(e),
@@ -2453,10 +2457,13 @@ func encodeLivingMetadataDirty(e *Entity, particles []byte) []byte {
 		b.Byte(0xFF)
 		return b.Bytes()
 	}
-	if len(particles) > 0 && !bytesEq(particles, e.ParticlesSent) {
-		b.Byte(10)
-		b.Byte(17) // PARTICLES serializer
-		b.Raw(particles)
+	if !bytesEq(particles, e.ParticlesSent) || e.refreshParticles && len(particles) > 0 {
+		appendEffectParticles(&b, particles)
+	}
+	if ambient := effectsAmbient(e.Effects); ambient != last.ambient {
+		b.Byte(11)
+		b.Byte(8)
+		b.Bool(ambient)
 	}
 	e.embedded.writeChange(&b, last.arrows)
 	if fl := mobFlagsByte(e); fl != last.mobFlags {
@@ -3052,6 +3059,11 @@ func encodeLivingMetadata(e *Entity, particles []byte) []byte {
 		b.Byte(10)
 		b.Byte(17) // PARTICLES serializer
 		b.Raw(particles)
+	}
+	if effectsAmbient(e.Effects) {
+		b.Byte(11)
+		b.Byte(8)
+		b.Bool(true)
 	}
 	e.embedded.writeChange(&b, 0)
 	if flags := mobFlagsByte(e); flags != 0 {
@@ -3965,6 +3977,34 @@ func (s *Server) igniteMob(e *Entity, ticks int32) {
 	s.broadcastMobSharedFlags(e.ID, true, e.GlowUntil > s.gameTime())
 }
 
+// A lasting Glowing tag and a temporary effect share the outline
+// bit. Removing either source leaves the other one in force.
+func (e *Entity) syncMobGlow() {
+	if e.updateMobOutline(e.GlowUntil != 0) {
+		e.MetaDirty = true
+	}
+}
+
+// Only retire a bit supplied by these sources. An unrelated save
+// edit must preserve the rest of an existing shared-flags byte.
+func (e *Entity) updateMobOutline(raidGlow bool) bool {
+	_, active := e.Effects[effectGlowing]
+	if active || e.glowTag || raidGlow {
+		if e.livingFlags&0x40 != 0 {
+			return false
+		}
+		e.livingFlags |= 0x40
+		e.outlineApplied = true
+		return true
+	}
+	if !e.outlineApplied {
+		return false
+	}
+	e.livingFlags &^= 0x40
+	e.outlineApplied = false
+	return true
+}
+
 // broadcastMobSharedFlags sends the index-0 entity-data byte — the
 // bits vanilla's setSharedFlag flips: 0x01 on_fire, 0x40 glowing — to
 // every session tracking the mob's dimension.
@@ -3973,12 +4013,10 @@ func (s *Server) broadcastMobSharedFlags(eid int32, onFire, glowing bool) {
 	if !ok {
 		return
 	}
-	flags := e.livingFlags &^ (0x01 | 0x40)
+	e.updateMobOutline(glowing)
+	flags := e.livingFlags &^ 0x01
 	if onFire {
 		flags |= 0x01
-	}
-	if glowing {
-		flags |= 0x40
 	}
 	e.livingFlags = flags
 	e.ensureMetaInit()

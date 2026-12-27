@@ -139,6 +139,9 @@ func (s *Server) shaftHitsMob(e, t *Entity, shooter *Session, kind string, damag
 		t.embedded.count++
 		t.MetaDirty = true
 	}
+	if e.Type == mustEntityType("spectral_arrow") {
+		s.mobGiveEffect(t, effectGlowing, 0, e.spectralDuration(), false)
+	}
 	for _, eff := range e.arrowEffects {
 		mobAddEffect(t, eff.id, 0, s.gameTime()+int64(eff.dur), s.gameTime())
 	}

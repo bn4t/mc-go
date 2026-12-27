@@ -1,6 +1,9 @@
 package server
 
-import "mc-go/internal/world"
+import (
+	"math"
+	"mc-go/internal/world"
+)
 
 // The owner and flight flags also apply to shafts. Fireworks load
 // them together with their attachment state.
@@ -16,6 +19,12 @@ func (s *Server) loadProjectileFlight(e *Entity, save map[string]any) {
 	s.resolveProjectileOwner(e)
 	kind, _ := EntityTypeName(e.Type)
 	e.loadProjectileItem(kind, save["Item"])
+	if kind == "spectral_arrow" {
+		e.arrowGlow = nil
+		if ticks, ok := savedSpectralDuration(save["Duration"]); ok {
+			e.arrowGlow = &ticks
+		}
+	}
 	if kind == "trident" {
 		e.tridentDealt = int8(itemSavedShort(save["DealtDamage"], 0)) != 0
 	}
@@ -32,6 +41,25 @@ func (s *Server) loadProjectileFlight(e *Entity, save map[string]any) {
 			e.MetaDirty = true
 		}
 	}
+}
+
+// Duration is a signed int. Integer tags narrow directly, whereas
+// floating tags round down before conversion.
+func savedSpectralDuration(value any) (int32, bool) {
+	switch n := value.(type) {
+	case float32:
+		return nbtFloatInt(math.Floor(float64(n))), true
+	case float64:
+		return nbtFloatInt(math.Floor(n)), true
+	}
+	return nbtInt32(value)
+}
+
+func (e *Entity) spectralDuration() int32 {
+	if e.arrowGlow != nil {
+		return *e.arrowGlow
+	}
+	return 200
 }
 
 func (s *Server) resolveProjectileOwner(e *Entity) {

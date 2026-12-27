@@ -32,7 +32,10 @@ type mobEffectInst struct {
 	// ticks on the give tick itself with duration=dur, which is why the
 	// fire checks below read rem+1 as the effective duration.
 	born int64
-	hide bool
+	// A non-infinite negative duration is visible in the hit's save
+	// until the next living tick removes the already spent effect.
+	spentDuration int32
+	hide          bool
 	// flags pins the wire flags byte when nonzero or explicitly set;
 	// otherwise derive the byte from hide (mobEffectFlags).
 	flags    byte
@@ -114,24 +117,16 @@ func (s *Server) applyMobEffect(sess *Session, id, amplifier int32, duration int
 // effectExpiry converts a /effect duration to an absolute game tick;
 // negative durations are vanilla's infinite.
 func effectExpiry(now int64, ticks int32) int64 {
-	if ticks < 0 {
+	if ticks == -1 {
 		return -1
 	}
-	return now + int64(ticks)
+	return now + int64(max(ticks, 0))
 }
 
-// shorterDur is vanilla's MobEffectInstance.isShorterDurationThan:
-// this must be finite and its remaining duration <= the other's (an
-// infinite other counts as duration -1, so nothing is shorter).
-func shorterDur(this, other mobEffectInst, now int64) bool {
-	if this.expiry < 0 {
-		return false
-	}
-	otherDur := int64(-1)
-	if other.expiry >= 0 {
-		otherDur = other.expiry - now
-	}
-	return this.expiry-now <= otherDur
+// An infinite duration supersedes a finite one. Equal remaining
+// durations do not refresh a visible effect.
+func shorterDur(this, other mobEffectInst) bool {
+	return this.expiry >= 0 && (other.expiry < 0 || this.expiry < other.expiry)
 }
 
 // mobEffectsNBT is the active_effects list of the entity save: each
@@ -159,6 +154,9 @@ func mobEffectNBT(id int32, e mobEffectInst, now int64) map[string]any {
 	dur := int64(-1)
 	if e.expiry >= 0 {
 		dur = e.expiry - now
+	}
+	if e.spentDuration < -1 && e.expiry == now {
+		dur = int64(e.spentDuration)
 	}
 	if dur != 0 {
 		m["duration"] = int32(dur)
@@ -197,7 +195,7 @@ func (s *Server) stashHiddenEffect(sess *Session, id int32, inst mobEffectInst) 
 	if e.hidden == nil {
 		e.hidden = &inst
 	} else {
-		e.hidden.mergeHidden(inst, sess.effectNow())
+		e.hidden.mergeHidden(inst)
 	}
 	sess.effects[id] = e
 }
@@ -205,11 +203,11 @@ func (s *Server) stashHiddenEffect(sess *Session, id int32, inst mobEffectInst) 
 // mergeHidden applies MobEffectInstance.update to a hidden chain
 // node: stronger replaces (pushing this under it when shorter),
 // same-amplifier-longer extends, weaker-longer recurses deeper.
-func (e *mobEffectInst) mergeHidden(other mobEffectInst, now int64) {
+func (e *mobEffectInst) mergeHidden(other mobEffectInst) {
 	switch {
 	case other.amplifier > e.amplifier:
 		keep := e.hidden
-		if shorterDur(other, *e, now) {
+		if shorterDur(other, *e) {
 			prev := *e
 			other.hidden = &prev
 			*e = other
@@ -217,13 +215,13 @@ func (e *mobEffectInst) mergeHidden(other mobEffectInst, now int64) {
 		}
 		*e = other
 		e.hidden = keep
-	case other.amplifier == e.amplifier && shorterDur(*e, other, now):
+	case other.amplifier == e.amplifier && shorterDur(*e, other):
 		e.expiry = other.expiry
-	case other.amplifier != e.amplifier && shorterDur(*e, other, now):
+	case other.amplifier != e.amplifier && shorterDur(*e, other):
 		if e.hidden == nil {
 			e.hidden = &other
 		} else {
-			e.hidden.mergeHidden(other, now)
+			e.hidden.mergeHidden(other)
 		}
 	}
 }
@@ -341,9 +339,9 @@ func (s *Server) playerGiveEffectFlags(t *Session, id, amplifier, ticks int32, h
 		switch {
 		case amplifier > e.amplifier:
 			// fall through and apply
-		case amplifier == e.amplifier && shorterDur(e, newInst, now):
+		case amplifier == e.amplifier && shorterDur(e, newInst):
 			// duration update — apply
-		case amplifier < e.amplifier && shorterDur(e, newInst, now):
+		case amplifier < e.amplifier && shorterDur(e, newInst):
 			s.stashHiddenEffect(t, id, newInst)
 			if flags == nil {
 				return s.potionPlayerFlags(t, id, amplifier, ticks, mobEffectFlags(hideParticles), false)
@@ -392,24 +390,28 @@ func (s *Server) mobGiveEffectFlags(e *Entity, id, amplifier, ticks int32, flags
 	}
 	now := s.clock.count
 	newInst := mobEffectInst{amplifier: amplifier, expiry: effectExpiry(now, ticks), born: now, hide: flags&2 == 0, flags: flags, flagsSet: true}
+	if ticks < -1 {
+		newInst.spentDuration = ticks
+	}
 	if e.Effects == nil {
 		e.Effects = map[int32]mobEffectInst{}
 	}
 	if prev, ok := e.Effects[id]; ok && (prev.expiry < 0 || prev.expiry > now) {
 		switch {
 		case amplifier > prev.amplifier:
-			if ticks >= 0 && prev.expiry >= 0 && int64(ticks) < prev.expiry-now {
+			if shorterDur(newInst, prev) {
 				prevCopy := prev
 				newInst.hidden = &prevCopy
 			}
-		case amplifier == prev.amplifier && shorterDur(prev, newInst, now):
+		case amplifier == prev.amplifier && shorterDur(prev, newInst):
 			newInst.hidden = prev.hidden
-		case amplifier < prev.amplifier && shorterDur(prev, newInst, now):
-			prev.mergeHidden(newInst, now)
+		case amplifier < prev.amplifier && shorterDur(prev, newInst):
+			prev.mergeHidden(newInst)
 			changed := potionMergeFlags(&prev, flags, false, amplifier, ticks, now)
 			e.Effects[id] = prev
 			e.MetaDirty = e.MetaDirty || changed
 			if changed {
+				e.refreshParticles = true
 				s.sendMobEffectToRiders(e, id, prev, false)
 			}
 			return changed
@@ -418,12 +420,14 @@ func (s *Server) mobGiveEffectFlags(e *Entity, id, amplifier, ticks int32, flags
 			e.Effects[id] = prev
 			e.MetaDirty = e.MetaDirty || changed
 			if changed {
+				e.refreshParticles = true
 				s.sendMobEffectToRiders(e, id, prev, false)
 			}
 			return changed
 		}
 	}
 	e.Effects[id] = newInst
+	e.refreshParticles = true
 	setNPCMovementEffectAttribute(e, id, newInst)
 	// LivingEntity.onEffectAdded sends update_mob_effect to passengers
 	// only; trackers see the effect through entity data (particles) and
@@ -710,7 +714,7 @@ func (s *Server) mobEffectTickStep() {
 		if !ok {
 			continue
 		}
-		s.tickMobEffects(ep)
+		s.tickMobEffects(ep, false)
 	}
 }
 
@@ -736,10 +740,13 @@ func (s *Server) frozenMountedEffects(e *Entity) {
 		}
 		e.Effects[id] = inst
 	}
-	s.tickMobEffects(e)
+	s.tickMobEffects(e, true)
 }
 
-func (s *Server) tickMobEffects(ep *Entity) {
+// A shot can apply its effect after the target's tick but before
+// this sweep. A frozen mount instead gets a new living tick with
+// the world clock stopped, even at world time zero.
+func (s *Server) tickMobEffects(ep *Entity, mounted bool) {
 	entityTick := s.consumeInfiniteMobTick(ep)
 	for id, inst := range ep.Effects {
 		remaining := inst.expiry - s.clock.count
@@ -753,9 +760,10 @@ func (s *Server) tickMobEffects(ep *Entity) {
 		// A freshly created body has not had a living tick yet. Keep
 		// even a zero-duration instance until its first tick can
 		// remove it; it must not produce an effect pulse.
-		if inst.expiry >= 0 && s.clock.count >= inst.expiry && (entityTick || s.clock.count > inst.born) {
+		if inst.expiry >= 0 && s.clock.count >= inst.expiry && (mounted || s.clock.count > inst.born) {
 			if inst.hidden != nil {
 				ep.Effects[id] = *inst.hidden
+				ep.refreshParticles = true
 				setNPCMovementEffectAttribute(ep, id, *inst.hidden)
 				s.sendMobEffectToRiders(ep, id, *inst.hidden, false)
 			} else {
@@ -993,6 +1001,9 @@ func mobEffectDetailsFromNBT(m map[string]any, now int64, depth int) (mobEffectI
 		flags |= 4
 	}
 	inst := mobEffectInst{amplifier: potionAmplifier(m["amplifier"]), expiry: expiry, born: now, hide: !visible, flags: flags, flagsSet: true}
+	if duration < -1 {
+		inst.spentDuration = duration
+	}
 	if raw, ok := m["hidden_effect"]; ok {
 		child, ok := raw.(map[string]any)
 		if !ok {

@@ -178,6 +178,17 @@ var mobEffectColors = map[string]int32{
 	"breath_of_the_nautilus": 65518,
 }
 
+// With effects present, field 11 stays set until a visible,
+// non-ambient instance contributes a particle.
+func effectsAmbient(effects map[int32]mobEffectInst) bool {
+	for _, inst := range effects {
+		if !inst.hide && potionStoredFlags(inst)&1 == 0 {
+			return false
+		}
+	}
+	return len(effects) > 0
+}
+
 // effectParticlesValue encodes DATA_EFFECT_PARTICLES' value (metadata
 // index 10, serializer 17): a VarInt count plus one entity_effect
 // particle per live effect — VarInt particle id + Int32-BE ARGB color.
@@ -187,7 +198,7 @@ var mobEffectColors = map[string]int32{
 func (s *Server) effectParticlesValue(e *Entity) []byte {
 	ids := make([]int32, 0, len(e.Effects))
 	for id, inst := range e.Effects {
-		if inst.expiry >= 0 && inst.expiry+1 < s.clock.count {
+		if inst.hide || inst.expiry >= 0 && inst.expiry+1 < s.clock.count {
 			continue
 		}
 		ids = append(ids, id)
@@ -215,15 +226,19 @@ func (s *Server) effectParticlesValue(e *Entity) []byte {
 // set shrinks.
 func encodeParticlesEntry(value []byte) []byte {
 	var b protocol.Buffer
+	appendEffectParticles(&b, value)
+	b.Byte(0xFF)
+	return b.Bytes()
+}
+
+func appendEffectParticles(b *protocol.Buffer, value []byte) {
 	b.Byte(10)
-	b.Byte(17) // PARTICLES serializer
+	b.Byte(17)
 	if len(value) == 0 {
 		b.VarInt(0)
 	} else {
 		b.Raw(value)
 	}
-	b.Byte(0xFF)
-	return b.Bytes()
 }
 
 // encodeCloudMeta packs AreaEffectCloud's non-default synced entries —
@@ -330,6 +345,9 @@ func (s *Server) latchSyncBaseline(e *Entity) {
 // entries are dirty (effect particles included — vanilla computes them
 // lazily), then the attribute dirty resend.
 func (s *Server) mobSyncFlush(e *Entity) {
+	if e.Living && e.Type != EntityTypePlayer {
+		e.syncMobGlow()
+	}
 	if !e.syncInit {
 		// Entities that never paired still latch on first flush —
 		// latching here (not at first gate-fire) keeps an interval-20
@@ -393,6 +411,7 @@ func (s *Server) mobSyncFlush(e *Entity) {
 		if len(meta) > 0 {
 			s.broadcastEntityMetadata(e.ID, meta)
 		}
+		e.refreshParticles = false
 		e.ParticlesSent = s.effectParticlesValue(e)
 	} else if p := s.effectParticlesValue(e); !bytesEq(p, e.ParticlesSent) {
 		e.ParticlesSent = p

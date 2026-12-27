@@ -756,7 +756,8 @@ type Entity struct {
 	dismountPending                  bool // first absolute position after a player leaves a seat
 	// ParticlesSent is the last-broadcast DATA_EFFECT_PARTICLES value
 	// bytes — dirty packs emit index 10 whenever it changes.
-	ParticlesSent []byte
+	ParticlesSent    []byte
+	refreshParticles bool // a replaced effect can resend an identical color
 	// metaSent is the metadata set as the client last received it —
 	// vanilla's SynchedEntityData dirty bookkeeping: a packDirty resend
 	// carries only the entries whose backing value changed, so every
@@ -1210,6 +1211,7 @@ type Entity struct {
 	arrowCrit      bool
 	arrowSent      shaftMetadata
 	arrowPierce    int32
+	arrowGlow      *int32  // optional spectral duration, including explicit zero
 	arrowPassed    []int32 // runtime IDs touched by this piercing flight
 	arrowSound     string
 	arrowItem      string
@@ -1243,7 +1245,9 @@ type Entity struct {
 	POITicks int32
 	// GlowUntil is the entity flag's glowing bit expiry — /raid glow
 	// applies GLOWING for 1000 ticks.
-	GlowUntil int64
+	GlowUntil      int64
+	glowTag        bool // saved separately from the glowing effect
+	outlineApplied bool // this entity's modeled sources supplied bit 0x40
 }
 
 // Manager owns entity ids and the live set. All methods are safe for

@@ -1250,6 +1250,8 @@ func (o queryItemOrders) compound(t map[string]any, seq []string) []component {
 			out = append(out, o.compound(child, entityStateSeq)...)
 		} else if child, ok := t[k].(map[string]any); ok && k == "Properties" && slices.Equal(seq, entityStateSeq) {
 			out = append(out, o.compound(child, statePropertiesSeq(child))...)
+		} else if k == "active_effects" && slices.Contains(seq, k) || k == "hidden_effect" && slices.Equal(seq, effectSaveSeq) {
+			out = append(out, o.elements(t[k], effectSaveSeq)...)
 		} else if k == "Passengers" && slices.Contains(seq, k) {
 			out = append(out, o.elements(t[k], passengerSaveSeq)...)
 		} else {

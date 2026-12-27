@@ -86,6 +86,8 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 				} else if n > 1 && (steps[n-2].key == "DisplayState" || steps[n-2].key == "block_state") && steps[n-1].key == "Properties" && (n == 2 || passengerPath(steps[:n-2])) {
 					props, _ := target.(map[string]any)
 					seq = statePropertiesSeq(props)
+				} else if effectSavePath(steps) {
+					seq = effectSaveSeq
 				} else if passengerPath(steps) {
 					seq = passengerSaveSeq
 				}
@@ -747,6 +749,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	// byte, inGround/pickup/damage/crit/PierceLevel/SoundEvent/item.
 	if typeName == "arrow" || typeName == "spectral_arrow" || typeName == "trident" {
 		m["life"] = int16(e.arrowLife)
+		if typeName == "spectral_arrow" {
+			m["Duration"] = e.spectralDuration()
+		}
 		if typeName == "trident" {
 			m["DealtDamage"] = nbtBool(e.tridentDealt)
 		}
@@ -1184,6 +1189,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	if e.Living {
 		// Living mobs have a Brain compound. Modeled memories are
 		// filled by the entity-specific save code below.
+		if e.glowTag {
+			m["Glowing"] = int8(1)
+		}
 		m["Brain"] = map[string]any{"memories": map[string]any{}}
 		m["attributes"] = mobAttrPack(e, typeName)
 		e.wpIcon.saveTo(m)
@@ -1339,6 +1347,31 @@ func passengerPath(steps []nbtPathStep) bool {
 		}
 	}
 	return len(steps) > 0
+}
+
+// An effect can also be selected directly or inside a passenger.
+// Its icon and hidden value share a bucket in the saved compound.
+var effectSaveSeq = []string{"id", "amplifier", "duration", "ambient", "show_particles", "show_icon", "hidden_effect"}
+
+func effectSavePath(path []nbtPathStep) bool {
+	for len(path) >= 2 && path[0].key == "Passengers" && path[1].isIndex {
+		path = path[2:]
+	}
+	if len(path) == 0 || path[0].key != "active_effects" {
+		return false
+	}
+	if len(path) == 1 {
+		return true
+	}
+	if !path[1].isIndex {
+		return false
+	}
+	for _, part := range path[2:] {
+		if part.key != "hidden_effect" {
+			return false
+		}
+	}
+	return true
 }
 
 var passengerSaveSeq = append([]string{"id"}, entitySaveSeq...)
@@ -1597,6 +1630,8 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		e.HurtTime = itemSavedShort(save["HurtTime"], 0)
 		e.deathTicks = int32(itemSavedShort(save["DeathTime"], 0))
 		e.Effects = mobEffectsFromNBT(save["active_effects"], s.clock.count)
+		e.glowTag = int8(itemSavedShort(save["Glowing"], 0)) != 0
+		e.syncMobGlow()
 		e.MetaDirty = true
 		e.AttrDirty = true
 	}
@@ -2062,7 +2097,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		"AbsorptionAmount": true, "Air": true, "CanPickUpLoot": true, "active_effects": true, "drop_chances": true,
 		"PatrolLeader": true, "Patrolling": true, "patrol_target": true,
 		"CustomName": true, "DeathTime": true, "FallFlying": true,
-		"Fire": true, "Health": true, "HurtTime": true,
+		"Fire": true, "Health": true, "HurtTime": true, "Glowing": e.Living,
 		"Invulnerable": true, "LeftHanded": true, "Motion": true,
 		"NoAI": true, "OnGround": true, "PersistenceRequired": true,
 		"PortalCooldown": true, "Pos": true, "Rotation": true,
@@ -2114,6 +2149,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			// A raw command value would shadow the saved byte or
 			// double, and could hide a trident's next impact.
 			known["PierceLevel"], known["damage"] = true, true
+			if name == "spectral_arrow" {
+				known["Duration"] = true
+			}
 			if name == "trident" {
 				known["DealtDamage"] = true
 			}
