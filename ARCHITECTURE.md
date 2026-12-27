@@ -1238,6 +1238,16 @@ includes the clients and network handling. The measurement excludes
 joining, draining and shutdown. `peakRSSMB` is the process high-water
 mark since startup through that window, including warmup. Other platforms
 report CPU use as unavailable.
+Each load client normally sends individual movement, optional block
+action and tick-end packets in separate writes. Set `MCGO_TCP_BATCH=1`
+to group each turn in a single client write. All frames still use
+the negotiated protocol and compression. Keepalives and other control
+responses share the write lock. The block timer in this mode starts
+before the grouped write and includes delivery of the movement.
+The client writer also allocates a 64 KiB buffer on its first batch.
+Report `clientBatch` with these results. Both modes include the load
+generator in the CPU and memory figures.
+
 The TCP test samples completed server-side Write calls on the loopback
 sockets just before and after the active window. It reports the call
 count, calls of up to 128 bytes, total framed bytes after compression

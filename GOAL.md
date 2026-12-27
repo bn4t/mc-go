@@ -40040,3 +40040,26 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   GOMEMLIMIT 3500 MiB, GOMAXPROCS 1 and 4, three 360 ms original and
   five 350 ms final samples. This isolated path includes queue retirement
   and omits sockets and world simulation.
+
+## Slice — Grouped loopback inputs (2026-12-27)
+
+- **Measured** — Over 20 s with 256 active clients at gap 16, separate
+  and grouped client writes both finished 5,112 block actions plus nine
+  in drain, with zero skips. Response p95 was 287 and 469 ms. With 160 at
+  gap 6 the two modes finished 2,993 and 3,192 in the window plus eight
+  and nine late, skipping 161 and zero. Their response p95 was 1,014 and
+  275 ms. CPU steal varied from 9% to 23%. All averaged 20 TPS. These
+  single runs do not establish a faster mode.
+- **Implemented** — Add an opt-in client writer to TestCapacityTCP.
+  Preserve each frame and the existing acknowledgment and block-state
+  checks. Include the movement in the measured action write and count
+  an input only on a successful return. Leave separate writes as default.
+- **Pinned** — Exact framing disabled and at thresholds zero and 256,
+  control responses, failure and outstanding actions. The 19 selected
+  tests passed normally and under race detection. Four loopback clients
+  in two pairs crossed 18 centers with complete views in a separate
+  six-second race check. The larger trials used Go 1.27.3, CPUs 0–3,
+  16 GiB cgroup, GOMEMLIMIT 3500 MiB, GOGC 100, view 2, eight joiners,
+  default workers, the shared grid, and f0865794 with the first paired
+  absolute-update and active random-tick column patches. The client
+  driver is in the same process. No client was lost or corrected.

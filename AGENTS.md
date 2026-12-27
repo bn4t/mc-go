@@ -57,7 +57,7 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   TPS. Compare frameMS and ownerWaitMS alongside the world timer, and
   include the input snapshot delay and unmatched count with backlog
   measurements. For TCP write comparisons, record serverWrites,
-  writesUpTo128 and wireBytes alongside uncompressed payload and completed
+  writesUpTo128, wireBytes and clientBatch alongside payload and completed
   gameplay. A shorter or failed run provides diagnostic data only.
   Record MCGO_TCP_GROUP_SIZE and the reported group count and pitch
   when separating player groups. Keep the default shared grid as a

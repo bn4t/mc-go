@@ -27,6 +27,7 @@ type capacityClient struct {
 	name        string
 	group       int
 	view        int
+	batch       bool
 	windowReady atomic.Bool
 	movingView  *capacityMovingView
 	x, z        int32
@@ -437,12 +438,12 @@ func TestCapacityTCPSectionReceipt(t *testing.T) {
 	}
 }
 
-func (c *capacityClient) changeBlock() error {
+func (c *capacityClient) blockPacket() (protocol.Packet, bool) {
 	c.actionMu.Lock()
 	if !c.action.IsZero() {
 		c.skipped++
 		c.actionMu.Unlock()
-		return nil
+		return protocol.Packet{}, false
 	}
 	c.seq++
 	seq := c.seq
@@ -460,13 +461,66 @@ func (c *capacityClient) changeBlock() error {
 		b.Bool(false)
 		b.Bool(false)
 		b.VarInt(seq)
-		return c.send(IDPlayUseItemOnSB, b.Bytes())
+		return protocol.Packet{ID: IDPlayUseItemOnSB, Data: b.Bytes()}, true
 	}
 	b.VarInt(0)
 	b.Position(c.x+2, -60, c.z)
 	b.Byte(1)
 	b.VarInt(seq)
-	return c.send(IDPlayPlayerActionSB, b.Bytes())
+	return protocol.Packet{ID: IDPlayPlayerActionSB, Data: b.Bytes()}, true
+}
+
+// Batch only a single client input turn. A movement, an optional
+// prediction and the tick end remain distinct frames in that order.
+// Control replies share the write lock and cannot split the group.
+func (c *capacityClient) playInput(i, k int) error {
+	var b protocol.Buffer
+	c.lastX, c.lastZ = c.target(i, k)
+	b.Double(c.lastX)
+	b.Double(-60)
+	b.Double(c.lastZ)
+	b.Float(float32(k % 360))
+	b.Float(0)
+	b.Byte(1)
+
+	move := protocol.Packet{ID: IDPlayMovePosRotSB, Data: b.Bytes()}
+	if c.batch {
+		var group [3]protocol.Packet
+		turn := append(group[:0], move)
+		if k%20 == i%20 {
+			if action, ok := c.blockPacket(); ok {
+				turn = append(turn, action)
+			}
+		}
+		turn = append(turn, protocol.Packet{ID: IDPlayClientTickEndSB})
+		c.writeMu.Lock()
+		err := c.writer.WriteBatch(turn)
+		c.writeMu.Unlock()
+		if err != nil {
+			return err
+		}
+		c.moved()
+		return nil
+	}
+	if err := c.send(move.ID, move.Data); err != nil {
+		return err
+	}
+	c.moved()
+	if k%20 == i%20 {
+		if action, ok := c.blockPacket(); ok {
+			if err := c.send(action.ID, action.Data); err != nil {
+				return err
+			}
+		}
+	}
+	return c.send(IDPlayClientTickEndSB, nil)
+}
+
+func (c *capacityClient) moved() {
+	c.sent.Add(1)
+	if c.movingView != nil {
+		c.movingView.moved(c.lastX, c.lastZ)
+	}
 }
 
 // Use the original motion path as a sequence number, with no new
@@ -563,27 +617,7 @@ func (c *capacityClient) play(ctx context.Context, i int) error {
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
 	for k := 0; ctx.Err() == nil; k++ {
-		var b protocol.Buffer
-		c.lastX, c.lastZ = c.target(i, k)
-		b.Double(c.lastX)
-		b.Double(-60)
-		b.Double(c.lastZ)
-		b.Float(float32(k % 360))
-		b.Float(0)
-		b.Byte(1)
-		if err := c.send(IDPlayMovePosRotSB, b.Bytes()); err != nil {
-			return err
-		}
-		c.sent.Add(1)
-		if c.movingView != nil {
-			c.movingView.moved(c.lastX, c.lastZ)
-		}
-		if k%20 == i%20 {
-			if err := c.changeBlock(); err != nil {
-				return err
-			}
-		}
-		if err := c.send(IDPlayClientTickEndSB, nil); err != nil {
+		if err := c.playInput(i, k); err != nil {
 			return err
 		}
 		select {
@@ -705,6 +739,8 @@ func TestCapacityTCP(t *testing.T) {
 	n := capacityTCPSetting(t, "MCGO_TCP_PLAYERS", 4, 2, 16384)
 	distance := capacityTCPSetting(t, "MCGO_TCP_VIEW", 4, 2, 32)
 	gap := capacityTCPSetting(t, "MCGO_TCP_SPACING", 16, 6, 16*distance-2)
+	batch := capacityTCPSetting(t, "MCGO_TCP_BATCH", 0, 0, 1)
+	t.Logf("clientBatch=%d", batch)
 	seams := capacityTCPSetting(t, "MCGO_TCP_SEAMS", 0, 0, 1) != 0
 	seconds := capacityTCPSetting(t, "MCGO_TCP_SECONDS", 10, 4, 3600)
 	parallel := capacityTCPSetting(t, "MCGO_TCP_JOINERS", min(n, 8), 1, min(128, n))
@@ -723,6 +759,7 @@ func TestCapacityTCP(t *testing.T) {
 	for i := range n {
 		group, x, z := grid.home(i)
 		c := &capacityClient{view: distance, name: fmt.Sprintf("Active%05d", i), x: x, z: z, group: group, ready: make(chan struct{})}
+		c.batch = batch != 0
 		if seams {
 			c.x -= 8
 			c.movingView = newCapacityMovingView(c.x, c.z, c.view)
