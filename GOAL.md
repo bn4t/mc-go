@@ -39133,3 +39133,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   reader. Exercise every deadline offset with and without read ahead
   and both small and large short writes. Replay encrypted login, queue
   receipts, movement, configuration, compression and chunk order.
+
+## Slice — Combine queued Play frames without delaying a single ready packet (2026-12-27)
+
+- **Measured** — TestChunkOpeningBatchParity and
+  TestChunkBatchRepeatedAcknowledgementsWireParity against official
+  26.2 (Temurin 25.0.5+8, server SHA-1
+  823e2250d24b3ddac457a60c92a6a941943fcd6a) pin the chunk markers and
+  pacing. The Go loopback client profile showed socket overhead from
+  issuing individual writes for every already queued tracker frame.
+- **Implemented** — Let the sole writer group up to 64 consecutive
+  ready Play packets of at most 512 payload bytes each. Never wait to
+  gather a group. Maintain independent framing, active byte charges
+  and FIFO boundaries for receipts, compression, keepalives, terminal
+  packets, deferred chunk encodes and chunk batch markers.
+- **Pinned** — TestOutboundReadyBurst observes 131 ordered frames in
+  three writes and checks charges during and after delivery.
+  TestOutboundGroupBoundaries crosses a compression change, verifies
+  a receipt and checks EOF after a disconnect. Replay slow peer, queue
+  limit, interruption, cancellation, chunk, movement and reentry cases.

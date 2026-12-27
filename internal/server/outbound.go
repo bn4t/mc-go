@@ -202,22 +202,33 @@ func (sess *Session) writeLoop() {
 				return
 			default:
 			}
-			// The client measures from the batch start to its end and
-			// adjusts its next request accordingly. Do not start that
-			// interval while the column encoders are still running.
-			if len(batch) != 0 && pkt.id != sess.ids().PlayChunkData && pkt.id != sess.ids().PlayChunkBatchDone {
-				// An independent producer (e.g. a keepalive) keeps its
-				// FIFO position and its own delivery acknowledgement.
-				if !sess.writeChunkGroup(batch) {
-					sess.retireOutbound(pkt)
-					return
+			// A chunk group may wait for its end marker and all futures
+			// before starting the client's rate measurement. Small Play packets
+			// only share a write with work already admitted to this FIFO.
+			ordinary := sess.smallPlayPacket(&pkt)
+			if len(batch) != 0 {
+				joins := ordinary
+				if batch[0].chunkStart {
+					joins = pkt.id == sess.ver.IDs.PlayChunkData || pkt.id == sess.ver.IDs.PlayChunkBatchDone
 				}
-				retireBatch()
+				// A delivery receipt, threshold switch, terminal packet or
+				// unrelated packet in a chunk group keeps its exact FIFO position.
+				if !joins {
+					if !sess.writeGroup(batch) {
+						sess.retireOutbound(pkt)
+						return
+					}
+					retireBatch()
+				}
 			}
-			if pkt.chunkStart || len(batch) != 0 {
+			if pkt.chunkStart || len(batch) != 0 || ordinary && len(sess.sendCh) > 0 {
 				batch = append(batch, pkt)
-				if pkt.id == sess.ids().PlayChunkBatchDone || len(batch) >= maxChunkBatch+2 {
-					if !sess.writeChunkGroup(batch) {
+				full := len(batch) >= maxPlayWriteGroup || len(sess.sendCh) == 0
+				if batch[0].chunkStart {
+					full = pkt.id == sess.ver.IDs.PlayChunkBatchDone || len(batch) >= maxChunkBatch+2
+				}
+				if full {
+					if !sess.writeGroup(batch) {
 						return
 					}
 					retireBatch()
@@ -238,11 +249,22 @@ func (sess *Session) writeLoop() {
 	}
 }
 
-// writeChunkGroup keeps all uncompressed packet charges active until the
+// Limit ordinary groups both by count and frame size. These limits
+// never change admission or require a timer to wake an idle writer.
+const maxPlayWriteGroup = 64
+
+func (sess *Session) smallPlayPacket(p *sendPkt) bool {
+	return len(p.data) <= 512 && !p.chunkStart && p.future == nil && p.setThreshold == nil &&
+		p.probe == nil && p.delivered == nil && p.writtenAt == nil && !p.closeAfter && !p.terminal &&
+		sess.state.Load() == StatePlay && p.id != sess.ver.IDs.PlayDisconnect &&
+		p.id != sess.ver.IDs.PlayChunkData && p.id != sess.ver.IDs.PlayChunkBatchDone
+}
+
+// writeGroup keeps all uncompressed packet charges active until the
 // socket write completes. Never hold the writer lock or start the network
 // deadline while waiting for the immutable snapshots.
-func (sess *Session) writeChunkGroup(batch []sendPkt) bool {
-	var frames [maxChunkBatch + 2]protocol.Packet
+func (sess *Session) writeGroup(batch []sendPkt) bool {
+	var frames [max(maxChunkBatch+2, maxPlayWriteGroup)]protocol.Packet
 	for i, pkt := range batch {
 		data := pkt.data
 		if pkt.future != nil {
@@ -261,7 +283,7 @@ func (sess *Session) writeChunkGroup(batch []sendPkt) bool {
 	}
 	if err := sess.pw.WriteBatch(frames[:len(batch)]); err != nil {
 		if !sess.closing.Load() {
-			log.Printf("%s dropped: write chunk batch after %v: %v", sess.getName(), time.Since(started).Round(time.Millisecond), err)
+			log.Printf("%s dropped: write packet group after %v: %v", sess.getName(), time.Since(started).Round(time.Millisecond), err)
 		}
 		return false
 	}
