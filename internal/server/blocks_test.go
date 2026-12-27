@@ -323,17 +323,29 @@ func TestSetblockRejectsBadInput(t *testing.T) {
 	drainJoinBurst(t, pr)
 	drainToQuiet(t, pr)
 
-	sendChat(t, pw, IDPlayChatCommandSB, "setblock 1 2 3 diamond")
-	if got := readSystemChat(t, pr); !strings.Contains(got, "Unknown block") {
-		t.Fatalf("bad block reply = %q", got)
-	}
-	sendChat(t, pw, IDPlayChatCommandSB, "setblock 0 9999 0 stone")
-	if got := readSystemChat(t, pr); !strings.Contains(got, "out of range") {
-		t.Fatalf("bad y reply = %q", got)
-	}
-	sendChat(t, pw, IDPlayChatCommandSB, "setblock 1 65")
-	if got := readSystemChat(t, pr); !strings.Contains(got, "Usage") {
-		t.Fatalf("bad arity reply = %q", got)
+	for _, tc := range []struct{ cmd, key, highlight string }{
+		{"setblock 1 2 3 diamond", "argument.block.id.invalid", "diamond"},
+		{"setblock 0 9999 0 stone", "argument.pos.outofworld", ""},
+		{"setblock 1 65", "argument.pos3d.incomplete", "1 65"},
+	} {
+		sendChat(t, pw, IDPlayChatCommandSB, tc.cmd)
+		if got := readSystemChatComponent(t, pr); got != tc.key {
+			t.Fatalf("%q: got %q, want %q", tc.cmd, got, tc.key)
+		}
+		if tc.highlight == "" {
+			continue
+		}
+		// A parse failure also sends an editable command with the exact
+		// invalid suffix underlined. Runtime errors have no context packet.
+		root := readSystemChatNBT(t, pr).(map[string]any)
+		context := root["extra"].(nbt.List).Items[0].(map[string]any)
+		click := context["click_event"].(map[string]any)
+		parts := context["extra"].(nbt.List).Items
+		mark := parts[len(parts)-2].(map[string]any)
+		here := parts[len(parts)-1].(map[string]any)
+		if click["action"] != "suggest_command" || click["command"] != "/"+tc.cmd || mark["text"] != tc.highlight || mark["underlined"] != int8(1) || here["translate"] != "command.context.here" {
+			t.Fatalf("%q: bad error context %v", tc.cmd, context)
+		}
 	}
 }
 

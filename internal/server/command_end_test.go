@@ -22,6 +22,11 @@ func TestCommandEndBeforeTargetResolution(t *testing.T) {
 			{"time query day", " "},
 			{"setblock 7 -59 5 stone", " "},
 			{"execute run setblock 7 -59 5 ", "bad_block"},
+			{"setblock 1 2 3 oak_log[axis=x,", "axis=y]"},
+			{"setblock 1 2 3 red_bed[part=", "bad]"},
+			{"setblock ", "1 2"},
+			{"setblock 1 2 3 stone ", "unknown"},
+			{"data get block 9 -59 4 Items[", "\t"},
 			{"execute if loaded 9 -59 4 ", " "},
 			{"tick step ", " "},
 		} {

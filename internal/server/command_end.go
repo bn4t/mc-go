@@ -49,6 +49,10 @@ func (s *Server) validateCommandEnd(input string, at int, name string, args []st
 	tail := commandTail{input, end}
 	last := at + len(args)
 	const unexpected = "command.unknown.argument"
+	if name == "setblock" {
+		_, bad := s.parseSetblock(&commandSourceFrame{}, args, at, tail)
+		return bad
+	}
 	if len(args) == 0 {
 		switch name {
 		case "execute", "difficulty", "list", "seed":
@@ -64,8 +68,6 @@ func (s *Server) validateCommandEnd(input string, at int, name string, args []st
 		return tail.clockQuery(at, args)
 	case "data":
 		return tail.dataQuery(at, args)
-	case "setblock":
-		return tail.blockPlacement(at, args)
 	case "list":
 		if len(args) == 1 && args[0] == "uuids" {
 			return tail.reject(true, last, unexpected)
@@ -151,6 +153,9 @@ func (tail commandTail) dataQuery(at int, args []string) *reply {
 		}
 		return tail.reject(false, at+len(args), "command.unknown.argument")
 	}
+	// Keep the original end for an unfinished index. A following tab is
+	// input to the integer reader, even if a bare key would consume it.
+	indexCursor := tail.end
 	if len(args) == path+1 {
 		if bad := tail.pathEnd(&args[path]); bad != nil {
 			return bad
@@ -161,11 +166,11 @@ func (tail commandTail) dataQuery(at int, args []string) *reply {
 			return bad
 		}
 		if path := strings.TrimRight(args[path], " \t"); strings.HasSuffix(path, "[") {
-			if tail.end < len(tail.input) {
-				return errp(errAbsCmd("parsing.int.expected", tail.end))
+			if indexCursor < len(tail.input) {
+				return errp(errAbsCmd("parsing.int.expected", indexCursor))
 			}
 			size := nbt.UTF16Len(tail.input)
-			return errp(errAbsCmd("command.exception", tail.end, fmt.Sprintf("Index %d out of bounds for length %d", size, size)))
+			return errp(errAbsCmd("command.exception", indexCursor, fmt.Sprintf("Index %d out of bounds for length %d", size, size)))
 		}
 		return nil
 	}
@@ -173,28 +178,6 @@ func (tail commandTail) dataQuery(at int, args []string) *reply {
 		return tail.reject(false, at+len(args), "parsing.double.expected")
 	}
 	return tail.reject(false, at+len(args), "command.unknown.argument")
-}
-
-func (tail commandTail) blockPlacement(at int, args []string) *reply {
-	if len(args) < 4 {
-		return nil
-	}
-	if spec := args[3]; !strings.ContainsAny(spec, "[{") {
-		if _, ok := parseBlockName(spec); !ok {
-			return errp(errToken("argument.block.id.invalid", at+4, componentResourceID(spec)))
-		}
-	}
-	if len(args) >= 5 {
-		switch args[4] {
-		case "keep", "destroy", "strict", "replace":
-		default:
-			return errp(errToken("command.unknown.argument", at+5))
-		}
-	}
-	if len(args) > 5 {
-		return errp(errToken("command.unknown.argument", at+6))
-	}
-	return tail.reject(len(args) == 5, at+len(args), "command.unknown.argument")
 }
 
 func dataPathArgument(target string) int {

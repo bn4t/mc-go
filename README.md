@@ -2160,6 +2160,12 @@ The server also checks the syntax of supported `run` commands when an
 item condition has no matches. A tab in a console command can be part
 of an unquoted NBT key or a score holder. Coverage varies by command.
 
+`/setblock` accepts decimal offsets such as `~1.25` and floors the
+resulting position. The command checks block names, properties and
+placement modes before testing whether the target chunk is loaded.
+A repeated property highlights its second occurrence. An unavailable
+chunk or a position outside the world reports a runtime error.
+
 `/execute if items` also counts cargo in chest and hopper minecarts,
 chest boats and chest rafts. For example, use
 `/execute if items entity @e[type=chest_minecart] container.* apple`

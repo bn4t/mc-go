@@ -140,71 +140,73 @@ func (s *Server) dimOf(player string) *dimension {
 	return s.dims[dimOverworld]
 }
 
+type setblockInput struct {
+	pos   world.Pos
+	state world.Block
+	tag   *snbtTag
+	mode  string
+}
+
+// Parse before checking the target chunk. Execute branches with no
+// executor must still report malformed positions, states and modes.
+func (s *Server) parseSetblock(source *commandSourceFrame, args []string, at int, tail commandTail) (setblockInput, *reply) {
+	if len(args) == 0 {
+		if bad := tail.reject(true, at, "command.unknown.argument"); bad != nil {
+			return setblockInput{}, bad
+		}
+		return setblockInput{}, errp(errTokenEnd("command.unknown.command", at))
+	}
+	xyz, bad := s.parseSourceBlockPos(source, args, at+1)
+	if bad != nil {
+		return setblockInput{}, bad
+	}
+	if len(args) == 3 {
+		if tail.extra() && tail.input[tail.end] == ' ' {
+			return setblockInput{}, errp(errAbsCmd("argument.block.id.invalid", tail.end+1, "minecraft:"))
+		}
+		if bad := tail.reject(false, at+3, "command.unknown.argument"); bad != nil {
+			return setblockInput{}, bad
+		}
+		return setblockInput{}, errp(errTokenEnd("command.unknown.command", at+3))
+	}
+	state, _, tag, bad := parseCommandBlockState(args[3], at+4)
+	if bad != nil {
+		return setblockInput{}, bad
+	}
+	mode := "replace"
+	if len(args) > 4 {
+		mode = args[4]
+		switch mode {
+		case "keep", "destroy", "strict", "replace":
+		default:
+			return setblockInput{}, errp(errToken("command.unknown.argument", at+5))
+		}
+	}
+	if len(args) > 5 {
+		return setblockInput{}, errp(errToken("command.unknown.argument", at+6))
+	}
+	if bad := tail.reject(len(args) == 5, at+len(args), "command.unknown.argument"); bad != nil {
+		return setblockInput{}, bad
+	}
+	return setblockInput{pos: world.Pos{X: xyz[0], Y: xyz[1], Z: xyz[2]}, state: state, tag: tag, mode: mode}, nil
+}
+
 // runSetblock implements "/setblock <x> <y> <z> <block>".
 // It updates the sharded world, publishes a BlockChange event, and fans
 // a Block Update out to tracking sessions (vanilla behavior for single
 // edits; full columns still stream via Chunk Data on join/move).
 func (s *Server) runSetblock(player string, args []string) reply {
-	if len(args) != 4 && len(args) != 5 {
-		return textReply("Usage: /setblock <x> <y> <z> <stone|dirt|grass|air>")
+	source := s.commandSourceSnapshot(player)
+	input, bad := s.parseSetblock(source, args, 0, commandTail{})
+	if bad != nil {
+		return *bad
 	}
-	bx, by, bz := s.baseBlockPos(player)
-	var x, y, z int
-	if pos, r, local := s.commandLocalBlockPos(player, args, 0); local {
-		if r != nil {
-			return *r
-		}
-		x, y, z = pos.X, pos.Y, pos.Z
-	} else {
-		var err error
-		x, err = parseCoord(args[0], bx)
-		if err != nil {
-			return textReply("Invalid x: " + args[0])
-		}
-		y, err = parseCoord(args[1], by)
-		if err != nil {
-			return textReply("Invalid y: " + args[1])
-		}
-		z, err = parseCoord(args[2], bz)
-		if err != nil {
-			return textReply("Invalid z: " + args[2])
-		}
-	}
+	pos, blk, tag, mode := input.pos, input.state, input.tag, input.mode
 	d := s.dimOf(player)
-	if y < d.minY || y > d.minY+d.height-1 {
-		return textReply(fmt.Sprintf("Y out of range %d..%d", d.minY, d.minY+d.height-1))
+	if reason := s.commandBlockPositionError(d, pos, source.remoteRcon); reason != "" {
+		return componentReply(commandError(reason))
 	}
-	// World border, matching movement validation.
-	const border = 29999984
-	if x < -border || x > border || z < -border || z > border {
-		return textReply("Position outside world border")
-	}
-	// The block token may carry trailing block-entity data in braces:
-	// "chest{LootTable:\"minecraft:chests/bastion_bridge\"}".
-	spec := args[3]
-	var tag *snbtTag
-	if i := strings.IndexByte(spec, '{'); i >= 0 {
-		t, next, err := parseSNBTTag(spec[i:], 0)
-		if err != nil || next != len(spec[i:]) {
-			return textReply("Invalid block data: " + args[3])
-		}
-		tag, spec = t, spec[:i]
-	}
-	blk, ok := parseBlockName(spec)
-	if !ok {
-		return textReply("Unknown block: " + args[3])
-	}
-	mode := "replace"
-	if len(args) == 5 {
-		mode = args[4]
-	}
-	if mode != "replace" && mode != "keep" && mode != "destroy" && mode != "strict" {
-		return errToken("command.unknown.argument", 4)
-	}
-	if source := s.commandFrame(player); source != nil && source.remoteRcon && !s.commandBlockChunkReady(d, x>>4, z>>4, true) {
-		return componentReply(commandError("argument.pos.unloaded"))
-	}
-	pos := world.Pos{X: x, Y: y, Z: z}
+	x, y, z := pos.X, pos.Y, pos.Z
 	previous := d.w.GetBlock(pos)
 	keepOccupied := mode == "keep" && !world.IsAir(previous)
 	placeInEmptySection := mode != "destroy" && world.IsAir(blk) && world.IsAir(previous) && !d.w.SectionHasNonAir(pos)

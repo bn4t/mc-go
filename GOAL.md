@@ -1588,6 +1588,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestCommandTrailingSpacesParity` checks 113 player requests and
   `TestDedicatedCommandEndParity` checks 664 console replies including
   inactive branches, missing scales and final tabs.
+  `TestBlockPlacementSyntaxParity` checks 124 player commands and
+  `TestDedicatedBlockPlacementSyntaxParity` checks 125 RCON requests
+  covering coordinates, state properties, modes and inactive branches.
   Item counts include 203 player edits and 216 copy and recovery steps.
   These check effective stack limits, rounding, component retention and
   the distinction between a zero-count chest slot and a copy of it.
@@ -38297,3 +38300,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSleepBedParity` retains the original 13,000-tick start, the two swings to each client, sequence acknowledgment, sleeping pose, bed head, occupied block, NBT, spawn message, occupied click, skip, wake coordinates and daytime action bar.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes only the test fixture. The two zero-swing attempts do not establish a specific cause. Storm eligibility and sleep-driven weather resets are separate checks.
+
+## Slice — Block placement syntax, command cursors and target readiness (2026-12-27)
+
+- **Measured** A player received a translated error and an editable context for invalid block identifiers and incomplete positions. Out-of-world Y and unavailable columns returned one error each. The dedicated console reported malformed indices at a tab immediately after an opening bracket. An earlier run misplaced that tab in three of 664 command-ending cases.
+- **Implemented** Shared the position reader between placement and command preflight. Placement and block conditions parse identifiers, typed properties and block entity data in order, retaining the error offset and the explicit predicate property mask. Check the live column before world bounds. Preserve the index cursor before scanning a tab as a potential key. Updated the older plain-text unit expectations to require translated errors, command suggestions and highlighted suffixes.
+- **Pinned** `TestBlockPlacementSyntaxParity` records 124 player replies including silent branches. `TestDedicatedBlockPlacementSyntaxParity` checks 125 console replies. Both compare ordered results to 26.2 and to measured digests. The 664-case command-ending test retains its original expected replies.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases exercise block placement and selected block conditions. Other argument readers, malformed NBT paths and world edits have separate coverage.
