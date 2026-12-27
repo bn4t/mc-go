@@ -51,9 +51,11 @@ func (s *Server) stageLiveWindowOwned(sess *Session, cx, cz, radius int, streamJ
 	target := joinPreparationTarget{dimension: d, cx: cx, cz: cz, radius: radius,
 		skylight: d.skylight, incarnation: sess.ID()}
 	if sess.livePreparation == nil && sess.liveTargetSet && sess.liveTarget == target {
-		// Movement calls sendWindow even inside one column. An already
-		// published identical window needs no plan or scheduler reservation.
-		return s.finishWindowOwned(sess, cx, cz, radius, nil)
+		// A completed publication already pruned this exact window.
+		// Reset invalidates the target, and a partial opening or retarget
+		// keeps a live job until its final prune. Movement can still spend
+		// available chunk credit without revisiting every queued column.
+		return s.pumpChunks(sess)
 	}
 	if !sess.liveTargetSet || sess.liveTarget != target {
 		sess.sentMu.Lock()

@@ -1854,9 +1854,13 @@ for target changes, reset and retirement, so an A-to-B-to-A sequence cannot
 publish the first A plan. Retargeting retains its existing reservation and
 releases old coordinate arrays before building replacements. Reset invalidates
 the target while retaining that slot for a replacement in the same owned
-transaction; retirement cancels it. An identical already published target uses
-the existing pump/prune path without reserving a job. Saturation closes only
-the requesting recipient and has no synchronous cold fallback.
+transaction; retirement cancels it. An identical already published target
+can pump pending chunks directly. Its last completed publication pruned the
+queue. A partial opening or retarget retains the live job, and reset clears
+the target even when the next window will have identical coordinates.
+`BenchmarkPublishedWindow` compares the completed path with a fresh prune at
+view distances 2, 10 and 32. Saturation closes only the requesting recipient
+and has no synchronous cold fallback.
 
 Ordinary turns check at most 64 warm entries and perform at most one complete
 cold facts-column scan or light initialization/flood. Final metadata checks may

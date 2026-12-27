@@ -40085,3 +40085,21 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   draws with speed 3 on a flat world without edits. Go 1.27.3, CPUs
   0–3, GOMEMLIMIT 3500 MiB, three 360 ms original and five 350 ms final
   observations per GOMAXPROCS setting.
+
+## Slice — Repeat movement inside a published view (2026-12-27)
+
+- **Measured** — Accepted movements inside one column still traversed
+  the queued chunks for an identical published window. At view distances
+  2, 10 and 32 this took median times of 537 ns, 4.90 µs and 47.61 µs
+  per call with GOMAXPROCS 4. Direct pumping took 33, 30 and 32 ns.
+- **Implemented** — Reuse the last completed prune for the same session
+  incarnation, dimension, skylight setting, center and radius. Keep
+  the existing pump, including acknowledgment and batch credit checks.
+  A reset invalidates the target. A partial opening or retarget keeps
+  its live job through the final prune.
+- **Pinned** — The 21 focused checks passed normally and under race
+  detection, covering pending order, single use of credit, exact batch
+  size, a fresh view after reset, saturation and stale preparation.
+  BenchmarkPublishedWindow compares an already delivered view against
+  another prune on that same view. Go 1.27.3 on CPUs 0–3, GOMEMLIMIT
+  3500 MiB, five 350 ms measurements per case, zero allocations.
