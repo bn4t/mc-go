@@ -1239,9 +1239,9 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 			c[idx+k] = v
 		}
 	}
-	blk, _, ok := parseBlockSpec(args[6])
-	if !ok {
-		return errTokenEnd("argument.block.id.invalid", 7)
+	blk, _, tag, bad := parseCommandBlockState(args[6], 6)
+	if bad != nil {
+		return *bad
 	}
 	var filter func(*Server, *dimension, world.Pos) bool
 	// The optional mode literal rides vanilla's grammar: bare,
@@ -1252,6 +1252,7 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 	mode := ""
 	keepOnly := false
 	if len(args) >= 8 {
+		end := 8
 		switch args[7] {
 		case "replace":
 			if len(args) >= 9 {
@@ -1260,6 +1261,7 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 				if err != nil {
 					return *err
 				}
+				end = 10
 				if len(args) >= 10 {
 					switch args[9] {
 					case "hollow", "outline", "destroy", "strict":
@@ -1275,6 +1277,9 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 			mode = args[7]
 		default:
 			return errTokenEnd("command.unknown.argument", 7)
+		}
+		if len(args) > end {
+			return errTokenEnd("command.unknown.argument", end)
 		}
 	}
 	d := s.dimOf(player)
@@ -1322,13 +1327,13 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 				if mode == "destroy" && old != world.Air {
 					affected = s.fillDestroyCell(d, pos, old)
 				}
-				target := blk
+				target, data := blk, tag
 				interior := x != minX && x != maxX && y != minY && y != maxY && z != minZ && z != maxZ
 				switch {
 				case mode == "hollow" && interior:
 					// Mode.HOLLOW's filter hands interior cells the
 					// HOLLOW_CORE air input.
-					target = world.Air
+					target, data = world.Air, nil
 				case mode == "outline" && interior:
 					// Mode.OUTLINE's filter returns null: the interior
 					// stays, counted only via the destroy affector.
@@ -1344,7 +1349,7 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 					current = d.w.GetBlock(pos)
 				}
 				if current == target || (world.IsAir(target) && world.IsAir(current) && !d.w.SectionHasNonAir(pos)) {
-					if affected {
+					if s.reloadBlockInput(d, pos, target, data) || affected {
 						changed++
 					}
 					continue
@@ -1361,6 +1366,9 @@ func (s *Server) runFill(player string, args []string) (out reply) {
 					// BlockInput.place's updateFromNeighbourShapes fold.
 					s.selfFoldShapes(d, pos)
 					s.selfCheckSurvival(d, pos, target)
+				}
+				if data != nil {
+					s.applyBlockInput(d, pos, target, data)
 				}
 				changed++
 			}

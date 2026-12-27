@@ -2197,6 +2197,13 @@ The server also checks the syntax of supported `run` commands when an
 item condition has no matches. A tab in a console command can be part
 of an unquoted NBT key or a score holder. Coverage varies by command.
 
+You can supply block entity data in `/fill`, for example
+`/fill 2 132 2 4 132 2 sculk_sensor{last_vibration_frequency:7} strict`.
+The command counts cells whose state or stored data changed. On an
+unchanged block, omitting the compound preserves its data. An empty
+compound resets the supported fields to their defaults. Filters apply
+before loading the data. Each container gets its own inventory.
+
 `/setblock` accepts decimal offsets such as `~1.25` and floors the
 resulting position. The command checks block names, properties and
 placement modes before testing whether the target chunk is loaded.

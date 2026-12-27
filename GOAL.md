@@ -1746,6 +1746,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   variants across section occupancy changes and a native save restart.
   `TestDedicatedSectionAirPlacementParity` checks air placements in empty
   sections and the fill traversal when it removes the last non-air state.
+  Tagged fill inputs check twelve block types, unchanged states,
+  replacement filters, strict and hollow placement, saved inventories
+  and creative sensor picks.
   `TestDedicatedFillLimitParity` checks configurable fill limits and their
   ordering relative to endpoint admission and replacement filters.
   Execute-facing updates
@@ -38427,3 +38430,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestNearbyBedMonsterParity` checks 79 acknowledged bed clicks, action bars, sleep state, personal spawn and both halves of the bed. It verifies entity positions and target data and steps the dying-body case at the removal boundary. `TestMonsterRestBounds` checks strict contact and adjacent doubles on all six faces, dimension, dormancy and game modes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The trial covers fixed bodies and loaded anger records. Autonomous anger changes and every possible pose or size remain separate work.
+
+## Slice — fill block inputs, stored data and change counts (2026-12-27)
+
+- **Measured** 26.2 accepted compounds after block states, including quoted text. An identical reload failed with no changes. A different saved field counted the affected cells even when the state stayed the same. Omitting the compound preserved the data. Empty compounds reset the supported values. Go had rejected the tagged sensor used for a creative pick before placement.
+- **Implemented** Parse the block state and compound together. Apply the same typed placement data for fill and setblock, including replacement of omitted inventory slots and custom names. Preserve the placed type and location. Compare the saved fields for potential data-only edits, apply filters first and keep hollow interiors free of input data. Reject extra mode arguments before writing.
+- **Pinned** `TestFillBlockDataParity` checks 72 placements across twelve block types, 38 additional mode, filter, syntax and data checks, a center inventory reset and eight decoded block entities after saving. `TestFillSensorPickParity` compares eight slot bodies and their typed item data. Unit checks cover per-cell ownership, filtered counts and invalid syntax without writes.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The tests cover the measured fields and modes. Unmodeled block entity fields, other command error contexts and arbitrary neighbor callbacks remain separate work.

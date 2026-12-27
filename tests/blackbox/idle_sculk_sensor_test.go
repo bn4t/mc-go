@@ -92,6 +92,15 @@ func TestSensorFrequencyParity(t *testing.T) {
 // order, captured from the official server. The inventory query also
 // verifies that explicit negative frequencies survive the pick.
 func TestSensorFrequencyPickParity(t *testing.T) {
+	checkSensorFrequencyPicks(t, "setblock 2 -60 0 ", "commands.setblock.success")
+}
+
+func TestFillSensorPickParity(t *testing.T) {
+	checkSensorFrequencyPicks(t, "fill 2 -60 0 2 -60 0 ", "commands.fill.success")
+}
+
+func checkSensorFrequencyPicks(t *testing.T, prefix, success string) {
+	t.Helper()
 	runEntityReach(t, "SensorPick", func(m *entityReachProbe) {
 		t := m.t
 		p := blockPickProbe{entityReachProbe: m, state: 1}
@@ -102,7 +111,7 @@ func TestSensorFrequencyPickParity(t *testing.T) {
 				if err := m.client.Command("clear @s"); err != nil {
 					t.Fatal(err)
 				}
-				movingBorderReply(t, m.command("setblock 2 -60 0 "+input+" strict"), "commands.setblock.success")
+				movingBorderReply(t, m.command(prefix+input+" strict"), success)
 				p.expectEmptyHand(input)
 				noteUseCondition(t, m.movingBorderDriver, "if block 2 -60 0 "+input)
 				name, raw, item := p.pickPrepared(input, 255)

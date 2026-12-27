@@ -248,116 +248,8 @@ func (s *Server) runSetblock(player string, args []string) reply {
 			s.setBlockAndBroadcastNotify(player, pos, blk, true)
 		}
 	}
-	s.commandBlockLoadTag(d, pos, tag)
+	s.applyBlockInput(d, pos, blk, tag)
 	s.emitLightUpdate(d, pos)
-	if tag != nil && hasChestStorage(blk) {
-		if lock := tag.vals["lock"]; lock != nil {
-			s.restoreContainerLock(d, pos, snbtToValue(lock))
-		}
-		c := s.chestAt(d, pos)
-		if lt, ok := tag.vals["LootTable"]; ok && lt.kind == snbtString {
-			c.lootTable = lt.str
-		}
-		if sd, ok := tag.vals["LootTableSeed"]; ok && sd.kind == snbtNumber {
-			if n, err := strconv.ParseInt(strings.TrimRight(sd.num, "lL"), 10, 64); err == nil {
-				c.lootSeed = n
-			}
-		}
-		if items := snbtItems(tag); items != nil {
-			for slot, it := range items {
-				if slot < len(c.slots) {
-					c.slots[slot] = it
-				}
-			}
-		}
-	}
-	machine := isFurnaceBlock(blk) || isHopperBlock(blk) || isBlockNamed(blk, "brewing_stand") || isBlockNamed(blk, "crafter") || isBlockNamed(blk, "comparator")
-	if tag != nil && machine {
-		// Load counters and slots together. The placed block owns its type.
-		be := snbtToValue(tag).(map[string]any)
-		if isHopperBlock(blk) {
-			// Replacing an existing hopper resets an omitted cooldown too.
-			if _, present := be["TransferCooldown"]; !present {
-				be["TransferCooldown"] = int32(-1)
-			}
-		}
-		name, _ := world.StateOwner(blk)
-		be["id"] = "minecraft:" + name
-		be["x"], be["y"], be["z"] = int32(x), int32(y), int32(z)
-		s.restoreBlockEntity(d, be)
-	}
-	if name, _ := world.StateOwner(blk); (name == "structure_block" || name == "jigsaw" || name == "test_block" || name == "test_instance_block" || name == "jukebox" || name == "lectern") && tag != nil {
-		be := snbtToValue(tag).(map[string]any)
-		be["id"] = "minecraft:" + name
-		be["x"], be["y"], be["z"] = int32(x), int32(y), int32(z)
-		s.restoreBlockEntity(d, be)
-	}
-	beSpec, hasEntity := blockEntityOf(blk)
-	ownFields := hasEntity && hasStorageFields(beSpec.name)
-	if tag != nil && hasEntity && (ownFields || beSpec.name == "minecraft:copper_golem_statue" || isSignLikeBlock(blk) || isSculkSensor(bstate(blk))) {
-		be := snbtToValue(tag).(map[string]any)
-		be["id"], be["x"], be["y"], be["z"] = beSpec.name, int32(x), int32(y), int32(z)
-		s.restoreBlockEntity(d, be)
-	}
-	if name, _ := world.StateOwner(blk); name == "jigsaw" {
-		s.jigsawAt(d, pos)
-	}
-	if name, _ := world.StateOwner(blk); name == "test_block" {
-		s.testBlockAt(d, pos)
-	}
-	if name, _ := world.StateOwner(blk); name == "test_instance_block" {
-		s.testInstanceAt(d, pos)
-	}
-	// The lectern loaded Book and Page above. Its single menu slot
-	// does not accept the inventory tag of a storage block.
-	if tag != nil && !machine && !ownFields && !isBlockNamed(blk, "lectern") {
-		if name, ok := tag.vals["CustomName"]; ok {
-			restoreContainerName(d, pos, snbtToValue(name))
-		}
-		// The beacon has no inventory. Its power fields also use the
-		// native load path for live edits and cold starts.
-		if isBlockNamed(blk, "beacon") {
-			s.restoreBeacon(d, pos, snbtToValue(tag).(map[string]any))
-		} else if _, ok := containerSpecFor(blk); ok {
-			if c := s.containerAt(d, pos); c != nil {
-				if lock := tag.vals["lock"]; lock != nil && c.spec.acceptsLock() {
-					s.restoreContainerLock(d, pos, snbtToValue(lock))
-				}
-				if lt, ok := tag.vals["LootTable"]; ok && lt.kind == snbtString {
-					c.lootTable = lt.str
-				}
-				if sd, ok := tag.vals["LootTableSeed"]; ok && sd.kind == snbtNumber {
-					if n, err := strconv.ParseInt(strings.TrimRight(sd.num, "lL"), 10, 64); err == nil {
-						c.lootSeed = n
-					}
-				}
-				if items := snbtItems(tag); items != nil {
-					d.containers.mu.Lock()
-					for slot, it := range items {
-						if slot < len(c.slots) {
-							c.slots[slot] = it
-						}
-					}
-					d.containers.mu.Unlock()
-				}
-			}
-		}
-
-	}
-	if name, _ := world.StateOwner(blk); name == "spawner" {
-		// A placed spawner's block entity starts at BaseSpawner's
-		// defaults; the command's tag loads over them.
-		if g := s.spawnerAt(d, pos); g != nil && tag != nil {
-			if m, ok := snbtToValue(tag).(map[string]any); ok {
-				for k, v := range m {
-					g.fields[k] = v
-				}
-			}
-		}
-	}
-	if tag != nil && isBeeNestBlock(blk) {
-		d.genericBE[pos].rememberHiveKeys(tag)
-	}
 	// Success is the real server's component, three plain ints - which
 	// is what /item's own fixture setup compares.
 	// onPlace can consume its input (powered TNT); that remains a
@@ -375,6 +267,78 @@ func (s *Server) runSetblock(player string, args []string) reply {
 	r := opsEchoReply(translatable("commands.setblock.success", int32(x), int32(y), int32(z)))
 	r.result, r.hasResult = 1, true
 	return r
+}
+
+// applyBlockInput loads the optional data supplied by a block-state
+// argument. Each target owns its coordinates, block entity type and
+// a fresh copy of the supplied values. An empty compound is a load
+// of default values, while an absent compound leaves existing data.
+func (s *Server) applyBlockInput(d *dimension, pos world.Pos, blk world.Block, tag *snbtTag) {
+	spec, ok := blockEntityOf(blk)
+	if !ok {
+		return
+	}
+	if actual, ok := blockEntityOf(d.w.GetBlock(pos)); !ok || actual.name != spec.name {
+		// A placement callback already consumed the block.
+		return
+	}
+	switch spec.name {
+	case "minecraft:command_block":
+		s.commandBlockLoadTag(d, pos, tag)
+		return
+	case "minecraft:mob_spawner":
+		if g := s.spawnerAt(d, pos); g != nil && tag != nil {
+			for k, v := range snbtToValue(tag).(map[string]any) {
+				switch k {
+				case "x", "y", "z", "id":
+					continue
+				}
+				g.fields[k] = v
+			}
+		}
+		return
+	}
+	if tag != nil && (typedBlockEntityIDs[spec.name] || hasStorageFields(spec.name) ||
+		spec.name == "minecraft:copper_golem_statue" || spec.name == "minecraft:structure_block" ||
+		spec.name == jigsawEntityID || spec.name == testBlockEntityID || spec.name == testInstanceBlockEntityID) {
+		be := snbtToValue(tag).(map[string]any)
+		be["id"], be["x"], be["y"], be["z"] = spec.name, int32(pos.X), int32(pos.Y), int32(pos.Z)
+		if spec.name == "minecraft:hopper" {
+			if _, present := be["TransferCooldown"]; !present {
+				be["TransferCooldown"] = int32(-1)
+			}
+		}
+		if seed, ok := nbtNumber(be["LootTableSeed"]); ok {
+			be["LootTableSeed"] = seed
+		}
+		s.restoreBlockEntity(d, be)
+		if spec.name == hiveBlockID {
+			d.genericBE[pos].rememberHiveKeys(tag)
+		}
+	}
+	switch spec.name {
+	case jigsawEntityID:
+		s.jigsawAt(d, pos)
+	case testBlockEntityID:
+		s.testBlockAt(d, pos)
+	case testInstanceBlockEntityID:
+		s.testInstanceAt(d, pos)
+	}
+}
+
+// reloadBlockInput reports a change only if the block entity actually
+// saved different fields. A syntactic difference alone is insufficient.
+func (s *Server) reloadBlockInput(d *dimension, pos world.Pos, state world.Block, tag *snbtTag) bool {
+	if tag == nil {
+		return false
+	}
+	if _, ok := blockEntityOf(state); !ok {
+		return false
+	}
+	before, _ := s.blockEntitySaveMap(d, pos)
+	s.applyBlockInput(d, pos, state, tag)
+	after, _ := s.blockEntitySaveMap(d, pos)
+	return !reflect.DeepEqual(before, after)
 }
 
 // broadcastChunk resends one column to every play-stage session holding
@@ -521,48 +485,4 @@ func giveUsesExplicitItem(args []string) bool {
 	item, _, _ := strings.Cut(args[1], "[")
 	_, ok := world.ItemID(shortItemName(normalizeItemName(item)))
 	return ok
-}
-
-// snbtItems parses a container block entity's `Items` list — the
-// {Slot, id, count} compounds a setblock tag carries — into per-slot
-// stacks, retaining the item components supported by the common item decoder.
-func snbtItems(tag *snbtTag) map[int]ItemStack {
-	list, ok := tag.vals["Items"]
-	if !ok || list.kind != snbtList {
-		return nil
-	}
-	out := map[int]ItemStack{}
-	for _, e := range list.items {
-		if e.kind != snbtCompound {
-			continue
-		}
-		sv, ok := e.vals["Slot"]
-		if !ok || sv.kind != snbtNumber {
-			continue
-		}
-		slot, err := strconv.Atoi(strings.TrimRight(sv.num, "bBsSiIlLfFdD"))
-		if err != nil || slot < 0 || slot > 255 {
-			continue
-		}
-		iv, ok := e.vals["id"]
-		if !ok || iv.kind != snbtString {
-			continue
-		}
-		id, ok := world.ItemID(strings.TrimPrefix(iv.str, "minecraft:"))
-		if !ok {
-			continue
-		}
-		count := int32(1)
-		if cv, ok := e.vals["count"]; ok && cv.kind == snbtNumber {
-			if n, cerr := strconv.Atoi(strings.TrimRight(cv.num, "bBsSiIlLfFdD")); cerr == nil {
-				count = int32(n)
-			}
-		}
-		stack := ItemStack{ID: id, Count: count}
-		if components, ok := e.vals["components"]; ok && components.kind == snbtCompound {
-			stack = modeledItemComponents(stack, snbtToValue(components).(map[string]any))
-		}
-		out[slot] = stack
-	}
-	return out
 }

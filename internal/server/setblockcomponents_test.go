@@ -9,11 +9,14 @@ import (
 )
 
 func TestSetblockItemComponentBridge(t *testing.T) {
-	tag, _, err := parseSNBTTag(`{Items:[{Slot:26b,id:"minecraft:leather_helmet",count:1,components:{"minecraft:damage":2,"minecraft:repair_cost":5,"minecraft:custom_name":"minecraft:123"}}]}`, 0)
-	if err != nil {
-		t.Fatal(err)
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	s.runSetblock("", []string{"1", "-60", "0", `chest{Items:[{Slot:26b,id:"minecraft:leather_helmet",count:1,components:{"minecraft:damage":2,"minecraft:repair_cost":5,"minecraft:custom_name":"minecraft:123"}}]}`})
+	c := s.peekChest(s.dims[dimOverworld], world.Pos{X: 1, Y: -60})
+	if c == nil {
+		t.Fatal("missing chest")
 	}
-	stack := snbtItems(tag)[26]
+	stack := c.slots[26]
 	id, _ := world.ItemID("leather_helmet")
 	if stack.ID != id || stack.Count != 1 || stack.Damage != 2 || stack.RepairCost != 5 || stack.Name != "minecraft:123" {
 		t.Fatalf("loaded stack %#v", stack)
