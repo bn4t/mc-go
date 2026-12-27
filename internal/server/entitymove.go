@@ -146,9 +146,7 @@ func (s *Server) entityMove(e *Entity, w *world.World, half, height, dx, dy, dz,
 	// A tiny remainder after a substantial collision does not relocate the
 	// entity. Unobstructed small moves still advance; so do tiny components
 	// accompanying meaningful movement on another axis.
-	requestedSq := dx*dx + dy*dy + dz*dz
-	resolvedSq := cx*cx + cy*cy + cz*cz
-	if resolvedSq > 1e-7 || requestedSq-resolvedSq < 1e-7 {
+	if applyClippedTravel([3]float64{dx, dy, dz}, [3]float64{cx, cy, cz}) {
 		e.X += cx
 		e.Y += cy
 		e.Z += cz
@@ -169,6 +167,20 @@ func (s *Server) entityMove(e *Entity, w *world.World, half, height, dx, dy, dz,
 		}
 		s.restituteMove(e, w, xCol, zCol, vColl, vCollBelow, cy, dy, gravity, airDrag, living)
 	}
+	applySlimeStep(w, e)
+	f := entitySpeedFactor(w, e.X, e.Y, e.Z)
+	e.MotionX *= f
+	e.MotionZ *= f
+	return vCollBelow
+}
+
+func applyClippedTravel(requested, resolved [3]float64) bool {
+	lengthSq := func(v [3]float64) float64 { return v[0]*v[0] + v[1]*v[1] + v[2]*v[2] }
+	n := lengthSq(resolved)
+	return n > 1e-7 || lengthSq(requested)-n < 1e-7
+}
+
+func applySlimeStep(w *world.World, e *Entity) {
 	// SlimeBlock.stepOn — applyEffectsFromBlocks calls the support
 	// block's stepOn (getOnPosLegacy = the cell holding the point 0.2
 	// below the feet) every grounded tick: the current velocity after
@@ -182,10 +194,6 @@ func (s *Server) entityMove(e *Entity, w *world.World, half, height, dx, dy, dz,
 			e.MotionZ *= sc
 		}
 	}
-	f := entitySpeedFactor(w, e.X, e.Y, e.Z)
-	e.MotionX *= f
-	e.MotionZ *= f
-	return vCollBelow
 }
 
 // collisionTopOf is the top of a block's collision shape in

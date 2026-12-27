@@ -1154,11 +1154,6 @@ func (s *Server) vehicleTickStep() {
 				s.broadcastEntityMetadata(ep.ID, withEntityBaseMetadata(nil, ep, true))
 			}
 		}
-		// AbstractBoat's onGround: a spawned boat falls until its box
-		// bottom meets a solid top, where the vertical collision flag
-		// latches. mc-go's boats never move, so the settled reading is
-		// simply "a solid block directly under the box bottom".
-		//
 		// The boat's ServerEntity also gets its sendChanges walk every
 		// world tick, motion or not: a stationary grounded boat answers
 		// pairing (tick-0 %60 zero-delta move_entity_pos), ships
@@ -1188,11 +1183,11 @@ func (s *Server) vehicleTickStep() {
 					s.boatControlTick(ep)
 				}
 			}
-			if d := s.dimensionByName(ep.Dim); d != nil {
-				ep.Grounded = boatGroundedAt(d.w, ep)
-				if !ep.Dying && !ep.Dormant {
-					s.positionMobPassengers(ep)
+			if d := s.dimensionByName(ep.Dim); d != nil && !ep.Dying && !ep.Dormant {
+				if ep.Riding == 0 && s.mobInSimulationRange(ep) {
+					s.boatServerTravel(d, ep)
 				}
+				s.positionMobPassengers(ep)
 			}
 			continue
 		}
@@ -1304,7 +1299,7 @@ var railBlockNames = map[string]bool{
 
 // minecartTickStep is OldMinecartBehavior.tick — the 26.2 default
 // (MINECART_IMPROVEMENTS is not in the default flag set): applyGravity
-// pulls dy by 0.08, the cart takes moveAlongTrack when its block pos
+// pulls dy by 0.04, the cart takes moveAlongTrack when its block pos
 // (or the block below) is a rail and comeOffTrack otherwise, the yaw
 // tail chases the displacement, and pushAndPickupEntities closes the
 // tick.
@@ -1341,8 +1336,8 @@ func (s *Server) advanceMinecart(ep *Entity, name string, track bool) {
 		before = minecartTrackState(ep)
 	}
 	if !ep.NoGravity {
-		ep.MotionY -= 0.08
-	} // Entity.applyGravity
+		ep.MotionY -= 0.04
+	}
 	// getCurrentBlockPosOrRailBelow: the rail can sit at the cart's
 	// own block pos or one block below.
 	fx, fz := int(math.Floor(ep.X)), int(math.Floor(ep.Z))
@@ -1367,7 +1362,7 @@ func (s *Server) advanceMinecart(ep *Entity, name string, track bool) {
 			}
 		}
 	} else {
-		s.minecartOffRail(ep, w, fx, fy, fz)
+		s.minecartOffRail(ep)
 	}
 	// An entity-bound command can remove its own cart during activation.
 	if _, exists := s.entities.GetPtr(ep.ID); !exists {
@@ -1407,59 +1402,26 @@ func (s *Server) advanceMinecart(ep *Entity, name string, track bool) {
 	}
 }
 
-// minecartOffRail is comeOffTrack for a cart standing off the rails.
-func (s *Server) minecartOffRail(ep *Entity, w *world.World, fx, fy, fz int) {
-	const maxSpeed = 0.4
-	ep.MotionX = math.Max(-maxSpeed, math.Min(maxSpeed, ep.MotionX))
-	ep.MotionZ = math.Max(-maxSpeed, math.Min(maxSpeed, ep.MotionZ))
-	if ep.Grounded {
-		ep.MotionX *= 0.5
-		ep.MotionY *= 0.5
-		ep.MotionZ *= 0.5
+// minecartOffRail moves a cart against the swept block shapes.
+// Ground drag applies before the move. Air drag applies after it.
+func (s *Server) minecartOffRail(e *Entity) {
+	d := s.dimensionByName(e.Dim)
+	if d == nil {
+		return
 	}
-	ox, oy, oz := ep.X, ep.Y, ep.Z
-	// move(SELF, delta): axis-wise block collision cancels the
-	// component outright (collideBoundingBox has no entity-shape
-	// contributors in vanilla — carts sail through mobs, the
-	// resistance is the mob's own pushEntities momentum, not a
-	// clip); then a swept floor-landing on y.
-	if ep.MotionX != 0 {
-		if !s.entityBoxCollides(w, ep.X+ep.MotionX, ep.Y, ep.Z, 0.49, 0.7) {
-			ep.X += ep.MotionX
-		} else {
-			ep.MotionX = 0
-		}
-	} else {
-		ep.MotionX = 0
-	}
-	if ep.MotionZ != 0 {
-		if !s.entityBoxCollides(w, ep.X, ep.Y, ep.Z+ep.MotionZ, 0.49, 0.7) {
-			ep.Z += ep.MotionZ
-		} else {
-			ep.MotionZ = 0
+	const limit = .4
+	v := [3]float64{min(limit, max(-limit, e.MotionX)), e.MotionY, min(limit, max(-limit, e.MotionZ))}
+	if e.Grounded {
+		for i := range v {
+			v[i] *= .5
 		}
 	}
-	ep.Grounded = false
-	ny := ep.Y + ep.MotionY
-	if ep.MotionY <= 0 {
-		for by := int(math.Floor(oy)); by >= int(math.Floor(ny)); by-- {
-			if !world.NonSolid(w.GetBlock(world.Pos{X: fx, Y: by, Z: fz})) {
-				ny = float64(by) + 1
-				ep.MotionY = 0
-				ep.Grounded = true
-				break
-			}
-		}
-	}
-	if !ep.Grounded {
-		ep.MotionX *= 0.95
-		ep.MotionY *= 0.95
-		ep.MotionZ *= 0.95
-	}
-	ep.Y = ny
-	if ep.X != ox || ep.Y != oy || ep.Z != oz {
-		ep.PosDirty = true
-		ep.NeedsSync = true
+	s.moveServerVehicle(d, e, v, false)
+	if !e.Grounded {
+		const drag = float64(float32(.95))
+		e.MotionX *= drag
+		e.MotionY *= drag
+		e.MotionZ *= drag
 	}
 }
 
@@ -1473,7 +1435,7 @@ func (s *Server) minecartYawTail(ep *Entity, ox, oz float64) {
 	ep.Pitch = 0
 	mx, mz := ox-ep.X, oz-ep.Z
 	if mx*mx+mz*mz > 0.001 {
-		ep.Yaw = float32(math.Atan2(mz, mx) * 180 / math.Pi)
+		ep.Yaw = float32(mthAtan2(mz, mx) * 180 / math.Pi)
 		if ep.CartFlipped {
 			ep.Yaw += 180
 		}

@@ -1688,6 +1688,13 @@ or the end of the loading grace period. On a fresh respawn with no
 movement or Player Loaded message, the first accepted entity click
 and targeted attack follow 60 player frames, even in a frozen world.
 
+Boats and rafts without a player at the controls fall and coast on
+dry land. Boats and off-rail carts stop at the first solid face of
+a wall or floor. Slime and beds can bounce them, ice lets a boat
+glide farther, and honey and soul sand slow both vehicles. These
+checks cover server movement between ticks. Packet timing while
+coasting and the transition to water need separate checks.
+
 A ridden minecart keeps moving on player ticks during `/tick freeze`.
 On a straight unpowered rail, holding forward nudges a slow cart and
 releasing the key lets the rail brake it. A powered activator ejects

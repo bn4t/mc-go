@@ -1118,6 +1118,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestRiderShiftWireParity` checks taps, held dismounts, position
       and support updates on stationary boats, minecarts and pigs.
       Both viewers must have the same vehicle and passenger before input.
+      `TestVehicleDryFlightParity`, `TestVehicleDryContactParity` and
+      `TestVehicleContactMaterialParity` check boat and off-rail cart
+      travel, yaw, landings, wall clips and rebounds.
       `TestStationaryRiderTrackerCadenceParity` checks consecutive play-time
       scores through a full boat correction and rider dismount. It checks
       the seat lists, silent ride and return to each body's 60-tick updates.
@@ -38721,3 +38724,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestProjectileDeflectHitsParity` exercises both arrow heights, an aimed fireball, a charge striking a breeze, an arrow rebound and a fireball hitting the border. The frozen schedule also reproduced the rebound on the two earlier server builds that had missed it under load.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The test checks the direction and scale of the first reversal at a fireball. A vertical speed difference and a second small reversal in that lane need separate trajectory checks.
+
+## Slice — dry boat and off-rail minecart movement (2026-12-27)
+
+- **Measured** Official server traces included 132 flight snapshots, 96 at solid floors and walls, and 204 on slime, honey, beds, blue ice, soul sand and stone. The downward step was 0.04. A boat lost horizontal speed before moving and kept its vertical speed. A cart applied air resistance after moving. Ground contact changed both the next step and the recorded fall distance.
+- **Implemented** Advance unsteered dry boats and off-rail carts against swept shapes. Average the friction of blocks touching the hull in single precision. Share the small displacement check and the bounce and slime rules with other moving entities. Keep both measured applications of slime damping, and apply the slow block factor once. Compute cart yaw from actual travel.
+- **Pinned** `TestVehicleDryFlightParity` checks five steps per shot including gravity disabled, clamped cart speed and cart heading. `TestVehicleDryContactParity` covers 16 landings and wall approaches. `TestVehicleContactMaterialParity` adds 18 contact cases with slow and fast rebounds. Unit checks cover mixed supports and very small movements.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The movement assertions read entity data. They leave tracker cadence, entering water, flowing water, and steering by a rider to separate tests.
