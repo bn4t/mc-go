@@ -1122,6 +1122,11 @@ same arrow back along the line does not let it hit earlier targets
 again. A rejected hit reverses the velocity used for later hits
 within that step. A trident still damages just one target.
 
+A stray’s arrow applies 600 ticks of slowness and a bogged’s arrow
+applies 100 ticks of poison. Players see the arrow tint at spawn and
+on the first tracking update. Plain skeleton arrows carry neither tint
+nor effect. Bow attacks respect the shooter’s movement speed attribute.
+
 A fast wind charge can hit a player, mob or large fireball between
 ticks. The burst starts at the first face it enters before a wall.
 A charge starting inside one target can still strike another farther

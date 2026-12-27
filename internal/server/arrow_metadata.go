@@ -12,10 +12,17 @@ type shaftMetadata struct {
 	crit   bool
 	pierce byte
 	ground bool
+	color  int32 // opaque ARGB for a tipped arrow, zero for no tint
 }
 
 func (e *Entity) shaftFields() shaftMetadata {
-	return shaftMetadata{frozen: e.TicksFrozen, crit: e.arrowCrit, pierce: byte(e.arrowPierce), ground: e.arrowStuck || e.tridentStuck}
+	v := shaftMetadata{frozen: e.TicksFrozen, crit: e.arrowCrit, pierce: byte(e.arrowPierce), ground: e.arrowStuck || e.tridentStuck}
+	if len(e.arrowEffects) > 0 && e.Type == mustEntityType("arrow") {
+		if rgb := arrowEffectColor(e.arrowEffects); rgb >= 0 {
+			v.color = rgb | (-1 << 24)
+		}
+	}
+	return v
 }
 
 // Pairing shows the non-default fields without consuming the first
@@ -47,6 +54,15 @@ func (e *Entity) shaftMetadata(dirty bool) []byte {
 		b.Byte(10)
 		b.Byte(8)
 		b.Bool(current.ground)
+	}
+	if current.color != previous.color {
+		b.Byte(11)
+		b.Byte(1)
+		color := current.color
+		if color == 0 {
+			color = -1
+		}
+		b.VarInt(color)
 	}
 	if b.Len() == 0 {
 		return nil

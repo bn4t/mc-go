@@ -1519,6 +1519,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Spent tridents have 32 in-ground frames and five moving cases.
       Piercing tests check 44 flights with up to four villagers and
       twelve live edits that return the shaft to the launch point.
+      Three stationary bow users check launch position, tint, hit
+      identity, victim effect and removal in one ordered trace.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
@@ -38775,3 +38777,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestShaftPiercingParity` checks 44 paths for shot and body IDs, damage and removal order, health, survival and block embedding. `TestShaftPiercingEditParity` checks twelve rewinds with changed levels and prior victims. Unit tests cover exhaustion on a later tick, rebound damage, signed levels and saved values.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The cases use stationary villagers. Returning tridents, crossbow enchantment launches, effect durations and interactions with mixed projectile types need more evidence.
+
+## Slice — archer launches and tipped arrows by hit ID (2026-12-27)
+
+- **Measured** The old timer sample reported an effect during the skeleton run and found no color on either server. On a frozen range with movement speed zero, each official archer launched from (8.5, 137.64000000804663, 11.5). Each stray and bogged arrow sent the same opaque color twice in metadata field 11. Its hit produced slowness for 600 ticks or poison for 100. A skeleton produced neither update.
+- **Implemented** Use the archer’s live speed attribute, take the launch point from its eye height and send color through normal arrow pairing and dirty updates. The old Go sender wrote an extra entity ID, field 9 and no terminator. Keep field 9 for piercing. Clear a previous tint with the default value of −1.
+- **Pinned** `TestTippedArrowParity` now tracks every launch through the damage source IDs. It checks the actual hitting arrow for exact position, both complete metadata payloads, effect bytes for the victim and removal order. The old timing failures in the contact and piercing checks remain in the evidence. Unit tests cover repeat pairing, unchanged color, replacement and clearing.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The range fixes the archer’s speed and checks effects on a player. It leaves moving shooter aim, custom potion blends and shots at mobs open.

@@ -1,196 +1,153 @@
-// Tipped-arrow parity: 26.2's Stray.getArrow and Bogged.getArrow each
-// addEffect on the fresh arrow — MobEffectInstance(SLOWNESS, 600) and
-// MobEffectInstance(POISON, 100). A mob-built arrow stack carries no
-// potion_duration_scale, so the victim gets the FULL duration (the
-// 1/8 tipped-arrow scaling only rides crafted arrows). The effect
-// lands via update_mob_effect on the victim after a hurting hit.
-// The arrow's DATA_ID_EFFECT_COLOR (meta idx 9, int) comes with the
-// first sync: slowness 9154528, poison 8889187.
-
 package blackbox
 
 import (
 	"fmt"
-	"net"
+	"slices"
 	"testing"
 	"time"
 
+	"mc-go/conformance"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 )
 
-type tipObs struct {
-	spawnAll map[int32]int
-	selfEID  int32
-	spawned  bool
-	effects  []tipEff
-	arrows   int
-	arrowIDs map[int32]bool
-	colors   map[int32]int32 // arrow eid -> meta idx-9 color
-}
-
-type tipEff struct {
-	target int32
-	id     int32
-	dur    int32
-}
-
-func tipPump(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer, obs *tipObs, d time.Duration) {
-	t.Helper()
-	deadline := time.Now().Add(d)
-	for time.Now().Before(deadline) {
-		_ = c.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
-		p, err := pr.ReadPacket()
-		if err != nil {
-			continue
-		}
-		switch p.ID {
-		case server.IDPlayKeepAliveCB:
-			_ = pw.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-		case server.IDPlaySyncPos:
-			r := protocol.NewPacketReader(p.Data)
-			id, _ := r.VarInt()
-			var b protocol.Buffer
-			b.VarInt(id)
-			_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
-		case server.IDPlaySpawnEntity:
-			r := protocol.NewPacketReader(p.Data)
-			eid, _ := r.VarInt()
-			_, _ = r.Read(16)
-			typ, _ := r.VarInt()
-			obs.spawnAll[typ]++
-			if typ == 6 { // arrow
-				obs.arrows++
-				obs.arrowIDs[eid] = true
-			}
-		case server.IDPlayEntityMetadata:
-			r := protocol.NewPacketReader(p.Data)
-			eid, _ := r.VarInt()
-			for {
-				idx, err := r.Byte()
-				if err != nil || idx == 0xFF {
-					break
-				}
-				ser, _ := r.VarInt()
-				switch ser {
-				case 0: // byte
-					v, _ := r.Byte()
-					_ = v
-				case 1: // int (varint)
-					v, _ := r.VarInt()
-					if idx == 9 && obs.arrowIDs[eid] {
-						obs.colors[eid] = v
-					}
-				default:
-					// Only the two scalars above appear for an arrow's
-					// color sync; bail on anything richer.
-					idx = 0xFF
-					_ = idx
-				}
-				if idx == 0xFF {
-					break
-				}
-			}
-		case server.IDPlayJoinGame:
-			r := protocol.NewPacketReader(p.Data)
-			obs.selfEID, _ = r.Int()
-		case server.IDPlayUpdateMobEffect:
-			r := protocol.NewPacketReader(p.Data)
-			target, _ := r.VarInt()
-			id, _ := r.VarInt()
-			_, _ = r.Byte()
-			dur, _ := r.VarInt()
-			obs.effects = append(obs.effects, tipEff{target, id, dur})
-		}
-	}
-}
-
-// TestTippedArrowParity pins the effect on the victim: stray ->
-// slowness(1) 600, bogged -> poison(18) 100, plain skeleton -> no
-// update_mob_effect at all.
+// Follow the arrow which actually hits. A missed shot, a periodic
+// refresh of an unrelated effect and a late setup packet cannot
+// substitute for that arrow's metadata and effect on the victim.
 func TestTippedArrowParity(t *testing.T) {
-	targets := requireBlackboxFiles(t, nil,
-		map[string]string{"ops.json": opsJSONFor("P")}, nil)
+	targets := requireBlackboxFiles(t, map[string]string{
+		"view-distance":                  "3",
+		"command-spam-threshold-seconds": "0",
+		"difficulty":                     "normal",
+	}, map[string]string{"ops.json": opsJSONFor("P")}, func(s *server.Server) { s.ViewDistance = 3 })
 	defer targets.cleanup()
-
-	run := func(addr string) []string {
-		var out []string
-		c, pr, pw := joinPlayBlackbox(t, addr, "P")
-		_ = c.SetDeadline(time.Now().Add(240 * time.Second))
-		obs := &tipObs{arrowIDs: map[int32]bool{}, colors: map[int32]int32{}, spawnAll: map[int32]int{}}
-		tipPump(t, c, pr, pw, obs, 400*time.Millisecond)
-		// selfEID from the join packet — read until it arrives.
-		for i := 0; i < 200 && obs.selfEID == 0; i++ {
-			_ = c.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
-			p, err := pr.ReadPacket()
-			if err != nil {
-				continue
-			}
-			if p.ID == server.IDPlayJoinGame {
-				r := protocol.NewPacketReader(p.Data)
-				obs.selfEID, _ = r.Int()
-			}
-			if p.ID == server.IDPlayKeepAliveCB {
-				_ = pw.WritePacket(server.IDPlayKeepAliveSB, p.Data)
-			}
-		}
-		sendCommand(t, pw, "gamemode survival P")
-		sendCommand(t, pw, "gamerule minecraft:natural_health_regeneration false")
-		sendCommand(t, pw, "effect give P minecraft:absorption 600 250")
-		sendCommand(t, pw, "effect give P minecraft:health_boost 600 250")
-		sendCommand(t, pw, "kill @e[type=!minecraft:player]")
-		sendCommand(t, pw, "time set night")
-		tipPump(t, c, pr, pw, obs, 600*time.Millisecond)
-
-		leg := func(name, typ string, wantEff int32, wantDur, durTol int32) {
-			obs.effects = nil
-			obs.arrows = 0
-			obs.arrowIDs = map[int32]bool{}
-			obs.colors = map[int32]int32{}
-			obs.spawnAll = map[int32]int{}
-			sendCommand(t, pw, fmt.Sprintf("summon minecraft:%s ~8 ~ ~", typ))
-			sendCommand(t, pw, "execute if entity @e[type=minecraft:"+typ+"]")
-			tipPump(t, c, pr, pw, obs, 14*time.Second)
-			var eff tipEff
-			seen := false
-			for _, ef := range obs.effects {
-				if ef.target == obs.selfEID {
-					eff = ef
-					seen = true
-					break
+	for _, host := range []struct{ name, addr string }{{"vanilla", targets.vanilla}, {"mc-go", targets.mcgo}} {
+		t.Run(host.name, func(t *testing.T) {
+			peer := openChatTestPeer(t, host.addr, "P")
+			c := &combatClock{t: t, peer: peer, receiptTimeout: 20 * time.Second}
+			c.freezeAt(3, 8.5, 136, 6.5, map[[2]int32]bool{{0, 0}: true})
+			c.capture("gamemode creative @s")
+			c.command("gamerule minecraft:spawn_mobs false", "commands.gamerule.set")
+			c.command("gamerule minecraft:mob_drops false", "commands.gamerule.set")
+			c.command("gamerule minecraft:natural_health_regeneration false", "commands.gamerule.set")
+			c.command("time set 18000", "commands.time.set.absolute")
+			c.command("difficulty hard", "commands.difficulty.success")
+			c.command("fill 0 135 0 15 135 15 stone", "commands.fill.success")
+			c.capture("kill @e[type=!player]")
+			c.waitForEntityTicks([2]int32{0, 0})
+			c.command("tick rate 40", "commands.tick.rate.success")
+			c.extra = append(c.extra, server.IDPlayDamageEvent, server.IDPlayUpdateMobEffect)
+			for _, row := range []struct{ kind, color, effect string }{
+				{"stray", "0b01e0dfaefc0fff", "0100d8040e"},
+				{"bogged", "0b01e3c69efc0fff", "1200640e"},
+				{"skeleton", "", ""},
+			} {
+				c.capture("effect clear @s")
+				c.command("tp @s 8.5 136 6.5 0 0", "commands.teleport.success.location.single")
+				if err := peer.Move(8.5, 136, 6.5, 0, 0, true); err != nil {
+					t.Fatal(err)
 				}
+				c.capture("effect give @s instant_health 1 4")
+				c.command("gamemode survival @s", "commands.gamemode.success.self")
+				c.advance(20)
+				// The first update after pairing may repeat non-default
+				// fields. Retain both packets, including their terminators.
+				var shooter, hit int32
+				shots := map[int32][]string{}
+				c.observe = func(p conformance.Packet) {
+					r := protocol.NewPacketReader(p.Data)
+					switch p.ID {
+					case server.IDPlaySpawnEntity:
+						sp, ok := fwDecodeSpawn(fwPkt{id: p.ID, data: p.Data})
+						if !ok || sp.eid <= 0 {
+							t.Fatal(row.kind, "bad spawn", p.Data)
+						}
+						switch sp.typ {
+						case mustEType(t, row.kind):
+							if shooter != 0 {
+								t.Fatal(row.kind, "extra shooter", sp)
+							}
+							shooter = sp.eid
+						case mustEType(t, "arrow"):
+							if _, seen := shots[sp.eid]; seen || shooter == 0 || sp.data != shooter || sp.x != 8.5 || sp.y != 137.64000000804663 || sp.z != 11.5 {
+								t.Fatal(row.kind, "launch", sp, "shooter", shooter)
+							}
+							shots[sp.eid] = []string{"launch"}
+						}
+					case server.IDPlayEntityMetadata:
+						id, err := r.VarInt()
+						if err != nil {
+							t.Fatal(row.kind, "metadata", err)
+						}
+						if _, seen := shots[id]; seen {
+							b, _ := r.Read(r.Remaining())
+							shots[id] = append(shots[id], fmt.Sprintf("color %x", b))
+						}
+					case server.IDPlayDamageEvent:
+						id, a := r.VarInt()
+						kind, b := r.VarInt()
+						cause, d := r.VarInt()
+						direct, e := r.VarInt()
+						pos, f := r.Bool()
+						if a != nil || b != nil || d != nil || e != nil || f != nil {
+							t.Fatal(row.kind, "damage", p.Data)
+						}
+						if id != peer.EntityID || kind != 0 {
+							return
+						}
+						if _, ok := shots[direct-1]; !ok || cause != shooter+1 || hit != 0 || pos || r.Remaining() != 0 {
+							t.Fatalf("%s damage %x shooter %d arrows %v", row.kind, p.Data, shooter, shots)
+						}
+						hit = direct - 1
+						shots[hit] = append(shots[hit], "hit")
+					case server.IDPlayUpdateMobEffect:
+						id, err := r.VarInt()
+						if err != nil || id != peer.EntityID || hit == 0 {
+							t.Fatal(row.kind, "unattributed effect", id, hit, p.Data)
+						}
+						b, _ := r.Read(r.Remaining())
+						shots[hit] = append(shots[hit], fmt.Sprintf("effect %x", b))
+					case server.IDPlayRemoveEntity:
+						n, err := r.VarInt()
+						if err != nil || n < 0 {
+							t.Fatal(row.kind, "remove", p.Data)
+						}
+						for range n {
+							id, err := r.VarInt()
+							if err != nil {
+								t.Fatal(row.kind, "remove id", err)
+							}
+							if _, ok := shots[id]; ok {
+								shots[id] = append(shots[id], "remove")
+							}
+						}
+						if r.Remaining() != 0 {
+							t.Fatal(row.kind, "remove tail", p.Data)
+						}
+					}
+				}
+				c.command("summon "+row.kind+" 8.5 136 11.5 "+`{Tags:[Ranger],Silent:1b,PersistenceRequired:1b,equipment:{mainhand:{id:"minecraft:bow",count:1}},attributes:[{id:"minecraft:movement_speed",base:0.0d}]}`, "commands.summon.success")
+				// Acquisition and spread are random. Observe each step window
+				// through an actual hit with a bounded opportunity to fire.
+				for n := 0; n < 40 && hit == 0; n++ {
+					c.advance(6)
+					c.now()
+				}
+				c.advance(2)
+				c.now()
+				c.observe = nil
+				want := []string{"launch", "hit", "remove"}
+				if row.effect != "" {
+					want = []string{"launch", "color " + row.color, "color " + row.color, "hit", "effect " + row.effect, "remove"}
+				}
+				if hit <= 0 || !slices.Equal(shots[hit], want) {
+					t.Fatalf("%s shooter %d hit %d events %v want %v", row.kind, shooter, hit, shots, want)
+				}
+				t.Logf("%s shooter %d hit %d %v", row.kind, shooter, hit, shots[hit])
+				c.command("gamemode creative @s", "commands.gamemode.success.self")
+				c.capture("kill @e[type=!player,distance=..64]")
+				c.advance(22)
 			}
-			color := int32(0)
-			for _, v := range obs.colors {
-				color = v
-			}
-			if wantEff == 0 {
-				out = append(out, fmt.Sprintf("%s arrows>0=%v eff=%v", name, obs.arrows > 0, seen))
-			} else {
-				durOK := eff.dur >= wantDur-durTol && eff.dur <= wantDur+durTol
-				out = append(out, fmt.Sprintf("%s arrows>0=%v eff=%v id=%v dur=%v color>0=%v",
-					name, obs.arrows > 0, seen && eff.id == wantEff && durOK, wantEff, wantDur, color > 0))
-			}
-			sendCommand(t, pw, fmt.Sprintf("kill @e[type=minecraft:%s]", typ))
-			sendCommand(t, pw, "kill @e[type=minecraft:arrow]")
-			sendCommand(t, pw, "effect clear P")
-			sendCommand(t, pw, "effect give P minecraft:absorption 600 250")
-			tipPump(t, c, pr, pw, obs, 400*time.Millisecond)
-		}
-
-		leg("stray", "stray", 1, 600, 200)
-		leg("bogged", "bogged", 18, 100, 60)
-		leg("skeleton", "skeleton", 0, 0, 0)
-		return out
-	}
-
-	van := run(targets.vanilla)
-	got := run(targets.mcgo)
-	for k := range van {
-		t.Logf("leg %d vanilla: %s", k, van[k])
-		t.Logf("leg %d mc-go:   %s", k, got[k])
-		if van[k] != got[k] {
-			t.Errorf("leg %d mismatch: %q vs %q", k, van[k], got[k])
-		}
+		})
 	}
 }

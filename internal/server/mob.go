@@ -8837,10 +8837,7 @@ func (s *Server) mobRangedStep(e *Entity) bool {
 	mobTurnToward(e, dx, dz, 30)
 	e.HeadYaw = e.Yaw
 	const radius2 = 15.0 * 15.0
-	speed := mobChaseSpeed
-	if mv, ok := entityAttrBases[kn]["movement_speed"]; ok {
-		speed = mv
-	}
+	speed := s.mobAttr(e, kn, "movement_speed", mobChaseSpeed)
 	if d2 <= radius2 && e.rangedSee >= 20 {
 		e.rangedStrafe++
 	} else if dist > 0 {
@@ -8982,7 +8979,12 @@ func (s *Server) mobShootArrow(e *Entity, tx, ty, tz float64) {
 	if !ok {
 		return
 	}
+	kn, _ := EntityTypeName(e.Type)
 	eyeY := e.Y + 1.64
+	switch kn {
+	case "skeleton", "stray", "bogged":
+		eyeY = e.Y + mobEyeOffset(e) - float64(float32(.1))
+	}
 	dx, dz := tx-e.X, tz-e.Z
 	dy := ty + 0.6 - eyeY
 	vy := dy + math.Hypot(dx, dz)*0.2
@@ -9016,7 +9018,6 @@ func (s *Server) mobShootArrow(e *Entity, tx, ty, tz float64) {
 	// Stray/Bogged getArrow each addEffect on the fresh arrow —
 	// slowness 600 / poison 100 ticks, applied at full strength on
 	// hit (mob arrows carry no potion_duration_scale).
-	kn, _ := EntityTypeName(e.Type)
 	switch kn {
 	case "stray":
 		if id, ok := MobEffectID("slowness"); ok {
@@ -9033,16 +9034,6 @@ func (s *Server) mobShootArrow(e *Entity, tx, ty, tz float64) {
 		ae.FireTicks = 2000
 	}
 	s.broadcastEntitySpawn(nil, *ae)
-	if len(ae.arrowEffects) > 0 {
-		// Arrow.DATA_ID_EFFECT_COLOR (idx 9, int): the customEffects
-		// blend — vanilla sends it with the first sync.
-		var mb protocol.Buffer
-		mb.VarInt(ae.ID)
-		mb.Byte(9)
-		mb.Byte(1) // type: int (varint)
-		mb.VarInt(arrowEffectColor(ae.arrowEffects))
-		s.broadcastEntityMetadata(ae.ID, mb.Bytes())
-	}
 	// entity.skeleton.shoot — the bow-release sound the mob plays,
 	// source HOSTILE (SoundSource 5).
 	s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, 1491, 5, 1, 1, nil)
