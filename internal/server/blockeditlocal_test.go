@@ -21,6 +21,8 @@ func TestBlockEditLocalPositionGrammar(t *testing.T) {
 		{"setblock ^ ~ ^1 stone", "argument.pos.mixed", 0, 0},
 		{"setblock ^NaN ^ ^ stone", "parsing.double.expected", 0, 1},
 		{"setblock ^ ^ ^1e2 stone", "command.expected.separator", 2, 2},
+		{"setblock ^ ^1e2 ^ stone", "argument.pos3d.incomplete", 0, 0},
+		{"setblock ^1e2 ^ ^ stone", "argument.pos3d.incomplete", 0, 0},
 		{"fill ^ ~ ^ ^ ^ ^2 stone", "argument.pos.mixed", 0, 0},
 		{"fill ^ ^ ^ ^ ~ ^2 stone", "argument.pos.mixed", 3, 0},
 		{"clone ^ ^ ^ ^ ~ ^2 ^ ^ ^5", "argument.pos.mixed", 4, 0},

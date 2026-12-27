@@ -460,11 +460,12 @@ func validateLocalTriple(toks []string, tokBase int) *reply {
 			return bad
 		}
 		if end != len(toks[k]) {
-			key := "argument.pos3d.incomplete"
-			if k == 2 {
-				key = "command.expected.separator"
+			if k < 2 {
+				// The triple is incomplete until both internal separators
+				// have been read. Its error spans the whole argument.
+				return errp(errToken("argument.pos3d.incomplete", tokBase))
 			}
-			return errp(errTokenOff(key, tokBase+k, end))
+			return errp(errTokenOff("command.expected.separator", tokBase+k, end))
 		}
 	}
 	return nil

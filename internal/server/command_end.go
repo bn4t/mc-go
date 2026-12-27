@@ -50,7 +50,7 @@ func (s *Server) validateCommandEnd(input string, at int, name string, args []st
 	last := at + len(args)
 	const unexpected = "command.unknown.argument"
 	if name == "setblock" {
-		_, bad := s.parseSetblock(&commandSourceFrame{}, args, at, tail)
+		_, bad := s.parseSetblock(&commandSourceFrame{}, args, at+1, tail)
 		return bad
 	}
 	if len(args) == 0 {

@@ -2165,6 +2165,9 @@ resulting position. The command checks block names, properties and
 placement modes before testing whether the target chunk is loaded.
 A repeated property highlights its second occurrence. An unavailable
 chunk or a position outside the world reports a runtime error.
+Use one space before the placement mode. Extra spaces there reject the
+edit. If a local coordinate such as `^1e2` breaks the first or second
+axis, the error highlights the whole coordinate argument.
 
 `/execute if items` also counts cargo in chest and hopper minecarts,
 chest boats and chest rafts. For example, use

@@ -1591,6 +1591,8 @@ four moving players, and cold four-client joins with exact terrain readback.
   `TestBlockPlacementSyntaxParity` checks 124 player commands and
   `TestDedicatedBlockPlacementSyntaxParity` checks 125 RCON requests
   covering coordinates, state properties, modes and inactive branches.
+  `TestBlockPlacementErrorOffsetsParity` adds 225 local positions,
+  identifiers, state and block entity errors across three command paths.
   Item counts include 203 player edits and 216 copy and recovery steps.
   These check effective stack limits, rounding, component retention and
   the distinction between a zero-count chest slot and a copy of it.
@@ -38308,3 +38310,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBlockPlacementSyntaxParity` records 124 player replies including silent branches. `TestDedicatedBlockPlacementSyntaxParity` checks 125 console replies. Both compare ordered results to 26.2 and to measured digests. The 664-case command-ending test retains its original expected replies.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases exercise block placement and selected block conditions. Other argument readers, malformed NBT paths and world edits have separate coverage.
+
+## Slice — Local block coordinates and placement mode spacing (2026-12-27)
+
+- **Measured** The 26.2 player received an error at the beginning of a caret triple when an exponent interrupted the first or second axis. For a third-axis exponent the error began at the suffix. Extra spaces before `replace` rejected the edit. Nine of 225 player cases differed, and the internal direct-handler test exposed a separate one-token shift.
+- **Implemented** Made the first argument index explicit. Calls that receive only arguments start at zero, while parsing a full command accounts for the root and enclosing commands. Reset incomplete local coordinates to the start of the triple. Check the raw space before the mode before applying edits.
+- **Pinned** `TestBlockPlacementErrorOffsetsParity` compares 75 malformed placements directly, under `execute run` and behind an unmatched item condition. `TestBlockEditLocalPositionGrammar` retains the previous direct offsets and checks both early axes. `TestCommandEndBeforeTargetResolution` checks the complete nested request.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The cases cover selected malformed coordinates and block-state spellings. Separators inside other arguments require their own measurements.

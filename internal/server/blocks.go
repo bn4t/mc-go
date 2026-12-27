@@ -149,14 +149,17 @@ type setblockInput struct {
 
 // Parse before checking the target chunk. Execute branches with no
 // executor must still report malformed positions, states and modes.
-func (s *Server) parseSetblock(source *commandSourceFrame, args []string, at int, tail commandTail) (setblockInput, *reply) {
+// first is the position of X. The command dispatcher supplies the whole
+// input, while a direct handler call receives only the arguments.
+func (s *Server) parseSetblock(source *commandSourceFrame, args []string, first int, tail commandTail) (setblockInput, *reply) {
 	if len(args) == 0 {
-		if bad := tail.reject(true, at, "command.unknown.argument"); bad != nil {
+		root := max(0, first-1)
+		if bad := tail.reject(true, root, "command.unknown.argument"); bad != nil {
 			return setblockInput{}, bad
 		}
-		return setblockInput{}, errp(errTokenEnd("command.unknown.command", at))
+		return setblockInput{}, errp(errTokenEnd("command.unknown.command", root))
 	}
-	xyz, bad := s.parseSourceBlockPos(source, args, at+1)
+	xyz, bad := s.parseSourceBlockPos(source, args, first)
 	if bad != nil {
 		return setblockInput{}, bad
 	}
@@ -164,28 +167,38 @@ func (s *Server) parseSetblock(source *commandSourceFrame, args []string, at int
 		if tail.extra() && tail.input[tail.end] == ' ' {
 			return setblockInput{}, errp(errAbsCmd("argument.block.id.invalid", tail.end+1, "minecraft:"))
 		}
-		if bad := tail.reject(false, at+3, "command.unknown.argument"); bad != nil {
+		if bad := tail.reject(false, first+2, "command.unknown.argument"); bad != nil {
 			return setblockInput{}, bad
 		}
-		return setblockInput{}, errp(errTokenEnd("command.unknown.command", at+3))
+		return setblockInput{}, errp(errTokenEnd("command.unknown.command", first+2))
 	}
-	state, _, tag, bad := parseCommandBlockState(args[3], at+4)
+	state, _, tag, bad := parseCommandBlockState(args[3], first+3)
 	if bad != nil {
 		return setblockInput{}, bad
 	}
 	mode := "replace"
 	if len(args) > 4 {
+		// The argument splitter skips horizontal whitespace. The mode
+		// literal must start immediately after one space.
+		if tail.input != "" {
+			_, end := tokenBounds(tail.input, first+3)
+			start, _ := nextCommandArg(tail.input, end)
+			if end < len(tail.input) && (tail.input[end] != ' ' || start != end+1) {
+				tail.end = end
+				return setblockInput{}, tail.reject(false, first+3, "command.unknown.argument")
+			}
+		}
 		mode = args[4]
 		switch mode {
 		case "keep", "destroy", "strict", "replace":
 		default:
-			return setblockInput{}, errp(errToken("command.unknown.argument", at+5))
+			return setblockInput{}, errp(errToken("command.unknown.argument", first+4))
 		}
 	}
 	if len(args) > 5 {
-		return setblockInput{}, errp(errToken("command.unknown.argument", at+6))
+		return setblockInput{}, errp(errToken("command.unknown.argument", first+5))
 	}
-	if bad := tail.reject(len(args) == 5, at+len(args), "command.unknown.argument"); bad != nil {
+	if bad := tail.reject(len(args) == 5, first+len(args)-1, "command.unknown.argument"); bad != nil {
 		return setblockInput{}, bad
 	}
 	return setblockInput{pos: world.Pos{X: xyz[0], Y: xyz[1], Z: xyz[2]}, state: state, tag: tag, mode: mode}, nil
