@@ -111,7 +111,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   and a following owner receipt while the packet capture remains active.
   An observed block-state change can arrive as a single-block or section
   update. Verify column residency and capture both formats through an
-  observed world-tick boundary.
+  observed world-tick boundary. Placement comparisons retain entire
+  reads across chat markers. Verify completed column batches and separate
+  setup writes from the click with measured game time.
   A radius-scoped Block Event can arrive before its column does. Require
   the destination Chunk Data and completed batch before testing tracked
   state updates after a teleport.

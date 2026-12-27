@@ -39785,3 +39785,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   of three 350 ms samples with automatic scheduling were 20.81, 12.31
   and 8.65 ms at GOMAXPROCS 1, 2 and 4. Results varied on this shared
   host. Eight scheduled jobs do not measure eight-core throughput.
+
+## Slice — Capture placement receipts across complete ticks (2026-12-27)
+
+- **Measured** — Two runs of TestPlacementParity disagreed on
+  different cells (9/81 and 2/81). A trace on the previous server
+  revision found vanilla support updates after a Disguised Chat
+  marker in the same socket read. A delayed setup section appeared
+  among the click replies. The old loop discarded the marker's tail
+  and used wall time to separate setup and action.
+- **Implemented** — Retain each complete read, require the destination
+  teleport, installed hotbar item and completed column batches. Wait
+  at least 20 measured ticks after setup. Keep the capture active
+  through the exact prediction acknowledgment and 24 more ticks.
+  Preserve both block and section updates and compare the complete
+  resulting position-to-state maps. Server behavior is unchanged.
+- **Pinned** — TestPlacementTrace covers a marker followed by an
+  update and receipt, a pending batch, a missing hand and a forgotten
+  column. A diagnostic with three setup and four post-ack ticks gave
+  81/81 matches on the collision build. The full 20/24-tick run
+  matched all 81 cases as well.

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -156,6 +157,158 @@ func placeFunction(i int, c placeCase) string {
 	return b.String()
 }
 
+// The setup command, block changes and prediction acknowledgment can be
+// delivered in different ticks. Keep every packet in a read, including
+// those following a command reply. Never infer delivery from elapsed time.
+type placementTrace struct {
+	held            server.ItemStack
+	pos             [3]float64
+	tp              bool
+	waiting, loaded map[[2]int32]bool
+	marker          string
+	tick            int64
+	seq             int32
+	ack             bool
+	updates         map[[3]int32]int32
+}
+
+func (w *placementTrace) observe(t *testing.T, p protocol.Packet) {
+	t.Helper()
+	r := protocol.NewPacketReader(p.Data)
+	switch p.ID {
+	case server.IDPlayContainerSlot, server.IDPlayContainerContent, server.IDPlaySetPlayerInventory:
+		if item, ok := statsSelectedSlot(t, p); ok {
+			w.held = item
+		}
+	case server.IDPlaySyncPos:
+		_, pos, known, ok := resolveSinkTeleport(p.Data, w.pos, [3]bool{w.tp, w.tp, w.tp})
+		if !ok || !known[0] || !known[1] || !known[2] {
+			t.Fatalf("placement teleport %#x", p.Data)
+		}
+		w.pos, w.tp = pos, true
+	case server.IDPlayChunkData:
+		x, ex := r.Int()
+		z, ez := r.Int()
+		if ex != nil || ez != nil {
+			t.Fatal("short placement column")
+		}
+		key := [2]int32{x, z}
+		delete(w.loaded, key)
+		w.waiting[key] = true
+	case server.IDPlayChunkBatchDone:
+		for key := range w.waiting {
+			w.loaded[key] = true
+		}
+		clear(w.waiting)
+	case server.IDPlayForgetChunk:
+		z, ez := r.Int()
+		x, ex := r.Int()
+		if ex != nil || ez != nil || r.Remaining() != 0 {
+			t.Fatal("invalid placement unload")
+		}
+		key := [2]int32{x, z}
+		delete(w.loaded, key)
+		delete(w.waiting, key)
+	case server.IDPlayBlockChangedAck:
+		id, err := r.VarInt()
+		if err != nil || r.Remaining() != 0 || id != w.seq || w.ack || w.updates == nil {
+			t.Fatalf("placement ack %x want %d once", p.Data, w.seq)
+		}
+		w.ack = true
+	}
+}
+
+func (w *placementTrace) capture(t *testing.T, lines []string) {
+	t.Helper()
+	for _, line := range lines {
+		prefix, body, ok := strings.Cut(line, ":")
+		id, err := strconv.ParseInt(prefix, 0, 32)
+		if !ok || err != nil {
+			t.Fatalf("malformed sink packet prefix %q", prefix)
+		}
+		switch int32(id) {
+		case 0x21, server.IDPlaySystemChatCB: // /say is Disguised Chat
+			if w.marker != "" && strings.Contains(body, w.marker) {
+				w.marker = ""
+			}
+			if key, args, ok := componentArgs(line); ok && key == "commands.time.query.gametime" && len(args) == 1 {
+				tick, ok := args[0].(int64)
+				if !ok {
+					t.Fatalf("invalid placement tick %v", args)
+				}
+				w.tick = tick
+			}
+		case server.IDPlayBlockUpdateCB, 0x54:
+			if w.updates != nil {
+				collectBlockUpdates(line, w.updates)
+			}
+		default:
+			w.observe(t, protocol.Packet{ID: int32(id), Data: []byte(body)})
+		}
+	}
+}
+
+func (w *placementTrace) ready(i int, c placeCase) bool {
+	x, y, z := placeOrigin(i)
+	if w.marker != "" || !w.tp || w.pos != [3]float64{float64(x) + .5, float64(y), float64(z) - 2.5} ||
+		w.held.Count != 1 || w.held.ID != world.ItemIDs[c.item] {
+		return false
+	}
+	// Require every column touched by the two fills, including the far
+	// side when the support straddles a chunk edge.
+	for cx := (x - 2) >> 4; cx <= (x+2)>>4; cx++ {
+		for cz := (z - 2) >> 4; cz <= (z+2)>>4; cz++ {
+			if !w.loaded[[2]int32{int32(cx), int32(cz)}] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// Exercise both edges of the capture window without relying on how the
+// loopback socket happens to deliver the server's writes.
+func TestPlacementTrace(t *testing.T) {
+	x, y, z := placeOrigin(0)
+	w := placementTrace{loaded: make(map[[2]int32]bool), waiting: make(map[[2]int32]bool), marker: "SETUP0X", tp: true,
+		pos: [3]float64{float64(x) + .5, float64(y), float64(z) - 2.5}, held: server.ItemStack{ID: world.ItemIDs[placeCases[0].item], Count: 1}}
+	line := func(id int32, b *protocol.Buffer) string { return fmt.Sprintf("%#x:%s", id, b.Bytes()) }
+	var column protocol.Buffer
+	column.Int(int32(x >> 4))
+	column.Int(int32(z >> 4))
+	w.capture(t, []string{"0x21:SETUP0X", line(server.IDPlayChunkData, &column)})
+	if w.ready(0, placeCases[0]) {
+		t.Fatal("accepted unfinished column")
+	}
+	w.observe(t, protocol.Packet{ID: server.IDPlayChunkBatchDone})
+	if !w.ready(0, placeCases[0]) {
+		t.Fatal("missing confirmed setup")
+	}
+	w.held.Count = 0
+	if w.ready(0, placeCases[0]) {
+		t.Fatal("accepted empty hand")
+	}
+	w.held.Count = 1
+	w.seq = 1000
+	w.updates = make(map[[3]int32]int32)
+	w.marker = "DONE0X"
+	var block, ack protocol.Buffer
+	block.Position(int32(x), int32(y), int32(z))
+	block.VarInt(1)
+	ack.VarInt(w.seq)
+	w.capture(t, []string{fmt.Sprintf("%#x:DONE0X", server.IDPlaySystemChatCB), line(server.IDPlayBlockUpdateCB, &block), line(server.IDPlayBlockChangedAck, &ack)})
+	if w.marker != "" || !w.ack || w.updates[[3]int32{int32(x), int32(y), int32(z)}] != 1 {
+		t.Fatal("lost packets after marker")
+	}
+	var forget protocol.Buffer
+	forget.Int(int32(z >> 4))
+	forget.Int(int32(x >> 4))
+	w.capture(t, []string{line(server.IDPlayForgetChunk, &forget)})
+	if w.ready(0, placeCases[0]) {
+		t.Fatal("accepted unloaded column")
+	}
+}
+
 // TestPlacementParity places block items over the placement families
 // and diffs every block update the click produces: target selection
 // (replacing the clicked block or its face neighbour), the class's
@@ -189,43 +342,56 @@ func TestPlacementParity(t *testing.T) {
 	run := func(addr string) []string {
 		c, pr, pw := joinPlayQuiet(t, addr, "Placer")
 		defer c.Close()
-		_ = c.SetDeadline(time.Time{})
+		w := placementTrace{loaded: make(map[[2]int32]bool), waiting: make(map[[2]int32]bool)}
+		observePlayReadyBB(t, addr, c, pr, pw, func(p protocol.Packet) { w.observe(t, p) })
 		sink := newChatSinkTP(pr, pw)
-		sink.setCaptureLimit(1 << 16)
-		if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
-			t.Fatal(err)
+		sink.setCaptureLimit(1 << 20)
+		wait := func(label string, done func() bool) {
+			t.Helper()
+			deadline := time.Now().Add(30 * time.Second)
+			for time.Now().Before(deadline) {
+				w.capture(t, sink.take())
+				if done() {
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			t.Fatalf("%s %s pending %q pos %v hand %d x%d columns %d tick %d seq %d ack %t %s", addr, label, w.marker, w.pos, w.held.ID, w.held.Count, len(w.loaded), w.tick, w.seq, w.ack, sink.health())
+		}
+		clock := func() int64 {
+			w.tick = -1
+			sendCommand(t, pw, "time query gametime")
+			wait("clock", func() bool { return w.tick >= 0 })
+			return w.tick
+		}
+		advance := func(ticks int64) {
+			t.Helper()
+			target := clock() + ticks
+			deadline := time.Now().Add(30 * time.Second)
+			for time.Now().Before(deadline) {
+				time.Sleep(time.Duration(min(target-w.tick, 20)) * 50 * time.Millisecond)
+				if clock() >= target {
+					return
+				}
+			}
+			t.Fatalf("%s placement clock stalled at %d before %d", addr, w.tick, target)
 		}
 		sendCommand(t, pw, "gamemode creative @s")
 		sendCommand(t, pw, "gamerule random_tick_speed 0")
-		sendCommand(t, pw, fmt.Sprintf("tp @s %d -60 %d", placeOriginX, placeOriginZ))
-		time.Sleep(2 * time.Second)
-		wait := func(marker string) []string {
-			var lines []string
-			deadline := time.Now().Add(10 * time.Second)
-			for time.Now().Before(deadline) {
-				for _, l := range sink.take() {
-					if strings.Contains(l, marker) {
-						return lines
-					}
-					lines = append(lines, l)
-				}
-				time.Sleep(20 * time.Millisecond)
-			}
-			t.Fatalf("%s: marker %s never arrived", addr, marker)
-			return nil
-		}
-		// Warm up: the first setup also streams the case area's
-		// chunks; run it once and drop everything it sent.
-		sendCommand(t, pw, "function zz:p0")
-		wait("SETUP0X")
-		time.Sleep(2 * time.Second)
-		sink.take()
 		var out []string
 		for i, pc := range placeCases {
+			w.marker = fmt.Sprintf("SETUP%dX", i)
+			w.tp = false
 			sendCommand(t, pw, fmt.Sprintf("function zz:p%d", i))
-			wait(fmt.Sprintf("SETUP%dX", i))
-			time.Sleep(time.Second)
-			sink.take()
+			wait(pc.name+" setup", func() bool { return w.ready(i, pc) })
+			// A batch finish or chat reply alone need not follow the
+			// tick that publishes the setup's block and section changes.
+			advance(20)
+			if !w.ready(i, pc) {
+				t.Fatalf("%s lost placement setup for %s", addr, pc.name)
+			}
+			w.updates = make(map[[3]int32]int32)
+			w.ack, w.seq = false, int32(1000+i)
 			if pc.sneak {
 				sendPlayerInput(pw, 0x20)
 			}
@@ -239,26 +405,19 @@ func TestPlacementParity(t *testing.T) {
 			b.Float(pc.cursor[2])
 			b.Bool(false)
 			b.Bool(false)
-			b.VarInt(int32(1000 + i))
+			b.VarInt(w.seq)
 			if err := pw.WritePacket(server.IDPlayUseItemOnSB, b.Bytes()); err != nil {
 				t.Fatal(err)
 			}
-			time.Sleep(200 * time.Millisecond)
+
+			wait(pc.name+" prediction", func() bool { return w.ack })
 			if pc.sneak {
 				sendPlayerInput(pw, 0)
 			}
-			sendCommand(t, pw, fmt.Sprintf("say DONE%dX", i))
-			updates := map[[3]int32]int32{}
-			for _, l := range wait(fmt.Sprintf("DONE%dX", i)) {
-				collectBlockUpdates(l, updates)
-			}
-			// Block updates flush at the end of the tick that made
-			// them, after a chat marker from the same tick: give a
-			// loaded server a moment, then take the stragglers.
-			time.Sleep(time.Second)
-			for _, l := range sink.take() {
-				collectBlockUpdates(l, updates)
-			}
+			// Observe at least the original 1.2 seconds at normal speed.
+			advance(24)
+			updates := w.updates
+			w.updates = nil
 			var cells []string
 			for p, st := range updates {
 				cells = append(cells, fmt.Sprintf("%d,%d,%d=%s", p[0]-int32(x), p[1]-int32(y), p[2]-int32(z), stateLabel(st)))
