@@ -134,6 +134,13 @@ order in `/data` and the native player file before and after a restart.
 Slots 7, 8 and 9 should contain nine planks, eight sticks and 64 planks
 in that order. Sorting by slot before comparison hides ordering bugs.
 
+When testing a newly loaded chunk under `tick freeze`, wait for a
+separate hopper in the chunk to count down once before placing a timed
+fixture. Remove the probe first. For a hopper with a pending loot table,
+query its block data before opening the menu. Compare the live contents
+with the saved table and seed on a copy after a confirmed flush. Test
+the effect of a block edit in that chunk on a second copy.
+
 For a furnace restart, record the menu ID, each slot revision and the four
 timer properties in order. Use the recipe book to place three raw iron
 into a lit furnace. Start from zero cooking progress with at least 600

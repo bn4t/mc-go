@@ -28,6 +28,8 @@ type storageClock struct {
 	kind      string
 	remaining int32
 	cook      int16
+	lootTable string
+	lootSeed  int64
 }
 
 func (d *dimension) storageChanged(p world.Pos) {
@@ -44,7 +46,7 @@ func (s *Server) watchColumnEdits(d *dimension) {
 	})
 }
 
-// Apply the last written timers to the detached region rows only.
+// Apply the saved timers and sealed hopper records to detached rows.
 // Leave menu data, /data queries and all runtime counters untouched.
 // A nil result is a read-only snapshot with no write to acknowledge.
 func (s *Server) storageSaveRows(d *dimension, rows []map[string]any, result *storageSaveResult) []map[string]any {
@@ -54,6 +56,8 @@ func (s *Server) storageSaveRows(d *dimension, rows []map[string]any, result *st
 		switch kind {
 		case "minecraft:hopper":
 			clock.remaining = nbtNumberOr(row["TransferCooldown"], -1)
+			clock.lootTable, _ = row["LootTable"].(string)
+			clock.lootSeed, _ = row["LootTableSeed"].(int64)
 		case "minecraft:furnace", "minecraft:smoker", "minecraft:blast_furnace":
 			clock.remaining = nbtNumberOr(row["lit_time_remaining"], 0)
 			clock.cook = int16(nbtNumberOr(row["cooking_time_spent"], 0))
@@ -80,6 +84,13 @@ func (s *Server) storageSaveRows(d *dimension, rows []map[string]any, result *st
 			if saved, ok := col.clocks[p]; ok && saved.kind == kind {
 				if kind == "minecraft:hopper" {
 					row["TransferCooldown"] = saved.remaining
+					// An idle transfer attempt can unpack loot without moving an item.
+					// Until a chunk edit, a reload still sees the original sealed table.
+					if saved.lootTable != "" {
+						delete(row, "Items")
+						delete(row, "LootTableSeed")
+						blockEntityContainerContents(row, nil, saved.lootTable, saved.lootSeed)
+					}
 				} else {
 					row["lit_time_remaining"] = int16(saved.remaining)
 					row["cooking_time_spent"] = saved.cook

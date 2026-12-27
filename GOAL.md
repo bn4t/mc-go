@@ -318,6 +318,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       removals, sparse and nested contents and stack size overrides.
       `TestPickHopperLootParity` and `TestPlaceHopperLootParity` follow
       five pending hopper records through repeated picks and hand use.
+      `TestDedicatedHopperLootSaveParity` compares generated contents
+      with the sealed record on disk for idle and powered hoppers.
       `TestStructurePacketFieldsParity` checks structure editor bytes,
       including NaN payloads. `TestStructurePacketActionsParity` covers
       all action and mode pairs, placement and corner scans.
@@ -38173,3 +38175,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDedicatedStorageTimersParity` waits for a separate hopper to tick before placing the subjects. Each checkpoint checks exact game time and three live replies, waits for the flush acknowledgment and reads an independent world copy for typed clocks, item counts and recipe use. `TestStorageSaveFailure`, `TestStorageSaveOverlappingEdit` and `TestStorageSaveColdTimers` exercise retry, an in-flight edit at negative coordinates and two reloads.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers explicit flushes in an isolated loaded chunk. Automatic writes with active players, command slot edits, other chunk metadata and full region identity remain separate checks.
+
+## Slice — Hopper loot between transfer attempts and chunk writes (2026-12-27)
+
+- **Measured** A hopper with cooldown two generated five stacks on tick two. With no receiving inventory the saved row still contained its table, seed 92 and cooldown two through tick five. An empty table was likewise retained. Removing a redstone block saved both generated inventories and left the powered hopper sealed with cooldown zero. One further tick opened that hopper in memory. A second block change committed its slots.
+- **Implemented** Keep the last written table and seed alongside the hopper cooldown. Restore them to detached rows while that chunk remains clean. A transfer or local block edit lets the next save write current contents. The earlier timer change exposed a mixed row containing generated items and an old cooldown.
+- **Pinned** `TestDedicatedHopperLootSaveParity` checks five live hoppers and eight separate saves including the initial −1 cooldown, a plain empty hopper, the empty table and power release. `TestPendingHopperLootNativePersistence` now reloads both before and after the block edit and still compares all five item slots, name and lock. Updated the fixture guidance for tick admission and saved loot.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This isolates idle attempts, explicit flushes and local block changes. It does not establish general loot parity or timing for automatic saves.

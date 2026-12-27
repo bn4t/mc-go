@@ -55,6 +55,10 @@ func TestPendingHopperLootNativePersistence(t *testing.T) {
 	if !ok || fields["LootTable"] != nil || fields["LootTableSeed"] != nil || fields["TransferCooldown"] != int32(0) || !reflect.DeepEqual(fields["Items"], itemsNBT(want)) {
 		t.Fatalf("unpacked record %#v", fields)
 	}
+	// Unpacking alone leaves the previous record on disk.
+	checkSealed(restart(s), 2)
+	// A later edit in the same chunk saves the generated items.
+	d.w.SetBlock(world.Pos{X: 2, Y: 0, Z: 1}, world.Stone)
 	s = restart(s)
 	if after, _ := s.blockEntitySaveMap(s.dims[dimOverworld], pos); !reflect.DeepEqual(fields, after) {
 		t.Fatalf("unpacked after second restart %#v", after)

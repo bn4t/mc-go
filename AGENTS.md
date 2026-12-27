@@ -75,6 +75,11 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   `Saved the game` reply to `save-all flush` before reading regions.
   Preserve the pre-tick input counts and validate the individual slots.
   A partial official fixture is a setup failure.
+  Before measuring an exact first machine tick, step a separate hopper
+  in the same chunk until its cooldown decreases. Remove that hopper,
+  then place the subjects. Chunk access can precede machine ticking.
+  For idle loot, compare the live slots with the saved table and seed
+  before editing the chunk and check a fresh copy after the edit.
 - Synchronize protocol fixtures with observed packets or queried game ticks.
   For held-item tests, complete Play admission and observe the installed
   inventory slot. A silent use control needs the exact action acknowledgment

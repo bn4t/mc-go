@@ -74,29 +74,23 @@ func runStorageSaveProbe(t *testing.T, test func(*testing.T, storageSaveProbe)) 
 			}
 			block(14, "air")
 			start := now()
-			block(7, "furnace[lit=true]{lit_time_remaining:500s,lit_total_time:1600s,cooking_time_spent:177s,cooking_total_time:200s,Items:[{Slot:0b,id:'minecraft:raw_iron',count:4}]}")
-			block(11, "hopper{TransferCooldown:100}")
-
 			test(t, storageSaveProbe{root: root, now: now, start: start, check: check, step: step, block: block})
 		})
 	}
 }
 
+func (p storageSaveProbe) machines() {
+	p.block(7, "furnace[lit=true]{lit_time_remaining:500s,lit_total_time:1600s,cooking_time_spent:177s,cooking_total_time:200s,Items:[{Slot:0b,id:'minecraft:raw_iron',count:4}]}")
+	p.block(11, "hopper{TransferCooldown:100}")
+}
+
 func (p storageSaveProbe) flush(t *testing.T, label string, elapsed int64, live, stored storageClocks, inspect func(*testing.T, map[[3]int]map[string]any)) {
 	t.Helper()
-	before := p.now()
-	if before != p.start+elapsed {
-		t.Fatalf("%s at %d, want %d", label, before-p.start, elapsed)
-	}
 	p.check("data get block 7 280 8 cooking_time_spent", fmt.Sprintf("7, 280, 8 has the following block data: %ds", live.cook))
 	p.check("data get block 7 280 8 lit_time_remaining", fmt.Sprintf("7, 280, 8 has the following block data: %ds", live.fuel))
 	p.check("data get block 11 280 8 TransferCooldown", fmt.Sprintf("11, 280, 8 has the following block data: %d", live.delay))
-	p.check("save-all flush", "Saving the game (this may take a moment!)Saved the game")
-	t.Run(label, func(t *testing.T) {
-		// Snapshot the completed save before a later command or shutdown can change it.
-		copyDir := t.TempDir()
-		copyTree(t, p.root, copyDir)
-		m := chunkBlockEntitiesByPos(t, copyDir)
+
+	p.snapshot(t, label, elapsed, func(t *testing.T, m map[[3]int]map[string]any) {
 		a, b := m[[3]int{7, 280, 8}], m[[3]int{11, 280, 8}]
 		if a["id"] != "minecraft:furnace" || b["id"] != "minecraft:hopper" {
 			t.Fatalf("missing furnace or hopper %v %v", a, b)
@@ -107,13 +101,50 @@ func (p storageSaveProbe) flush(t *testing.T, label string, elapsed int64, live,
 
 		inspect(t, m)
 	})
+}
+
+func (p storageSaveProbe) snapshot(t *testing.T, label string, elapsed int64, inspect func(*testing.T, map[[3]int]map[string]any)) {
+	t.Helper()
+	before := p.now()
+	if before != p.start+elapsed {
+		t.Fatalf("%s at %d, want %d", label, before-p.start, elapsed)
+	}
+	p.check("save-all flush", "Saving the game (this may take a moment!)Saved the game")
+	t.Run(label, func(t *testing.T) {
+		// Snapshot the completed save before a later command or shutdown can change it.
+		copyDir := t.TempDir()
+		copyTree(t, p.root, copyDir)
+		m := chunkBlockEntitiesByPos(t, copyDir)
+		inspect(t, m)
+	})
 	if p.now() != before {
 		t.Fatalf("%s advanced the clock", label)
 	}
 }
 
+type storageSaveItem struct {
+	slot  int8
+	id    string
+	count int32
+}
+
+func checkStorageItems(t *testing.T, be map[string]any, want ...storageSaveItem) {
+	t.Helper()
+	list, ok := be["Items"].(nbt.List)
+	if !ok || len(list.Items) != len(want) {
+		t.Fatalf("stored %v want %+v", be, want)
+	}
+	for i, w := range want {
+		it, ok := list.Items[i].(map[string]any)
+		if !ok || it["Slot"] != w.slot || it["id"] != "minecraft:"+w.id || it["count"] != w.count {
+			t.Fatalf("slot at index %d in %v want %+v", i, be, w)
+		}
+	}
+}
+
 func TestDedicatedStorageTimersParity(t *testing.T) {
 	runStorageSaveProbe(t, func(t *testing.T, p storageSaveProbe) {
+		p.machines()
 		step, block, check := p.step, p.block, p.check
 		save := func(label string, elapsed int64, live, stored storageClocks) {
 			t.Helper()

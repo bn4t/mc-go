@@ -544,8 +544,11 @@ lock predicates, pending loot and supported machine settings. The
 inventory is limited to the destination size. Hoppers keep pending loot
 through picks and placement. An eligible transfer tick, direct slot access
 or an authorized opening can generate the contents. Block data queries
-and blocked menu attempts keep the loot sealed. Coverage of special
-block records and other access paths remains partial.
+and blocked menu attempts keep the loot sealed. If the hopper generates
+its contents without moving an item, a forced save can still contain the
+original table and seed. Editing a block in the same chunk saves the new
+contents on the next flush. Coverage of special block records and other
+access paths remains partial.
 
 With a chest open, picking an item refreshes the player inventory
 first. The chest screen then receives any changes to its player rows
