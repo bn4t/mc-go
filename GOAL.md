@@ -1498,6 +1498,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
       types, including the full packed value and malformed inputs.
+      Twelve projectile types have 240 whole and fractional
+      border checks and 144 block contact checks. These cover impact
+      order and surviving trajectories. Targeted bullet steering and
+      all possible entity collisions remain outside this evidence.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38624,3 +38628,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestArrowBorderBounceParity`, `TestArrowShapeContactParity`, `TestArrowImpactFieldsParity`, `TestArrowPowderSnowParity` and `TestArrowPowderPathParity` retain their full packet order, exact payloads and per-step saved values. `TestArrowFrameTrackerCount` separately checks regular tracker updates.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This changes test timing only. Long flights can cross a periodic update even while simulation is paused.
+
+## Slice — non-bouncing projectile contact and impact packets (2026-12-27)
+
+- **Measured** The 26.2 wire removed outward shots at the border while permitting outside flight and re-entry. A fireball launched at (12.5,136.5,8) toward (2,0.5,1) burst at (12.999990000000253,136.97499999403954,8.949999988079071) with zero acceleration. On the same path a shulker bullet sent two particles and a hostile sound at (14.5,136.96,9). An experience bottle hitting a west face at X=8.375 placed its orbs at X=8.125. Nearby tracked eggs and snowballs sent event 3 before removal.
+- **Implemented** Bound entity sweeps by the collision shape and any outward border crossing. Carry the face into fire placement, water dousing and experience drops. Drop the separate full-block sampling loop and guessed face signs. Apply gravity to an untargeted bullet before travel and preserve its momentum. Send the dragon fireball level event before the cloud. Keep the egg and snowball break event on both entity and block hits.
+- **Pinned** `TestProjectileEdgeContactParity` compares 240 launches across two border widths. `TestProjectileShapeContactParity` compares 144 flights across full blocks, partial blocks, cobwebs, water and powder snow. Both check live positions and velocities, ordered impact packets, removal and ancillary spawns. `TestProjectileWallBeforeTarget`, `TestBottleImpactFaces` and `TestUntargetedBulletFlight` cover gate occlusion, all six normals and 24-step bullet trajectories.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Additional constant checks used JDK 25 javap on ExperienceOrb. These shots use zero fireball acceleration, untargeted bullets and empty potions. They do not establish steering, every splash or damage outcome, chick placement, orb merging or every collision between entities.

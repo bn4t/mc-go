@@ -1135,6 +1135,14 @@ server counts contact along the flight path, including diagonal
 crossings. A shaft lodged next to snow keeps collecting frozen ticks
 while its body touches the snow, up to 140.
 
+Thrown items, llama spit, fireballs, wither skulls and shulker bullets
+hit the world border on the way out. They can travel back in from
+outside. Partial blocks stop a shot only where their shapes block
+the flight path. A nearby egg or snowball breaks visibly before it
+disappears. Experience orbs emerge a quarter block along the impact
+normal. Untargeted shulker bullets fall as they fly and show the
+hit effect at the end of the movement step.
+
 Both kinds of wind charge account for solid and partial cover when
 pushing players and mobs. The push uses the target’s size, eye height
 and explosion knockback resistance. A wall can stop the entire push.

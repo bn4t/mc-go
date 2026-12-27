@@ -10,7 +10,7 @@ import (
 func waterPotionBox(x, y, z, tx, ty, tz, width, height float64) bool {
 	return tx+width/2 > x-4.125 && tx-width/2 < x+4.125 && ty+height > y-2 && ty < y+2.25 && tz+width/2 > z-4.125 && tz-width/2 < z+4.125
 }
-func (s *Server) waterPotionBlockImpact(e *Entity, bx, by, bz, axis int, hx, hy, hz float64) {
+func (s *Server) waterPotionBlockImpact(e *Entity, struck world.Pos, face pdir) {
 	if e.splashPotion != "water" || len(potionStackEffects(projectilePotionStack(e))) != 0 {
 		return
 	}
@@ -18,16 +18,7 @@ func (s *Server) waterPotionBlockImpact(e *Entity, bx, by, bz, axis int, hx, hy,
 	if d == nil {
 		return
 	}
-	struck := world.Pos{X: bx, Y: by, Z: bz}
-	outside := struck
-	switch axis {
-	case 0:
-		outside.X += fireballHitDir(hx, bx)
-	case 1:
-		outside.Y += fireballHitDir(hy, by)
-	case 2:
-		outside.Z += fireballHitDir(hz, bz)
-	}
+	outside := face.rel(struck)
 	cells := []world.Pos{outside, struck, {X: outside.X, Y: outside.Y, Z: outside.Z - 1}, {X: outside.X + 1, Y: outside.Y, Z: outside.Z}, {X: outside.X, Y: outside.Y, Z: outside.Z + 1}, {X: outside.X - 1, Y: outside.Y, Z: outside.Z}}
 	for _, pos := range cells {
 		s.waterPotionDowse(e, d, pos)

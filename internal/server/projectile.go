@@ -600,10 +600,10 @@ func (s *Server) arrowTickStep() {
 		if !tracked {
 			s.mobSyncFlush(e)
 		}
-		// ShulkerBullet has no gravity — the wander lerp owns the
-		// whole velocity vector (and must run before the move).
-		if name == "shulker_bullet" {
-			s.shulkerBulletSteer(e)
+		// A bullet without a target keeps its horizontal momentum.
+		// Its fall is already part of the segment tested this tick.
+		if name == "shulker_bullet" && !e.NoGravity {
+			e.MotionY -= .04
 		}
 		// AbstractHurtingProjectile.tick's applyInertia runs before
 		// the move: the delta gains normalize(delta)*accelerationPower,
@@ -633,15 +633,12 @@ func (s *Server) arrowTickStep() {
 		}
 		mvx, mvy, mvz := e.MotionX, e.MotionY, e.MotionZ
 		ox, oy, oz := e.X, e.Y, e.Z
-		e.X += mvx
-		e.Y += mvy
-		e.Z += mvz
-		var shaftHit blockHit
-		var bounce bool
-		if sticks {
-			shaftHit, bounce = s.projectileTrace(s.dimensionByName(e.Dim), [3]float64{ox, oy, oz}, [3]float64{e.X, e.Y, e.Z})
-			e.X, e.Y, e.Z = shaftHit.loc[0], shaftHit.loc[1], shaftHit.loc[2]
-		}
+		// Bound every entity sweep by the first reachable collision
+		// shape or world edge. Only shafts rebound from the edge.
+		end := [3]float64{ox + mvx, oy + mvy, oz + mvz}
+		contact, border := s.projectileTrace(s.dimensionByName(e.Dim), [3]float64{ox, oy, oz}, end)
+		bounce := sticks && border
+		e.X, e.Y, e.Z = contact.loc[0], contact.loc[1], contact.loc[2]
 		// AbstractHurtingProjectile.tick eases the facing 0.2 of the
 		// way toward the post-inertia heading each tick (its
 		// rotateTowardsMovement runs between the delta-add and
@@ -656,11 +653,6 @@ func (s *Server) arrowTickStep() {
 			if !thrown && !bounce {
 				e.advanceShaft(name)
 			}
-		} else if name == "shulker_bullet" {
-			if !e.NoGravity {
-				e.MotionY -= .04
-			}
-			e.dragFlight(.99)
 		}
 		// Projectile.tick's head runs after setPos: the first tick
 		// latches hasBeenShot (vanilla also fires a projectile_shoot
@@ -669,37 +661,6 @@ func (s *Server) arrowTickStep() {
 		e.HasBeenShot = true
 		if !e.LeftOwner {
 			e.LeftOwner = s.projOutsideOwnerRange(e, e.X, e.Y, e.Z)
-		}
-		if hurtingProjectileTypes[name] {
-			// Non-arrow types can't bounce — shouldBounceOnWorldBorder
-			// false → hitTargetOrDeflectSelf falls through to onHit,
-			// and the border clip is a BLOCK hit: the charge/ball runs
-			// its onHitBlock impact at the face and despawns.
-			if b := s.borderFor(e.Dim); b != nil {
-				width := b.size
-				half := width / 2
-				if e.X < b.centerX-half || e.X > b.centerX+half ||
-					e.Z < b.centerZ-half || e.Z > b.centerZ+half {
-					e.X = math.Max(b.centerX-half, math.Min(b.centerX+half, e.X))
-					e.Z = math.Max(b.centerZ-half, math.Min(b.centerZ+half, e.Z))
-					if d := s.dimensionByName(e.Dim); d != nil {
-						s.emitGameEvent(d, "projectile_land", e.X, e.Y, e.Z, nil, "")
-					}
-					switch name {
-					case "wither_skull":
-						s.witherSkullExplode(e)
-					case "fireball":
-						s.largeFireballExplode(e)
-					case "dragon_fireball":
-						s.dragonFireballImpact(e)
-					case "shulker_bullet":
-						s.shulkerBulletBlockHit(e)
-					}
-					s.entities.Remove(e.ID)
-					s.broadcastEntityRemove([]int32{e.ID})
-					continue
-				}
-			}
 		}
 		// Vanilla clips each target's inflated AABB against the whole
 		// tick's movement segment — a point check at the new tip tunnels
@@ -883,30 +844,19 @@ func (s *Server) arrowTickStep() {
 			e.NeedsSync = true
 			continue
 		}
-		// A shaft's trace already bounded the entity sweep. Use its
-		// original face without retracing the now shortened segment.
-		var bx, by, bz, axis int
-		var hx, hy, hz float64
-		var hit bool
-		if sticks {
-			hit = !shaftHit.miss
-			bx, by, bz = shaftHit.pos.X, shaftHit.pos.Y, shaftHit.pos.Z
-			axis = int(shaftHit.face.axis() - 'x')
-			hx, hy, hz = shaftHit.loc[0], shaftHit.loc[1], shaftHit.loc[2]
-		} else {
-			bx, by, bz, axis, hx, hy, hz, hit = s.arrowBlockHit(e, ox, oy, oz)
-		}
-		if hit {
+		if !contact.miss {
+			bx, by, bz := contact.pos.X, contact.pos.Y, contact.pos.Z
+			axis := int(contact.face.axis() - 'x')
+			hx, hy, hz := contact.loc[0], contact.loc[1], contact.loc[2]
 			// The tick's movement delta — onHitBlock's backoff reads
 			// its per-axis signum before the delta zeroes below.
 			mvx, mvy, mvz := e.X-ox, e.Y-oy, e.Z-oz
-			e.X, e.Y, e.Z = hx, hy, hz
 			e.MotionX, e.MotionY, e.MotionZ = 0, 0, 0
 			if d := s.dimensionByName(e.Dim); d != nil {
 				s.emitGameEvent(d, "projectile_land", hx, hy, hz, nil, "")
 			}
 			if isPotion {
-				s.waterPotionBlockImpact(e, bx, by, bz, axis, hx, hy, hz)
+				s.waterPotionBlockImpact(e, contact.pos, contact.face)
 				s.thrownPotionImpact(e, name, hx, hy, hz)
 				s.entities.Remove(e.ID)
 				s.broadcastEntityRemove([]int32{e.ID})
@@ -917,15 +867,7 @@ func (s *Server) arrowTickStep() {
 				// a Mob and mob_griefing is off — dispenser shots have
 				// no owner, so they always ignite. The face cell must
 				// be empty — getState writes the plain fire state.
-				fp := world.Pos{X: bx, Y: by, Z: bz}
-				switch axis {
-				case 0:
-					fp.X += fireballHitDir(hx, bx)
-				case 1:
-					fp.Y += fireballHitDir(hy, by)
-				case 2:
-					fp.Z += fireballHitDir(hz, bz)
-				}
+				fp := contact.face.rel(contact.pos)
 				if d := s.dimensionByName(e.Dim); d != nil && d.w.GetBlock(fp) == world.Air {
 					if nb, ok := world.BlockStateOf("fire", nil); ok {
 						s.setSilentBlock(d, fp, nb)
@@ -934,23 +876,13 @@ func (s *Server) arrowTickStep() {
 				}
 			}
 			if !sticks {
-				// Egg/snowball/xp bottle/fireball/rocket: the block hit
-				// is terminal — the entity despawns.
+				// Non-shaft projectiles are consumed by the impact.
 				if name == "egg" || name == "snowball" {
 					s.thrownItemImpact(e, name, axis == 1)
 				}
 				if name == "experience_bottle" {
-					// awardWithDirection gets the hit face's unit normal.
-					dx, dy, dz := 0.0, 0.0, 0.0
-					switch axis {
-					case 0:
-						dx = float64(fireballHitDir(hx, bx))
-					case 1:
-						dy = float64(fireballHitDir(hy, by))
-					case 2:
-						dz = float64(fireballHitDir(hz, bz))
-					}
-					s.xpBottleImpact(e, dx, dy, dz)
+					dx, dy, dz := contact.face.step()
+					s.xpBottleImpact(e, float64(dx), float64(dy), float64(dz))
 				}
 				if name == "ender_pearl" {
 					s.enderPearlImpact(e, ox, oy, oz)
@@ -965,7 +897,7 @@ func (s *Server) arrowTickStep() {
 					s.dragonFireballImpact(e)
 				}
 				if name == "shulker_bullet" {
-					s.shulkerBulletBlockHit(e)
+					s.shulkerBulletBlockHit(e.Dim, end)
 				}
 				s.entities.Remove(e.ID)
 				s.broadcastEntityRemove([]int32{e.ID})
@@ -991,7 +923,7 @@ func (s *Server) arrowTickStep() {
 			e.arrowCrit = false
 			e.arrowPierce = 0
 			if d := s.dimensionByName(e.Dim); d != nil {
-				e.arrowStuckBlock = d.w.GetBlock(shaftHit.pos)
+				e.arrowStuckBlock = d.w.GetBlock(contact.pos)
 				e.arrowHasBlock = true
 			}
 			if isTrident {
@@ -1126,65 +1058,6 @@ func (s *Server) arrowPickupStep(e *Entity) {
 	s.entities.Remove(e.ID)
 	s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
 	target.addItemStat(statPickedUp, iid, 1)
-}
-
-// arrowBlockHit steps the tick's movement segment in small increments
-// and reports the first solid block entered: its cell, the axis of the
-// face the ray crossed (0=x,1=y,2=z), and the exact hit point on that
-// face. Face detection reuses the slab test against the unit cube.
-func (s *Server) arrowBlockHit(e *Entity, ox, oy, oz float64) (bx, by, bz, axis int, hx, hy, hz float64, ok bool) {
-	d := s.dimensionByName(e.Dim)
-	if d == nil {
-		return
-	}
-	dx, dy, dz := e.X-ox, e.Y-oy, e.Z-oz
-	length := math.Sqrt(dx*dx + dy*dy + dz*dz)
-	if length == 0 {
-		return
-	}
-	nx, ny, nz := dx/length, dy/length, dz/length
-	steps := int(length/0.05) + 1
-	prev := world.Pos{X: int(math.Floor(ox)), Y: int(math.Floor(oy)), Z: int(math.Floor(oz))}
-	for i := 1; i <= steps; i++ {
-		t := length * float64(i) / float64(steps)
-		px, py, pz := ox+nx*t, oy+ny*t, oz+nz*t
-		p := world.Pos{X: int(math.Floor(px)), Y: int(math.Floor(py)), Z: int(math.Floor(pz))}
-		if p == prev {
-			continue
-		}
-		prev = p
-		// ClipContext$Block.COLLIDER skips cells with no collision
-		// shape — fluids included: a projectile raytraced through
-		// water or lava keeps flying, it doesn't hit the surface.
-		if name, has := blockNameAt(d, p); !has || world.NonSolid(d.w.GetBlock(p)) ||
-			name == "water" || name == "lava" {
-			continue
-		}
-		bx, by, bz = p.X, p.Y, p.Z
-		// Re-clip the full segment against the unit cube for the exact
-		// entry point; the face is whichever bound the point sits on.
-		ent := rayAABB(ox, oy, oz, nx, ny, nz,
-			float64(bx), float64(by), float64(bz),
-			float64(bx+1), float64(by+1), float64(bz+1))
-		if ent < 0 || ent > length {
-			ent = t - 0.05
-			if ent < 0 {
-				ent = 0
-			}
-		}
-		hx, hy, hz = ox+nx*ent, oy+ny*ent, oz+nz*ent
-		switch {
-		case math.Abs(hx-float64(bx)) < 1e-6 || math.Abs(hx-float64(bx+1)) < 1e-6:
-			axis = 0
-		case math.Abs(hy-float64(by)) < 1e-6 || math.Abs(hy-float64(by+1)) < 1e-6:
-			axis = 1
-		default:
-			axis = 2
-		}
-		ok = true
-		return
-	}
-	return
 }
 
 // targetSignal is vanilla TargetBlock.getRedstoneStrength: the
@@ -1639,14 +1512,6 @@ func (s *Server) potionCollide(e *Entity, ox, oy, oz float64) bool {
 	if math.IsInf(nearest, 1) {
 		return false
 	}
-	// A nearer wall occludes the entity; the caller handles that block hit.
-	if _, _, _, _, bx, by, bz, hit := s.arrowBlockHit(e, ox, oy, oz); hit {
-		blockDistance := (bx-ox)*(bx-ox) + (by-oy)*(by-oy) + (bz-oz)*(bz-oz)
-		dx, dy, dz := e.X-ox, e.Y-oy, e.Z-oz
-		if blockDistance < nearest*nearest*(dx*dx+dy*dy+dz*dz) {
-			return false
-		}
-	}
 	e.X, e.Y, e.Z = ox+nearest*(e.X-ox), oy+nearest*(e.Y-oy), oz+nearest*(e.Z-oz)
 	return true
 }
@@ -1917,12 +1782,6 @@ func (s *Server) thrownCollide(e *Entity, ox, oy, oz float64, name string) bool 
 				direct:   e.ID,
 			})
 		}
-		// Egg/Snowball.onHit broadcast entity_event 3 on the
-		// projectile — measured: ships on entity hits only, never
-		// on block hits. The xp bottle broadcasts nothing.
-		if name == "egg" || name == "blue_egg" || name == "brown_egg" || name == "snowball" {
-			s.broadcastEntityEventTo(nil, e.Dim, e.ID, 3)
-		}
 	}
 	return hit
 }
@@ -2036,15 +1895,6 @@ func (s *Server) fireballCollide(e *Entity, ox, oy, oz float64) bool {
 	}
 	s.broadcastMobSharedFlags(t.ID, t.FireTicks > 0, t.GlowUntil > s.gameTime())
 	return true
-}
-
-// fireballHitDir picks the side of the struck block the hit point
-// sits on (+1/-1 along the axis).
-func fireballHitDir(hit float64, cell int) int {
-	if hit-float64(cell) > 0.5 {
-		return 1
-	}
-	return -1
 }
 
 // fireballIgnites — SmallFireball.onHitBlock's gate:
@@ -2203,19 +2053,16 @@ func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name str
 	s.broadcastEntityAnimation(sess, sess.entityID.Load(), anim)
 }
 
-// thrownItemImpact is the shared end of ThrownEgg.onHit and
-// Snowball.onHit: broadcastEntityEvent(entity, 3) — which vanilla
-// routes through sendToTrackingPlayersAndSelf and which never
-// actually ships on the wire (the same-tick discard drops it —
-// measured: only remove_entities arrives) — then the egg's hatch
-// roll: 1/8 → one chick, and inside that 1/32 → four. Chicks hatch
-// as Age -24000 babies snapped to the egg's position and yaw.
+// Tracking clients receive the break animation on both block and
+// entity hits. An egg can also spawn one or four chicks before it
+// breaks, each aged -24000 at the point of contact.
 //
 // faceVeto models the chick's fudgePositionAfterSizeChange gate
 // measured on vanilla: eggs dying on a block's top or bottom face
 // never produce chicks (0/64 measured on flat ground vs ~1/8 off
 // side faces and entity hits).
 func (s *Server) thrownItemImpact(e *Entity, name string, faceVeto bool) {
+	defer s.broadcastEntityEventTo(nil, e.Dim, e.ID, 3)
 	if name != "egg" || faceVeto || rand.Intn(8) != 0 {
 		return
 	}
@@ -2258,6 +2105,14 @@ func (s *Server) xpBottleImpact(e *Entity, dx, dy, dz float64) {
 		Z: int(math.Floor(e.Z)),
 	}
 	s.broadcastLevelEvent(e.Dim, 2002, bp, -13083194)
+	// The splash stays at the impact. The orbs start half an orb
+	// width away in the award direction, even at the world edge.
+	x, y, z := e.X, e.Y, e.Z
+	if length := math.Sqrt(dx*dx + dy*dy + dz*dz); length >= 1e-4 {
+		x += dx / length * .25
+		y += dy / length * .25
+		z += dz / length * .25
+	}
 	xp := 3 + rand.Intn(5) + rand.Intn(5)
 	for xp > 0 {
 		v := xpOrbDenomination(xp)
@@ -2271,7 +2126,7 @@ func (s *Server) xpBottleImpact(e *Entity, dx, dy, dz float64) {
 		orb := s.entities.Spawn(&Entity{
 			Type: mustEntityType("experience_orb"),
 			Dim:  e.Dim,
-			X:    e.X, Y: e.Y, Z: e.Z,
+			X:    x, Y: y, Z: z,
 			Yaw:      rand.Float32() * 360,
 			OrbValue: int32(v),
 			OrbCount: 1,
@@ -2546,13 +2401,13 @@ func (s *Server) dragonFireballImpact(e *Entity) {
 		// /summon, which has no owner).
 		CloudOwnerID: e.arrowShooter,
 	})
+	s.broadcastLevelEvent(e.Dim, 2006, world.Pos{
+		X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)), Z: int(math.Floor(e.Z)),
+	}, 1)
 	s.broadcastEntitySpawn(nil, *cloud)
 	if meta := encodeCloudMeta(cloud); len(meta) > 0 {
 		s.broadcastEntityMetadata(cloud.ID, meta)
 	}
-	s.broadcastLevelEvent(e.Dim, 2006, world.Pos{
-		X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)), Z: int(math.Floor(e.Z)),
-	}, 1)
 }
 
 // dragonFireballCollide runs the entity-hit scan only — onHitEntity
@@ -2649,89 +2504,10 @@ func (s *Server) shulkerBulletCollide(e *Entity, ox, oy, oz float64) bool {
 	return hit
 }
 
-// shulkerBulletBlockHit is ShulkerBullet.onHitBlock + onHit's
-// destroy: EXPLOSION particles x2, the SHULKER_BULLET_HIT sound, then
-// discard (the shared remove below carries that).
-func (s *Server) shulkerBulletBlockHit(e *Entity) {
-	s.broadcastParticles(e.Dim, 30, e.X, e.Y, e.Z, 0.2, 0.2, 0.2, 0, 2)
-	s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, soundEventIDs["entity.shulker_bullet.hit"], 6, 1.0, 1.0, nil)
-}
-
-// shulkerBulletSteer is the no-target arm of ShulkerBullet.tick: the
-// bullet wanders — flightSteps counts down, then
-// selectNextMoveDirection re-picks a Direction (never the current
-// axis), the target-delta latches step*0.15, and the velocity lerps
-// toward it every tick (delta += (target-delta)*0.2).
-func (s *Server) shulkerBulletSteer(e *Entity) {
-	if e.ShulkerAxis == 0 && e.ShulkerSteps == 0 && e.ShulkerTdx == 0 && e.ShulkerTdy == 0 && e.ShulkerTdz == 0 {
-		e.ShulkerAxis = -1
-	}
-	e.ShulkerSteps--
-	if e.ShulkerSteps <= 0 {
-		// Vanilla excludes the current direction's axis and directions
-		// blocked by a solid neighbor; on a flat world every direction
-		// is free, so the only live filter is the axis exclusion.
-		dir := shulkerPickDirection(e.ShulkerAxis)
-		e.ShulkerAxis = shulkerDirAxis(dir)
-		e.ShulkerTdx = float64(shulkerDirStepX(dir)) * 0.15
-		e.ShulkerTdy = float64(shulkerDirStepY(dir)) * 0.15
-		e.ShulkerTdz = float64(shulkerDirStepZ(dir)) * 0.15
-		// Vanilla: flightSteps = 10 + nextInt(5)*10 ticks between
-		// direction rolls.
-		e.ShulkerSteps = 10 + int32(rand.Intn(5)*10)
-	}
-	e.MotionX += (e.ShulkerTdx - e.MotionX) * 0.2
-	e.MotionY += (e.ShulkerTdy - e.MotionY) * 0.2
-	e.MotionZ += (e.ShulkerTdz - e.MotionZ) * 0.2
-}
-
-// shulker direction ids: 0=DOWN 1=UP 2=NORTH 3=SOUTH 4=WEST 5=EAST.
-func shulkerPickDirection(excludeAxis int32) int32 {
-	for {
-		d := int32(rand.Intn(6))
-		if shulkerDirAxis(d) != excludeAxis {
-			return d
-		}
-	}
-}
-
-func shulkerDirAxis(d int32) int32 {
-	switch d {
-	case 0, 1:
-		return 0
-	case 2, 3:
-		return 2
-	default:
-		return 1
-	}
-}
-
-func shulkerDirStepX(d int32) int32 {
-	switch d {
-	case 4:
-		return -1
-	case 5:
-		return 1
-	}
-	return 0
-}
-
-func shulkerDirStepY(d int32) int32 {
-	switch d {
-	case 0:
-		return -1
-	case 1:
-		return 1
-	}
-	return 0
-}
-
-func shulkerDirStepZ(d int32) int32 {
-	switch d {
-	case 2:
-		return -1
-	case 3:
-		return 1
-	}
-	return 0
+// A bullet's hit particles and hostile sound use its full step even
+// when the collision trace stops inside that step.
+func (s *Server) shulkerBulletBlockHit(dim string, end [3]float64) {
+	x, y, z := end[0], end[1], end[2]
+	s.broadcastParticles(dim, 30, x, y, z, 0.2, 0.2, 0.2, 0, 2)
+	s.playSoundSrc(dim, x, y, z, soundEventIDs["entity.shulker_bullet.hit"], 5, 1.0, 1.0, nil)
 }

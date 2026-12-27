@@ -60,10 +60,9 @@ func TestEggThrowParity(t *testing.T) {
 			assertHasSound(t, tc.tag, ev, "entity.snowball.throw")
 			assertThrowSpawn(t, tc.tag, ev, "snowball")
 
-			// Leg 3 — impact: pitch up so the egg falls back to ground.
-			// onHit's broadcastEntityEvent(3) is tracker-scoped and
-			// never actually ships (same-tick discard) — the measured
-			// vanilla wire is remove_entities alone.
+			// This high throw leaves tracking range. Check the owner's
+			// removal separately from the close impacts in
+			// TestProjectileShapeContactParity, which do deliver status 3.
 			sendCommand(t, pw, "clear @s")
 			sendCommand(t, pw, "give @s minecraft:egg 64")
 			sendCommand(t, pw, "kill @e[type=minecraft:chicken]")
@@ -633,14 +632,11 @@ func assertHasSlotShrink(t *testing.T, tag string, ev []eggEvent) {
 	t.Fatalf("%s: no inventory sync packet after the survival throw", tag)
 }
 
-// assertNoEntityEvent pins the measured vanilla behavior: the
-// broadcastEntityEvent(3) call in onHit never produces a wire packet
-// for a same-tick-discarded projectile.
 func assertNoEntityEvent(t *testing.T, tag string, ev []eggEvent, eid int32) {
 	t.Helper()
 	for _, e := range ev {
 		if e.kind == "event" && e.eid == eid {
-			t.Fatalf("%s: unexpected entity_event for %d — vanilla ships remove_entities alone", tag, eid)
+			t.Fatalf("%s: unexpected entity_event for %d in this trace", tag, eid)
 		}
 	}
 }

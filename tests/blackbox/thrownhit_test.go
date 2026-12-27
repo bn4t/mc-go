@@ -685,9 +685,8 @@ func TestThrownHitParity(t *testing.T) {
 			// mobProjectile(bullet, livingOwner) — ownerless /summon
 			// wires cause 0, direct = bullet eid+1 — then applies
 			// LEVITATION 200t when the hurt lands; onHit destroys the
-			// bullet (no explosion, just remove). The bullets wander
-			// (selectNextMoveDirection) when targetless — spawn them
-			// point-blank so the drift crosses the villager box.
+			// bullet without an explosion. A targetless bullet falls
+			// as it travels, so launch close to the villager's box.
 			sendCommand(t, pw, "summon minecraft:villager 59.5 -60 80.5 {NoAI:1b,NoGravity:1b}")
 			// One bullet only — bullets are pickable, so a second
 			// bullet's hitscan can destroy the first before it reaches
