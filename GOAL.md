@@ -1468,6 +1468,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       flow, six spectator controls, knockback and a lethal End use.
       Anchor exposure checks partial collision shapes, existing motion,
       resistance and hurt packets across 28 mob and 25 player trials.
+      TNT, ordinary creepers and charged creepers check both summon
+      orders, damage attribution and motion in 18 covered and open hits.
       Anchor charging checks both hands, costs, placement, registration,
       item-use scores, comparator changes and sculk vibration timing.
       Bed safety checks 49 mob kinds, six body boundaries, target UUIDs,
@@ -38448,3 +38450,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRespawnBlockMobParity` checks 28 tracked targets including an invulnerable golem, a lethal cow hit, a baby, a ravager, a moving target and both sides of the distance limit. `TestPlayerBlastCoverParity` compares 19 zero-gravity cases and six survival cases at ordinary gravity with the starting velocity witnessed. Both tests check exact damage sources, velocity bodies, order and acknowledgments. Unit checks cover collision fractions, dimensions, dormancy, attributes and immunity.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The live comparisons use charged anchors in a controlled arena. Other source identities, dynamic collision shapes, moving player inputs and wind charge behavior require separate measurements.
+
+## Slice — TNT and creeper damage sources in entity tick order (2026-12-27)
+
+- **Measured** A golem summoned before an explosive finished the first step at hurt time 10. Summoning the explosive first left 9. Go previously counted all TNT before mobs. Official unowned TNT sent damage type 9 with only the direct ID and a center at Y 132.0612500011921 from a stationary spawn at 132. Both creeper strengths sent type 35 with matching direct and cause IDs.
+- **Implemented** Advance primed TNT with the ordered mob and item pass inside the active simulation area. Honor disabled gravity before detonation, use the primed body's height for the center and supply the measured source fields for TNT and creepers.
+- **Pinned** `TestEntityExplosionParity` tracks both bodies, steps once and checks the damage bytes, center, radius, velocity updates, surviving health, motion, hurt timer and disappearance of the source. Nine source and cover combinations run in each order. Unit checks include paused fuses and the two hurt times.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons cover unowned TNT and ordinary and charged creepers. Owner attribution, ignition paths, TNT motion during longer fuses and persistence need separate checks.

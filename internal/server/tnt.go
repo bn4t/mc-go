@@ -15,7 +15,7 @@ const tntFuseTicks = 80
 
 // primedTntExplosionY is the vertical offset vanilla's PrimedTnt.explode
 // applies to its position before handing it to level.explode.
-const primedTntExplosionY = 0.0625
+const primedTntExplosionY = float64(float32(.98)) / 16
 
 // primedTntPower is explosionPower — vanilla fixes it at 4.0.
 const primedTntPower float32 = 4.0
@@ -95,30 +95,17 @@ func tntShortFuse(fuse int32) int32 {
 	return int32(rand.Intn(int(max(fuse/4, 1)))) + fuse/8
 }
 
-// tntTickStep is PrimedTnt.tick: applyGravity, move, air drag, the
-// grounded bounce, then the fuse countdown that ends in explode.
-func (s *Server) tntTickStep() {
-	tntType := mustEntityType("tnt")
-	s.entities.mu.RLock()
-	var ents []*Entity
-	for _, e := range s.entities.byID {
-		if e.Type == tntType && !e.Dying {
-			ents = append(ents, e)
-		}
-	}
-	s.entities.mu.RUnlock()
-	for _, e := range ents {
-		s.tntEntityTick(e)
-	}
-}
-
+// A primed TNT entity counts down in the same ordered pass as its
+// potential victims. NoGravity suppresses acceleration before moving.
 func (s *Server) tntEntityTick(e *Entity) {
 	w := s.dimWorld(e.Dim)
 	if w == nil {
 		return
 	}
 	// applyGravity: PrimedTnt's getGravity is 0.04.
-	e.MotionY -= 0.04
+	if !e.NoGravity {
+		e.MotionY -= 0.04
+	}
 	nx, ny, nz := e.X+e.MotionX, e.Y+e.MotionY, e.Z+e.MotionZ
 	// move() with SELF pusher: the 0.98-wide box lands when its bottom
 	// would sink into a solid cell. Horizontal drift is tiny (0.02 max)
@@ -199,7 +186,17 @@ type explosionSource struct {
 }
 
 func entityExplosion(src *Entity) explosionSource {
-	return explosionSource{dim: src.Dim, entity: src, damage: damageSource{typeName: "explosion", cause: src.ID}}
+	damage := damageSource{typeName: "explosion", cause: src.ID}
+	switch src.Type {
+	case mustEntityType("tnt"):
+		// Unowned primed TNT is the direct source only.
+		damage.cause, damage.direct = 0, src.ID
+	case mustEntityType("creeper"):
+		// The named damage type applies to a living cause, including
+		// creepers with no player involvement.
+		damage.typeName, damage.direct = "player_explosion", src.ID
+	}
+	return explosionSource{dim: src.Dim, entity: src, damage: damage}
 }
 
 func (src explosionSource) deathMessage(p *Session) component {

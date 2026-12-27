@@ -598,7 +598,6 @@ func (s *Server) gameTickOwned() {
 	s.playerFluidTickStep()
 	pendingItems := s.itemTickBeforeMobs(true)
 	s.cloudTickStep()
-	s.tntTickStep()
 	// ServerChunkCache.tickChunks runs the natural spawner before the
 	// level's entity pass, so a fresh mob ticks the tick it spawns.
 	s.chunkGenSpawnStep()

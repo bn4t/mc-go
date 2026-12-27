@@ -2091,6 +2091,10 @@ fences shield different portions of a body. Explosion knockback
 resistance reduces the push independently of damage. The player sees
 the impulse in the explosion packet, then the resulting velocity if
 hurt. Nearby mobs also receive the push, including iron golems.
+When an explosive and its target tick in the same step, summon order
+determines whether the target has already advanced its hurt timer.
+An unowned TNT blast identifies the TNT as the direct source. A
+creeper also receives credit as the living cause of its explosion.
 
 Glowstone in either hand can charge a respawn anchor up to four times.
 Each charge consumes one block outside Creative and raises the comparator

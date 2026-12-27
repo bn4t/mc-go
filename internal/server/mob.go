@@ -4491,20 +4491,22 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 	frozenMounted := map[int32]bool{}
 	s.forEachFrozenMountedEntityOwned(func(e *Entity) { frozenMounted[e.ID] = true })
 	s.entities.mu.RLock()
-	mobs := make([]*Entity, 0, len(s.entities.byID))
+	bodies := make([]*Entity, 0, len(s.entities.byID))
 	var items []*Entity
-	itemType := mustEntityType("item")
+	itemType, tntType := mustEntityType("item"), mustEntityType("tnt")
 	for _, e := range s.entities.byID {
 		if !e.Dormant && e.Type == itemType && !e.Item.Empty() {
 			items = append(items, e)
 		}
 		// The ender dragon runs its own tick (enderdragon.go).
-		if e.Living && e.dragon == nil {
-			mobs = append(mobs, e)
+		// A blast after a mob's own tick leaves a full hurt timer.
+		// A mob created after the explosive will still advance it.
+		if e.Living && e.dragon == nil || e.Type == tntType && !e.Dying {
+			bodies = append(bodies, e)
 		}
 	}
 	s.entities.mu.RUnlock()
-	orderEntityTicks(mobs)
+	orderEntityTicks(bodies)
 	if len(pending) > 0 {
 		// Visit each collectible stack once, before the first later mob.
 		orderEntityTicks(items)
@@ -4513,7 +4515,7 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 	if len(items) > 0 && !s.gameRuleBool("minecraft:mob_griefing") {
 		items = nil
 	}
-	for _, e := range mobs {
+	for _, e := range bodies {
 		if len(pending) > 0 && pending[0].ID < e.ID {
 			n := 1
 			for n < len(pending) && pending[n].ID < e.ID {
@@ -4528,6 +4530,10 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 		// A dormant entity is parked in an unticketed chunk and never
 		// ticks either, even when no player gates the range check.
 		if e.Dormant || !s.mobInSimulationRange(e) {
+			continue
+		}
+		if e.Type == tntType {
+			s.tntEntityTick(e)
 			continue
 		}
 		sampleMobKnownSpeed(e)
@@ -5279,8 +5285,10 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 	if len(pending) > 0 {
 		s.tickItemBatch(pending, items)
 	}
-	for _, e := range mobs {
-		s.positionMobPassengers(e)
+	for _, e := range bodies {
+		if e.Living {
+			s.positionMobPassengers(e)
+		}
 	}
 }
 
