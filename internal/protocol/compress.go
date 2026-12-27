@@ -5,6 +5,7 @@ import (
 	"compress/zlib"
 	"errors"
 	"io"
+	"sync"
 
 	"mc-go/internal/compression"
 )
@@ -19,19 +20,71 @@ func Deflate(body []byte) ([]byte, error) {
 	return compression.Deflate(body)
 }
 
-// Inflate zlib-decompresses body, expecting dataLen bytes out.
+// A decoder owns its input wrapper. Resetting it to nil releases the
+// frame even if the zlib reader keeps the wrapper across calls. No
+// packet buffers or output slices are shared between borrowers.
+type packetInflater struct {
+	src    bytes.Reader
+	stream io.ReadCloser
+	extra  [1]byte
+}
+
+var packetInflaters = sync.Pool{New: func() any { return new(packetInflater) }}
+
+// Inflate zlib-decompresses a packet into caller-owned bytes.
 func Inflate(body []byte, dataLen int32) ([]byte, error) {
-	r, err := zlib.NewReader(bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	defer r.Close()
-	out, err := io.ReadAll(io.LimitReader(r, int64(dataLen)+1))
-	if err != nil {
-		return nil, err
-	}
-	if int32(len(out)) != dataLen {
+	if dataLen < 0 || dataLen > MaxInflatedLen {
 		return nil, ErrInflateMismatch
 	}
-	return out, nil
+	d := packetInflaters.Get().(*packetInflater)
+	defer packetInflaters.Put(d)
+	return d.decode(body, int(dataLen))
+}
+
+func (d *packetInflater) decode(body []byte, size int) ([]byte, error) {
+	d.src.Reset(body)
+	defer d.src.Reset(nil)
+	if d.stream == nil {
+		r, err := zlib.NewReader(&d.src)
+		if err != nil {
+			return nil, err
+		}
+		d.stream = r
+	} else if err := d.stream.(zlib.Resetter).Reset(&d.src, nil); err != nil {
+		return nil, err
+	}
+	defer d.stream.Close()
+
+	// The extra byte detects an overrun. Require a real EOF even after
+	// receiving exactly size bytes: a truncated or corrupt trailer must
+	// still fail. Grow large outputs only as the stream supplies bytes.
+	out := make([]byte, min(size, 8<<10))
+	used := 0
+	for {
+		dst := out[used:]
+		if used == size {
+			// Keep the length probe separate. A power-of-two output should
+			// not require another allocation or copy to verify its trailer.
+			dst = d.extra[:]
+		}
+		n, err := d.stream.Read(dst)
+		used += n
+		if err != nil && err != io.EOF {
+			return nil, err
+		}
+		if used > size {
+			return nil, ErrInflateMismatch
+		}
+		if err == io.EOF {
+			if used != size {
+				return nil, ErrInflateMismatch
+			}
+			return out[:used:used], nil
+		}
+		if used == len(out) && used < size {
+			next := make([]byte, min(size, 2*len(out)))
+			copy(next, out)
+			out = next
+		}
+	}
 }

@@ -2664,6 +2664,13 @@ MCGO_DATA_SAVE_REPORT=/tmp/data-save-probes.jsonl GOMAXPROCS=5 GOFLAGS=-buildvcs
 
 ## Packet frame compression
 
+A compressed packet borrows one zlib decoder while reading its body.
+Each use resets the stream and releases the input reference before
+returning it to the pool. The result is a separate byte slice. Initial
+output space is at most 8 KiB. Larger results grow with actual output
+up to the declared length. A separate byte checks for excess output.
+Both the exact length and a complete zlib trailer are required. The 8 MiB ceiling still applies.
+
 The framed packet writer borrows a zlib compressor for each compressed frame.
 Reset starts a fresh stream at the default compression level. The resulting
 bytes belong to the frame, so the compressor returns to the pool before the

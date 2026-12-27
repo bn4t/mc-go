@@ -39722,3 +39722,24 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   and complete final views. Action p95 was 69.55 ms with 18.2% CPU
   steal. A repeat with the later chunk and decoder prototypes had
   the same receipts and 638.65 ms p95. Neither establishes capacity.
+
+## Slice — Reusable decoders for compressed frames (2026-12-27)
+
+- **Measured** — A 256-player TCP profile attributed about 5.45 GB of
+  cumulative allocation across joining and play to creating zlib readers.
+  The negotiated threshold, exact inflated length and valid end of
+  stream remain mandatory. An initial length probe in the output
+  buffer caused a second large copy for power-of-two payloads.
+- **Implemented** — Reset pooled readers over independent input
+  wrappers. Release each input even on failure and return detached
+  bytes. Grow large outputs only as the stream supplies data, check
+  one extra byte separately and reject corrupt or truncated trailers.
+- **Pinned** — TestInflaterReset, TestInflateOutputLimit and
+  TestInflateConcurrentRetention check failures followed by success,
+  size boundaries through 8 MiB and ownership across concurrent reads.
+  All 35 protocol tests passed normally and under the race detector.
+  Three 400 ms BenchmarkInflatePacket samples with GOMAXPROCS=2
+  on CPUs 0–3 and a 3,500 MiB Go limit compared identical output.
+  At 340 bytes, allocation fell from 41,148 to 356 B per operation.
+  At 4,096 bytes it fell from 51,040 to 4,138–4,151 B and at 65,536
+  from 178,784 to 122,942–122,979 B. Timings varied significantly.
