@@ -1521,6 +1521,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       twelve live edits that return the shaft to the launch point.
       Three stationary bow users check launch position, tint, hit
       identity, victim effect and removal in one ordered trace.
+      Sixteen pearl impacts check eight kinds of non-player owners
+      at rest and in flight, including the teleport sound before removal.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
@@ -38785,3 +38787,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestTippedArrowParity` now tracks every launch through the damage source IDs. It checks the actual hitting arrow for exact position, both complete metadata payloads, effect bytes for the victim and removal order. The old timing failures in the contact and piercing checks remain in the evidence. Unit tests cover repeat pairing, unchanged color, replacement and clearing.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The range fixes the archer’s speed and checks effects on a player. It leaves moving shooter aim, custom potion blends and shots at mobs open.
+
+## Slice — ender pearl impacts with non-player owners (2026-12-27)
+
+- **Measured** A villager bound by UUID moved to the pearl’s launch point on a first-step collision. On a later collision it moved to X 8.480000019073486, where the second step began. Fall distance reset to zero. Villagers, pigs and armor stands retained health and rotation. Boats, carts, items and projectiles kept their own post-tick velocity. The teleport sound preceded removal.
+- **Implemented** Resolve a live non-player owner on impact, use the existing same-dimension teleport path, clear fall distance and play the sound at the start of the step. Only the player path applies teleport damage.
+- **Pinned** `TestEnderPearlEntityOwnerParity` checks eight owner types on one- and two-step paths. It verifies the owner and projectile IDs, position, velocity, fall distance, applicable rotation and health, the sound fields except for the random seed and removal order. Unit tests exercise inactive, removed and unresolved owners.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The measured paths end at a solid wall. Passengers, portal transfers and saved pearls crossing unloaded chunks need separate evidence.

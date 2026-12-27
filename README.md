@@ -1229,6 +1229,12 @@ use the supplied `Rotation` as their initial heading. A projectile
 starting in water uses air drag on its first tick. On later ticks,
 water drag depends on the previous tick’s final position.
 
+When an ender pearl has a non-player owner in the same dimension,
+the owner moves to the pearl’s position at the start of the impact
+tick. The move resets fall distance and preserves velocity. The owner
+takes no teleport damage. This includes items, vehicles and other
+projectiles.
+
 For continuously tracked arrows, movement updates follow a 20-frame
 interval. A world freeze stops travel while the tracking clock keeps
 running. If the relative displacement exceeds the packet’s signed

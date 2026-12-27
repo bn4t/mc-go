@@ -2045,12 +2045,24 @@ func xpOrbDenomination(xp int) int {
 // When the owner is a living connected player it then teleports to
 // the pearl's pre-tick position, eats 5.0 hurt through the
 // entity-less ender_pearl damage type (death.attack.fall) and hears
-// entity.player.teleport. Without a teleportable owner the pearl
-// just discards. The 5% endermite roll needs monster spawning and a
+// entity.player.teleport. Other owners move without damage and
+// keep their rotation and velocity. The endermite roll needs a
 // non-peaceful difficulty, both gated like vanilla.
 func (s *Server) enderPearlImpact(e *Entity, ox, oy, oz float64) {
 	shooter := s.sessionByEntityID(e.arrowShooter)
-	if shooter == nil || !shooter.spawned.Load() || shooter.dead {
+	if shooter == nil {
+		owner, ok := s.entities.GetPtr(e.arrowShooter)
+		if !ok || owner.Dormant || owner.Dying || owner.Dim != e.Dim || owner.Type == EntityTypePlayer || owner == e {
+			return
+		}
+		// The pearl moves its owner to the start of this step, even
+		// when contact occurred partway through the segment.
+		s.tpMountTeleport(owner, ox, oy, oz, owner.Yaw, owner.Pitch, relDeltaX|relDeltaY|relDeltaZ|relYRot|relXRot)
+		owner.FallDist = 0
+		s.playSoundSrc(e.Dim, ox, oy, oz, 1322, 7, 1, 1, nil)
+		return
+	}
+	if !shooter.spawned.Load() || shooter.dead {
 		return
 	}
 	if rand.Float32() < 0.05 && s.difficulty != DifficultyPeaceful {
