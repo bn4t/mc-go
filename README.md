@@ -1108,6 +1108,12 @@ A charge waits for its column to load. The save keeps the shooter’s
 UUID, launch flags, position, velocity and acceleration. A charge
 removed after loading stays gone on the next restart.
 
+Throwing a wind charge from either hand launches it at eye level.
+Crouching and the player’s scale change that height. It carries the
+thrower’s horizontal movement and, while airborne, vertical movement.
+It keeps its speed in open air. A charge summoned without an explicit
+power still accelerates.
+
 Both kinds of wind charge account for solid and partial cover when
 pushing players and mobs. The push uses the target’s size, eye height
 and explosion knockback resistance. A wall can stop the entire push.

@@ -116,8 +116,8 @@ func rotateTowardsMovement(e *Entity, dx, dy, dz float64, f float32) {
 		return
 	}
 	horiz := math.Sqrt(dx*dx + dz*dz)
-	ty := float32(math.Atan2(dz, dx)*180/math.Pi) + 90
-	tp := float32(math.Atan2(horiz, dy)*180/math.Pi) - 90
+	ty := flightAngle(dz, dx) + 90
+	tp := flightAngle(horiz, dy) - 90
 	tp = float32(math.Mod(float64(tp), 360))
 	for tp-e.Pitch < -180 {
 		e.Pitch -= 360
@@ -2037,12 +2037,38 @@ func (s *Server) fireballIgnites(e *Entity) bool {
 	return !ownerIsMob || s.gameRuleBool("minecraft:mob_griefing")
 }
 
+// A newly launched charge coasts from the first tick. It has no
+// item metadata. Its initial angles describe the shot itself.
+func (s *Server) launchWindCharge(dim string, at, v [3]float64, shooter *Session) *Entity {
+	e := s.entities.Spawn(&Entity{Type: mustEntityType("wind_charge"), Dim: dim,
+		X: at[0], Y: at[1], Z: at[2], MotionX: v[0], MotionY: v[1], MotionZ: v[2],
+		Yaw: flightAngle(v[0], v[2]), Pitch: flightAngle(v[1], math.Sqrt(v[0]*v[0]+v[2]*v[2])),
+	})
+	e.AccelPower = 0
+	if shooter != nil {
+		// Derive facing from the aimed shot before adding the thrower's
+		// last accepted movement. Grounded throws ignore vertical speed.
+		_, _, _, _, _, ground := shooter.Pos()
+		e.MotionX += shooter.lastDelta[0]
+		if !ground {
+			e.MotionY += shooter.lastDelta[1]
+		}
+		e.MotionZ += shooter.lastDelta[2]
+		e.ProjOwner, e.HasProjOwner = shooter.getUUID(), true
+		e.arrowShooter = shooter.entityID.Load()
+		e.Data = e.arrowShooter
+	}
+	s.broadcastEntitySpawn(nil, *e)
+	return e
+}
+
 // throwHandItem handles instant player-thrown items: a named throw sound
 // at the player (PLAYERS for the egg, NEUTRAL for the snowball), the
-// projectile spawned at eye-0.1 with shootFromRotation's look vector —
+// projectile spawned with shootFromRotation's look vector —
 // normalize, +triangle(0.0172275*inaccuracy) per axis, *1.5 power — the
-// entity yaw/pitch derived from the resulting motion, the thrown item
-// riding DATA_ITEM_STACK, and one unit consumed unless instabuild.
+// entity yaw/pitch derived from the resulting motion and one unit
+// consumed unless instabuild. A wind charge starts at eye level and
+// carries no item stack.
 // The projectile pairs before the cooldown. A changed inventory then
 // reaches the owner before the action acknowledgment.
 func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name string, yaw, pitch float32) {
@@ -2077,38 +2103,49 @@ func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name str
 	if !ok {
 		return
 	}
-	yawR := float64(yaw) * math.Pi / 180
-	pitchR := float64(pitch) * math.Pi / 180
-	dx := -math.Sin(yawR) * math.Cos(pitchR)
-	dy := -math.Sin(float64(pitch+pitchOff) * math.Pi / 180)
-	dz := math.Cos(yawR) * math.Cos(pitchR)
-	l := math.Sqrt(dx*dx + dy*dy + dz*dz)
-	// getMovementToShoot: unit look + independent triangle jitter,
-	// then scaled by the power (no re-normalize).
-	vx := (dx/l + randTriangle(0, 0.0172275)) * power
-	vy := (dy/l + randTriangle(0, 0.0172275)) * power
-	vz := (dz/l + randTriangle(0, 0.0172275)) * power
-	horiz := math.Sqrt(vx*vx + vz*vz)
-	e := s.entities.Spawn(&Entity{
-		Type: et,
-		Dim:  sess.dimName(),
-		X:    px, Y: py + 1.62 - 0.1, Z: pz,
-		Yaw:     float32(math.Atan2(vx, vz) * 180 / math.Pi),
-		Pitch:   float32(math.Atan2(vy, horiz) * 180 / math.Pi),
-		MotionX: vx, MotionY: vy, MotionZ: vz,
-		VX: int16(vx * 8000), VY: int16(vy * 8000), VZ: int16(vz * 8000),
-		Data: sess.entityID.Load(), // spawn packet owner field
-	})
-	e.arrowShooter = sess.entityID.Load()
-	if isWindCharge(entName) {
-		e.ProjOwner, e.HasProjOwner = sess.getUUID(), true
+	if entName == "wind_charge" {
+		at := [3]float64{px, py + s.playerEyeHeight(sess), pz}
+		const rad = float32(math.Pi / 180)
+		az, el := float64(yaw*rad), float64(pitch*rad)
+		dx, dy, dz := float64(-mthSin(az)*mthCos(el)), float64(-mthSin(el)), float64(mthCos(az)*mthCos(el))
+		length := math.Sqrt(dx*dx + dy*dy + dz*dz)
+		v := [3]float64{dx / length, dy / length, dz / length}
+		for i, a := range v {
+			v[i] = randTriangle(a, .0172275) * power
+		}
+		s.launchWindCharge(sess.dimName(), at, v, sess)
+	} else {
+		yawR := float64(yaw) * math.Pi / 180
+		pitchR := float64(pitch) * math.Pi / 180
+		dx := -math.Sin(yawR) * math.Cos(pitchR)
+		dy := -math.Sin(float64(pitch+pitchOff) * math.Pi / 180)
+		dz := math.Cos(yawR) * math.Cos(pitchR)
+		l := math.Sqrt(dx*dx + dy*dy + dz*dz)
+		// getMovementToShoot: unit look + independent triangle jitter,
+		// then scaled by the power (no re-normalize).
+		vx := (dx/l + randTriangle(0, 0.0172275)) * power
+		vy := (dy/l + randTriangle(0, 0.0172275)) * power
+		vz := (dz/l + randTriangle(0, 0.0172275)) * power
+		horiz := math.Sqrt(vx*vx + vz*vz)
+		e := s.entities.Spawn(&Entity{
+			Type: et,
+			Dim:  sess.dimName(),
+			X:    px, Y: py + 1.62 - 0.1, Z: pz,
+			Yaw:     float32(math.Atan2(vx, vz) * 180 / math.Pi),
+			Pitch:   float32(math.Atan2(vy, horiz) * 180 / math.Pi),
+			MotionX: vx, MotionY: vy, MotionZ: vz,
+			VX: int16(vx * 8000), VY: int16(vy * 8000), VZ: int16(vz * 8000),
+			Data: sess.entityID.Load(), // spawn packet owner field
+		})
+		e.arrowShooter = sess.entityID.Load()
+
+		one := st
+		one.Count = 1
+		e.Item = one
+		e.splashPotion = st.Potion
+		s.broadcastEntitySpawn(nil, *e)
+		s.broadcastEntityMetadata(e.ID, encodeItemMetadata(one))
 	}
-	one := st
-	one.Count = 1
-	e.Item = one
-	e.splashPotion = st.Potion
-	s.broadcastEntitySpawn(nil, *e)
-	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(one))
 	s.applyUseCooldown(sess, st, name)
 	// ItemStack.consume(1, living) shrinks unless the thrower has
 	// infinite materials (creative/spectator).

@@ -1486,6 +1486,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       runs, including a live state edit and final short-fuse expiry.
       `TestWindChargeNativeHandoff` follows both kinds of wind charge
       through four boots with a power edit, a new launch and removal.
+      Twenty wind throws check both hands, eye level, crouching, scale,
+      airborne and grounded movement, and a change of aim at release.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38556,3 +38558,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestWindChargeNativeHandoff` takes an official save through two Go boots and back to the official server. It checks live values before and after each step and scans native regions before and after shutdown. The middle boots edit acceleration, add a fourth charge and remove it. `TestWindChargeNativeActivation` checks a dormant shot, migration from a negative column, removal and preservation of an unsupported rider tree.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers standalone shots in loaded Overworld columns. Mounted shots, cross-dimension travel, shooter reconnection, exact angle rounding and every optional metadata field remain unverified.
+
+## Slice — hand-thrown wind charges (2026-12-27)
+
+- **Measured** Standing and crouching throws paired at the player’s scaled eye without item metadata. The velocity included the last movement packet, omitting Y on the ground. One client frame boundary retained it and a second without movement cleared it. The use packet could change the aim. Initial angles described the shot before adding movement. Acceleration was zero through the first step.
+- **Implemented** Use the synchronized eye height and quantized aim, preserve the shooter ID and UUID, and add movement after deriving the heading. Keep summoned acceleration defaults separate. Use the existing projectile angle calculation when turning toward motion.
+- **Pinned** `TestWindChargeThrowParity` checks 20 real use packets, the spawn suffix against each random shot’s own velocity and rotation, inventory consumption, cooldown, acknowledgment, owner, flags and first step. `TestWindLaunchAngles` replays eight measured velocities and checks both initial and first-turn float pairs exactly.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Random spread is bounded per axis. The test does not require identical random draws. Mounted throws, release during teleportation, throw sound timing and later tracking remain open.
