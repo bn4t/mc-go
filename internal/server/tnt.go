@@ -17,8 +17,45 @@ const tntFuseTicks = 80
 // applies to its position before handing it to level.explode.
 const primedTntExplosionY = float64(float32(.98)) / 16
 
-// primedTntPower is explosionPower — vanilla fixes it at 4.0.
+// The explosion_power field is absent for the default strength.
 const primedTntPower float32 = 4.0
+
+// TNT stores a fractional explosion strength. Zero is a real setting.
+// Only the fuse and displayed block appear in the entity metadata.
+type primedTNTData struct {
+	power    float32
+	block    world.Block
+	owner    [16]byte
+	hasOwner bool
+}
+
+func defaultPrimedTNTData() primedTNTData {
+	return primedTNTData{power: primedTntPower, block: world.BlockStateMust("tnt")}
+}
+
+func (e *Entity) loadPrimedTNT(data map[string]any) {
+	fields := defaultPrimedTNTData()
+	if power, ok := nbtFloat(data["explosion_power"]); ok {
+		fields.power = min(max(power, 0), 128)
+	}
+	if state, ok := readEntityBlockState(data["block_state"]); ok {
+		fields.block = state
+	}
+	fields.owner, fields.hasOwner = numericEntityUUID(data["owner"])
+	e.Fuse = int32(itemSavedShort(data["fuse"], tntFuseTicks))
+	e.tnt = fields
+}
+
+func (e *Entity) savePrimedTNT(data map[string]any) {
+	data["fuse"] = int16(e.Fuse)
+	data["block_state"] = saveEntityBlockState(e.tnt.block)
+	if e.tnt.power != primedTntPower {
+		data["explosion_power"] = e.tnt.power
+	}
+	if e.tnt.hasOwner {
+		data["owner"] = uuidInts(e.tnt.owner)
+	}
+}
 
 // primeTntAt is TntBlock.prime + TntBlock.wasExploded's shared tail:
 // spawn a PrimedTnt entity at the position with `fuse` ticks and the
@@ -137,15 +174,20 @@ func (s *Server) tntEntityTick(e *Entity) {
 	}
 }
 
-// tntExplode wraps explodePower at TNT's power — 4 by default, the
-// summon tag's explosion_power when one was given. Vanilla's TNT
-// interaction reads tnt_explodes for its destroy type.
+// A disabled charge expires without an explosion. A stored owner
+// contributes only if it resolves to a live body in this dimension.
+// The charge remains the direct source, even when an owner is known.
 func (s *Server) tntExplode(src *Entity, x, y, z float64) {
-	power := primedTntPower
-	if src != nil && src.BlastPower > 0 {
-		power = float32(src.BlastPower)
+	if !s.gameRuleBool("minecraft:tnt_explodes") {
+		return
 	}
-	s.explodePower(src, x, y, z, power, s.gameRuleBool("minecraft:tnt_explodes"))
+	blast := entityExplosion(src)
+	if src.tnt.hasOwner {
+		if owner := s.entityByUUID(src.tnt.owner); owner != nil && !owner.Dying && !owner.Dormant && owner.Dim == src.Dim && (owner.Living || owner.Type == EntityTypePlayer) {
+			blast.damage.typeName, blast.damage.cause = "player_explosion", owner.ID
+		}
+	}
+	s.explodeWith(blast, x, y, z, src.tnt.power, true, false, true)
 }
 
 // explodePower is ServerLevel.explode for a MOB interaction: the block
@@ -155,9 +197,8 @@ func (s *Server) tntExplode(src *Entity, x, y, z float64) {
 // (DESTROY_WITH_DECAY semantics — 1/radius drop decay, TNT cells
 // chain-prime), and one explode packet per in-range player carries
 // that player's knockback inline.
-// grief is the interaction's destroy-type gate — mob_griefing for a
-// mob blast, tnt_explodes for TNT. When false nothing carves and the
-// packet's block count is 0 (KEEP).
+// Disabling mob_griefing skips block sampling and destruction for
+// a mob blast. The packet then reports zero affected blocks.
 func (s *Server) explodePower(src *Entity, x, y, z float64, radius float32, grief bool) {
 	s.explodePowerFire(src, x, y, z, radius, grief, false)
 }
@@ -219,7 +260,7 @@ func (s *Server) explodeRespawnBlock(d *dimension, pos world.Pos, shielded bool)
 }
 
 func (src explosionSource) writeBlockParticles(b *protocol.Buffer) {
-	if src.damage.typeName != "bad_respawn_point" {
+	if src.damage.typeName != "bad_respawn_point" && (src.entity == nil || src.entity.Type != mustEntityType("tnt")) {
 		b.VarInt(0)
 		return
 	}
@@ -261,10 +302,10 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 	var mobs []*Entity
 	var blastItems []*Entity
 	for _, e := range s.entities.byID {
-		if e.Type == mustEntityType("item") && e.Dim == src.dim && e.ID != src.damage.cause {
+		if e.Type == mustEntityType("item") && e.Dim == src.dim && (src.entity == nil || e.ID != src.entity.ID) {
 			blastItems = append(blastItems, e)
 		}
-		if e.Living && !e.Dying && !e.Dormant && e.Type != EntityTypePlayer && e.Dim == src.dim && e.ID != src.damage.cause {
+		if e.Living && !e.Dying && !e.Dormant && e.Type != EntityTypePlayer && e.Dim == src.dim && (src.entity == nil || e.ID != src.entity.ID) {
 			mobs = append(mobs, e)
 		}
 	}

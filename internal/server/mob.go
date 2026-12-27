@@ -1635,16 +1635,9 @@ func (s *Server) loadTaggedMob(d *dimension, e *Entity, name string, tag *snbtTa
 			setCloudPotionContents(e, snbtToValue(pc), scale, s.clock.count)
 		}
 	}
-	// PrimedTnt's readAdditionalSaveData keys: fuse replaces the
-	// 80-tick default, explosion_power overrides the 4-power
-	// blast.
 	if name == "tnt" {
-		if v, ok := tag.vals["fuse"]; ok {
-			e.Fuse = int32(snbtNum(v))
-		}
-		if v, ok := tag.vals["explosion_power"]; ok {
-			e.BlastPower = int32(snbtNum(v))
-		}
+		data, _ := snbtToValue(tag).(map[string]any)
+		e.loadPrimedTNT(data)
 	}
 	// Creeper's addAdditionalSaveData keys: powered doubles
 	// the blast, Fuse resizes the 30-tick swell window,

@@ -6,13 +6,134 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"mc-go/conformance"
-	"mc-go/internal/protocol"
-	"mc-go/internal/server"
 	"strings"
 	"testing"
 	"time"
+
+	"mc-go/conformance"
+	"mc-go/internal/protocol"
+	"mc-go/internal/server"
 )
+
+func (d *respawnBlockDriver) entityField(sel, field string) string {
+	d.t.Helper()
+	for _, q := range d.command("data get entity " + sel + " " + field) {
+		if q.ID == server.IDPlaySystemChatCB {
+			key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", q.ID, q.Data))
+			if ok && key == "commands.data.entity.query" && len(args) == 2 {
+				return strings.ReplaceAll(playerRotationTextBB(args[1]), " ", "")
+			}
+		}
+	}
+	return "none"
+}
+
+func (d *respawnBlockDriver) summonTracked(kind, pos, data string) int32 {
+	t, p, ctx := d.t, d.client, d.ctx
+	t.Helper()
+	if e := p.Command("summon " + kind + " " + pos + " " + data); e != nil {
+		t.Fatal(e)
+	}
+	typ, ok := server.EntityTypeID(kind)
+	if !ok {
+		t.Fatal(kind)
+	}
+	var result int32
+	waitNoteUsePacket(t, ctx, p, kind, func(q conformance.Packet) bool {
+		if q.ID != server.IDPlaySpawnEntity {
+			return false
+		}
+		r := protocol.NewPacketReader(q.Data)
+		id, _ := r.VarInt()
+		_, _ = r.UUID()
+		entity, _ := r.VarInt()
+		x, _ := r.Double()
+		y, _ := r.Double()
+		z, _ := r.Double()
+		if typ != entity || pos != fmt.Sprintf("%g %g %g", x, y, z) {
+			return false
+		}
+		result = id
+		return true
+	})
+	return result
+}
+
+type blastStepBB struct {
+	victim  int32
+	damage  []byte
+	y       float64
+	radius  float32
+	motions int
+}
+
+// Capture events while advancing the frozen world. A command reply
+// can precede the detonation or its deferred tracker resend.
+func (d *respawnBlockDriver) observeExplosion(want blastStepBB) ([]string, explodePkt) {
+	t, p := d.t, d.client
+	t.Helper()
+	var packet explodePkt
+	var row []string
+	motions := 0
+	read := func(c, key string) []any {
+		packets := capturePlayCommand(t, p, c, server.IDPlayDamageEvent, server.IDPlayEntityMotion, server.IDPlayEntityEvent, 0x24, server.IDPlaySystemChatCB)
+		for _, q := range packets {
+			r := protocol.NewPacketReader(q.Data)
+			switch q.ID {
+			case server.IDPlayDamageEvent, server.IDPlayEntityMotion:
+				id, e := r.VarInt()
+				if e != nil {
+					t.Fatal(e)
+				}
+				if id != want.victim {
+					continue
+				}
+				if q.ID == server.IDPlayDamageEvent {
+					if !bytes.Equal(q.Data, want.damage) {
+						t.Errorf("target %d damage %x want %x", want.victim, q.Data, want.damage)
+					}
+					row = append(row, "damage")
+				} else {
+					motions++
+					rest, _ := r.Read(r.Remaining())
+					row = append(row, fmt.Sprintf("%x", rest))
+				}
+			case server.IDPlayEntityEvent:
+				id, _ := r.Int()
+				ev, _ := r.Byte()
+				if id == want.victim {
+					row = append(row, fmt.Sprintf("event%d", ev))
+				}
+			case 0x24:
+				b := decodeExplode(t, q.Data)
+				packet = b
+				if b.x != 10.5 || b.y != want.y || b.z != 10.5 || b.radius != want.radius {
+					t.Fatalf("target %d blast %+v", want.victim, b)
+				}
+				row = append(row, "blast")
+			}
+		}
+		return movingBorderReply(t, packets, key)
+	}
+	read("tick step 1", "commands.tick.step.success")
+	for j := 0; j < 90; j++ {
+		age := read("time query gametime", "commands.time.query.gametime")
+		if len(age) == 1 && fmt.Sprint(age[0]) == fmt.Sprint(d.frozenAge+1) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	d.frozenAge++
+	read("time query gametime", "commands.time.query.gametime")
+	// A nonzero push is sent again on the next tracker update, even
+	// when gameplay is frozen. Bound the wait and retain all replies.
+	for j := 0; j < 30 && motions < want.motions; j++ {
+		time.Sleep(10 * time.Millisecond)
+		read("time query gametime", "commands.time.query.gametime")
+	}
+	d.expectAge(d.frozenAge)
+	return row, packet
+}
 
 // One frozen step includes both the detonation and the golem tick.
 // Observe the source IDs and the hurt age on each side of that boundary.
@@ -25,17 +146,6 @@ func TestEntityExplosionParity(t *testing.T) {
 		d := newRespawnBlockDriver(t, ctx, p)
 		d.enter("minecraft:overworld")
 		d.require("gamerule mob_drops false", "commands.gamerule.set")
-		observeField := func(sel, field string) string {
-			for _, q := range d.command("data get entity " + sel + " " + field) {
-				if q.ID == server.IDPlaySystemChatCB {
-					_, args, ok := componentArgs(fmt.Sprintf("%#x:%s", q.ID, q.Data))
-					if ok && len(args) == 2 {
-						return strings.ReplaceAll(playerRotationTextBB(args[1]), " ", "")
-					}
-				}
-			}
-			return "none"
-		}
 		d.require("gamerule tnt_explodes true", "commands.gamerule.set")
 		i := 0
 		for _, first := range []bool{false, true} {
@@ -61,35 +171,6 @@ func TestEntityExplosionParity(t *testing.T) {
 				}
 				tag := fmt.Sprintf("blastMob%d", i)
 				sel := "@e[tag=" + tag + ",limit=1]"
-				summon := func(kind, pos, data string) int32 {
-					t.Helper()
-					if e := p.Command("summon " + kind + " " + pos + " " + data); e != nil {
-						t.Fatal(e)
-					}
-					typ, ok := server.EntityTypeID(kind)
-					if !ok {
-						t.Fatal(kind)
-					}
-					var result int32
-					waitNoteUsePacket(t, ctx, p, kind, func(q conformance.Packet) bool {
-						if q.ID != server.IDPlaySpawnEntity {
-							return false
-						}
-						r := protocol.NewPacketReader(q.Data)
-						id, _ := r.VarInt()
-						_, _ = r.UUID()
-						entity, _ := r.VarInt()
-						x, _ := r.Double()
-						y, _ := r.Double()
-						z, _ := r.Double()
-						if typ != entity || pos != fmt.Sprintf("%g %g %g", x, y, z) {
-							return false
-						}
-						result = id
-						return true
-					})
-					return result
-				}
 				kind, data := "creeper", "{Tags:[\"bSrc\"],NoAI:1b,Silent:1b,NoGravity:1b,Fuse:1s,ignited:1b}"
 				if strings.HasPrefix(spec, "tnt") {
 					kind = "tnt"
@@ -99,14 +180,14 @@ func TestEntityExplosionParity(t *testing.T) {
 				}
 				var src int32
 				if first {
-					src = summon(kind, "10.5 132 10.5", data)
+					src = d.summonTracked(kind, "10.5 132 10.5", data)
 				}
-				victim := summon("iron_golem", "14.5 132 10.5", fmt.Sprintf("{Tags:[\"%s\"],NoAI:1b,NoGravity:1b,Silent:1b}", tag))
+				victim := d.summonTracked("iron_golem", "14.5 132 10.5", fmt.Sprintf("{Tags:[\"%s\"],NoAI:1b,NoGravity:1b,Silent:1b}", tag))
 				if !d.matches("if data entity " + sel + " {Health:100f,Pos:[14.5d,132d,10.5d]}") {
 					t.Fatal("bad golem")
 				}
 				if !first {
-					src = summon(kind, "10.5 132 10.5", data)
+					src = d.summonTracked(kind, "10.5 132 10.5", data)
 				}
 				if !d.matches("if data entity @e[tag=bSrc,limit=1] {Pos:[10.5d,132.0d,10.5d]}") {
 					t.Fatal("missing source", spec)
@@ -122,69 +203,12 @@ func TestEntityExplosionParity(t *testing.T) {
 				} else if strings.HasPrefix(spec, "charged") {
 					radius = 6
 				}
-				var row []string
-				motions := 0
-				read := func(c, key string) []any {
-					packets := capturePlayCommand(t, p, c, server.IDPlayDamageEvent, server.IDPlayEntityMotion, server.IDPlayEntityEvent, 0x24, server.IDPlaySystemChatCB)
-					for _, q := range packets {
-						r := protocol.NewPacketReader(q.Data)
-						switch q.ID {
-						case server.IDPlayDamageEvent, server.IDPlayEntityMotion:
-							id, e := r.VarInt()
-							if e != nil {
-								t.Fatal(e)
-							}
-							if id != victim {
-								continue
-							}
-							if q.ID == server.IDPlayDamageEvent {
-								if !bytes.Equal(q.Data, damage) {
-									t.Errorf("trial %d damage %x want %x", i, q.Data, damage)
-								}
-								row = append(row, "damage")
-							} else {
-								motions++
-								rest, _ := r.Read(r.Remaining())
-								row = append(row, fmt.Sprintf("%x", rest))
-							}
-						case server.IDPlayEntityEvent:
-							id, _ := r.Int()
-							ev, _ := r.Byte()
-							if id == victim {
-								row = append(row, fmt.Sprintf("event%d", ev))
-							}
-						case 0x24:
-							b := decodeExplode(t, q.Data)
-							if b.x != 10.5 || b.y != y || b.z != 10.5 || b.radius != radius {
-								t.Fatalf("trial %d blast %+v", i, b)
-							}
-							row = append(row, "blast")
-						}
-					}
-					return movingBorderReply(t, packets, key)
-				}
-				read("tick step 1", "commands.tick.step.success")
-				for j := 0; j < 90; j++ {
-					age := read("time query gametime", "commands.time.query.gametime")
-					if fmt.Sprint(age[0]) == fmt.Sprint(d.frozenAge+1) {
-						break
-					}
-					time.Sleep(10 * time.Millisecond)
-				}
-				d.frozenAge++
-				read("time query gametime", "commands.time.query.gametime")
-				// A nonzero push is sent again on the next tracker update, even
-				// when gameplay is frozen. Bound the wait and retain all replies.
 				need := 2
 				if want.velocity == "00" {
 					need = 1
 				}
-				for j := 0; j < 30 && motions < need; j++ {
-					time.Sleep(10 * time.Millisecond)
-					read("time query gametime", "commands.time.query.gametime")
-				}
-				d.expectAge(d.frozenAge)
-				after, motion, hurt := observeField(sel, "Health"), observeField(sel, "Motion"), observeField(sel, "HurtTime")
+				row, _ := d.observeExplosion(blastStepBB{victim, damage, y, radius, need})
+				after, motion, hurt := d.entityField(sel, "Health"), d.entityField(sel, "Motion"), d.entityField(sel, "HurtTime")
 				age := "10s"
 				if first {
 					age = "9s"

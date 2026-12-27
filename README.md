@@ -2095,6 +2095,11 @@ When an explosive and its target tick in the same step, summon order
 determines whether the target has already advanced its hurt timer.
 An unowned TNT blast identifies the TNT as the direct source. A
 creeper also receives credit as the living cause of its explosion.
+Primed TNT accepts a signed short `fuse`, a named `block_state`,
+an optional `owner` UUID and fractional `explosion_power` from 0 to 128.
+The default strength of 4 is omitted from entity data. Zero power
+still sends a blast with no damage. When `tnt_explodes` is false,
+the expired charge disappears quietly.
 
 Glowstone in either hand can charge a respawn anchor up to four times.
 Each charge consumes one block outside Creative and raises the comparator

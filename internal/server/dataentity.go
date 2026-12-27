@@ -81,9 +81,9 @@ func (s *Server) runDataEntity(player string, args []string) reply {
 					seq = standLimbs[:]
 				} else if n > 0 && steps[n-1].key == "CustomName" && (n == 1 || passengerPath(steps[:n-1])) {
 					seq = nameComponentSeq
-				} else if n > 0 && steps[n-1].key == "DisplayState" && (n == 1 || passengerPath(steps[:n-1])) {
+				} else if n > 0 && (steps[n-1].key == "DisplayState" || steps[n-1].key == "block_state") && (n == 1 || passengerPath(steps[:n-1])) {
 					seq = entityStateSeq
-				} else if n > 1 && steps[n-2].key == "DisplayState" && steps[n-1].key == "Properties" && (n == 2 || passengerPath(steps[:n-2])) {
+				} else if n > 1 && (steps[n-2].key == "DisplayState" || steps[n-2].key == "block_state") && steps[n-1].key == "Properties" && (n == 2 || passengerPath(steps[:n-2])) {
 					props, _ := target.(map[string]any)
 					seq = statePropertiesSeq(props)
 				} else if passengerPath(steps) {
@@ -721,6 +721,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		}
 		m["HasBeenShot"] = nbtBool(e.HasBeenShot)
 	}
+	if typeName == "tnt" {
+		e.savePrimedTNT(m)
+	}
 	if typeName == "firework_rocket" {
 		m["Life"] = e.RocketLife
 		m["LifeTime"] = e.Fuse
@@ -1271,7 +1274,11 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 			m["Passengers"] = list
 		}
 	}
-	seq := append(append([]string{}, entitySaveSeq...), extraKeys...)
+	seq := append([]string{}, entitySaveSeq...)
+	if typeName == "tnt" {
+		seq = append(seq, "fuse", "block_state", "explosion_power", "owner")
+	}
+	seq = append(seq, extraKeys...)
 	return entitySave{m: m, seq: seq}
 }
 
@@ -1536,6 +1543,9 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	}
 	if name == "area_effect_cloud" {
 		e.CloudDurationOnUse, _ = nbtInt32(save["DurationOnUse"])
+	}
+	if name == "tnt" {
+		e.loadPrimedTNT(save)
 	}
 	if name == "firework_rocket" {
 		wasAngled := e.ShotAtAngle
@@ -2085,6 +2095,11 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 		"TicksSincePollination": true, "CannotEnterHiveTicks": true,
 		"CropsGrownSincePollination": true,
 		"hive_pos":                   true, "flower_pos": true,
+	}
+	if name == "tnt" {
+		for _, key := range []string{"fuse", "block_state", "explosion_power", "owner", "Fuse", "ExplosionPower", "Owner"} {
+			known[key] = true
+		}
 	}
 	if name == "item" {
 		// Raw input cannot override the decoded stack, ticking delay

@@ -823,6 +823,7 @@ type Entity struct {
 	// Fuse is a PrimedTnt's remaining fuse ticks — DATA_FUSE_ID,
 	// counting down one per tick until the entity discards and explodes.
 	Fuse int32
+	tnt  primedTNTData
 	// KnotCheckTicks is BlockAttachedEntity.checkInterval on a
 	// leash_knot — counts to 100 between survives() (fence) checks.
 	KnotCheckTicks int32
@@ -1299,6 +1300,9 @@ func (m *Manager) register(e *Entity) *Entity {
 	// meaningful zero or negative signed-byte value.
 	if name, _ := EntityTypeName(e.Type); name == "creeper" && e.BlastPower == 0 {
 		e.BlastPower = 3
+	}
+	if e.Type == mustEntityType("tnt") {
+		e.tnt = defaultPrimedTNTData()
 	}
 	// Entity constructs with the virtual getMaxAirSupply value.
 	airName, _ := EntityTypeName(e.Type)

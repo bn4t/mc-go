@@ -1470,6 +1470,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       resistance and hurt packets across 28 mob and 25 player trials.
       TNT, ordinary creepers and charged creepers check both summon
       orders, damage attribution and motion in 18 covered and open hits.
+      Primed TNT also checks typed data and edits on 14 entities, plus
+      14 blasts covering fractional power, owners and the disabled rule.
       Anchor charging checks both hands, costs, placement, registration,
       item-use scores, comparator changes and sculk vibration timing.
       Bed safety checks 49 mob kinds, six body boundaries, target UUIDs,
@@ -38458,3 +38460,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEntityExplosionParity` tracks both bodies, steps once and checks the damage bytes, center, radius, velocity updates, surviving health, motion, hurt timer and disappearance of the source. Nine source and cover combinations run in each order. Unit checks include paused fuses and the two hurt times.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These comparisons cover unowned TNT and ordinary and charged creepers. Owner attribution, ignition paths, TNT motion during longer fuses and persistence need separate checks.
+
+## Slice — primed TNT fields, fractional blast power and owners (2026-12-27)
+
+- **Measured** Vanilla wrote a fuse of 70200 as 4664s, clamped 500.5 to 128.0f and omitted a strength of four. Zero still sent an explosion with no affected blocks. Disabling TNT removed the charge without that packet. A live golem owner changed type 9 to 35 and supplied the cause ID. An unresolved owner stayed in the data without receiving credit.
+- **Implemented** Use the same primed TNT fields for summon and live edits. Preserve the signed fuse, block properties, owner and fractional strength. Resolve living owners at detonation, keep TNT as the direct source and include the two measured block particles.
+- **Pinned** `TestPrimedTNTDataParity` checks 42 snapshots, including four field edits. `TestPrimedTNTBlastParity` checks 14 outcomes including the particle threshold at two, source IDs, exact damage and motion, and the difference between zero power and disabled TNT. The 18 existing explosion trials use the same packet collector. Unit checks exercise defaults, resets, signed narrowing and live damage.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Positive block counts vary with random rays. The test checks zero versus positive counts. These cases use summoned TNT. Ignition ownership, native handoff, visual metadata and longer movement traces need their own evidence.
