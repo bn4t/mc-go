@@ -39926,3 +39926,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   centers and finished all 25 block actions with no skips and complete
   views. Of 1,068 measured writes, 1,045 were at most 128 bytes.
   This small run checks instrumentation and delivery only.
+
+## Slice — Wait for both Nether crossings and the live cooldown (2026-12-27)
+
+- **Measured** — With fixed waits the official leg missed
+  fast_travel/travelled on 828d9370 and passed an unchanged replay.
+  A fresh trace saw seven position synchronizations on each server.
+  Both reported PortalCooldown 10 on arrival and zero before returning.
+  The two exit positions differed, including the height in the Nether.
+- **Implemented** — Follow the same Survival trip through both respawns.
+  Acknowledge movement, loading and chunk batches. Require both portal
+  placements, the exact intermediate teleport destinations and a
+  completed destination column at each stop. Keep advancements from
+  initial Play through the return. Use queried game time to preserve
+  the original outside-portal interval and check the live cooldown.
+- **Pinned** — TestFastTravelTrace rejects an incomplete batch, an old
+  dimension and a forgotten column. TestNetherTravelParity passed both
+  26.2 legs, including fast_travel/travelled and the original advancement
+  comparison. The existing biome-specific explore_nether exclusion
+  remains. This checks travel and advancement delivery. Exact portal
+  placement and terrain remain separate work.

@@ -76,6 +76,11 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
 - Socket deadlines are absolute across login/configuration/join unless reset.
   Set the readiness budget before those reads; a streaming deadline set after
   Join cannot prevent expiry inside Join readiness. Preserve stream assertions.
+- For multi-hop portal trips, observe each dimension change, accept the
+  destination teleport and require a completed batch containing that
+  position. Drop old columns on respawn. Measure elapsed game ticks
+  and the live PortalCooldown before testing the return trip. Include
+  advancement packets from login through the post-arrival ticks.
 - For projectile tests across chunk seams, wait for every lane column
   before setting up the range. Count frozen world steps and record
   packets during command replies. Check removals by the entity IDs
