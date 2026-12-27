@@ -47,6 +47,7 @@ func (sess *Session) initAdvancements(joinMillis int64) bool {
 	sess.advSent = map[string]bool{}
 	sess.advCrits = map[string]map[string]int64{}
 	sess.advDone = map[string]bool{}
+	sess.advCraftAcquired = !override
 	if !override {
 		// The built-in unlock_right_away criterion completes the
 		// crafting table advancement as soon as the player joins.
@@ -316,7 +317,7 @@ func (s *Server) flushAdvancements(sess *Session) error {
 	// The minecraft:tick trigger re-obtains unlock_right_away every
 	// tick, so a revoke of crafting_table never sticks: the criterion
 	// (and the done it completes) is back before the packet goes out.
-	if sess.advCrits != nil && !s.customAdvancement(advCraftingTable) {
+	if !sess.advCraftAcquired && sess.advCrits != nil && !s.customAdvancement(advCraftingTable) {
 		if _, ok := sess.advCrits[advCraftingTable]["unlock_right_away"]; !ok {
 			if sess.advCrits[advCraftingTable] == nil {
 				sess.advCrits[advCraftingTable] = map[string]int64{}
@@ -334,6 +335,7 @@ func (s *Server) flushAdvancements(sess *Session) error {
 				sess.advDirtyOrder = append(sess.advDirtyOrder, advCraftingTable)
 			}
 		}
+		sess.advCraftAcquired = true
 	}
 	if len(sess.advDirtyOrder) == 0 && !sess.advReset {
 		sess.advMu.Unlock()

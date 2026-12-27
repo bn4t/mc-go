@@ -522,7 +522,12 @@ update path.
 
 Replacing either captured startup recipe advancement defers the first reset
 until runtime visibility/progress is derived; replacing crafting_table also
-suppresses its captured recipe unlock. Complete player-predicate evaluation
+suppresses its captured recipe unlock. The player records completion of the
+built-in crafting table tick criterion under the same lock as progress.
+This saves repeated lookups until revocation or another join. Revoking
+the criterion still schedules progress and restores it before the next
+flush. A custom crafting table definition retains its own triggers.
+Complete player-predicate evaluation
 and reconciliation of saved criteria after pack changes remain separate work.
 
 Jukebox state has one typed owner across command hydration, native disk data
@@ -1269,6 +1274,50 @@ This traffic includes skylight, chunk delivery, compression and local
 socket I/O. It excludes Internet delay, new terrain exploration, survival
 AI load and durable storage. Measure those costs separately before making
 a production capacity claim.
+
+#### Shared world load on four CPUs
+
+These short diagnostic runs use the server and test code from
+`082e944b` with the completed crafting criterion optimization in
+this change. They ran under Go 1.27.3 on CPUs 0–3 with four CPUs and
+16 GiB assigned to the container, GOMAXPROCS=4, GOGC=100 and
+GOMEMLIMIT=3500MiB. Both runs used automatic simulation workers,
+eight concurrent joins, CPU profiling, grouped client writes
+(`MCGO_TCP_BATCH=1`), view and simulation distance 2, a single grid
+(`MCGO_TCP_GROUP_SIZE=0`), spacing 16 and no seam crossing.
+TestCapacityTCP included all load clients, using one flat creative
+Overworld and a 20 second active window after view delivery.
+The two runs observed 5.2% and 6.9% host steal time respectively.
+
+| Metric | 512 players | 1,000 players |
+| --- | ---: | ---: |
+| Grid pitch, blocks | 496 | 640 |
+| Initial views, s | 18.52 | 46.97 |
+| Ticks / TPS | 400 / 20.00 | 400 / 20.00 |
+| Movement inputs / Hz per player | 204736 / 19.99 | 399998 / 20.00 |
+| Observed remote movements | 921986 | 1393432 |
+| Snapshot delay, ms / unmatched | 1.095 / 0 | 1.445 / 0 |
+| Outstanding inputs at snapshot | 126 | 223996 |
+| Inputs behind per player | 0/1/1/1 | 224/227/228/230 |
+| Actions completed in window / late / skipped | 10198 / 41 / 0 | 2479 / 523 / 16523 |
+| Drain, ms / actions pending / players behind | 52.8 / 0 / 0 | 10008.8 / 477 / 1000 |
+| Action latency, ms | 187.63/574.72/741.86/908.29 | 5086.79/13650.62/15885.28/15998.23 |
+| World tick, ms | 12.20/21.42/37.43/98.12 | 10.10/19.07/28.81/153.50 |
+| Frame, ms | 19.12/30.77/49.88/105.80 | 24.32/36.77/48.17/162.80 |
+| Players, ms | 7.02/11.15/19.22/67.28 | 13.94/19.40/29.25/41.00 |
+| Owner wait, ms | 0.88/3.90/7.60/32.24 | 1.02/4.96/9.72/15.12 |
+| CPU cores / peak RSS, MB | 2.375 / 704.83 | 2.605 / 1201.10 |
+| Server writes / up to 128 bytes | 1529540 / 1519500 | 1543854 / 1530783 |
+| Wire bytes / decoded payload, MB | 73984237 / 463.79 | 81814829 / 174.59 |
+| Unexpected disconnects / corrections | 0 / 0 | 0 / 0 |
+| Shutdown, s | 4.85 | 20.61 |
+
+The 512-player run passed with high response latency. The 1,000-player
+run failed, with 476 incorrect final blocks at the end of the drain.
+Both held 20 TPS. Only completed actions enter latency percentiles.
+The larger run delivered less payload during the window while inputs
+accumulated. These runs leave sustained capacity and production
+hardware requirements open.
 
 The vehicle, minecart, knot, cloud, effect and short-lived entity passes
 capture eligible IDs and types at each phase boundary. The simulation

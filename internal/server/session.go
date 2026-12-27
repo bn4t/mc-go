@@ -161,6 +161,9 @@ type Session struct {
 	advDirtyOrder []string
 	advDone       map[string]bool
 	advReset      bool
+	// advMu protects this positive witness for the built-in tick
+	// criterion. Rejoining and revoking it both reset the witness.
+	advCraftAcquired bool
 	// pendingAdv carries a returning player's saved advancement state
 	// from applySavedPlayer to initAdvancements at join.
 	pendingAdv map[string]savedAdv

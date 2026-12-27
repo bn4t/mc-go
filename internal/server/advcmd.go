@@ -161,6 +161,9 @@ func (s *Server) revokeGameCriterion(sess *Session, meta *advMeta, crit string) 
 		return false
 	}
 	delete(crits, crit)
+	if meta.id == advCraftingTable && crit == "unlock_right_away" {
+		sess.advCraftAcquired = false
+	}
 	// done is recomputed, not cleared: AdvancementProgress.isDone asks
 	// each requirements group for one held criterion, so revoking one
 	// name from an OR-group (e.g. kill_a_mob's 41-mob union) leaves the

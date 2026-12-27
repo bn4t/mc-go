@@ -40103,3 +40103,24 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   BenchmarkPublishedWindow compares an already delivered view against
   another prune on that same view. Go 1.27.3 on CPUs 0–3, GOMEMLIMIT
   3500 MiB, five 350 ms measurements per case, zero allocations.
+
+## Slice — Completed crafting table tick criterion (2026-12-27)
+
+- **Measured** — The 1,000-player overload profile attributed 1.77 CPU
+  seconds to flushing advancement progress, including 1.66 seconds in
+  map reads. Looking up the completed crafting table tick criterion
+  for 1,000 otherwise clean players cost a median 25.7 µs in isolation.
+  Recording its acquisition reduced this to 8.1 µs.
+- **Implemented** — Keep an acquisition flag under the progress lock
+  for the built-in tick criterion. Reinitialize it on join and clear it
+  on successful revocation. Preserve saved timestamps, replacement
+  resources, real-time reacquisition and dirty progress publication.
+- **Pinned** — Five focused tests passed normally and under race
+  detection, including saved and fresh progress, criterion and whole
+  revocations, and independent root and crafting table replacements.
+  BenchmarkCompletedCraftingTick includes the progress lock and skips
+  network writes for completed players. Go 1.27.3, CPUs 0–3,
+  GOMAXPROCS 4, GOMEMLIMIT 3500 MiB, five 350 ms samples per case.
+  ARCHITECTURE.md records two separate 20 s TCP diagnostics on this code.
+  At 512 players all 10,239 actions completed including the drain.
+  At 1,000, 477 actions remained pending and the trial failed at 20 TPS.
