@@ -35,6 +35,7 @@ type Session struct {
 	flyingSpeed        float32
 	flyingSpeedSet     bool
 	listPresentation   *playerListPresentation
+	acceptedSocket     bool // holds a pending Java permit whenever !hasSlot
 	conn               net.Conn
 	pr                 *protocol.Reader
 	pw                 *protocol.Writer
@@ -819,6 +820,10 @@ func (sess *Session) setPos(x, y, z float64, yaw, pitch float32, onGround bool) 
 
 // handleConn accepts an individual connection without a listener.
 func (s *Server) handleConn(c net.Conn) {
+	if !s.acceptJavaSocket() {
+		_ = c.Close()
+		return
+	}
 	s.handleAcceptedConn(c, s.nextID.Add(1))
 }
 
@@ -828,18 +833,22 @@ func (s *Server) handleAcceptedConn(c net.Conn, id int64) {
 	s.runtimeMu.Lock()
 	if s.shuttingDown.Load() {
 		s.runtimeMu.Unlock()
+		s.pendingJava.Add(-1)
 		_ = c.Close()
 		return
 	}
 	s.connections.Add(1)
 	s.runtimeMu.Unlock()
 	defer s.connections.Done()
+	// untrack releases any player slot before we return this permit.
+	defer s.pendingJava.Add(-1)
 	sess := &Session{
-		id:     id,
-		server: s,
-		conn:   c,
-		done:   make(chan struct{}),
-		info:   clientInfo{Locale: "en_us", MainHand: 1},
+		acceptedSocket: true,
+		id:             id,
+		server:         s,
+		conn:           c,
+		done:           make(chan struct{}),
+		info:           clientInfo{Locale: "en_us", MainHand: 1},
 	}
 	sess.playerRecord.java, sess.playerRecord.core = sess, s
 	sess.initOutbound()

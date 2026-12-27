@@ -39307,3 +39307,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
 - **Measured** — TestPlayerObserverHeadParity, TestPlayerObserverFrozenHeadParity, TestMovingPlayerPairPositionParity and the manual wake comparison cover relative movement, head rotation, observer baselines and metadata ordering on Java 26.2 (Temurin 25.0.5+8, SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a). A crowded 128-client trial at spacing 6, view 2 delivered 1,273,234 move observations and took 3.65 seconds at p95 for block replies.
 - **Implemented** — Visit ordinary player trackers once, use each recipient's negotiated ID table by reference and admit both packets separately to its bounded FIFO. For 128 or more viewers, divide distinct recipients into worker ranges and join them before the next player change. Keep the existing order where sleeping position can intervene, and keep absolute movement, non-player types and minecarts on their own paths.
 - **Pinned** — TestTrackedPlayerUpdateRecipients checks exact movement and rotation bytes, pressure on one recipient, 220 mixed-version viewers, dimension, play and spawn gates with 1, 2, 4 and automatic worker counts. TestTrackedPlayerUpdateOrder covers head only, position only, rotation only, pairs and bed metadata. In three isolated 350 ms samples on four available cores, BenchmarkTrackedPlayerUpdate at 1,000 viewers took median 611 µs for two visits, 392 µs for one visit with one worker and 280 µs with four workers, including queue retirement. At 12 viewers it took 2.82, 3.17 and 2.80 µs respectively. These samples exclude socket I/O and cannot establish whole-world capacity.
+
+## Slice — Java sockets waiting for a player slot (2026-12-27)
+
+- **Measured** — With max-players=512, TestCapacityTCP on 3036252e
+  closed the first connection beyond 256 before Login completed. Every
+  Java socket held a permit even in Play. The configured admission rules
+  and operator exception have separate 26.2 wire probes.
+- **Implemented** — Share a 256-connection waiting budget across Java
+  listeners. Release a permit when the session reserves a player slot,
+  count it again on slot release and retire it when the connection ends.
+  Reconfiguration can temporarily exceed the waiting budget. Neither
+  existing sessions nor the configured player limit change.
+- **Pinned** — TestPendingJavaSockets exercises 1,000 reservations, full
+  admission, 1,024 concurrent attempts and reentry under saturation.
+  TestPendingJavaCleanup covers Configuration, disconnect and shutdown.
+  The loopback retry on four CPUs with GOMEMLIMIT=3500MiB, eight joiners,
+  view 2 and spacing 16 delivered all 512 views in 90.45 s. A Play timeout
+  while draining the 20 s workload still failed that test. Admission alone
+  does not establish sustained capacity.

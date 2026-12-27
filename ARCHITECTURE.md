@@ -1113,6 +1113,17 @@ delivered windows and excludes the login exchange, terrain streaming,
 skylight, wire compression and TCP. Small samples identify expensive paths.
 Use sustained network sessions for capacity and tail-latency claims.
 
+The Java listeners share a budget of 256 pending connections per server.
+This covers handshake, Status, Login and any other socket without a
+reserved player slot. Once a player reserves a slot the socket leaves
+this budget. `max-players`, protocol-specific admission and operator
+exceptions still apply. Returning to Configuration or retiring a player
+counts the socket again until a slot is reclaimed or the socket closes.
+If many players return together the server refuses new sockets until
+the count falls below 256. Existing connections continue. Size file
+descriptor limits for players plus transient sockets and world files.
+Loopback tests need descriptors for both ends of each connection.
+
 `TestCapacityTCP` opens a private loopback TCP listener. It runs both the
 server and the load generator in the same Go process. Limits and memory
 samples cover both. To compare the same traffic at different CPU counts

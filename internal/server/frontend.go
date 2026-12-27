@@ -102,6 +102,23 @@ func (f *JavaFrontend) Serve(ln net.Listener) error {
 	return f.s.attach(ln, func(context.Context) error { return f.serve(ln) })
 }
 
+// Limit sockets waiting for admission independently of the configured
+// player capacity. Shared across listeners. A return from Play can put
+// us over budget. Existing connections keep their place while we drain.
+const maxPendingJava = 256
+
+func (s *Server) acceptJavaSocket() bool {
+	for {
+		n := s.pendingJava.Load()
+		if n >= maxPendingJava {
+			return false
+		}
+		if s.pendingJava.CompareAndSwap(n, n+1) {
+			return true
+		}
+	}
+}
+
 func (f *JavaFrontend) serve(ln net.Listener) error {
 	for {
 		c, err := ln.Accept()
@@ -112,19 +129,14 @@ func (f *JavaFrontend) serve(ln net.Listener) error {
 			c.Close()
 			return net.ErrClosed
 		}
-		select {
-		case f.s.sem <- struct{}{}:
-		default:
+		if !f.s.acceptJavaSocket() {
 			c.Close()
 			continue
 		}
 		// Sequence sockets here so scheduling the login goroutines cannot
 		// change the order of player frames.
 		id := f.s.nextID.Add(1)
-		go func() {
-			defer func() { <-f.s.sem }()
-			f.s.handleAcceptedConn(c, id)
-		}()
+		go f.s.handleAcceptedConn(c, id)
 	}
 }
 

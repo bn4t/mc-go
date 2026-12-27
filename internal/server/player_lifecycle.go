@@ -133,6 +133,9 @@ func (s *Server) reservePlayerSlotOwned(p *playerRecord) error {
 	s.countPlayerOwned(p)
 	p.hasSlot = true
 	s.occupiedSlots.Add(1)
+	if p.java != nil && p.java.acceptedSocket {
+		s.pendingJava.Add(-1)
+	}
 	return nil
 }
 
@@ -140,6 +143,9 @@ func (s *Server) releasePlayerSlotOwned(p *playerRecord) {
 	if p.hasSlot {
 		p.hasSlot = false
 		s.occupiedSlots.Add(-1)
+		if p.java != nil && p.java.acceptedSocket {
+			s.pendingJava.Add(1)
+		}
 	}
 	if p.counted {
 		p.counted = false

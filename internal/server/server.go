@@ -450,9 +450,9 @@ type Server struct {
 	sessions      sessionDirectory // session ID -> *Session and tracking indexes
 	nextID        atomic.Int64
 	online        atomic.Int32
-	occupiedSlots atomic.Int32  // simulation-owned writes, lock-free Java Login read
-	sem           chan struct{} // caps concurrent sessions
-	started       time.Time     // server boot, for world age sync
+	occupiedSlots atomic.Int32 // simulation-owned writes, lock-free Java Login read
+	pendingJava   atomic.Int64 // accepted sockets without a reserved player slot
+	started       time.Time    // server boot, for world age sync
 
 	// pendingSeatChanges records the riders already notified of a seat
 	// change. Other viewers get the current list on the next player frame.
@@ -544,7 +544,6 @@ func New(addr string) *Server {
 		hooks:            plugin.NewHooks(),
 		entities:         NewManager(),
 		storage:          map[string]map[string]any{},
-		sem:              make(chan struct{}, 256),
 		started:          time.Now(),
 
 		NetworkCompressionThreshold: CompressionThreshold,
