@@ -1466,6 +1466,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       bed replacement and both missing halves.
       Bed and charged-anchor blasts check all three dimensions, water
       flow, six spectator controls, knockback and a lethal End use.
+      Anchor exposure checks partial collision shapes, existing motion,
+      resistance and hurt packets across 28 mob and 25 player trials.
       Anchor charging checks both hands, costs, placement, registration,
       item-use scores, comparator changes and sculk vibration timing.
       Bed safety checks 49 mob kinds, six body boundaries, target UUIDs,
@@ -38438,3 +38440,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFillBlockDataParity` checks 72 placements across twelve block types, 38 additional mode, filter, syntax and data checks, a center inventory reset and eight decoded block entities after saving. `TestFillSensorPickParity` compares eight slot bodies and their typed item data. Unit checks cover per-cell ownership, filtered counts and invalid syntax without writes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The tests cover the measured fields and modes. Unmodeled block entity fields, other command error contexts and arbitrary neighbor callbacks remain separate work.
+
+## Slice — collision cover, explosion push and hurt velocities (2026-12-27)
+
+- **Measured** In an open anchor blast the official iron golem lost 42.303 health and moved. A wall left it with 99 health and zero push. Go used the open damage even behind the wall and skipped golem knockback. With 75% explosion resistance the official impulse fell to one quarter at unchanged damage. A standing player's ordinary downward velocity contributed to the hurt packet while the explosion packet contained just the new impulse.
+- **Implemented** Trace the body sample grid to the origin through collision shapes before destroying blocks. Use the feet for distance, the eyes for direction and the effective resistance for push. Preserve existing mob velocity, run the shared hurt and tracking paths, and hand the player impulse to travel before its next drag calculation.
+- **Pinned** `TestRespawnBlockMobParity` checks 28 tracked targets including an invulnerable golem, a lethal cow hit, a baby, a ravager, a moving target and both sides of the distance limit. `TestPlayerBlastCoverParity` compares 19 zero-gravity cases and six survival cases at ordinary gravity with the starting velocity witnessed. Both tests check exact damage sources, velocity bodies, order and acknowledgments. Unit checks cover collision fractions, dimensions, dormancy, attributes and immunity.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The live comparisons use charged anchors in a controlled arena. Other source identities, dynamic collision shapes, moving player inputs and wind charge behavior require separate measurements.

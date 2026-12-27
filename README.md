@@ -2086,6 +2086,12 @@ and End. Water above or flowing into the anchor can protect nearby
 blocks while the explosion still damages and pushes players. Spectator
 clicks leave both types of block intact.
 
+Solid cover reduces explosion damage and knockback. Slabs, panes and
+fences shield different portions of a body. Explosion knockback
+resistance reduces the push independently of damage. The player sees
+the impulse in the explosion packet, then the resulting velocity if
+hurt. Nearby mobs also receive the push, including iron golems.
+
 Glowstone in either hand can charge a respawn anchor up to four times.
 Each charge consumes one block outside Creative and raises the comparator
 output to 3, 7, 11 or 15. A full anchor cannot accept more fuel.

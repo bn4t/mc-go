@@ -256,18 +256,10 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 	}
 	blockCount := len(positions)
 
-	// hurtEntities: every living entity inside 2r takes
-	// ((impact²+impact)/2 · 7 · 2r + 1) damage where
-	// impact = (1-dist/2r)·seenPercent (seen is 1 in the flat test
-	// world — getSeenPercent multiplies both damage and push), plus
-	// the normalized eye-direction push scaled by the same factor —
-	// knockback multiplier 1.0, no upward bias on 26.2.
+	// Reach is measured from the feet. The push points toward the
+	// eyes. Both damage and impulse use the pre-destruction exposure.
 	doubleR := 2 * float64(radius)
 	hitPlayers := map[int32][3]float64{}
-	var pushedMobs []struct {
-		eid int32
-		kb  [3]float64
-	}
 	s.entities.mu.RLock()
 	var mobs []*Entity
 	var blastItems []*Entity
@@ -275,55 +267,53 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 		if e.Type == mustEntityType("item") && e.Dim == src.dim && e.ID != src.damage.cause {
 			blastItems = append(blastItems, e)
 		}
-		if e.Living && !e.Dying && e.Dim == src.dim && e.ID != src.damage.cause {
+		if e.Living && !e.Dying && !e.Dormant && e.Type != EntityTypePlayer && e.Dim == src.dim && e.ID != src.damage.cause {
 			mobs = append(mobs, e)
 		}
 	}
 	s.entities.mu.RUnlock()
-	push := func(eid int32, ex, ey, ez, eyeY float64, kbResist float64) (float64, [3]float64, bool) {
-		// Nonpositive explosions still emit their signed wire radius,
-		// but do not damage or push entities.
+	impulse := func(ex, ey, ez, eyeY, resistance float64, body cellBox) (float64, [3]float64, bool) {
 		if radius <= 0 {
 			return 0, [3]float64{}, false
 		}
-
-		dist := math.Sqrt((ex-x)*(ex-x)+(ey-y)*(ey-y)+(ez-z)*(ez-z)) / doubleR
+		dx, dy, dz := ex-x, ey-y, ez-z
+		dist := math.Sqrt(dx*dx+dy*dy+dz*dz) / doubleR
 		if dist > 1 {
 			return 0, [3]float64{}, false
 		}
-		dx, dy, dz := ex-x, eyeY-y, ez-z
-		n := math.Sqrt(dx*dx + dy*dy + dz*dz)
-		if n == 0 {
-			dy, n = 1, 1
+		impact := (1 - dist) * blastExposure(d, body, [3]float64{x, y, z})
+		dy = eyeY - y
+		length := math.Sqrt(dx*dx + dy*dy + dz*dz)
+		if length < 1e-5 {
+			return impact, [3]float64{}, true
 		}
-		impact := 1 - dist
-		power := impact * (1 - kbResist)
-		vx, vy, vz := dx/n*power, dy/n*power, dz/n*power
-		s.entities.SetMotion(eid, vx, vy, vz)
-		return impact, [3]float64{vx, vy, vz}, true
+		power := impact * (1 - resistance)
+		return impact, [3]float64{dx / length * power, dy / length * power, dz / length * power}, true
 	}
+	// The radial impulse replaces ordinary melee knockback. Record the
+	// damage event and use normal immunity, death and tracker handling.
+	info := damageInfo{typeName: src.damage.typeName, cause: src.damage.cause, direct: src.damage.direct,
+		attackPush: true, hasPos: src.damage.hasPos, x: src.damage.x, y: src.damage.y, z: src.damage.z}
 	for _, e := range mobs {
-		eyeY := e.Y + entityBBDims(e)[1]*0.85
-		impact, kb, ok := push(e.ID, e.X, e.Y, e.Z, eyeY, mobExplosionKBResist(e.Type))
+		name, _ := EntityTypeName(e.Type)
+		const attr = "explosion_knockback_resistance"
+		resistance := attrRange(attr, s.mobAttr(e, name, attr, 0))
+		eye := mobEyeOffset(e)
+		if scale := e.mobCollisionScale; scale != 0 {
+			eye = float64(float32(eye) * scale)
+		}
+		impact, kb, ok := impulse(e.X, e.Y, e.Z, e.Y+eye, resistance, mobBlastBox(e))
 		if !ok {
 			continue
 		}
 		dmg := float32((impact*impact+impact)/2*7*doubleR + 1)
-		res := s.entities.Damage(e.ID, dmg, src.damage.typeName, 0)
-		s.mobHurtWireFX(e, res)
-		if res.Health <= 0 {
-			// hurtServer's lethal arm: die() (silent on a graced
-			// hit), then the killer's killedEntity — a powered
-			// creeper banks the victim's head.
-			s.mobDie(e, nil, res.Graced)
-			if src.entity != nil {
-				s.chargedCreeperSkull(src.entity, e)
-			}
+		_, _, died := s.damageMob(e, dmg, info.typeName, nil, &info)
+		if died && src.entity != nil {
+			s.chargedCreeperSkull(src.entity, e)
 		}
-		pushedMobs = append(pushedMobs, struct {
-			eid int32
-			kb  [3]float64
-		}{e.ID, kb})
+		if _, ok := s.entities.addMobMotion(e.ID, kb); ok {
+			e.NeedsSync = true
+		}
 	}
 	s.sessions.Range(func(_, v any) bool {
 		sess, ok := v.(*Session)
@@ -332,9 +322,23 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 		}
 		px, py, pz, _, _, _ := sess.Pos()
 		eye := py + s.playerEyeHeight(sess)
-		impact, kb, ok := push(sess.entityID.Load(), px, py, pz, eye, 0)
+		resistance := sess.sessAttr("explosion_knockback_resistance", nil)
+		impact, kb, ok := impulse(px, py, pz, eye, resistance, s.playerBodyBox(sess, px, py, pz))
 		if !ok {
 			return true
+		}
+		// The explosion packet conveys only the impulse. A subsequent hurt
+		// update carries the full velocity, including ordinary vertical drift.
+		eid := sess.entityID.Load()
+		velocity, _ := s.entities.playerTravelMotion(eid)
+		for i := range velocity {
+			velocity[i] += kb[i]
+		}
+		if s.entities.resumePlayerTravelMotion(eid, velocity) {
+			// Publish the impulse like takeoff, before travel applies drag.
+			sess.supportMotionPending = supportMotionOnTakeoff
+		} else {
+			s.entities.SetMotion(eid, velocity[0], velocity[1], velocity[2])
 		}
 		sess.explodeImpact = &[3]float64{px, py, pz}
 		sess.explodeCause = -1
@@ -434,12 +438,48 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 			return true
 		})
 	}
-	for _, pm := range pushedMobs {
-		sendMotion(pm.eid, pm.kb, -1)
-	}
 	for eid, kb := range hitPlayers {
 		sendMotion(eid, kb, eid)
 	}
+}
+
+// blastExposure measures the fraction of a body's sample points that
+// see the blast origin through collision shapes. Horizontal samples are
+// offset to center the unused fraction. Vertical samples start at the
+// feet. Liquid occupancy alone does not shield a body.
+func blastExposure(d *dimension, box cellBox, origin [3]float64) float64 {
+	var step, offset, span [3]float64
+	for axis := range step {
+		span[axis] = box[axis+3] - box[axis]
+		step[axis] = 1 / (2*span[axis] + 1)
+		if step[axis] <= 0 {
+			return 0
+		}
+		if axis != 1 {
+			offset[axis] = (1 - math.Floor(1/step[axis])*step[axis]) * .5
+		}
+	}
+	var visible, total int
+	for i := 0.; i <= 1; i += step[0] {
+		x := box[0] + i*span[0] + offset[0]
+		for j := 0.; j <= 1; j += step[1] {
+			y := box[1] + j*span[1]
+			for k := 0.; k <= 1; k += step[2] {
+				point := [3]float64{x, y, box[2] + k*span[2] + offset[2]}
+				total++
+				if clipLevel(d, point, origin, measuredCollisionShapeAt, clipFluidNone).miss {
+					visible++
+				}
+			}
+		}
+	}
+	return float64(float32(visible) / float32(total))
+}
+
+func mobBlastBox(e *Entity) cellBox {
+	size := entityBBDims(e)
+	half, height := float64(float32(size[0])*.5), float64(float32(size[1]))
+	return cellBox{e.X - half, e.Y, e.Z - half, e.X + half, e.Y + height, e.Z + half}
 }
 
 // explodeDestroyBlocks shuffles the affected cells, rolls block loot

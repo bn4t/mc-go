@@ -9,7 +9,10 @@ func (s *Server) commandSourceEyeHeight(entity *dataEntity) float64 {
 	if player := entity.sess; player != nil {
 		return s.playerEyeHeight(player)
 	}
-	e := entity.mob
+	return mobEyeOffset(entity.mob)
+}
+
+func mobEyeOffset(e *Entity) float64 {
 	name, _ := EntityTypeName(e.Type)
 	if name == "armor_stand" {
 		if e.ArmorStandMarker {
