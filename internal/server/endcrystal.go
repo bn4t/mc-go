@@ -225,13 +225,13 @@ func (s *Server) crystalHurt(e *Entity, attacker *Session, creative, explosion, 
 // ServerExplosion.hurtEntities: every crystal within 2r of the centre
 // takes explosion damage (at least 1), which removes it without a
 // second blast.
-func (s *Server) explodeHurtEndCrystals(src *Entity, x, y, z float64, radius float32) {
+func (s *Server) explodeHurtEndCrystals(src explosionSource, x, y, z float64, radius float32) {
 	typ := mustEntityType("end_crystal")
 	doubleR := 2 * float64(radius)
 	var hit []*Entity
 	s.entities.mu.RLock()
 	for _, e := range s.entities.byID {
-		if e.Type != typ || e.crystal == nil || e.Dying || e.Dim != src.Dim || e.ID == src.ID {
+		if e.Type != typ || e.crystal == nil || e.Dying || e.Dim != src.dim || e.ID == src.damage.cause {
 			continue
 		}
 		if math.Sqrt((e.X-x)*(e.X-x)+(e.Y-y)*(e.Y-y)+(e.Z-z)*(e.Z-z))/doubleR > 1 {

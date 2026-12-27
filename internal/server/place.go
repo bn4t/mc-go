@@ -421,8 +421,13 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		useAck()
 		return
 	}
-	// A bed click sleeps — it never places the held item, even
-	// holding blocks. slept_in_bed fires when the gate passes.
+	// Spectator clicks still receive prediction corrections and an
+	// acknowledgement, but cannot interact with either respawn block.
+	if sess.mode() == GameModeSpectator && (isBedBlock(cur) || bstate(cur) == "respawn_anchor") {
+		useAck()
+		return
+	}
+	// Bed use takes priority over held block placement.
 	if blockUse && isBedBlock(cur) {
 		s.useBed(sess, clicked)
 		useAck()

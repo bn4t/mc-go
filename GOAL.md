@@ -1461,6 +1461,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Sleep interruptions compare 17 sequences including two position
       corrections on teleport, a blocked repeat hit, spectator entry,
       bed replacement and both missing halves.
+      Bed and charged-anchor blasts check all three dimensions, water
+      flow, six spectator controls, knockback and a lethal End use.
       `TestSleepBedParity` uses confirmed player and bed locations and
       measured level ticks for night entry and the daytime rejection.
       Bed entry, time since rest and wake-up match in running and frozen worlds
@@ -38386,3 +38388,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSleepInterruptionParity` compares 17 sequences, checking admission, live sleeping position, ordered mode, animation, progress, damage and position packets, occupied halves, timer outcomes, and typed live position, rotation and health fields. `TestInterruptedSleepTimer` checks the exact first update, a rejected hit and the deferred spectator transition. `TestRelativeTeleportAfterBedExit` checks the player pose after the two corrections.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The official server sometimes returned the in-bed position immediately after its daylight or spectator correction. Repeated reads showed the standing position on the following update. The test allows the old bed value only during this transition and requires the final coordinates. These commands exercise ordinary Overworld beds and one player at a time. Simultaneous roster changes, mounted transfers, other causes of forced movement and every damage type remain outside this comparison.
+
+## Slice — bed and anchor explosions, water protection and death feedback (2026-12-27)
+
+- **Measured** On the official 26.2 wire, beds in the Nether and End exploded at the head, including occupied and unpaired heads. A lone foot did nothing. Charged anchors outside the Nether exploded with radius five even with mob griefing and TNT disabled. Water above, a side source or a side flow of level 1 through 6 or 8 through 15 without water below that flow protected blocks. The explosion still pushed the player. A fatal End click sent positional damage, the linked death component, the broadcast, the blast and two swings before the sequence acknowledgement.
+- **Implemented** Give the explosion path an explicit block source with dimensions and damage coordinates. Remove the respawn block, apply block drop decay independently, preserve the anchor water test before removal and select the measured sound and particle list. Use the player's current scaled pose eye height for the push direction. Spectators receive prediction corrections without changing either block.
+- **Pinned** `TestRespawnBlockExplosionParity` runs 31 uses with matched approach coordinates and eight measured steps between attempts, including fourteen water layouts, six spectator controls and the full damage and death sequence. It checks the support and neighboring glass after use. `TestAnchorWaterShield` covers all four sides, all sixteen levels, columns and lava. `TestRespawnBlockExplosionDrops` checks same-dimension destruction, a resistant star, an existing ingot and an undamaged new drop.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The exact sampled cell set and fire locations vary. Dry cases require a positive count and allow only air or fire in destroyed cells. The player vector is measured in the open. Obstruction-dependent damage, rapid repeated swings and custom dimension rules need separate comparisons.

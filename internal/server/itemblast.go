@@ -4,11 +4,11 @@ import "math"
 
 // blastItemEntities receives the pre-damage snapshot: loot and bundle children
 // born during this explosion are not recursively damaged by the same blast.
-func (s *Server) blastItemEntities(src *Entity, items []*Entity, x, y, z float64, radius float32, affectsBlocks bool) {
+func (s *Server) blastItemEntities(src explosionSource, items []*Entity, x, y, z float64, radius float32, affectsBlocks bool) {
 	if !affectsBlocks && !s.gameRuleBool("minecraft:mob_griefing") {
 		return
 	}
-	d := s.dimensionByName(src.Dim)
+	d := s.dimensionByName(src.dim)
 	if d == nil {
 		return
 	}
@@ -16,9 +16,9 @@ func (s *Server) blastItemEntities(src *Entity, items []*Entity, x, y, z float64
 	if rangeR <= 0 {
 		return
 	}
-	cause := src.ID
-	if src.arrowShooter != 0 {
-		cause = src.arrowShooter
+	cause := src.damage.cause
+	if src.entity != nil && src.entity.arrowShooter != 0 {
+		cause = src.entity.arrowShooter
 	}
 	for _, e := range items {
 		if _, ok := s.entities.GetPtr(e.ID); !ok {
@@ -45,7 +45,7 @@ func (s *Server) blastItemEntities(src *Entity, items []*Entity, x, y, z float64
 		}
 		impact := (1 - dist) * float64(float32(seen)/8)
 		damage := float32((impact*impact+impact)/2*7*rangeR + 1)
-		s.damageItemEntity(e, damage, "explosion", cause)
+		s.damageItemEntity(e, damage, src.damage.typeName, cause)
 		if _, ok := s.entities.GetPtr(e.ID); !ok {
 			continue
 		}

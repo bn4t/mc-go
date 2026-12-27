@@ -180,20 +180,71 @@ func (s *Server) explodePower(src *Entity, x, y, z float64, radius float32, grie
 // carve light 1-in-3 air-over-solid cells on fire in the finalize
 // pass (finalizedExplosion's second loop).
 func (s *Server) explodePowerFire(src *Entity, x, y, z float64, radius float32, grief, setFire bool) {
-	s.explodeWith(src, x, y, z, radius, grief, setFire, grief)
+	s.explodeWith(entityExplosion(src), x, y, z, radius, grief, setFire, grief)
 }
 
 // explodeKeepBlocks is a NONE-interaction ServerLevel.explode (the
 // respawned dragon's crystals): the exploded positions are still
 // sampled - the packet's block count reports them - but nothing breaks.
 func (s *Server) explodeKeepBlocks(src *Entity, x, y, z float64, radius float32) {
-	s.explodeWith(src, x, y, z, radius, false, false, true)
+	s.explodeWith(entityExplosion(src), x, y, z, radius, false, false, true)
+}
+
+// An explosion can originate at an entity or directly at a block.
+// Block sources carry a position in the damage event and no entity ID.
+type explosionSource struct {
+	dim    string
+	entity *Entity
+	damage damageSource
+}
+
+func entityExplosion(src *Entity) explosionSource {
+	return explosionSource{dim: src.Dim, entity: src, damage: damageSource{typeName: "explosion", cause: src.ID}}
+}
+
+func (src explosionSource) deathMessage(p *Session) component {
+	if src.damage.typeName != "bad_respawn_point" {
+		return translatable("death.attack.explosion", playerChatComponent(p))
+	}
+	issue := "MCPE-28723"
+	link := translatable("chat.square_brackets", translatable("death.attack.badRespawnPoint.link"))
+	link.clickEvent = map[string]any{"action": "open_url", "url": "https://bugs.mojang.com/browse/" + issue}
+	link.hover = map[string]any{"action": "show_text", "value": issue}
+	return translatable("death.attack.badRespawnPoint.message", playerChatComponent(p), link)
+}
+
+func (s *Server) explodeRespawnBlock(d *dimension, pos world.Pos, shielded bool) {
+	x, y, z := float64(pos.X)+.5, float64(pos.Y)+.5, float64(pos.Z)+.5
+	src := explosionSource{dim: d.name, damage: damageSource{typeName: "bad_respawn_point", hasPos: true, x: x, y: y, z: z}}
+	// Water reaching an anchor stops every ray at the origin. The
+	// damage, push and explosion packet still apply at full power.
+	s.explodeWith(src, x, y, z, 5, true, true, !shielded)
+}
+
+func (src explosionSource) writeBlockParticles(b *protocol.Buffer) {
+	if src.damage.typeName != "bad_respawn_point" {
+		b.VarInt(0)
+		return
+	}
+	b.VarInt(2)
+	for _, p := range []struct {
+		id    int32
+		scale float32
+	}{
+		{66, .5}, // poof
+		{69, 1},  // smoke
+	} {
+		b.VarInt(p.id)
+		b.Float(p.scale)
+		b.Float(1)
+		b.VarInt(1)
+	}
 }
 
 // explodeWith is explodePowerFire with the block sampling separate from
 // the destruction (sample without grief keeps every block).
-func (s *Server) explodeWith(src *Entity, x, y, z float64, radius float32, grief, setFire, sample bool) {
-	d := s.dims[src.Dim]
+func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float32, grief, setFire, sample bool) {
+	d := s.dims[src.dim]
 	if d == nil {
 		return
 	}
@@ -201,7 +252,7 @@ func (s *Server) explodeWith(src *Entity, x, y, z float64, radius float32, grief
 	s.emitGameEvent(d, "explode", x, y, z, nil, "")
 	var positions []world.Pos
 	if sample {
-		positions = s.explodeBlockPositionsRes(src.Dim, x, y, z, radius, explosionResistFor)
+		positions = s.explodeBlockPositionsRes(src.dim, x, y, z, radius, explosionResistFor)
 	}
 	blockCount := len(positions)
 
@@ -221,10 +272,10 @@ func (s *Server) explodeWith(src *Entity, x, y, z float64, radius float32, grief
 	var mobs []*Entity
 	var blastItems []*Entity
 	for _, e := range s.entities.byID {
-		if e.Type == mustEntityType("item") && e.Dim == src.Dim && e.ID != src.ID {
+		if e.Type == mustEntityType("item") && e.Dim == src.dim && e.ID != src.damage.cause {
 			blastItems = append(blastItems, e)
 		}
-		if e.Living && !e.Dying && e.Dim == src.Dim && e.ID != src.ID {
+		if e.Living && !e.Dying && e.Dim == src.dim && e.ID != src.damage.cause {
 			mobs = append(mobs, e)
 		}
 	}
@@ -258,14 +309,16 @@ func (s *Server) explodeWith(src *Entity, x, y, z float64, radius float32, grief
 			continue
 		}
 		dmg := float32((impact*impact+impact)/2*7*doubleR + 1)
-		res := s.entities.Damage(e.ID, dmg, "explosion", 0)
+		res := s.entities.Damage(e.ID, dmg, src.damage.typeName, 0)
 		s.mobHurtWireFX(e, res)
 		if res.Health <= 0 {
 			// hurtServer's lethal arm: die() (silent on a graced
 			// hit), then the killer's killedEntity — a powered
 			// creeper banks the victim's head.
 			s.mobDie(e, nil, res.Graced)
-			s.chargedCreeperSkull(src, e)
+			if src.entity != nil {
+				s.chargedCreeperSkull(src.entity, e)
+			}
 		}
 		pushedMobs = append(pushedMobs, struct {
 			eid int32
@@ -274,21 +327,24 @@ func (s *Server) explodeWith(src *Entity, x, y, z float64, radius float32, grief
 	}
 	s.sessions.Range(func(_, v any) bool {
 		sess, ok := v.(*Session)
-		if !ok || sess.state.Load() != StatePlay || sess.dimName() != src.Dim {
+		if !ok || sess.state.Load() != StatePlay || sess.dimName() != src.dim {
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
-		impact, kb, ok := push(sess.entityID.Load(), px, py, pz, py+1.62, 0)
+		eye := py + s.playerEyeHeight(sess)
+		impact, kb, ok := push(sess.entityID.Load(), px, py, pz, eye, 0)
 		if !ok {
 			return true
 		}
 		sess.explodeImpact = &[3]float64{px, py, pz}
-		sess.explodeCause = src.Type
+		sess.explodeCause = -1
+		if src.entity != nil {
+			sess.explodeCause = src.entity.Type
+		}
 		if sess.mode() != GameModeSpectator && !(sess.mode() == GameModeCreative && sess.flying) {
 			hitPlayers[sess.entityID.Load()] = kb
 			dmg := float32((impact*impact+impact)/2*7*doubleR + 1)
-			s.damageWith(sess, dmg, translatable("death.attack.explosion",
-				playerChatComponent(sess)), damageSource{typeName: "explosion", cause: src.ID})
+			s.damageWith(sess, dmg, src.deathMessage(sess), src.damage)
 		}
 		return true
 	})
@@ -304,7 +360,11 @@ func (s *Server) explodeWith(src *Entity, x, y, z float64, radius float32, grief
 	// interactWithBlocks, DESTROY_WITH_DECAY — the vanilla order is
 	// shuffle → per-cell onExplosionHit → popResource per dropped stack.
 	if grief {
-		s.explodeDestroyBlocks(src, positions, radius)
+		dropRadius := radius
+		if src.entity == nil && !s.gameRuleBool("minecraft:block_explosion_drop_decay") {
+			dropRadius = 0
+		}
+		s.explodeDestroyBlocks(src, positions, dropRadius)
 	}
 
 	// finalizeExplosion's fire pass (setFire): for every destroyed
@@ -336,7 +396,7 @@ func (s *Server) explodeWith(src *Entity, x, y, z float64, radius float32, grief
 	}
 	s.sessions.Range(func(_, v any) bool {
 		sess, ok := v.(*Session)
-		if !ok || sess.state.Load() != StatePlay || sess.dimName() != src.Dim {
+		if !ok || sess.state.Load() != StatePlay || sess.dimName() != src.dim {
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
@@ -359,7 +419,7 @@ func (s *Server) explodeWith(src *Entity, x, y, z float64, radius float32, grief
 		}
 		b.VarInt(particleID)
 		b.VarInt(699 + 1) // entity.generic.explode holder
-		b.VarInt(0)       // empty block-particles weighted list
+		src.writeBlockParticles(&b)
 		_ = sess.write(sess.ids().PlayExplode, b.Bytes())
 		return true
 	})
@@ -367,7 +427,7 @@ func (s *Server) explodeWith(src *Entity, x, y, z float64, radius float32, grief
 		body := encodeEntityMotion(eid, kb[0], kb[1], kb[2])
 		s.sessions.Range(func(_, v any) bool {
 			sess := v.(*Session)
-			if sess.state.Load() != StatePlay || sess.dimName() != src.Dim || sess.entityID.Load() == skipEID {
+			if sess.state.Load() != StatePlay || sess.dimName() != src.dim || sess.entityID.Load() == skipEID {
 				return true
 			}
 			_ = sess.write(sess.ids().PlaySetEntityMotion, body)
@@ -382,14 +442,12 @@ func (s *Server) explodeWith(src *Entity, x, y, z float64, radius float32, grief
 	}
 }
 
-// explodeDestroyBlocks is ServerExplosion.interactWithBlocks for a
-// DESTROY_WITH_DECAY explosion: positions are shuffled, each non-air
-// cell's onExplosionHit drops loot through the table with
-// EXPLOSION_RADIUS set (survives_explosion → 1/radius), writes air
+// explodeDestroyBlocks shuffles the affected cells, rolls block loot
+// with the selected decay radius (zero disables decay), writes air
 // with flag 3, and calls wasExploded — TNT cells chain-prime with the
 // short fuse.
-func (s *Server) explodeDestroyBlocks(src *Entity, positions []world.Pos, radius float32) {
-	d := s.dims[src.Dim]
+func (s *Server) explodeDestroyBlocks(src explosionSource, positions []world.Pos, radius float32) {
+	d := s.dims[src.dim]
 	if d == nil {
 		return
 	}
@@ -412,7 +470,7 @@ func (s *Server) explodeDestroyBlocks(src *Entity, positions []world.Pos, radius
 		// and chains instead of rolling its loot table.
 		isTnt := name == "tnt"
 		if !isTnt {
-			for _, st := range s.rollExplosionLoot(src, "blocks/"+name, cur, pos, d, radius) {
+			for _, st := range s.rollExplosionLoot(src.entity, "blocks/"+name, cur, pos, d, radius) {
 				// addOrAppendStack: the incoming stack pours into the
 				// first collectors that still merge (each capped at
 				// 16 via ItemEntity.merge); only overflow founds a new

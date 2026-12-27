@@ -32,6 +32,16 @@ func playerPoseDimsAtScale(pose int32, scale float32) (halfW, height float64) {
 	return float64(width / 2), float64(h)
 }
 
+// Use the synchronized pose and cached effective scale for both
+// command origins and explosion knockback directions.
+func (s *Server) playerEyeHeight(player *Session) float64 {
+	pose := int32(0)
+	if e, ok := s.entities.Get(player.entityID.Load()); ok {
+		pose = e.Pose
+	}
+	return player.eyeHeightAtPose(pose)
+}
+
 func (sess *Session) eyeHeightAtPose(pose int32) float64 {
 	scale := sess.collisionScale
 	if scale == 0 || pose == 2 || pose == 7 {

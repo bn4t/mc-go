@@ -2076,6 +2076,12 @@ stand-up position. When a personal point in a loaded dimension fails, the
 client receives the missing-spawn notice and the player uses the effective
 default spawn. The failed point is cleared from the player save.
 
+Outside the Overworld, using a bed blows up its head and removes the
+other half if present. A charged anchor also explodes in the Overworld
+and End. Water above or flowing into the anchor can protect nearby
+blocks while the explosion still damages and pushes players. Spectator
+clicks leave both types of block intact.
+
 Using a charged Nether respawn anchor sets a personal spawn there. Death
 uses a nearby stand-up position and spends one charge on a successful
 ordinary respawn. A forced point can use an empty anchor and preserves its

@@ -95,7 +95,7 @@ func TestItemBlastResistanceAndNewbornSnapshot(t *testing.T) {
 	star.MotionX = .3
 	bundle := spawn("bundle")
 	bundleSetItems(&bundle.Item, []ItemStack{{ID: world.ItemIDs["stone"], Count: 3}})
-	s.blastItemEntities(src, []*Entity{star, bundle}, 0, 72, 0, 1, true)
+	s.blastItemEntities(entityExplosion(src), []*Entity{star, bundle}, 0, 72, 0, 1, true)
 	if star.ItemHP != 5 || star.MotionX <= .3 {
 		t.Fatalf("resistant item health/push: %d %f", star.ItemHP, star.MotionX)
 	}

@@ -100,7 +100,7 @@ func rollBlockLoot(table string, sess *Session, pos world.Pos, bname string, sta
 // their remaining deterministic loot functions are evaluated.
 func (s *Server) rollExplosionLoot(src *Entity, table string, state world.Block, pos world.Pos, d *dimension, radius float32) []ItemStack {
 	block := strings.TrimPrefix(table, "blocks/")
-	if src.Type == mustEntityType("tnt") && (block == "chest" || block == "barrel") {
+	if src != nil && src.Type == mustEntityType("tnt") && (block == "chest" || block == "barrel") {
 		loot := data.LootTables()[table]
 		if id, _ := loot["random_sequence"].(string); id != "" {
 			s.openContainerBlockResourceStream(block, loot)

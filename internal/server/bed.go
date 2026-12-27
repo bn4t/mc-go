@@ -31,6 +31,13 @@ func bedFacingRel(pos world.Pos, facing string) world.Pos {
 	return pos
 }
 
+func (s *Server) swingRespawnBlock(sess *Session) {
+	// The interaction and result echo each send a swing.
+	for range 2 {
+		s.sendEntityAnimation(nil, sess.entityID.Load(), animSwingMainArm, sess.ver.Protocol == ProtocolVersion)
+	}
+}
+
 // useBed handles a right-click on a bed. Vanilla's chain is
 // BedBlock.useWithoutItem: a foot click redirects to the head and a
 // missing head consumes silently; an occupied head shows the
@@ -50,49 +57,53 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 		foot = bedFacingRel(clicked, bedFacingOpposite(facing))
 	}
 	headB := d.w.GetBlock(head)
-	footB := d.w.GetBlock(foot)
-	if !isBedBlock(headB) || !isBedBlock(footB) {
+	if !isBedBlock(headB) {
 		return
 	}
-	swing := func() {
-		// Vanilla emits the arm-swing animation twice for a consumed
-		// useWithoutItem — once from the interaction and once from the
-		// result echo; both ride EntityAnimation to trackers+self.
-		s.sendEntityAnimation(nil, sess.entityID.Load(), animSwingMainArm, sess.ver.Protocol == ProtocolVersion)
-		s.sendEntityAnimation(nil, sess.entityID.Load(), animSwingMainArm, sess.ver.Protocol == ProtocolVersion)
+	// Outside the Overworld even an occupied or unpaired head
+	// explodes. A foot needs the head to establish the blast centre.
+	if d.name != dimOverworld {
+		s.setNaturalBlock(d, head, world.Air)
+		if isBedBlock(d.w.GetBlock(foot)) {
+			s.setNaturalBlock(d, foot, world.Air)
+		}
+		s.explodeRespawnBlock(d, head, false)
+		s.swingRespawnBlock(sess)
+		return
+	}
+	if !isBedBlock(d.w.GetBlock(foot)) {
+		return
 	}
 	if occ, _ := world.StateProperty(headB, "occupied"); occ == "true" {
 		s.sendActionBar(sess, component{translate: "block.minecraft.bed.occupied"})
-		swing()
+		s.swingRespawnBlock(sess)
 		return
 	}
 	if sess.dead || sess.sleeping.Load() {
-		swing()
+		s.swingRespawnBlock(sess)
 		return
 	}
-	if d.name == dimOverworld {
-		x, y, z, yaw, pitch, _ := sess.Pos()
-		if !withinBedReach(head, x, y, z) && !withinBedReach(foot, x, y, z) {
-			s.sendActionBar(sess, component{translate: "block.minecraft.bed.too_far_away"})
-			swing()
-			return
-		}
-		if suffocatingBlocks[bstate(d.w.GetBlock(posAbove(head, 1)))] ||
-			suffocatingBlocks[bstate(d.w.GetBlock(posAbove(foot, 1)))] {
-			s.sendActionBar(sess, component{translate: "block.minecraft.bed.obstructed"})
-			swing()
-			return
-		}
-		point := playerRespawnPoint{Dimension: d.name, Pos: [3]int{head.X, head.Y, head.Z}, Yaw: yaw, Pitch: pitch}
-		previous := sess.respawnPoint()
-		sess.setRespawnPoint(point)
-		if previous.Dimension != point.Dimension || previous.Pos != point.Pos {
-			s.sendSystemChatComponent(sess, component{translate: "block.minecraft.set_spawn"})
-		}
+	x, y, z, yaw, pitch, og := sess.Pos()
+	if !withinBedReach(head, x, y, z) && !withinBedReach(foot, x, y, z) {
+		s.sendActionBar(sess, component{translate: "block.minecraft.bed.too_far_away"})
+		s.swingRespawnBlock(sess)
+		return
+	}
+	if suffocatingBlocks[bstate(d.w.GetBlock(posAbove(head, 1)))] ||
+		suffocatingBlocks[bstate(d.w.GetBlock(posAbove(foot, 1)))] {
+		s.sendActionBar(sess, component{translate: "block.minecraft.bed.obstructed"})
+		s.swingRespawnBlock(sess)
+		return
+	}
+	point := playerRespawnPoint{Dimension: d.name, Pos: [3]int{head.X, head.Y, head.Z}, Yaw: yaw, Pitch: pitch}
+	previous := sess.respawnPoint()
+	sess.setRespawnPoint(point)
+	if previous.Dimension != point.Dimension || previous.Pos != point.Pos {
+		s.sendSystemChatComponent(sess, component{translate: "block.minecraft.set_spawn"})
 	}
 	if !s.bedSkyAllowsSleep(d) {
 		s.sendActionBar(sess, component{translate: "block.minecraft.bed.no_sleep"})
-		swing()
+		s.swingRespawnBlock(sess)
 		return
 	}
 	sess.sleeping.Store(true)
@@ -100,7 +111,7 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 	sess.sleepingPos.Store(head)
 	sess.setStat(statCustom, int32(CustomStatIDs["time_since_rest"]), 0)
 	sess.addCustomStat("sleep_in_bed", 1)
-	swing()
+	s.swingRespawnBlock(sess)
 	s.publishBedState(sess, head, foot, true)
 	s.setBedOccupied(d, head, true)
 	s.fireSleptInBed(sess)
@@ -109,7 +120,6 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 	// entity position snaps to the head half's center raised by
 	// 0.6875. Trackers learn it through the normal position sync; the
 	// sleeper's own client predicts the same snap, so no SyncPos.
-	_, _, _, yaw, pitch, og := sess.Pos()
 	bx, by, bz := float64(head.X)+0.5, float64(head.Y)+0.6875, float64(head.Z)+0.5
 	s.moveForBed(sess, bx, by, bz, yaw, pitch, og)
 }

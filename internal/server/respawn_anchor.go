@@ -7,16 +7,23 @@ import (
 	"mc-go/internal/world"
 )
 
-// useRespawnAnchor handles the main-hand default use of a charged Nether anchor.
+// A charged anchor registers a spawn in the Nether and explodes elsewhere.
 // Fuel interactions have priority over registration when the anchor has room.
 func (s *Server) useRespawnAnchor(sess *Session, d *dimension, pos world.Pos, state world.Block, main, off ItemStack) bool {
-	if d.name != dimNether || bstate(state) != "respawn_anchor" {
+	if bstate(state) != "respawn_anchor" {
 		return false
 	}
 	charges := respawnAnchorCharges(state)
 	glowstone := world.ItemIDs["glowstone"]
 	if charges == 0 || charges < 4 && (main.ID == glowstone || off.ID == glowstone) {
 		return false
+	}
+	if d.name != dimNether {
+		shielded := anchorWaterShield(d, pos)
+		s.setNaturalBlock(d, pos, world.Air)
+		s.explodeRespawnBlock(d, pos, shielded)
+		s.swingRespawnBlock(sess)
+		return true
 	}
 	point := playerRespawnPoint{Dimension: d.name, Pos: [3]int{pos.X, pos.Y, pos.Z}}
 	previous := sess.respawnPoint()
@@ -27,6 +34,29 @@ func (s *Server) useRespawnAnchor(sess *Session, d *dimension, pos world.Pos, st
 	s.sendSystemChatComponent(sess, component{translate: "block.minecraft.set_spawn"})
 	s.blockSoundAt(d, pos, "block.respawn_anchor.set_spawn", 1, 1)
 	return true
+}
+
+// Water above the anchor always reaches the blast. A side source
+// also suffices, including a waterlogged neighbor. A lateral flow
+// needs enough depth to spread and cannot be draining into water.
+func anchorWaterShield(d *dimension, pos world.Pos) bool {
+	for _, near := range waterContacts(pos) {
+		kind, level, _ := fluidOf(d.w.GetBlock(near))
+		if kind != fluidWater {
+			continue
+		}
+		if near.Y > pos.Y || level == 0 {
+			return true
+		}
+		if level == fluidMaxLevel {
+			continue
+		}
+		below, _, _ := fluidOf(d.w.GetBlock(posBelow(near, 1)))
+		if below != fluidWater {
+			return true
+		}
+	}
+	return false
 }
 
 func respawnAnchorCharges(state world.Block) int {
