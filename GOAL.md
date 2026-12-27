@@ -38110,3 +38110,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSkyFluidColumnParity` compares the numeric checkpoint, block condition and all recorded light data. The indexed SHA-256 is `4d0f3a265f3ecf60cf9825ccbb46c4d81ea33136642fc6e42eea20cdf7c149ca` on both sides.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This corrects the test expectation only.
+
+## Slice — Verify the last machine input before saving (2026-12-27)
+
+- **Measured** A frozen official hopper world passed chunk admission and reported a completed flush but contained only 17 of the required 18 items. The final hopper was present and empty. In a separate stock-client run the live furnace held 83 fuel ticks and 17 cooking ticks while the saved chunk still held 100 and 0 from the first completed ingot.
+- **Implemented** Both builders now require the final apple or coal in the live slot. They change a distant air cell and restore it in the same chunk before saving the fixture. The runner never touches that cell. The saved block entities and starting totals are still checked independently.
+- **Pinned** `TestFurnaceRecipeParity` and `TestHopperTransferParity` passed in 54.85 and 47.78 seconds. The hopper run recorded the last slot receipt, both block changes and the save confirmation in that order. The saved worlds contained all 39 and 18 items respectively.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This isolates the fixture handoff. The precise schedule for writing unchanged chunks on the two servers is still open.

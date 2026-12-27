@@ -46,6 +46,26 @@ func flushMachineWorld(t *testing.T, say func(string), dir string) {
 	t.Fatalf("missing completed world flush, log tail:\n%s", vanillaLogTailText(dir))
 }
 
+// Mark the machine chunk for a new save after its final slot write.
+// A frozen server can have persisted the block before that write.
+// Restore the distant air cell before either copy is handed off.
+func finishMachineInputs(t *testing.T, say func(string), dir, condition string) {
+	t.Helper()
+	const ready = "MACHINE_LAST_SLOT_READY"
+	before := strings.Count(vanillaLogText(dir), ready)
+	say("execute if " + condition + " run say " + ready)
+	deadline := time.Now().Add(15 * time.Second)
+	for strings.Count(vanillaLogText(dir), ready) == before {
+		if time.Now().After(deadline) {
+			t.Fatalf("missing last slot %s, log tail:\n%s", condition, vanillaLogTailText(dir))
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	say("setblock 0 64 0 stone")
+	say("setblock 0 64 0 air")
+	flushMachineWorld(t, say, dir)
+}
+
 // hopperTicks is how long both servers are given to move their items.
 // It is well past the slowest arrangement: eight items at one per
 // transfer, and a transfer every eight ticks, is 64 ticks of work.
@@ -176,7 +196,7 @@ func buildHopperWorld(t *testing.T, jar string) string {
 	for _, c := range hopperFixtures {
 		say(c)
 	}
-	flushMachineWorld(t, say, dir)
+	finishMachineInputs(t, say, dir, "items block 15 -60 15 container.0 minecraft:apple")
 	say("stop")
 	if code := wait(); code != 0 {
 		t.Fatalf("the real server exited with code %d while building the fixtures, log tail:\n%s",

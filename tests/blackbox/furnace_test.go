@@ -217,7 +217,8 @@ func buildFurnaceWorld(t *testing.T, jar string) string {
 	// always the last-written chunk, which is why it is worth a comment
 	// rather than a shrug: a fixture that is silently one item short
 	// would be compared as though it had been built.
-	flushMachineWorld(t, say, dir)
+	last := furnaceFixtures[len(furnaceFixtures)-1].pos
+	finishMachineInputs(t, say, dir, fmt.Sprintf("items block %d %d %d container.1 minecraft:coal", last[0], last[1], last[2]))
 	worldDir := filepath.Join(dir, "world")
 	be := chunkBlockEntitiesByPos(t, worldDir)
 	if n, want := countItems(be), int64(furnaceFixtureItems()); n != want {

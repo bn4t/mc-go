@@ -2689,8 +2689,10 @@ existing players.
 Parity tests verify functional behavior, including ordering and tick-based
 rules. Wall-clock deadlines catch stalls, and benchmarks track performance.
 The furnace and hopper save tests wait for chunk (0, 0) to load and for
-the official server to confirm each disk flush. They check the starting
-slots before comparing the two servers' results.
+the official server to confirm each disk flush. Before saving, they
+check the last input slot in the live world and change a distant air
+cell to stone and back. They then check the starting slots on disk
+before comparing the two servers' results.
 For example, `TestBlockEntityPiggybackParity` observes each chest, sign and
 furnace update before placing the next block. It checks the exact bytes and
 requires the sign data immediately after the sign's block update.
