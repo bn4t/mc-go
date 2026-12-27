@@ -294,18 +294,12 @@ func (s *Server) isPlayerEntity(eid int32) bool {
 	if eid == 0 {
 		return false
 	}
-	if e, ok := s.entities.Get(eid); ok && e.Type == mustEntityType("player") {
-		return true
-	}
-	found := false
-	s.sessions.Range(func(_, v any) bool {
-		if v.(*Session).entityID.Load() == eid {
-			found = true
-			return false
-		}
-		return true
-	})
-	return found
+	m := s.entities
+	m.mu.RLock()
+	e := m.byID[eid]
+	player := e != nil && e.Type == EntityTypePlayer
+	m.mu.RUnlock()
+	return player || s.sessionByEntityID(eid) != nil
 }
 
 // knotInteract is LeashFenceKnotEntity.interact: your own leashables

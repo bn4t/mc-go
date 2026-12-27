@@ -714,6 +714,10 @@ func (s *Server) sessionByEntityID(eid int32) *Session {
 	if eid == 0 {
 		return nil
 	}
+	if owner := s.sessions.bodyOwner(eid); owner != nil {
+		return owner
+	}
+	// Keep the general lookup for partially registered bodies.
 	var out *Session
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)

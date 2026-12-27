@@ -39075,3 +39075,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   reconfiguration invalidation. BenchmarkStableInventorySnapshot
   reports the steady path. Replay map wire, player tick admission,
   pickup order, configuration and background inventory checks.
+
+## Slice — Resolve the current Java body owner through the session directory (2026-12-27)
+
+- **Measured** — TestServerReconfigurationRoundTripParity,
+  TestRespawnTrackerWireParity and TestCrossDimensionDeathTrackingParity
+  against official 26.2 (Temurin 25.0.5+8, server SHA-1
+  823e2250d24b3ddac457a60c92a6a941943fcd6a) exercise held connections,
+  removal and subsequent tracking. The player body can disappear while
+  its session survives. The Go lookup walked the session list even for
+  a body with a registered owner.
+- **Implemented** — Maintain a reverse binding during registration,
+  body replacement and removal. Verify the current ID and registered
+  connection on a hit, retain the scan for incomplete bindings and
+  read the entity type without copying the whole entity for leash and
+  movement decisions.
+- **Pinned** — TestSessionBodyOwnerTransitions and
+  TestSessionBodyOwnerConcurrent cover ID reuse, clearing, detached
+  sessions and concurrent updates. Recheck the wire transitions above,
+  returning viewers, frozen tracking and attribute persistence.

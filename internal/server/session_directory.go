@@ -15,6 +15,7 @@ type sessionDirectory struct {
 	mu         sync.RWMutex
 	cells      map[[2]int]map[*Session]struct{}
 	viewers    map[int32]map[*Session]struct{}
+	bodies     map[int32]*Session
 }
 
 func (d *sessionDirectory) Load(key any) (any, bool)          { return d.entries.Load(key) }
@@ -54,14 +55,59 @@ func (d *sessionDirectory) attach(q *Session, on bool) {
 	defer d.mu.Unlock()
 	if on {
 		q.directory = d
+		d.bindBodyLocked(q, q.entityID.Load())
 		d.addLocked(q, trackingCell(q.px, q.pz))
 	} else {
 		q.directory = nil
+		d.bindBodyLocked(q, 0)
 		d.removeLocked(q)
 	}
 	for id := range q.trackedEnts {
 		d.observeLocked(q, id, on)
 	}
+}
+
+// The session can lose its current body on reconfiguration. Only
+// the old owner may remove a binding when entity IDs are reused.
+func (d *sessionDirectory) bindBodyLocked(q *Session, after int32) {
+	before := q.trackedBodyID
+	q.trackedBodyID = after
+	if before != 0 && d.bodies[before] == q {
+		delete(d.bodies, before)
+	}
+	if after != 0 {
+		if d.bodies == nil {
+			d.bodies = make(map[int32]*Session)
+		}
+		d.bodies[after] = q
+	}
+}
+
+func (q *Session) setEntityID(id int32) {
+	// Serialize attachment, detachment and a replacement with the same
+	// session lock as position changes. Neutral records have no directory.
+	q.posMu.Lock()
+	defer q.posMu.Unlock()
+	q.playerRecord.setEntityID(id)
+	if d := q.directory; d != nil {
+		d.mu.Lock()
+		d.bindBodyLocked(q, id)
+		d.mu.Unlock()
+	}
+}
+
+// Verify both sides of the binding. The entries map owns registration,
+// including the interval between detachment and late disconnect cleanup.
+func (d *sessionDirectory) bodyOwner(id int32) *Session {
+	d.mu.RLock()
+	q := d.bodies[id]
+	d.mu.RUnlock()
+	if q != nil && q.entityID.Load() == id {
+		if current, ok := d.entries.Load(q.id); ok && current == q {
+			return q
+		}
+	}
+	return nil
 }
 
 func trackingCell(x, z float64) [2]int {
