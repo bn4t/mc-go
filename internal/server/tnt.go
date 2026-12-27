@@ -217,8 +217,8 @@ func (s *Server) tntExplode(src *Entity, x, y, z float64) {
 // (DESTROY_WITH_DECAY semantics — 1/radius drop decay, TNT cells
 // chain-prime), and one explode packet per in-range player carries
 // that player's knockback inline.
-// Disabling mob_griefing skips block sampling and destruction for
-// a mob blast. The packet then reports zero affected blocks.
+// The packet counts sampled positions even when mob_griefing
+// prevents modifying them.
 func (s *Server) explodePower(src *Entity, x, y, z float64, radius float32, grief bool) {
 	s.explodePowerFire(src, x, y, z, radius, grief, false)
 }
@@ -228,7 +228,7 @@ func (s *Server) explodePower(src *Entity, x, y, z float64, radius float32, grie
 // carve light 1-in-3 air-over-solid cells on fire in the finalize
 // pass (finalizedExplosion's second loop).
 func (s *Server) explodePowerFire(src *Entity, x, y, z float64, radius float32, grief, setFire bool) {
-	s.explodeWith(entityExplosion(src), x, y, z, radius, grief, setFire, grief)
+	s.explodeWith(entityExplosion(src), x, y, z, radius, grief, setFire, true)
 }
 
 // explodeKeepBlocks is a NONE-interaction ServerLevel.explode (the
@@ -285,7 +285,14 @@ func (s *Server) explodeRespawnBlock(d *dimension, pos world.Pos, shielded bool)
 }
 
 func (src explosionSource) writeBlockParticles(b *protocol.Buffer) {
-	if src.damage.typeName != "bad_respawn_point" && (src.entity == nil || src.entity.Type != mustEntityType("tnt") && src.entity.Type != mustEntityType("creeper")) {
+	standard := src.damage.typeName == "bad_respawn_point"
+	if src.entity != nil {
+		switch src.entity.Type {
+		case mustEntityType("tnt"), mustEntityType("creeper"), mustEntityType("fireball"), mustEntityType("wither_skull"):
+			standard = true
+		}
+	}
+	if !standard {
 		b.VarInt(0)
 		return
 	}
@@ -478,11 +485,10 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 
 	// One explode packet per player within 64 blocks; the victim's own
 	// packet carries the knockback vector, everyone else's omits it.
-	// A creeper with block damage disabled sends the single puff
-	// even at radius six. The two block particle entries remain.
-	smallCreeper := src.entity != nil && src.entity.Type == mustEntityType("creeper") && !grief
+	// Keeping the blocks selects the single puff at any radius.
+	// The hit count and both block particle entries are still present.
 	particleID := int32(30) // explosion
-	if radius >= 2.0 && !smallCreeper {
+	if radius >= 2.0 && grief {
 		particleID = 29 // explosion_emitter
 	}
 	s.sessions.Range(func(_, v any) bool {

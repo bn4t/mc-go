@@ -2172,7 +2172,11 @@ creeper also receives credit as the living cause of its explosion.
 A charged creeper can drop one head per blast. Among eligible victims,
 section order and then entry order determine whose head drops. A mob
 that leaves its section and comes back moves to the end of the queue.
-Disabling mob griefing changes the blast effect to a single puff.
+With mob griefing disabled, creepers, large fireballs and wither
+skulls leave blocks intact and show a single explosion puff. The
+explosion packet still reports how many positions the blast reached
+and carries both block particle entries. The resistance table covers all 1,196
+registered blocks, including wool, beds and the colored glass family.
 Primed TNT accepts a signed short `fuse`, a named `block_state`,
 an optional `owner` UUID and fractional `explosion_power` from 0 to 128.
 The default strength of 4 is omitted from entity data. Zero power

@@ -1481,6 +1481,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       orders, damage attribution and motion in 18 covered and open hits.
       35 controlled creeper blasts pin damage order, head selection
       across sections and reentry, and griefing-dependent particles.
+      `TestMobExplosionCountParity` checks 54 creeper, large fireball
+      and wither skull blasts for sample counts, block survival
+      and particles with mob griefing on and off. The registry comparison
+      checks 1,196 block resistances and keeps the fluid contribution
+      separate.
       Primed TNT also checks typed data and edits on 14 entities, plus
       14 blasts covering fractional power, owners and the disabled rule.
       `TestPrimedTNTMovementParity` checks 90 exact movement snapshots
@@ -38666,3 +38671,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestFireballPowerParity` checks 30 summons, 46 data changes and 15 explosions at a fixed border. `TestGhastPowerParity` checks the shooter ID and value on four live launches. `TestFireballPowerSavedTypes` also exercises exceptional floating-point and long inputs. `TestGhastPowerRestart` saves four ghasts, reloads them by UUID and fires from each.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The restart check covers living shooters. Saving and reactivating projectiles already in flight, sampling affected blocks and blast damage at unusual radii need separate measurements.
+
+## Slice — block resistance and mob explosion packets (2026-12-27)
+
+- **Measured** The official server reported 27 positions for a radius-one creeper centered in an air cell and 26 with an adjacent obsidian wall, with either mob griefing setting. Near a border face a radius-one fireball reported 36 in one open shot and 18 beside obsidian. Disabling block damage preserved wool but retained the position count and the poof and smoke entries. The main particle stayed at ID 30 for protected radius-three blasts and changed to 29 with block damage enabled. The first Go run counted 31 positions through white wool where the upper bound was 27. Checking all block IDs exposed 431 missing positive values, including wool at 0.8, and negative entries for moving pistons and nether portals, both zero in the official registry.
+- **Implemented** Sample block and fluid resistance independently of mob griefing. Keep destruction and fire conditional on the rule. Use the single puff for explosions that retain blocks and include the two block particle entries for large fireballs and wither skulls. Replace the incomplete static-initializer scan with an independent public getter probe. Validate every protocol ID against the registry report and generate all 1,196 resistances, including 183 explicit zeros.
+- **Pinned** `TestMobExplosionCountParity` checks 54 explosions across both rule values, air, wool and obsidian. It checks the center, power, count, impulse absence, sound, main and block particles, surviving wall and source removal. `TestMobBlastSampleAndKeep` checks unique cells at negative X and toggles damage to a glass block at the center. `TestBlockBlastResistanceFacts` checks the resulting table against every measured row. `TestResistanceFacts` rejects partial, reordered, duplicate, negative and nonfinite input.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The small-particle condition was also checked with JDK 25 javap on ServerExplosion. Random ray strengths give count ranges between the minimum and maximum reach at each tested position. These checks do not establish the full distribution, drop randomness or particle settings for other blast sources. `tools/genblast/README.md` records the public getter procedure and SHA-256 digests for the inner jar, registry report, measured TSV and generated table. Repeating the export with JDK 25 reproduced both files byte for byte.
