@@ -134,6 +134,10 @@ order in `/data` and the native player file before and after a restart.
 Slots 7, 8 and 9 should contain nine planks, eight sticks and 64 planks
 in that order. Sorting by slot before comparison hides ordering bugs.
 
+Use a separate flat test world when checking whether machine ticks alone
+cause a new save. Confirm the surface block before starting. Keep the
+original client world intact for the gameplay and restart comparisons.
+
 When testing a newly loaded chunk under `tick freeze`, wait for a
 separate hopper in the chunk to count down once before placing a timed
 fixture. Remove the probe first. For a hopper with a pending loot table,

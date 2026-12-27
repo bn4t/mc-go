@@ -78,6 +78,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   Before measuring an exact first machine tick, step a separate hopper
   in the same chunk until its cooldown decreases. Remove that hopper,
   then place the subjects. Chunk access can precede machine ticking.
+  Use a flat world for clean-chunk controls and check its surface.
+  A normally generated column may change during the steps and store a
+  newer snapshot even when the machines have only counted down.
   For idle loot, compare the live slots with the saved table and seed
   before editing the chunk and check a fresh copy after the edit.
 - Synchronize protocol fixtures with observed packets or queried game ticks.

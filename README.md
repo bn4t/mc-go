@@ -634,6 +634,7 @@ collected iron ingots across server restarts. Both servers showed
 filters remained independent.
 
 A partly cooked item can resume at an earlier point after a restart.
+The controlled save comparison uses a flat world to isolate these changes.
 If only the cooking, fuel and hopper timers have advanced, a forced
 save preserves the previous values on disk. The timers in the open menu
 keep running. Completing a smelt, changing a block in that chunk or

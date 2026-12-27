@@ -612,7 +612,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       shelf crafting, fuel exhaustion, a restart one tick before completion
       and the resulting 15 ingots and nine XP. Forced saves now distinguish
       live furnace and hopper timers from the last stored values at 17
-      checkpoints (`TestDedicatedStorageTimersParity`). Slot commands have
+      checkpoints in a verified flat chunk
+      (`TestDedicatedStorageTimersParity`). Slot commands have
       separate live, disk and comparator checks in
       `TestDedicatedStorageCommandSaveParity` and
       `TestDedicatedStorageCommandSignalParity`. Automatic save timing
@@ -38194,3 +38195,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDedicatedStorageCommandSaveParity` checks command receipts, live slot data and 11 flushed world copies, including removal and reinstallation of the input and zero recipe credit for command output. `TestDedicatedStorageCommandSignalParity` checks three comparator outputs on the command tick and the next two ticks, including an independent hopper wake. `TestStorageCommandThenMenuSave` interrupts a native write with four commands and reloads both before and after a menu edit in either machine.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers isolated direct slot replacements and the measured comparator arrangement. More complex item modifiers, arbitrary circuits and the save schedule with active players remain open.
+
+## Slice — Isolate clean storage saves from terrain changes (2026-12-27)
+
+- **Measured** A repeat in a normally generated vanilla column saved progress 184 and cooldown 93 after seven ticks and retained those values at tick 22. Earlier runs retained 177 and 100. Live values agreed throughout. The original fixture could not exclude unrelated terrain changes in the same column.
+- **Implemented** Use the dedicated harness’s flat world and verify grass at Y −61, air at both work sites and ticking on a separate hopper. The saved clocks, slot contents, comparator checks and recipe-credit expectations are unchanged. Documented the separate terrain control in the testing guidance.
+- **Pinned** `TestDedicatedStorageTimersParity` passed all 17 comparisons in each of four consecutive fresh worlds on each implementation, including the neighboring and same-chunk marker controls. The hopper loot and command save fixtures use the same world setup.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This isolates timer persistence. The specific cause of the additional write in normal terrain remains unconfirmed. Active gameplay, natural terrain and automatic save cadence need separate coverage.

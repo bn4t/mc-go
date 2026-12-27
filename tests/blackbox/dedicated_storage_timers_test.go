@@ -4,6 +4,7 @@ package blackbox
 
 import (
 	"fmt"
+	"path/filepath"
 	"testing"
 
 	"mc-go/internal/nbt"
@@ -29,7 +30,9 @@ func runStorageSaveProbe(t *testing.T, test func(*testing.T, storageSaveProbe)) 
 	for _, target := range []string{"vanilla", "mc-go"} {
 		t.Run(target, func(t *testing.T) {
 			dir := t.TempDir()
-			root := writeForcedTerrainLevel(t, dir)
+			// Use the harness's flat void biome. In a normally generated chunk,
+			// an unrelated block update can persist the live timers between probes.
+			root := filepath.Join(dir, "world")
 			c, stop := startDedicatedWorldRCON(t, jar, dir, target, map[string]string{"pause-when-empty-seconds": "0"}, nil)
 			defer c.Close()
 			defer stop()
@@ -48,6 +51,7 @@ func runStorageSaveProbe(t *testing.T, test func(*testing.T, storageSaveProbe)) 
 			check("tick freeze", "The game is frozen")
 			check("forceload add 0 0", "Marked chunk [0, 0] in minecraft:overworld to be force loaded")
 			waitForcedTerrainReply(t, c, 87, "execute if block 7 280 8 minecraft:air", "Test passed")
+			check("execute if block 7 -61 8 minecraft:grass_block", "Test passed")
 			step := func(n int64) {
 				t.Helper()
 				want := now() + n
