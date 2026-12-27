@@ -1215,8 +1215,17 @@ view centers or running deferred callbacks can require a full row.
 These lists hold at most one index per peer per request in a group.
 Movement commits, hooks and packet order remain under one owner.
 
+When most markers cannot change, two bits per destination identify
+the bearings and block markers to check. A move inside the same
+block can skip block markers. A move inside the same chunk can skip
+chunk markers. The owner uses these bits when at most a third of a
+row needs inspection. Other rows keep the full scan or worker plan.
+Changing a connection updates both directions.
+
 The optional movement table stores 32 bytes per ordered pair, or 32 MB
-for 1,000 players, plus row metadata. Its backing arrays can use at most
+for 1,000 players, plus row metadata. The extra bit sets are enabled
+only if budgeting 33 bytes per pair also fits, allowing for word rounding
+and a shared list of candidates. The table backing arrays can use at most
 one eighth of the Go runtime's soft memory limit. Set `GOMEMLIMIT` for
 the process to match its share of the machine. Go defaults to no practical
 limit. A larger table falls back to direct visits. This threshold only

@@ -10,18 +10,20 @@ import (
 // owner maintains both directions of every link. Visits that might
 // send a packet or remake a connection use the general packet path.
 type wpMotionIndex struct {
-	group   *wpMovementGroup
-	peers   []wpMotionPeer
-	slot    map[*Session]int
-	pending []wpPending
-	recheck bool
-	centers int
+	group      *wpMovementGroup
+	peers      []wpMotionPeer
+	slot       map[*Session]int
+	pending    []wpPending
+	candidates []int
+	recheck    bool
+	centers    int
 }
 
 type wpMotionPeer struct {
 	view          wpView
 	source        wpSource
 	limits        []wpLimit
+	byMove        wpMovementBits
 	centerChanged bool
 }
 
@@ -128,6 +130,8 @@ func wpLinkLimits(a, b *wpMotionPeer, i, j int, ab, ba wpLimit) bool {
 	}
 	a.limits[j] = ab
 	b.limits[i] = ba
+	a.byMove.set(j, ab.kind)
+	b.byMove.set(i, ba.kind)
 	return true
 }
 
@@ -171,6 +175,12 @@ func (s *Server) wpReuseFrame(views []wpView, frame *wpFrame) bool {
 		}
 	}
 	s.wpMotion = current
+	if current != nil && current.candidates != nil && !wpBitsFit(n, debug.SetMemoryLimit(-1)) {
+		current.candidates = nil
+		for i := range current.peers {
+			current.peers[i].byMove = wpMovementBits{}
+		}
+	}
 	if current != nil && current.centers != 0 {
 		s.wpSettleCenters(current, frame)
 	}
@@ -242,6 +252,9 @@ func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 		}
 	})
 	if !failed.Load() {
+		if wpBitsFit(n, debug.SetMemoryLimit(-1)) {
+			s.wpClassifyMotion(m)
+		}
 		s.wpMotion = m
 	}
 }
@@ -318,22 +331,27 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 	// Consume a proposal only for the exact old and accepted poses.
 	// In particular a correction, center change or clipped movement
 	// must walk the general row. Recheck candidates at commit time.
-	var planned *wpMovementRow
+	var candidates []int
 	n := len(a.limits)
 	if m.group != nil && m.group.current != nil {
 		row := m.group.current
 		m.group.current = nil
 		if !center && m.centers == 0 && !m.recheck && row.slot == i && row.from == a.source.pos && row.to == src.pos {
-			planned = row
-			n = len(row.peers)
+			candidates = row.peers
+			n = len(candidates)
 		}
+	}
+	if n == len(a.limits) && !center && m.centers == 0 && a.sparseMovement(block) {
+		m.candidates = a.byMove.appendTo(m.candidates[:0], block)
+		candidates = m.candidates
+		n = len(candidates)
 	}
 	a.view, a.source = view, src
 	m.pending = m.pending[:0]
 	for seq := range n {
 		j := seq
-		if planned != nil {
-			j = planned.peers[seq]
+		if candidates != nil {
+			j = candidates[seq]
 		}
 		if i == j {
 			continue

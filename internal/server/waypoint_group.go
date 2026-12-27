@@ -73,8 +73,13 @@ func (s *Server) planMovementMarkers(group []*movementRequest) *wpMotionIndex {
 		if next.chunk != a.source.chunk || pos == a.source.pos {
 			continue
 		}
-		row.slot, row.from, row.to = i, a.source.pos, pos
 		row.block = next.blockPos != a.source.blockPos
+		// This reader still appears in g.first. A later planned move
+		// must observe it even if the owner will use a sparse row here.
+		if a.sparseMovement(row.block) {
+			continue
+		}
+		row.slot, row.from, row.to = i, a.source.pos, pos
 		count++
 	}
 	if count < 4 || count*len(m.peers) < 2048 {
