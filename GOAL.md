@@ -1470,6 +1470,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       resistance and hurt packets across 28 mob and 25 player trials.
       TNT, ordinary creepers and charged creepers check both summon
       orders, damage attribution and motion in 18 covered and open hits.
+      35 controlled creeper blasts pin damage order, head selection
+      across sections and reentry, and griefing-dependent particles.
       Primed TNT also checks typed data and edits on 14 entities, plus
       14 blasts covering fractional power, owners and the disabled rule.
       `TestPrimedTNTMovementParity` checks 90 exact movement snapshots
@@ -38478,3 +38480,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestPrimedTNTMovementParity` checks exact position, velocity, ground flag and fall distance at spawn and after each of four steps for 18 charges. Unit cases check the floor, horizontal slide, side, ceiling, rebound and diagonal movement, including the sign of zero.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers measured dry collisions and disabled gravity. Fluid motion, moving supports, portal travel and other entity interactions remain separate.
+
+## Slice — charged creeper victim order and head drops (2026-12-27)
+
+- **Measured** A single charged blast killed a zombie and a skeleton together. Their damage packets and the one dropped head followed section order, then entry order within that section. Crossing a boundary and returning by teleport changed the winner. Moving within one section preserved it. Repeated Go runs could select a different victim from the entity map. Vanilla also retained two block particle records with mob griefing off, using the small explosion particle even for a charged creeper.
+- **Implemented** Track each mob’s current section and most recent entry separately from the last tracker send. Order nearby mob victims by the signed packed section key and entry sequence before damage and normal loot handling. Share the key with section updates and send the measured creeper particle variants.
+- **Pinned** `TestChargedHeadOrderParity` compares both damage source IDs, ordered victim IDs, deaths, drop IDs and explosion fields over 35 single steps. Includes five eligible species, a cow, repeated species, negative coordinates, mixed axes, same-section movement, returning teleports, ordinary creepers and disabled drops. Two unit tests exercise packed ordering and return between tracker sends.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These are controlled stationary victims and command teleports. General moving group queries, cross-dimension transfer order, player interleaving and other loot tables remain separate.

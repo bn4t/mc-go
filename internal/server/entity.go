@@ -48,6 +48,9 @@ type Entity struct {
 	// lastSect is the 16-block section the pairing eval last saw the
 	// entity in — vanilla's TrackedEntity.lastSectionPos.
 	lastSect [3]int
+	// Current spatial query membership, independent of the last send.
+	sectionKey   int64
+	sectionEntry uint64
 	// Item is set on item entities (Type minecraft:item): the stack
 	// the entity represents, with a vanilla-like pickup delay and
 	// float vertical motion for drop physics.
@@ -1243,10 +1246,11 @@ type Entity struct {
 // Manager owns entity ids and the live set. All methods are safe for
 // concurrent use; entity AI ticks read snapshots.
 type Manager struct {
-	mu       sync.RWMutex
-	byID     map[int32]*Entity
-	trackers map[string]*trackerSlots
-	nextID   atomic.Int32
+	mu               sync.RWMutex
+	byID             map[int32]*Entity
+	trackers         map[string]*trackerSlots
+	nextID           atomic.Int32
+	nextSectionEntry atomic.Uint64
 }
 
 // NewManager starts ids at 1 — vanilla's global entity counter hands
@@ -1327,6 +1331,8 @@ func (m *Manager) register(e *Entity) *Entity {
 		e.Dim = dimOverworld
 	}
 	e.lastSect = sectOf(e.X, e.Y, e.Z)
+	e.sectionEntry = 0
+	m.noteMobSection(e)
 	e.firstTick = true
 	m.mu.Lock()
 	m.byID[e.ID] = e
@@ -1400,6 +1406,7 @@ func (m *Manager) updatePose(id int32, x, y, z float64, yaw, pitch float32, play
 		return false
 	}
 	e.X, e.Y, e.Z = x, y, z
+	m.noteMobSection(e)
 	e.Yaw, e.Pitch, e.HeadYaw = yaw, pitch, yaw
 	if owner := e.javaPlayer; owner != nil {
 		keepMotion := trackBody && (!onGround || e.Grounded || retainMotion)

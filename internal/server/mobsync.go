@@ -341,6 +341,7 @@ func (s *Server) mobSyncFlush(e *Entity) {
 	if e.Living && e.Type != EntityTypePlayer {
 		if sec := sectOf(e.X, e.Y, e.Z); sec != e.lastSect {
 			e.lastSect = sec
+			s.entities.noteMobSection(e)
 			s.sessions.Range(func(_, v any) bool { s.evalPair(v.(*Session), e); return true })
 		}
 	}

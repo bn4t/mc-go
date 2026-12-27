@@ -261,7 +261,7 @@ func (s *Server) explodeRespawnBlock(d *dimension, pos world.Pos, shielded bool)
 }
 
 func (src explosionSource) writeBlockParticles(b *protocol.Buffer) {
-	if src.damage.typeName != "bad_respawn_point" && (src.entity == nil || src.entity.Type != mustEntityType("tnt")) {
+	if src.damage.typeName != "bad_respawn_point" && (src.entity == nil || src.entity.Type != mustEntityType("tnt") && src.entity.Type != mustEntityType("creeper")) {
 		b.VarInt(0)
 		return
 	}
@@ -307,10 +307,13 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 			blastItems = append(blastItems, e)
 		}
 		if e.Living && !e.Dying && !e.Dormant && e.Type != EntityTypePlayer && e.Dim == src.dim && (src.entity == nil || e.ID != src.entity.ID) {
-			mobs = append(mobs, e)
+			if math.Abs(e.X-x) <= doubleR && math.Abs(e.Y-y) <= doubleR && math.Abs(e.Z-z) <= doubleR {
+				mobs = append(mobs, e)
+			}
 		}
 	}
 	s.entities.mu.RUnlock()
+	orderBlastVictims(mobs)
 	impulse := func(ex, ey, ez, eyeY, resistance float64, body cellBox) (float64, [3]float64, bool) {
 		if radius <= 0 {
 			return 0, [3]float64{}, false
@@ -432,9 +435,11 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 
 	// One explode packet per player within 64 blocks; the victim's own
 	// packet carries the knockback vector, everyone else's omits it.
-	// isSmall picks the single puff below radius 2, emitter at/above.
+	// A creeper with block damage disabled sends the single puff
+	// even at radius six. The two block particle entries remain.
+	smallCreeper := src.entity != nil && src.entity.Type == mustEntityType("creeper") && !grief
 	particleID := int32(30) // explosion
-	if radius >= 2.0 {
+	if radius >= 2.0 && !smallCreeper {
 		particleID = 29 // explosion_emitter
 	}
 	s.sessions.Range(func(_, v any) bool {

@@ -718,6 +718,7 @@ func (s *Server) tpTeleportTransition(e *Entity, x, y, z float64, yaw, pitch flo
 	}
 	e.X, e.Y, e.Z, e.Yaw, e.Pitch = x, y, z, yaw, pitch
 	if e.Living && (mx != x || my != y || mz != z) {
+		s.entities.noteMobSection(e)
 		s.wpMoveSource(e, nil)
 	}
 	e.knownSpeedInit = false // Teleport resets the next position baseline, not the cached value.

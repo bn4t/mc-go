@@ -312,8 +312,7 @@ type javaSectionBlock struct {
 
 func (p *javaProfile) encodeSectionBlocks(x, y, z int, states []javaSectionBlock) ([]byte, error) {
 	var b protocol.Buffer
-	section := int64(int64(x)&0x3fffff)<<42 | int64(int64(z)&0x3fffff)<<20 | int64(y)&0xfffff
-	b.Long(section)
+	b.Long(packedSectionKey(x, y, z))
 	b.VarInt(int32(len(states)))
 	for _, state := range states {
 		wire, err := p.blockState(state.State)

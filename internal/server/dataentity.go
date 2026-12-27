@@ -1717,6 +1717,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if pos, ok := nbtVec3(save["Pos"]); ok {
 		if e.X != pos[0] || e.Y != pos[1] || e.Z != pos[2] {
 			e.X, e.Y, e.Z = pos[0], pos[1], pos[2]
+			s.entities.noteMobSection(e)
 			e.PosDirty = true
 			e.NeedsSync = true
 		}
