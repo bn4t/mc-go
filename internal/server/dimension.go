@@ -74,6 +74,7 @@ type dimension struct {
 	furnaces     furnaceStore
 	hoppers      hopperStore
 	storageTicks storageTickOrder
+	storageSave  storageSave
 	containers   containerStore
 	enderAccess  map[world.Pos]*enderChestAccess
 	// maps is the dimension's MapIdDataStorage — the map_id data

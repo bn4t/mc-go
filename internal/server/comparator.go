@@ -330,6 +330,7 @@ func (s *Server) rsOutputSignalWake(d *dimension, pos world.Pos) {
 // content write on a container block fires updateNeighbourForOutput-
 // Signal with its own block.
 func (s *Server) rsContainerChanged(d *dimension, pos world.Pos) {
+	d.storageChanged(pos)
 	s.rsOutputSignalWake(d, pos)
 }
 

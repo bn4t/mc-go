@@ -217,6 +217,7 @@ type dirtyBEKey struct {
 // tick-end flush. A server that is not ticking sends it right away —
 // without a loop there is no later flush to catch it.
 func (s *Server) queueBlockEntityDirty(d *dimension, pos world.Pos) {
+	d.storageChanged(pos)
 	if !s.ticking.Load() {
 		s.piggybackBlockEntity(d, pos)
 		return

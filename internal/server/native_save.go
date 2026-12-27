@@ -13,6 +13,7 @@ import (
 // nativeWorldSaveJob is published before capture. Closing done publishes the
 // write results; its worker never reads live gameplay state or acquires ownership.
 type nativeWorldSaveJob struct {
+	storageResult       *storageSaveResult
 	done                chan struct{}
 	err                 error
 	playerErr           error
@@ -123,6 +124,9 @@ func (snapshot *nativeWorldSaveSnapshot) write() error {
 func (s *Server) recordNativeSaveOwned(job *nativeWorldSaveJob) {
 	if job != nil && !job.recorded {
 		if job.err == nil {
+			if job.storageResult != nil {
+				job.storageResult.ok = true
+			}
 			s.completeNativeEntityWritesOwned(job.entityOwnership)
 			s.maps.completeNativeSave(job.mapSaveThrough)
 			s.randomSequences.savedRevision = max(s.randomSequences.savedRevision, job.sequenceSaveThrough)
@@ -177,7 +181,8 @@ func (s *Server) startNativeWorldSaveOwned(full bool) (*nativeWorldSaveJob, erro
 	s.nativeSave = job
 	var snapshot *nativeWorldSaveSnapshot
 	if full {
-		snapshot = s.captureNativeWorldSaveOwned()
+		job.storageResult = &storageSaveResult{}
+		snapshot = s.captureWorldWithStorageOwned(job.storageResult)
 	} else {
 		snapshot = s.captureNativeServerSaveOwned()
 		snapshot.players = s.captureNativePlayersOwned(false)
@@ -234,6 +239,10 @@ func (s *Server) captureNativeServerSaveOwned() *nativeWorldSaveSnapshot {
 }
 
 func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
+	return s.captureWorldWithStorageOwned(nil)
+}
+
+func (s *Server) captureWorldWithStorageOwned(result *storageSaveResult) *nativeWorldSaveSnapshot {
 	// Publish any completed retirement before packing a later full save.
 	// Otherwise a completed cold write could be overwritten by aged resident rows.
 	s.scheduledRetirementOwned(false)
@@ -252,7 +261,9 @@ func (s *Server) captureNativeWorldSaveOwned() *nativeWorldSaveSnapshot {
 		snapshot.entityOwnership[name] = selection.ownership
 		d.biomesMu.RLock()
 		chunks := d.w.CaptureDimensionSaveWithTicksAndBiomes(d.minY, d.height,
-			func(cx, cz int) []map[string]any { return s.chunkBlockEntities(d, cx, cz) },
+			func(cx, cz int) []map[string]any {
+				return s.storageSaveRows(d, s.chunkBlockEntities(d, cx, cz), result)
+			},
 			func(cx, cz int) *world.ChunkLight { return d.savedLight(cx, cz) },
 			scheduledTicks[name], d.biomes)
 		d.biomesMu.RUnlock()

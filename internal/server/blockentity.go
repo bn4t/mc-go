@@ -830,9 +830,11 @@ func itemNBTInner(it ItemStack) map[string]any {
 // was not modelling before the save either.
 func (s *Server) restoreBlockEntities() {
 	for _, d := range s.dims {
-		for _, be := range d.w.BlockEntities() {
+		rows := d.w.BlockEntities()
+		for _, be := range rows {
 			s.restoreBlockEntity(d, be)
 		}
+		s.storageSaveRows(d, rows, &storageSaveResult{ok: true})
 	}
 }
 
@@ -846,7 +848,7 @@ func (s *Server) restoreBlockEntity(d *dimension, be map[string]any) {
 		return
 	}
 	pos := world.Pos{X: int(x), Y: int(y), Z: int(z)}
-
+	d.storageChanged(pos)
 	switch id {
 	case "minecraft:beacon":
 		s.restoreBeacon(d, pos, be)

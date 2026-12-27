@@ -608,7 +608,10 @@ four moving players, and cold four-client joins with exact terrain readback.
       dirty statistics, zero scores, product totals and menu revisions.
       A stock Survival client verified recipe filters, ghost previews,
       shelf crafting, fuel exhaustion, a restart one tick before completion
-      and the resulting 15 ingots and nine XP. Timer-only saves diverged.
+      and the resulting 15 ingots and nine XP. Forced saves now distinguish
+      live furnace and hopper timers from the last stored values at 17
+      checkpoints (`TestDedicatedStorageTimersParity`). Automatic save
+      timing during longer client sessions still needs comparison.
       The furnace
       family's recipe sets are the data pack's own, and what each of the
       three blocks will and will not cook, at what cook time, and which
@@ -38162,3 +38165,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestRecipeBookTablePlacementWireParity`, `TestFurnaceTickWireParity`, `TestFurnaceResultStatisticsParity` and `TestFurnaceOutputAwardsParity` cover related protocol behavior. Local `qa-recipe-b59b/check.py` verifies 24,389 selected packets, 228 screenshots, player data, statistics and region contents. With only the window ID removed, 813 menu messages matched from missing input to two results, 373 matched through fuel exhaustion and recovery, and 485 matched during a partial batch. The 829-file manifest SHA-256 is `f2e8b2b7178d2c3ae79840d6f0d7d68040a16da4344043d12e0c7ff29cb5340d`.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Client SHA-1 `2dc72797acbc1b63fc16a11c4ac393605f453754`. Audio was disabled. Commands supplied ingredients, selected recipes and controlled difficulty, time and position. Admin resets separated the early failures from the later handoffs. XP rounding varied by one point on the two-result branch. At 37 and 199 ticks Java's first flush preserved earlier timers until a block changed in that column. Both frozen snapshots were retained at each boundary. Go `8eb2e169` wrote live timers in the 37-tick case. The full gameplay sequence is still open.
+
+## Slice — Furnace and hopper clocks between chunk writes (2026-12-27)
+
+- **Measured** With the tick rate frozen, a furnace advanced from 177 to 199 ticks while the saved progress remained 177. Completing the recipe saved the result, recipe credit and both machines’ clocks together. A block change across the chunk boundary had no effect. Placing and removing a block in the same chunk, editing either machine with `/data` and extinguishing the furnace all refreshed both clocks on the next flush. Further cooling left them unchanged on disk. The original Go server wrote live values at ten of the 17 checkpoints.
+- **Implemented** Retain the last written clocks by dimension, chunk and block position. Invalidate them on block, inventory and block entity edits. Restore the baseline on a cold load. Only a successful native write publishes a new baseline and an edit during that write wins. Menu, query and ticking code continue to use the live state.
+- **Pinned** `TestDedicatedStorageTimersParity` waits for a separate hopper to tick before placing the subjects. Each checkpoint checks exact game time and three live replies, waits for the flush acknowledgment and reads an independent world copy for typed clocks, item counts and recipe use. `TestStorageSaveFailure`, `TestStorageSaveOverlappingEdit` and `TestStorageSaveColdTimers` exercise retry, an in-flight edit at negative coordinates and two reloads.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers explicit flushes in an isolated loaded chunk. Automatic writes with active players, command slot edits, other chunk metadata and full region identity remain separate checks.

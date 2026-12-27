@@ -628,8 +628,14 @@ In a [stock client check](GOAL.md#slice--crafting-and-smelting-across-world-copi
 a Survival player crafted oak shelves, refueled a cooling furnace and
 collected iron ingots across server restarts. Both servers showed
 24 crafted shelves and 15 smelted ingots. The crafting and furnace
-filters remained independent. A partly cooked item can resume at an
-earlier point after a vanilla save if only the timers have changed.
+filters remained independent.
+
+A partly cooked item can resume at an earlier point after a restart.
+If only the cooking, fuel and hopper timers have advanced, a forced
+save preserves the previous values on disk. The timers in the open menu
+keep running. Completing a smelt, changing a block in that chunk or
+editing a timer with `/data` saves the current values on the next flush.
+Changing a block in the neighboring chunk leaves them alone.
 
 The 26.2 recipe book shows a ghost recipe when ingredients run short
 at the crafting table or in the player's 2×2 grid. The table centers a

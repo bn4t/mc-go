@@ -320,8 +320,7 @@ func (s *Server) terrainColumn(d *dimension, x, z int) terrainColumn {
 	if m == nil {
 		m = map[[2]int]*spawnColumns{}
 		st.cols[d.w] = m
-		w := d.w
-		w.SetChangeHook(func(p world.Pos) { s.spawnColumnDirty(w, p) })
+		s.watchColumnEdits(d)
 	}
 	c := m[ck]
 	if c == nil {
