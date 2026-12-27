@@ -39516,3 +39516,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   with a 3,500 MiB soft limit still failed in 20 s. A keepalive
   timed out during drain and 166,913 of 204,248 moves were outstanding
   at the end of active play, despite 20.00 wall TPS.
+
+## Slice — Sharing adjacent vector updates without sharing marker history (2026-12-27)
+
+- **Measured** — Existing icon, range and movement comparisons
+  distinguish a vector update from a fresh connection. A step to
+  a face neighbor updates the old marker. A diagonal step can break
+  it. The reverse marker can be affected by a new view center.
+- **Implemented** — Share an encoded vector update for just one
+  movement, only with a settled pair, the expected identity and old
+  position, identical style and color and unchanged views. Advance
+  each observer's history and charge its queue separately. All other
+  cases retain the full refresh in both directions.
+- **Pinned** — TestWaypointAdjacentBlockBounds covers 500 steps
+  including signed wrapping. TestWaypointBlockSharing compares bytes
+  for repeated and changing icons and rejects stale connections.
+  The existing motion, sparse and disk traces still match. Four
+  500 ms trials of BenchmarkWaypointBlockUpdates at four CPUs had a
+  median of 24.33 µs for 48 individual updates versus 5.28 µs when
+  shared. Allocations fell from 288 to 6 per pass. This measures
+  encoding and enqueueing without network writers.

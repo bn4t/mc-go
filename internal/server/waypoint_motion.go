@@ -7,8 +7,8 @@ import (
 )
 
 // Only ordinary Java movement can use this index. The simulation
-// owner maintains both directions of every link. Visits that might
-// send a packet or remake a connection use the general packet path.
+// owner maintains both directions of every link. Changes that can
+// remake a connection use the general packet path.
 type wpMotionIndex struct {
 	group      *wpMovementGroup
 	peers      []wpMotionPeer
@@ -327,7 +327,10 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 		return !a.centerChanged && view == a.view && src == a.source
 	}
 	center := a.centerChanged || view.cx != a.view.cx || view.cz != a.view.cz || view.radius != a.view.radius || src.chunk != a.source.chunk
-	block := src.blockPos != a.source.blockPos
+	before := a.source.blockPos
+	block := src.blockPos != before
+	share := block && !center && m.centers == 0 && wpAdjacentBlocks(before, src.blockPos)
+	var update wpBlockUpdate
 	rebase := len(a.byMove.words) > 0 && !a.anchor.contains(src.pos)
 	if rebase {
 		a.anchor = wpAnchorAt(src.pos)
@@ -369,6 +372,10 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 		b := &m.peers[j]
 		other := b.view.session
 		other.wpMu.Lock()
+		if share && a.limits[j].kind == wpOnBlock && update.send(s, other, other.wpConns[src.id], &src, before) {
+			other.wpMu.Unlock()
+			continue
+		}
 		s.wpRefresh(&b.view, src, other.wpConns[src.id], nil, false)
 		limit := wpMotionLimit(a, b, other.wpConns[src.id])
 		other.wpMu.Unlock()

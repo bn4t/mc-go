@@ -1267,6 +1267,12 @@ chunk markers. The owner uses these bits when at most a third of a
 row needs inspection. Other rows keep the full scan or worker plan.
 Changing a connection updates both directions.
 
+When a source enters a face-adjacent block without changing its view,
+observers with the same vector marker and icon can share the encoded
+update for that step. Each still changes its own position record and
+pays its own outbound charge. A diagonal move, stale position, pending
+view change or pair with an angular marker keeps the ordinary checks.
+
 Distant pairs can also skip a bearing check when *every* position
 within 1.25 horizontal blocks of each recorded point keeps both last
 bearings valid. The relative vector can then change by at most 2.5
