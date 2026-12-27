@@ -4784,6 +4784,11 @@ physics through a void dip plus a fed recovery window.
   packet and /help both filter to the caller's level (help drops
   /random's reset and /datapack's create below their levels, and
   answers redirect aliases like `help tp` with silence).
+  Topic help uses the permission-filtered branches and typed argument
+  checks. `TestHelpTopicPermissionsParity` covers 216 requests across
+  levels 0–4. `TestDedicatedHelpTopicsParity` and
+  `TestDedicatedTypedHelpParity` cover 675 console commands including
+  help line counts and success through execute callbacks.
   TestCommandLevelParity drives all registered names plus help-arg
   cases at levels 0/2/3 against both servers.
 - Bare-command replies: roots with no bare executable (data, execute,
@@ -38318,3 +38323,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBlockPlacementErrorOffsetsParity` compares 75 malformed placements directly, under `execute run` and behind an unmatched item condition. `TestBlockEditLocalPositionGrammar` retains the previous direct offsets and checks both early axes. `TestCommandEndBeforeTargetResolution` checks the complete nested request.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The cases cover selected malformed coordinates and block-state spellings. Separators inside other arguments require their own measurements.
+
+## Slice — Permission-aware command help and stored line counts (2026-12-27)
+
+- **Measured** Level-four bare help returned 90 lines. Topics list the next usable branches with the complete topic as prefix. Redirect aliases and completed leaves can succeed silently. An unknown root fails. A player-only message argument rejects unrestricted entity selectors. Teleport input can match either a destination or targets followed by coordinates.
+- **Implemented** Use the permission-specific command tree for nested topic usage. Match literals first, check typed arguments and prefer complete branches when the topic is ambiguous. Share player selector restrictions with the game mode command. Keep raw spacing in usage prefixes, return the line count and preserve a distinct success flag for empty output.
+- **Pinned** `TestHelpTopicPermissionsParity` compares 216 chat requests at all five permission levels. `TestDedicatedHelpTopicsParity` compares 328 requests and `TestDedicatedTypedHelpParity` checks 347 more including multi-frame RCON replies, ambiguous teleports, argument bounds, stored result and success. Only the ordering of gamerule names is normalized.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Specialized parsers without a typed help reader still fall back to token boundaries. The topic checks do not establish full suggestion or execution parity.

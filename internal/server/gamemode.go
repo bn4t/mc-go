@@ -146,17 +146,24 @@ func (s *Server) gamemodeTargets(sender *Session, token string) ([]*Session, *re
 	return playerArgumentSessions(entities)
 }
 
+func (spec selectorSpec) playersOnly() bool {
+	if spec.variable != 'e' && spec.variable != 'n' {
+		return true
+	}
+	playersOnly := spec.level != nil || len(spec.modes) != 0 || len(spec.advs) != 0
+	for _, entityType := range spec.types {
+		playersOnly = playersOnly || !entityType.neg && !entityType.tag && entityType.val == "player"
+	}
+	return playersOnly
+}
+
 func (s *Server) selectPlayersBySelector(sender *Session, token string, tokIdx int) ([]*dataEntity, *reply) {
 	spec, failure := parseSelector(token, tokIdx)
 	if failure != nil {
 		return nil, failure
 	}
 	if spec.variable == 'e' || spec.variable == 'n' {
-		playersOnly := spec.level != nil || len(spec.modes) != 0 || len(spec.advs) != 0
-		for _, entityType := range spec.types {
-			playersOnly = playersOnly || !entityType.neg && !entityType.tag && entityType.val == "player"
-		}
-		if !playersOnly {
+		if !spec.playersOnly() {
 			return nil, errp(errToken("argument.player.entities", 0))
 		}
 		// A players-only entity selector searches the player roster.

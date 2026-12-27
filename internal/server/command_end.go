@@ -39,6 +39,21 @@ func (s *Server) validateCommandEnd(input string, at int, name string, args []st
 	if input == "" {
 		return nil
 	}
+	if name == "help" {
+		start, end := tokenBounds(input, at)
+		if input[start:end] == "help" && end < len(input) {
+			if input[end] != ' ' {
+				if at == 0 {
+					return errp(errAbsCmd("command.unknown.command", start))
+				}
+				return errp(errAbsCmd("command.unknown.argument", start))
+			}
+			if end+1 == len(input) {
+				return errp(errAbsCmd("command.unknown.argument", end))
+			}
+		}
+		return nil
+	}
 	if name == "weather" {
 		return weatherCommandSpacing(input, at, args)
 	}

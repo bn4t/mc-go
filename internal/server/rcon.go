@@ -248,7 +248,7 @@ func (s *Server) runRconCommand(input, name string, args []string, remote bool) 
 			break
 		}
 		fallthrough
-	case "effect", "execute", "experience", "gamemode", "setworldspawn", "spawnpoint", "summon", "weather", "xp":
+	case "effect", "execute", "experience", "gamemode", "help", "setworldspawn", "spawnpoint", "summon", "weather", "xp":
 		// The frame supplies the console's permissions and Overworld origin
 		// to position and selector resolution. Its initial executor is empty.
 		spawn := s.effectiveDefaultSpawnOwned()

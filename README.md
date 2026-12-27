@@ -38,6 +38,13 @@ levels 0 through 4 with the official server. The
 links conformance evidence for all 256 packet entries and records which
 payload cases each comparison exercises.
 
+Use `/help time query` to see what can follow a command prefix.
+Topics respect your command permissions and keep your original spelling.
+A valid topic with no visible children returns zero lines. For example,
+`/help tp` is silent. `execute store result` records the number of lines,
+and `execute store success` distinguishes a silent result from an unknown
+topic. Some specialized argument types still accept unchecked input.
+
 Night skipping uses the `minecraft:players_sleeping_percentage` gamerule.
 The two-player differential test verifies that one fully rested sleeper can
 advance to morning at 50% and remains in bed at 51%.

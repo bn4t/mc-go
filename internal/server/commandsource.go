@@ -90,7 +90,7 @@ func (s *Server) runChatCommand(sess *Session, name string, display component, i
 			return *bad, true
 		}
 	}
-	if fields[0] != "execute" {
+	if fields[0] != "execute" && fields[0] != "help" {
 		return s.runCommand(name, fields[0], fields[1:])
 	}
 	source := s.functionSource(name)
