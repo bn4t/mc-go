@@ -2657,7 +2657,7 @@ func (o queryItemOrders) playerSave(sess *Session, now int64, ents *Manager) map
 	add("head", sess.inv[slotArmorStart])
 	add("body", sess.bodyArmor)
 	add("saddle", sess.saddle)
-	if len(equip) > 0 {
+	if len(equip) > 0 || !held.Empty() {
 		m["equipment"] = equip
 	}
 	if !held.Empty() {

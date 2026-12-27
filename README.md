@@ -1051,6 +1051,10 @@ updates, including changes in stack count. Both slots persist under
 `equipment` in the native player file.
 The two-player test waits for the new observer's play-time counter
 to start before checking those updates.
+The selected main-hand stack stays in `Inventory`. If it is the only
+equipped item, the player file and entity query include an empty
+`equipment` compound. Commands also expose the stack as `SelectedItem`.
+Selecting an empty slot removes both fields when no other gear remains.
 
 Item commands and creative inventory updates preserve
 `minecraft:equippable`, including explicit removal, equipment sounds,

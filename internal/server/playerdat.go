@@ -218,7 +218,9 @@ func playerDatCompound(p playerPersist) map[string]any {
 			equip[slot.name] = itemNBT(slot.it)
 		}
 	}
-	if len(equip) > 0 {
+	// An occupied main hand keeps the compound present even though
+	// the stack itself is stored only in Inventory.
+	if len(equip) > 0 || p.Held >= 0 && p.Held <= 8 && !p.Inv[invSlotForHotbar(p.Held)].Empty() {
 		m["equipment"] = equip
 	}
 	if !p.Carried.Empty() {
