@@ -18,21 +18,13 @@ func (s *Server) boatServerTravel(d *dimension, e *Entity) {
 	}
 	dims := entityBBDims(e)
 	half := float64(float32(dims[0])) / 2
-	if _, wet, _, _, _, _ := entityFluidScan(d.w, e.X, e.Y, e.Z, half, dims[1], fluidWater); wet {
-		e.Grounded = boatGroundedAt(d.w, e)
-		return
-	}
-	drag := s.boatDryDrag(d, e, half)
-	v := [3]float64{e.MotionX * drag, e.MotionY, e.MotionZ * drag}
-	if !e.NoGravity {
-		v[1] -= .04
-	}
+	v := s.boatForces(d, e, half, dims[1])
 	s.moveServerVehicle(d, e, v, true)
 }
 
 // Ground resistance averages the blocks whose collision shape touches
 // the thin slice below the hull. Accumulation is in single precision.
-func (s *Server) boatDryDrag(d *dimension, e *Entity, half float64) float64 {
+func (s *Server) boatDryDrag(d *dimension, e *Entity, half float64) (dragFactor float64, airborne bool) {
 	var drag float32
 	n := 0
 	const gap = .001
@@ -53,9 +45,9 @@ func (s *Server) boatDryDrag(d *dimension, e *Entity, half float64) float64 {
 		}
 	}
 	if n == 0 {
-		return float64(float32(.9))
+		return float64(float32(.9)), true
 	}
-	return float64(drag / float32(n))
+	return float64(drag / float32(n)), false
 }
 
 // A cart clips against blocks. A boat can also rest on a pushable
@@ -85,9 +77,19 @@ func (s *Server) moveServerVehicle(d *dimension, e *Entity, v [3]float64, boat b
 		}
 	}
 	e.Grounded = v[1] < 0 && travel[1] != v[1]
-	if e.Grounded {
+	// A hull over water does not accumulate another step of fall
+	// distance. A wet cart clears its fall on the step of entry.
+	overWater := false
+	if boat && travel[1] < 0 {
+		k, _, _ := fluidOf(d.w.GetBlock(world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)) - 1, Z: int(math.Floor(e.Z))}))
+		overWater = k == fluidWater
+	}
+	if !boat {
+		_, e.cartInWater, _, _, _, _ = entityFluidScan(d.w, e.X, e.Y, e.Z, half, h, fluidWater)
+	}
+	if e.Grounded || e.cartInWater {
 		e.FallDist = 0
-	} else if travel[1] < 0 {
+	} else if travel[1] < 0 && !overWater {
 		e.FallDist -= float64(float32(travel[1]))
 	}
 	e.MotionX, e.MotionY, e.MotionZ = v[0], v[1], v[2]
@@ -99,6 +101,7 @@ func (s *Server) moveServerVehicle(d *dimension, e *Entity, v [3]float64, boat b
 		}
 		drag := 1.0
 		if !boat {
+			gravity = e.cartGravity()
 			drag = float64(float32(.95))
 		}
 		s.restituteMove(e, d.w, travel[0] != v[0], travel[2] != v[2], travel[1] != v[1], e.Grounded, travel[1], v[1], gravity, drag, false)

@@ -30,11 +30,11 @@ func TestBoatGroundLayer(t *testing.T) {
 	d.w.SetBlock(world.Pos{X: 4, Y: 134, Z: 4}, stone)
 	e := &Entity{Type: mustEntityType("oak_boat"), Dim: dimOverworld, X: 4, Y: 135, Z: 4.5}
 	want := float64((float32(.98) + float32(.6)) / 2)
-	if drag := s.boatDryDrag(d, e, .6875); drag != want {
+	if drag, air := s.boatDryDrag(d, e, .6875); air || drag != want {
 		t.Fatalf("mixed supports %.17g want %.17g", drag, want)
 	}
 	e.Y = 135.001
-	if drag := s.boatDryDrag(d, e, .6875); drag != float64(float32(.9)) {
+	if drag, air := s.boatDryDrag(d, e, .6875); !air || drag != float64(float32(.9)) {
 		t.Fatal("no contact", drag)
 	}
 }

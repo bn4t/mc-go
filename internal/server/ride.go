@@ -1299,7 +1299,8 @@ var railBlockNames = map[string]bool{
 
 // minecartTickStep is OldMinecartBehavior.tick — the 26.2 default
 // (MINECART_IMPROVEMENTS is not in the default flag set): applyGravity
-// pulls dy by 0.04, the cart takes moveAlongTrack when its block pos
+// pulls dy by 0.04 in air or 0.005 in water. The cart takes
+// moveAlongTrack when its block pos
 // (or the block below) is a rail and comeOffTrack otherwise, the yaw
 // tail chases the displacement, and pushAndPickupEntities closes the
 // tick.
@@ -1335,9 +1336,7 @@ func (s *Server) advanceMinecart(ep *Entity, name string, track bool) {
 	if s.MinecartImprovements {
 		before = minecartTrackState(ep)
 	}
-	if !ep.NoGravity {
-		ep.MotionY -= 0.04
-	}
+	ep.MotionY -= ep.cartGravity()
 	// getCurrentBlockPosOrRailBelow: the rail can sit at the cart's
 	// own block pos or one block below.
 	fx, fz := int(math.Floor(ep.X)), int(math.Floor(ep.Z))
@@ -1409,7 +1408,10 @@ func (s *Server) minecartOffRail(e *Entity) {
 	if d == nil {
 		return
 	}
-	const limit = .4
+	limit := .4
+	if e.cartInWater {
+		limit = .2
+	}
 	v := [3]float64{min(limit, max(-limit, e.MotionX)), e.MotionY, min(limit, max(-limit, e.MotionZ))}
 	if e.Grounded {
 		for i := range v {

@@ -1693,7 +1693,13 @@ dry land. Boats and off-rail carts stop at the first solid face of
 a wall or floor. Slime and beds can bounce them, ice lets a boat
 glide farther, and honey and soul sand slow both vehicles. These
 checks cover server movement between ticks. Packet timing while
-coasting and the transition to water need separate checks.
+coasting still needs separate checks.
+
+A boat falling into water settles at the surface on entry. A boat
+summoned in water starts with buoyancy on its first tick. Submerged
+boats respond differently to source blocks and flowing water.
+An off-rail minecart starts using the lower speed limit and weaker
+gravity on the step after it touches water.
 
 A ridden minecart keeps moving on player ticks during `/tick freeze`.
 On a straight unpowered rail, holding forward nudges a slow cart and

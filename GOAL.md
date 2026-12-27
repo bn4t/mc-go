@@ -1121,6 +1121,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       `TestVehicleDryFlightParity`, `TestVehicleDryContactParity` and
       `TestVehicleContactMaterialParity` check boat and off-rail cart
       travel, yaw, landings, wall clips and rebounds.
+      `TestBoatSurfaceEntryParity` and `TestVehicleWaterTravelParity`
+      check first contact, water levels and gravity changes.
       `TestStationaryRiderTrackerCadenceParity` checks consecutive play-time
       scores through a full boat correction and rider dismount. It checks
       the seat lists, silent ride and return to each body's 60-tick updates.
@@ -38732,3 +38734,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestVehicleDryFlightParity` checks five steps per shot including gravity disabled, clamped cart speed and cart heading. `TestVehicleDryContactParity` covers 16 landings and wall approaches. `TestVehicleContactMaterialParity` adds 18 contact cases with slow and fast rebounds. Unit checks cover mixed supports and very small movements.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The movement assertions read entity data. They leave tracker cadence, entering water, flowing water, and steering by a rider to separate tests.
+
+## Slice — boat buoyancy and submerged minecart steps (2026-12-27)
+
+- **Measured** Compared 472 snapshots on the official server and mc-go, including 204 in and above a deep pool. A boat that started at Y 134.5 in source water rose by 0.0019085536858974364 on its first step. Entering from air instead set the hull to the surface with zero vertical speed. An off-rail cart used 0.04 gravity on its first step and 0.005 with a horizontal limit of 0.2 on the next wet step.
+- **Implemented** Read the water height over the hull, including the rounding of the block coordinate in single precision. Track entry from air separately from surface buoyancy and full immersion. Preserve lift with gravity disabled. Track water contact after each off-rail cart step and clear its accumulated fall distance.
+- **Pinned** `TestBoatSurfaceEntryParity` samples 34 boat, raft and chest boat launches. `TestVehicleWaterTravelParity` checks twelve cart and boat cases, including three flowing water levels and a fall into the pool. Unit checks cover the entry step, first oscillation, cart speed and gravity after leaving water. Each water level has its own pool and a block check before launch. Reusing a pool let a scheduled change affect a later measurement.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases cover flat water surfaces and uniformly filled levels. They do not establish mixed currents, bubble column launches, transitions to submerged rails, or paddling by a rider.

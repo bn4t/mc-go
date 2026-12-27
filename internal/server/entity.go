@@ -438,6 +438,10 @@ type Entity struct {
 	// Protocol 776 uses it for every speed check in that frame, even
 	// after accepting another position. Initialize it on mount.
 	VehAnchor [3]float64
+	// Water entry depends on the previous tick. A new boat starts
+	// without an air step and a new cart first uses dry gravity.
+	boatWasAir  bool
+	cartInWater bool
 	// PaddleL/PaddleR are AbstractBoat's DATA_ID_PADDLE_LEFT/RIGHT —
 	// the driver's paddle input as last reported by paddle_boat.
 	PaddleL, PaddleR bool
