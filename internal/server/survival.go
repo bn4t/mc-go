@@ -622,7 +622,6 @@ func newBlockItemDrop(dim string, pos world.Pos, stack ItemStack) *Entity {
 		X:           float64(pos.X) + 0.5 + rand.Float64()*0.5 - 0.25,
 		Y:           float64(pos.Y) + 0.5 + rand.Float64()*0.5 - 0.25 - 0.125,
 		Z:           float64(pos.Z) + 0.5 + rand.Float64()*0.5 - 0.25,
-		VY:          0,
 		MotionX:     rand.Float64()*0.2 - 0.1,
 		MotionY:     0.2,
 		MotionZ:     rand.Float64()*0.2 - 0.1,

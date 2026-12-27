@@ -136,7 +136,7 @@ func entityAttributeIDs(t *testing.T, body []byte) []int32 {
 func TestJavaEntityMeasuredPacketCodecs(t *testing.T) {
 	var uuid [16]byte
 	uuid[15] = 1
-	entity := &Entity{ID: 321, UUID: uuid, Type: mustEntityType("zombie"), X: 1.25, Y: 70, Z: -3.5, Pitch: 22.5, Yaw: 90, HeadYaw: 45, VX: 2000, VY: -4000, VZ: 9000, Data: 7}
+	entity := &Entity{ID: 321, UUID: uuid, Type: mustEntityType("zombie"), X: 1.25, Y: 70, Z: -3.5, Pitch: 22.5, Yaw: 90, HeadYaw: 45, MotionX: .25, MotionY: -.5, MotionZ: 1.125, Data: 7}
 	original := *entity
 	for _, number := range []int32{775, 776} {
 		t.Run(fmt.Sprint(number), func(t *testing.T) {

@@ -16,7 +16,7 @@ func (s *Server) spillDestroyedBundle(source *Entity) {
 			continue
 		}
 		vx, vz := s.rng.nextDouble()*0.2-0.1, s.rng.nextDouble()*0.2-0.1
-		child := s.entities.Spawn(&Entity{Type: mustEntityType("item"), Dim: source.Dim, X: source.X, Y: source.Y, Z: source.Z, Item: item, ItemHP: 5, MotionX: vx, MotionY: 0.2, MotionZ: vz, VX: int16(vx * 8000), VY: 1600, VZ: int16(vz * 8000), Yaw: float32(s.rng.next()>>40) * (1.0 / 16777216.0) * 360})
+		child := s.entities.Spawn(&Entity{Type: mustEntityType("item"), Dim: source.Dim, X: source.X, Y: source.Y, Z: source.Z, Item: item, ItemHP: 5, MotionX: vx, MotionY: 0.2, MotionZ: vz, Yaw: float32(s.rng.next()>>40) * (1.0 / 16777216.0) * 360})
 		s.broadcastEntitySpawn(nil, *child)
 		s.broadcastEntityMetadata(child.ID, encodeItemMetadata(item))
 	}

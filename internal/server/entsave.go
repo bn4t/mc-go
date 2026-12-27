@@ -158,9 +158,7 @@ func (s *Server) restoreEntityRecordOwned(d *dimension, save map[string]any) *En
 		entity := s.entities.Spawn(&Entity{Type: mustEntityType("item"), Dim: d.name, X: pos[0], Y: pos[1], Z: pos[2], Item: stack})
 		entity.ItemHP = int32(itemSavedShort(save["Health"], 5))
 		applyItemTouchSave(entity, save)
-		if motion, ok := nbtVec3(save["Motion"]); ok {
-			entity.MotionX, entity.MotionY, entity.MotionZ = motion[0], motion[1], motion[2]
-		}
+		entity.loadMotion(save["Motion"])
 		entity.UUID = uuid
 		return entity
 	}

@@ -1730,14 +1730,7 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 			e.NeedsSync = true
 		}
 	}
-	if name == "item" {
-		e.loadItemMotion(save["Motion"])
-	} else if mot, ok := nbtVec3(save["Motion"]); ok {
-		e.MotionX, e.MotionY, e.MotionZ = mot[0], mot[1], mot[2]
-		e.VX = int16(mot[0] * 8000)
-		e.VY = int16(mot[1] * 8000)
-		e.VZ = int16(mot[2] * 8000)
-	}
+	e.loadMotion(save["Motion"])
 	// Missing and malformed rotation data reset a live entity to zero.
 	rot, _ := loadedEntityRotation(save["Rotation"])
 	e.Yaw, e.Pitch = rot[0], rot[1]
@@ -2330,9 +2323,9 @@ func projectilePower(value any) float64 {
 	return .1
 }
 
-// Item motion is a numeric triple. Ignore trailing entries and reset
+// Saved motion is a numeric triple. Ignore trailing entries and reset
 // missing or malformed vectors. The speed limit applies per axis.
-func (e *Entity) loadItemMotion(raw any) {
+func (e *Entity) loadMotion(raw any) {
 	v, _ := nbtNumericTriple(raw)
 	for i, n := range v {
 		if math.IsNaN(n) || math.Abs(n) > 10 {

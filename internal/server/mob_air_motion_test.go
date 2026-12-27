@@ -12,7 +12,7 @@ func TestLivingMotionAcrossPairing(t *testing.T) {
 	t.Cleanup(s.Stop)
 	v := entityViewer(t, s, 776, "AirWatcher")
 	v.sent = map[[2]int]bool{{0, 0}: true}
-	e := s.entities.Spawn(&Entity{Type: mustEntityType("pig"), Dim: dimOverworld, Living: true, Health: 10, MaxHealth: 10, AirSupply: 300, X: 8.5, Y: -57.68838879282739, Z: 12.5, MotionY: -.9054323524772837, VY: -7243})
+	e := s.entities.Spawn(&Entity{Type: mustEntityType("pig"), Dim: dimOverworld, Living: true, Health: 10, MaxHealth: 10, AirSupply: 300, X: 8.5, Y: -57.68838879282739, Z: 12.5, MotionY: -.9054323524772837})
 	first := encodeSpawn(e)
 	if !bytes.HasSuffix(first, []byte{0xf9, 0xff, 0x7f, 0xfe, 0x18, 0x35, 0, 0, 0, 0}) {
 		t.Fatalf("rounded spawn motion %x", first)
@@ -25,7 +25,6 @@ func TestLivingMotionAcrossPairing(t *testing.T) {
 	e.MotionX = .012345678912345
 	e.MotionY = -.0784000015258789
 	e.MotionZ = -.000072111
-	e.VY = -627
 	e.Grounded = true
 	if got := encodeSpawn(e); !bytes.Equal(got, first) {
 		t.Fatal("late viewer saw movement before its tracking pass")

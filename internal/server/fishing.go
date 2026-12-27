@@ -118,7 +118,6 @@ func (s *Server) castBobber(sess *Session, rod ItemStack, x, y, z float64, yaw, 
 		Yaw:     float32(math.Atan2(vx, vz) * 180 / math.Pi),
 		Pitch:   float32(math.Atan2(vy, math.Sqrt(vx*vx+vz*vz)) * 180 / math.Pi),
 		MotionX: vx, MotionY: vy, MotionZ: vz,
-		VX: int16(vx * 8000), VY: int16(vy * 8000), VZ: int16(vz * 8000),
 		Data: sess.entityID.Load(), // spawn packet owner field
 	})
 	fb := &fishBobber{
@@ -719,9 +718,6 @@ func (s *Server) pullHookedEntity(sess *Session, bobber, he *Entity) {
 	he.MotionX += (ox - bobber.X) * 0.1
 	he.MotionY += (oy - bobber.Y) * 0.1
 	he.MotionZ += (oz - bobber.Z) * 0.1
-	he.VX = int16(he.MotionX * 8000)
-	he.VY = int16(he.MotionY * 8000)
-	he.VZ = int16(he.MotionZ * 8000)
 	he.NeedsSync = true
 }
 
@@ -762,9 +758,6 @@ func (s *Server) spawnCaughtItem(dim string, bx, by, bz, px, py, pz float64, it 
 		Item:        it,
 		PickupDelay: 0, // vanilla sets none; the owner picks up at contact
 	})
-	e.VX = int16(e.MotionX * 8000)
-	e.VY = int16(e.MotionY * 8000)
-	e.VZ = int16(e.MotionZ * 8000)
 	s.broadcastEntitySpawn(nil, *e)
 }
 

@@ -1147,6 +1147,12 @@ read back as a double. Removing `acceleration_power` restores 0.1.
 Editing power alone leaves the client’s velocity unchanged. The next
 velocity update carries the current power in the same packet bundle.
 
+The server reads the first three numeric entries of an entity’s
+`Motion` value. A short list or a nonnumeric component resets the
+whole vector. A component outside −10 to 10 resets only that axis.
+The spawn packet uses the full velocity before packing it for the
+client, including very small launches and fast throws.
+
 Eggs, snowballs, pearls, experience bottles and potions apply gravity
 and drag before moving. Arrows, tridents and llama spit move first.
 An arrow summoned without `Motion` starts at rest. Summoned projectiles

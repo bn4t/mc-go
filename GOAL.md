@@ -1496,6 +1496,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       63 shape trials and the impact and release metadata.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
+      Velocity checks cover 168 summons and edits across 23 entity
+      types, including the full packed value and malformed inputs.
       Eight charges pin non-default pairing, live metadata resets,
       movement before fuse updates and removal before the blast.
       Anchor charging checks both hands, costs, placement, registration,
@@ -38606,3 +38608,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestArrowPowderSnowParity` checks 53 straight flights for arrows, spectral arrows and tridents. `TestArrowPowderPathParity` checks 42 paths including diagonals, vertical flight, initial frozen values, a wall, and the first dry tick. Both assert motion, position, saved fields and ordered packet bytes. `TestShaftContactLayers` and `TestShaftPowderEndpoints` check direction changes and 44 separate destination and preceding-cell observations. A temporary comparison checked the Go traversal against the official block visitor over 498 short paths. A separate 60-shot sample matched the long-flight endpoint rule.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Coverage is limited to static powder snow and controlled shafts. Burning shafts, simultaneous entity impacts, moving blocks and other projectile families need separate comparisons.
+
+## Slice — entity motion loading and spawn precision (2026-12-27)
+
+- **Measured** The official server accepted ±10 but cleared 10.000000000000002 and −10.5 independently. A fourth number was ignored. Short lists and nonnumeric entries reset the vector. The same rules applied to a live merge. A velocity of (0.000115, 0.000119, 0.000112) produced `090080030006`. Changing X from 1 to 1.000001 at (Y,Z) = (0.25,0.125) changed the packed scale.
+- **Implemented** Use one numeric vector decoder for summon tags, entity edits and supported restored motion fields. Remove the redundant signed-short velocity fields and write the double components directly to the packet encoder. Preserve the last sent movement of an already tracked living entity.
+- **Pinned** `TestEntityMotionLoadParity` checks 90 inputs and edits, and `TestEntityMotionPairingParity` checks 78 more. Both compare the complete packed velocity and read saved motion on both sides of the edit. `TestEntityMotionRestore` covers wind charges, items, pigs, minecarts and oak boats, including primitive arrays and malformed values. Existing packet fixtures cover both 775 and 776.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The live comparisons cover initial pairing and edited values while frozen. The restore checks exercise supported record decoders in Go. Late pairing during flight, player file loading and every entity-specific override remain separate.

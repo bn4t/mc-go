@@ -35,8 +35,11 @@ func applySummonTags(e *Entity, raw any) {
 	setMobTagList(e, entityTagsFromNBT(raw))
 }
 
-func (e *Entity) readSummonTags(tag *snbtTag) {
+// All summon branches share the saved vector decoder. Preserve the
+// original numeric tag widths until conversion to doubles.
+func (e *Entity) readSummonBase(tag *snbtTag) {
 	if tag != nil {
+		e.loadMotion(tag.fieldValue("Motion"))
 		if tags := tag.vals["Tags"]; tags != nil {
 			applySummonTags(e, snbtToValue(tags))
 		}

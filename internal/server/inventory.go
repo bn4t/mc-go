@@ -2366,9 +2366,6 @@ func (s *Server) newPlayerDrop(sess *Session, it ItemStack, scatter bool) *Entit
 		MotionX:     vx,
 		MotionY:     vy,
 		MotionZ:     vz,
-		VX:          int16(vx * 8000),
-		VY:          int16(vy * 8000),
-		VZ:          int16(vz * 8000),
 		Item:        it,
 		PickupDelay: 40,
 	}

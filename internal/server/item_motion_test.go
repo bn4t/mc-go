@@ -21,7 +21,7 @@ func TestItemMotionInputs(t *testing.T) {
 		{nil, [3]float64{}},
 	} {
 		e := &Entity{MotionX: 3, MotionY: 4, MotionZ: 5}
-		e.loadItemMotion(tc.input)
+		e.loadMotion(tc.input)
 		if got := [3]float64{e.MotionX, e.MotionY, e.MotionZ}; got != tc.want {
 			t.Fatalf("motion %v got %v want %v", tc.input, got, tc.want)
 		}
@@ -39,7 +39,7 @@ func TestItemMotionPairing(t *testing.T) {
 		{.00003052, 0, 0, "01007ffefffe"},
 		{5, 7.77, -10, "feff0001c6e602"},
 	} {
-		e := &Entity{ID: 9, Type: mustEntityType("item"), MotionX: tc.x, MotionY: tc.y, MotionZ: tc.z, VX: 1, VY: 2, VZ: 3}
+		e := &Entity{ID: 9, Type: mustEntityType("item"), MotionX: tc.x, MotionY: tc.y, MotionZ: tc.z}
 		r := protocol.NewPacketReader(encodeSpawn(e))
 		r.VarInt()
 		r.UUID()

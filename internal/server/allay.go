@@ -614,9 +614,6 @@ func (s *Server) allayThrowStep(e *Entity, now int64) {
 		MotionX:     vx,
 		MotionY:     vy,
 		MotionZ:     vz,
-		VX:          int16(vx * 8000),
-		VY:          int16(vy * 8000),
-		VZ:          int16(vz * 8000),
 		Item:        thrown,
 		PickupDelay: 60, // ITEM_PICKUP_COOLDOWN on a thrown item
 	}

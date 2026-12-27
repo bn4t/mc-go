@@ -466,9 +466,6 @@ func (s *Server) spawnArrow(shooter *Session, x, y, z float64, yaw, pitch float3
 		X:    x, Y: y, Z: z,
 		Yaw: yaw, Pitch: pitch,
 		MotionX: dx * speed, MotionY: dy * speed, MotionZ: dz * speed,
-		VX:   int16(dx * speed * 8000),
-		VY:   int16(dy * speed * 8000),
-		VZ:   int16(dz * speed * 8000),
 		Data: shooter.entityID.Load(),
 	})
 	e.arrowShooter = shooter.entityID.Load()
@@ -1524,9 +1521,6 @@ func (s *Server) spawnTrident(shooter *Session, x, y, z float64, yaw, pitch floa
 		X:    x, Y: y, Z: z,
 		Yaw: yaw, Pitch: pitch,
 		MotionX: dx * speed, MotionY: dy * speed, MotionZ: dz * speed,
-		VX:   int16(dx * speed * 8000),
-		VY:   int16(dy * speed * 8000),
-		VZ:   int16(dz * speed * 8000),
 		Data: shooter.entityID.Load(),
 	})
 	e.arrowShooter = shooter.entityID.Load()
@@ -2165,7 +2159,6 @@ func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name str
 			Yaw:     float32(math.Atan2(vx, vz) * 180 / math.Pi),
 			Pitch:   float32(math.Atan2(vy, horiz) * 180 / math.Pi),
 			MotionX: vx, MotionY: vy, MotionZ: vz,
-			VX: int16(vx * 8000), VY: int16(vy * 8000), VZ: int16(vz * 8000),
 			Data: sess.entityID.Load(), // spawn packet owner field
 		})
 		e.arrowShooter = sess.entityID.Load()
@@ -2283,7 +2276,6 @@ func (s *Server) xpBottleImpact(e *Entity, dx, dy, dz float64) {
 			OrbValue: int32(v),
 			OrbCount: 1,
 			MotionX:  vx, MotionY: vy, MotionZ: vz,
-			VX: int16(vx * 8000), VY: int16(vy * 8000), VZ: int16(vz * 8000),
 		})
 		s.broadcastEntitySpawn(nil, *orb)
 		s.broadcastEntityMetadata(orb.ID, encodeOrbMetadata(int32(v)))
@@ -2691,9 +2683,6 @@ func (s *Server) shulkerBulletSteer(e *Entity) {
 	e.MotionX += (e.ShulkerTdx - e.MotionX) * 0.2
 	e.MotionY += (e.ShulkerTdy - e.MotionY) * 0.2
 	e.MotionZ += (e.ShulkerTdz - e.MotionZ) * 0.2
-	e.VX = int16(e.MotionX * 8000)
-	e.VY = int16(e.MotionY * 8000)
-	e.VZ = int16(e.MotionZ * 8000)
 }
 
 // shulker direction ids: 0=DOWN 1=UP 2=NORTH 3=SOUTH 4=WEST 5=EAST.

@@ -330,9 +330,7 @@ func applyDragonSave(e *Entity, m map[string]any) {
 	if v, ok := m["Silent"]; ok {
 		e.Silent = nbtTruth(v)
 	}
-	if mot, ok := nbtVec3(m["Motion"]); ok {
-		e.MotionX, e.MotionY, e.MotionZ = mot[0], mot[1], mot[2]
-	}
+	e.loadMotion(m["Motion"])
 }
 
 // dragonSaveFields adds EnderDragon.addAdditionalSaveData's keys.
@@ -1410,7 +1408,6 @@ func (s *Server) spawnDragonFireball(e *Entity, x, y, z float64, dir dvec) {
 		Dim:  e.Dim,
 		X:    x, Y: y, Z: z,
 		MotionX: mx, MotionY: my, MotionZ: mz,
-		VX: int16(mx * 8000), VY: int16(my * 8000), VZ: int16(mz * 8000),
 		AccelPower:   0.1,
 		ProjOwner:    e.UUID,
 		HasProjOwner: true,

@@ -29,7 +29,6 @@ type Entity struct {
 	X, Y, Z             float64
 	Yaw, Pitch, HeadYaw float32
 	Data                int32
-	VX, VY, VZ          int16
 	minecartTrackSteps  []minecartTrackStep
 	// HangSet marks a HangingEntity placed through its item
 	// (HangingEntityItem.useOn): HangPos is the attachment block the
@@ -2052,27 +2051,20 @@ func encodeSpawn(e *Entity) []byte {
 	b.UUID(e.UUID)
 	b.VarInt(e.Type)
 	x, y, z := e.X, e.Y, e.Z
-	vx, vy, vz := float64(e.VX)/8000, float64(e.VY)/8000, float64(e.VZ)/8000
+	// LpVec3 carries the actual velocity. The old 1/8000 shorts
+	// lose small launches and wrap fast ones.
+	vx, vy, vz := e.MotionX, e.MotionY, e.MotionZ
 	xRot, yRot, head := angleByte(e.Pitch), angleByte(e.Yaw), angleByte(e.HeadYaw)
 	if owner := e.playerBodyTracker(); owner != nil {
 		base := owner.trackedBodyPosition
 		x, y, z = base[0], base[1], base[2]
 		vx, vy, vz = e.SentMotionX, e.SentMotionY, e.SentMotionZ
 		xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB
-	} else if e.Type == mustEntityType("fireball") || e.Type == mustEntityType("item") || e.Type == mustEntityType("wind_charge") || e.Type == mustEntityType("breeze_wind_charge") {
-		// The old shorts truncate small launches and wrap fast charges.
-		// Pack the actual velocity into the spawn packet.
-		vx, vy, vz = e.MotionX, e.MotionY, e.MotionZ
-	} else if e.Living && e.Type != EntityTypePlayer {
-		// LpVec3 uses the original velocity. Truncating to the old
-		// 1/8000 representation first changes the packed bits.
-		vx, vy, vz = e.MotionX, e.MotionY, e.MotionZ
-		if e.syncInit {
-			x, y, z = e.syncPos[0], e.syncPos[1], e.syncPos[2]
-			xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB
-			if e.SentMotionSet {
-				vx, vy, vz = e.SentMotionX, e.SentMotionY, e.SentMotionZ
-			}
+	} else if e.Living && e.Type != EntityTypePlayer && e.syncInit {
+		x, y, z = e.syncPos[0], e.syncPos[1], e.syncPos[2]
+		xRot, yRot, head = e.lastXRotB, e.lastYRotB, e.lastYHeadB
+		if e.SentMotionSet {
+			vx, vy, vz = e.SentMotionX, e.SentMotionY, e.SentMotionZ
 		}
 	}
 	if e.HangSet {

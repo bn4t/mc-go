@@ -43,7 +43,7 @@ func TestArrowFrameTrackerCount(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s := simulationTestServer(t)
 			entityViewer(t, s, 776, "ArrowWatcher")
-			e := s.entities.Spawn(&Entity{Type: mustEntityType(name), Dim: dimOverworld, X: .5, Y: -32, Z: .5, VX: 2400})
+			e := s.entities.Spawn(&Entity{Type: mustEntityType(name), Dim: dimOverworld, X: .5, Y: -32, Z: .5, MotionX: .3})
 			if name == "firework_rocket" {
 				e.Fuse = 100
 				e.MotionX = .25

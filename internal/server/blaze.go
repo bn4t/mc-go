@@ -211,7 +211,6 @@ func (s *Server) spawnMobFireball(owner *Entity, name string, x, y, z, ax, ay, a
 		Yaw:     owner.Yaw,
 		Pitch:   owner.Pitch,
 		MotionX: mx, MotionY: my, MotionZ: mz,
-		VX: int16(mx * 8000), VY: int16(my * 8000), VZ: int16(mz * 8000),
 		AccelPower:     accel,
 		ExplosionPower: power,
 		Data:           owner.ID,

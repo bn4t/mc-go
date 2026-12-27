@@ -676,14 +676,13 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 				e.Thrower = s.entityIDByUUID(u)
 			}
 			e.readSummonRotation(tag)
-			e.loadItemMotion(tag.fieldValue("Motion"))
 			if nv, ok := tag.vals["NoGravity"]; ok && (nv.num == "1b" || nv.num == "1" || nv.str == "true") {
 				e.NoGravity = true
 			}
 		}
 		s.entities.spawnSummoned(tag, e)
 		if tag != nil {
-			e.readSummonTags(tag)
+			e.readSummonBase(tag)
 			if v, ok := tag.vals["Health"]; ok {
 				e.ItemHP = int32(itemSavedShort(snbtToValue(v), 5))
 			}
@@ -729,19 +728,13 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 	// Non-living summons the command still accepts: projectiles take
 	// their Motion list and fly like a bow release.
 	if name == "arrow" || name == "spectral_arrow" || name == "trident" {
-		var mx, my, mz float64
 		e := &Entity{
 			Type: mustEntityType(name),
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
 		}
-		e.readSummonTags(tag)
+		e.readSummonBase(tag)
 		if tag != nil {
-			if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
-				mx = snbtNum(mv.items[0])
-				my = snbtNum(mv.items[1])
-				mz = snbtNum(mv.items[2])
-			}
 			// Entity.load reads NoGravity for every type — a NoGravity
 			// summon flies flat while air drag still applies.
 			if nv, ok := tag.vals["NoGravity"]; ok && (nv.num == "1b" || nv.num == "1" || nv.str == "true") {
@@ -749,8 +742,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			}
 		}
 		e.readSummonRotation(tag)
-		e.MotionX, e.MotionY, e.MotionZ = mx, my, mz
-		e.VX, e.VY, e.VZ = int16(mx*8000), int16(my*8000), int16(mz*8000)
 		// Owner:[I;a,b,c,d] stores an EntityReference to the shooter —
 		// its kills credit that player (advancements, death messages).
 		if tag != nil {
@@ -804,26 +795,18 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 	// snowballs, eggs, pearls, potions and llama spit all spawn with
 	// the summon SNBT's Motion list and fly on their own gravities.
 	if summonThrownNames[name] {
-		mx, my, mz := 0.0, 0.0, 0.0
 		e := &Entity{
 			Type: mustEntityType(name),
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
 		}
 		if tag != nil {
-			if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
-				mx = snbtNum(mv.items[0])
-				my = snbtNum(mv.items[1])
-				mz = snbtNum(mv.items[2])
-			}
 			if nv, ok := tag.vals["NoGravity"]; ok && (nv.num == "1b" || nv.num == "1" || nv.str == "true") {
 				e.NoGravity = true
 			}
 		}
 		e.readSummonRotation(tag)
-		e.readSummonTags(tag)
-		e.MotionX, e.MotionY, e.MotionZ = mx, my, mz
-		e.VX, e.VY, e.VZ = int16(mx*8000), int16(my*8000), int16(mz*8000)
+		e.readSummonBase(tag)
 		s.entities.spawnSummoned(tag, e)
 		s.broadcastEntitySpawn(nil, *e)
 		return opsEchoReply(translatable("commands.summon.success", translatable("entity.minecraft."+name)))
@@ -837,7 +820,7 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
 		}
-		e.readSummonTags(tag)
+		e.readSummonBase(tag)
 		e.readSummonRotation(tag)
 		switch name {
 		case "evoker_fangs":
@@ -854,14 +837,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			e.FallingBlockName = "sand"
 		}
 		if tag != nil {
-			if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
-				e.MotionX = snbtNum(mv.items[0])
-				e.MotionY = snbtNum(mv.items[1])
-				e.MotionZ = snbtNum(mv.items[2])
-				e.VX = int16(e.MotionX * 8000)
-				e.VY = int16(e.MotionY * 8000)
-				e.VZ = int16(e.MotionZ * 8000)
-			}
 			if bs, ok := tag.vals["BlockState"]; ok && name == "falling_block" {
 				if bn, ok := bs.vals["Name"]; ok && bn.str != "" {
 					e.FallingBlockName = strings.TrimPrefix(bn.str, "minecraft:")
@@ -893,22 +868,12 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 	// shot — ownerless; acceleration_power rides the bundled motion
 	// sync.
 	if name == "small_fireball" {
-		mx, my, mz := 0.0, 0.0, 0.0
-		if tag != nil {
-			if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
-				mx = snbtNum(mv.items[0])
-				my = snbtNum(mv.items[1])
-				mz = snbtNum(mv.items[2])
-			}
-		}
 		e := s.entities.spawnSummoned(tag, &Entity{
 			Type: mustEntityType(name),
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
-			MotionX: mx, MotionY: my, MotionZ: mz,
-			VX: int16(mx * 8000), VY: int16(my * 8000), VZ: int16(mz * 8000),
 		})
-		e.readSummonTags(tag)
+		e.readSummonBase(tag)
 		e.readSummonRotation(tag)
 		e.readSummonPower(tag)
 		s.broadcastEntitySpawn(nil, *e)
@@ -916,15 +881,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 	}
 	// Wind charges fly straight (no gravity) and burst on contact.
 	if name == "wind_charge" || name == "breeze_wind_charge" || name == "wither_skull" || name == "fireball" || name == "dragon_fireball" || name == "shulker_bullet" {
-		mx, my, mz := 0.0, 0.0, 0.0
 		dangerous := false
 		noGrav := false
 		if tag != nil {
-			if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
-				mx = snbtNum(mv.items[0])
-				my = snbtNum(mv.items[1])
-				mz = snbtNum(mv.items[2])
-			}
 			if name == "wither_skull" {
 				if dv, ok := tag.vals["dangerous"]; ok && (dv.num == "1b" || dv.num == "1" || dv.str == "true") {
 					dangerous = true
@@ -946,13 +905,11 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			Type: mustEntityType(name),
 			Dim:  d.name,
 			X:    x, Y: y, Z: z,
-			MotionX: mx, MotionY: my, MotionZ: mz,
-			VX: int16(mx * 8000), VY: int16(my * 8000), VZ: int16(mz * 8000),
 			ExplosionPower: power,
 			Dangerous:      dangerous,
 			NoGravity:      noGrav,
 		})
-		e.readSummonTags(tag)
+		e.readSummonBase(tag)
 		e.readSummonRotation(tag)
 		if hurtingProjectileTypes[name] {
 			e.readSummonPower(tag)
@@ -1416,15 +1373,7 @@ func (s *Server) loadTaggedMob(d *dimension, e *Entity, name string, tag *snbtTa
 	if hv, ok := tag.vals["Health"]; ok && !loadedAttributes {
 		e.Health = float32(snbtNum(hv))
 	}
-	if mv, ok := tag.vals["Motion"]; ok && mv.kind == snbtList && len(mv.items) == 3 {
-		e.MotionX = snbtNum(mv.items[0])
-		e.MotionY = snbtNum(mv.items[1])
-		e.MotionZ = snbtNum(mv.items[2])
-		e.VX = int16(e.MotionX * 8000)
-		e.VY = int16(e.MotionY * 8000)
-		e.VZ = int16(e.MotionZ * 8000)
-	}
-	e.readSummonTags(tag)
+	e.readSummonBase(tag)
 	// Tadpole has its own age counter, not AgeableMob's baby
 	// state or breeding cooldown. Zombies and piglins ignore Age.
 	if av, ok := tag.vals["Age"]; ok && (ageableTypes[name] || name == "tadpole") {
@@ -1878,21 +1827,13 @@ func (s *Server) loadSummonedVehicle(d *dimension, e *Entity, name string, tag *
 			// yaw as a 170-plus turn and instantly flips the cart.
 			e.CartYawO = e.Yaw
 		}
-		if mv, ok := tag.vals["Motion"]; ok && len(mv.items) == 3 {
-			e.MotionX = snbtNum(mv.items[0])
-			e.MotionY = snbtNum(mv.items[1])
-			e.MotionZ = snbtNum(mv.items[2])
-			e.VX = int16(e.MotionX * 8000)
-			e.VY = int16(e.MotionY * 8000)
-			e.VZ = int16(e.MotionZ * 8000)
-		}
 		if pv, ok := tag.vals["PortalCooldown"]; ok {
 			e.PortalCooldown = int32(snbtNum(pv))
 		}
 		if pv := tag.vals["Passengers"]; pv != nil && pv.kind == snbtList {
 			s.summonPassengers(d, e, pv.items)
 		}
-		e.readSummonTags(tag)
+		e.readSummonBase(tag)
 	}
 	if name == "command_block_minecart" {
 		s.commandMinecartLoadTag(e, tag)
@@ -7900,7 +7841,6 @@ func (s *Server) witchThrowAt(e *Entity, tx, eyeTy, tz, dist float64, potion str
 		X:    e.X, Y: eyeY, Z: e.Z,
 		Yaw:     e.Yaw,
 		MotionX: vx, MotionY: vy, MotionZ: vz,
-		VX: int16(vx * 8000), VY: int16(vy * 8000), VZ: int16(vz * 8000),
 		Data: e.ID,
 	})
 	pe.arrowShooter = e.ID
@@ -9146,7 +9086,6 @@ func (s *Server) mobShootArrow(e *Entity, tx, ty, tz float64) {
 		Yaw:     float32(math.Atan2(-dx, dz) * 180 / math.Pi),
 		Pitch:   float32(math.Asin(-vy/mag) * 180 / math.Pi),
 		MotionX: vx, MotionY: vyN, MotionZ: vz,
-		VX: int16(vx * 8000), VY: int16(vyN * 8000), VZ: int16(vz * 8000),
 		Data: e.ID,
 	})
 	ae.arrowShooter = e.ID
@@ -9249,7 +9188,6 @@ func (s *Server) llamaSpitLaunch(e *Entity, px, py, pz, targetH float64) {
 		Yaw:     float32(math.Atan2(-vx, vz) * 180 / math.Pi),
 		Pitch:   float32(math.Asin(-vy/math.Sqrt(vx*vx+vy*vy+vz*vz)) * 180 / math.Pi),
 		MotionX: vx, MotionY: vy, MotionZ: vz,
-		VX: int16(vx * 8000), VY: int16(vy * 8000), VZ: int16(vz * 8000),
 		Data: e.ID,
 	})
 	sp.arrowShooter = e.ID
