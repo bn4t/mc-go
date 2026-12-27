@@ -1156,6 +1156,9 @@ type Entity struct {
 	// tridentStuck marks a thrown trident embedded in a block; the
 	// owner walks over it to get the stack back.
 	tridentStuck bool
+	// A spent trident continues falling and can embed in blocks.
+	tridentDealt bool
+	tridentRest  int32 // consecutive ticks embedded here
 	// tridentDamage is the minecraft:damage the pickup stack carries
 	// (the trident wears one point when thrown).
 	tridentDamage int32
@@ -1200,13 +1203,14 @@ type Entity struct {
 	// baseDamage double (2.0 default), arrowCrit the ID_FLAGS crit
 	// bit, arrowPierce the PierceLevel byte, arrowSound the
 	// hit-ground SoundEvent key, arrowItem the pickup stack's id.
-	arrowPickup int32
-	arrowDamage float64
-	arrowCrit   bool
-	arrowSent   shaftMetadata
-	arrowPierce int32
-	arrowSound  string
-	arrowItem   string
+	arrowPickup    int32
+	arrowDamage    float64
+	arrowDamageSet bool // distinguish an explicit zero from the default
+	arrowCrit      bool
+	arrowSent      shaftMetadata
+	arrowPierce    int32
+	arrowSound     string
+	arrowItem      string
 	// fishing is non-nil on a fishing_bobber: the per-hook catch state
 	// machine (owner link, timers, parked surface).
 	fishing *fishBobber

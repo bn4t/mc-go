@@ -761,9 +761,6 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			if bs, ok := tag.vals["inBlockState"]; ok {
 				e.arrowStuckBlock, e.arrowHasBlock = readEntityBlockState(snbtToValue(bs))
 			}
-			if dv, ok := tag.vals["damage"]; ok {
-				e.arrowDamage = snbtNum(dv)
-			}
 			if pv, ok := tag.vals["pickup"]; ok {
 				e.arrowPickup = int32(snbtNum(pv))
 			}
@@ -4086,7 +4083,7 @@ func (s *Server) pushHurtMob(e *Entity, info *damageInfo) {
 		return
 	}
 	source := info.cause
-	if source == 0 || info.typeName == "wind_charge" && info.direct != 0 {
+	if source == 0 || flightKnockback(info.typeName, info.direct) {
 		source = info.direct
 	}
 	if source != 0 && source != e.ID {

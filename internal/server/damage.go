@@ -17,6 +17,10 @@ type damageInfo struct {
 	x, y, z    float64
 }
 
+func flightKnockback(kind string, direct int32) bool {
+	return direct != 0 && (kind == "wind_charge" || kind == "arrow" || kind == "trident")
+}
+
 // sendDamageEvent broadcasts one Damage Event for an entity to its
 // dimension. The damage type resolves against the captured damage_type
 // registry; an unknown type falls back to minecraft:generic.
@@ -320,8 +324,8 @@ func (s *Server) applyPlayerHit(sess *Session, amount float32, message component
 	// flag that tells hurtServer the attack applies knockback itself
 	// (playerAttackKnockback owns that push).
 	kbSrc := src.cause
-	if kbSrc == 0 || src.typeName == "wind_charge" && src.direct != 0 {
-		// For charges, the flight direction determines the push even
+	if kbSrc == 0 || flightKnockback(src.typeName, src.direct) {
+		// For shafts and charges, the flight direction determines the push even
 		// when the shooter receives credit for the hit.
 		kbSrc = src.direct
 	}

@@ -1107,6 +1107,14 @@ must have ticked five times before a hit changes its aim. A breeze
 wind charge can turn immediately. Both can stop and reverse an
 incoming arrow during those first ticks.
 
+An arrow striking a living target uses its speed before drag.
+Knockback follows its flight even if its owner is off to one side.
+When the shot starts inside one target, it can still hit the next
+one in line. A trident deals eight points before armor and bounces
+away. It can then lodge in a block without hurting another target.
+`DealtDamage` records that state. A trident embedded for six ticks
+also becomes spent, independent of its saved lifetime.
+
 A fast wind charge can hit a player, mob or large fireball between
 ticks. The burst starts at the first face it enters before a wall.
 A charge starting inside one target can still strike another farther

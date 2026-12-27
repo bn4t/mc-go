@@ -16,6 +16,12 @@ func (s *Server) loadProjectileFlight(e *Entity, save map[string]any) {
 	s.resolveProjectileOwner(e)
 	kind, _ := EntityTypeName(e.Type)
 	e.loadProjectileItem(kind, save["Item"])
+	if kind == "trident" {
+		e.tridentDealt = int8(itemSavedShort(save["DealtDamage"], 0)) != 0
+	}
+	if shaftType(e.Type) {
+		e.arrowDamage, e.arrowDamageSet = nbtDouble(save["damage"])
+	}
 	// Numeric flags narrow through a floored signed byte.
 	e.LeftOwner = int8(itemSavedShort(save["LeftOwner"], 0)) != 0
 	e.HasBeenShot = int8(itemSavedShort(save["HasBeenShot"], 0)) != 0

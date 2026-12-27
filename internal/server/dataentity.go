@@ -747,17 +747,16 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 	// byte, inGround/pickup/damage/crit/PierceLevel/SoundEvent/item.
 	if typeName == "arrow" || typeName == "spectral_arrow" || typeName == "trident" {
 		m["life"] = int16(e.arrowLife)
+		if typeName == "trident" {
+			m["DealtDamage"] = nbtBool(e.tridentDealt)
+		}
 		if e.arrowHasBlock {
 			m["inBlockState"] = saveEntityBlockState(e.arrowStuckBlock)
 		}
 		m["shake"] = int8(e.arrowShake)
 		m["inGround"] = nbtBool(e.arrowStuck || e.tridentStuck)
 		m["pickup"] = int8(e.arrowPickup)
-		dmg := e.arrowDamage
-		if dmg == 0 {
-			dmg = 2.0 // readAdditionalSaveData's getDoubleOr default.
-		}
-		m["damage"] = dmg
+		m["damage"] = e.arrowBaseDamage()
 		m["crit"] = nbtBool(e.arrowCrit)
 		m["PierceLevel"] = int8(e.arrowPierce)
 		snd := e.arrowSound

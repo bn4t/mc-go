@@ -285,8 +285,15 @@ func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(t *Enti
 // at that point before any damage, splash or explosion is evaluated.
 // Players have a separate pose-aware box held by the session.
 func (s *Server) firstProjectileBody(e *Entity, ox, oy, oz float64, includePlayers bool) (*Entity, *Session) {
-	mob, at, _ := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, _ string) bool {
-		return t.Living && !t.Dying && t.Type != EntityTypePlayer && t.ID != e.arrowShooter
+	shaft := shaftType(e.Type)
+	if shaft && e.tridentDealt {
+		return nil, nil
+	}
+	mob, at, point := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, kind string) bool {
+		if t.ID == e.arrowShooter || t.Type == EntityTypePlayer || t.Dying {
+			return false
+		}
+		return t.Living || (shaft && entityTypeInTag(kind, "redirectable_projectile"))
 	})
 	var player *Session
 	if includePlayers {
@@ -296,7 +303,7 @@ func (s *Server) firstProjectileBody(e *Entity, ox, oy, oz float64, includePlaye
 			if p.state.Load() != StatePlay || !p.spawned.Load() || p.dead || p.dimName() != e.Dim || p.mode() == GameModeSpectator {
 				return true
 			}
-			if fireball && p.mode() == GameModeCreative {
+			if (shaft || fireball) && p.mode() == GameModeCreative {
 				return true
 			}
 			if p.entityID.Load() == e.arrowShooter && (!fireball || !e.LeftOwner) {
@@ -304,16 +311,20 @@ func (s *Server) firstProjectileBody(e *Entity, ox, oy, oz float64, includePlaye
 			}
 			x, y, z, _, _, _ := p.Pos()
 			half, h := s.playerCollisionDims(&p.playerRecord)
-			if a, hit := projectileTargetFraction(e, ox, oy, oz, x, y, z, 2*half, h); hit && a < at {
+			if shaft {
+				from, to := [3]float64{ox, oy, oz}, [3]float64{e.X, e.Y, e.Z}
+				if a, q, hit := shaftBoxEntry(from, to, e.TicksLived, x, y, z, 2*half, h); hit && a < at {
+					at, player, mob, point = a, p, nil, q
+				}
+			} else if a, hit := projectileTargetFraction(e, ox, oy, oz, x, y, z, 2*half, h); hit && a < at {
 				at, player, mob = a, p, nil
+				point = [3]float64{ox + (e.X-ox)*a, oy + (e.Y-oy)*a, oz + (e.Z-oz)*a}
 			}
 			return true
 		})
 	}
 	if mob != nil || player != nil {
-		e.X = ox + (e.X-ox)*at
-		e.Y = oy + (e.Y-oy)*at
-		e.Z = oz + (e.Z-oz)*at
+		e.X, e.Y, e.Z = point[0], point[1], point[2]
 	}
 	return mob, player
 }
@@ -560,10 +571,9 @@ func (s *Server) spawnArrow(shooter *Session, x, y, z float64, yaw, pitch float3
 	return e
 }
 
-// arrowTickStep advances flying arrows and thrown tridents one tick:
-// integrate, apply drag and gravity, then collide against living mobs
-// and players. A struck target takes the projectile's damage; the
-// projectile is spent. Stuck tridents try their owner pickup here.
+// arrowTickStep advances projectiles in world tick order. Arrows
+// and tridents resolve contact at their incoming speed, then apply
+// drag and gravity to the surviving flight.
 func (s *Server) arrowTickStep() {
 	s.entities.mu.RLock()
 	arrows := make([]*Entity, 0, 4)
@@ -648,6 +658,7 @@ func (s *Server) arrowTickStep() {
 				if (!e.arrowHasBlock || d.w.GetBlock(p) != e.arrowStuckBlock) && !s.intersectsWorldCollision(d, tip) {
 					e.arrowStuck = false
 					e.tridentStuck = false
+					e.tridentRest = 0
 					e.MotionX *= float64(rand.Float32() * 0.2)
 					e.MotionY *= float64(rand.Float32() * 0.2)
 					e.MotionZ *= float64(rand.Float32() * 0.2)
@@ -667,6 +678,12 @@ func (s *Server) arrowTickStep() {
 				continue
 			}
 			if isTrident {
+				// The sixth stationary step arms the spent flag. Saved
+				// life is independent of time at this contact.
+				e.tridentRest++
+				if e.tridentRest >= 6 {
+					e.tridentDealt = true
+				}
 				s.tridentPickupStep(e)
 			} else if e.arrowShake <= 0 {
 				s.arrowPickupStep(e)
@@ -752,23 +769,17 @@ func (s *Server) arrowTickStep() {
 		if !e.LeftOwner {
 			e.LeftOwner = s.projOutsideOwnerRange(e, e.X, e.Y, e.Z)
 		}
-		// Vanilla clips each target's inflated AABB against the whole
-		// tick's movement segment — a point check at the new tip tunnels
-		// straight through at full draw speed (3 blocks/tick) — and the
-		// single closest entity hit picks the arm:
-		//   - a deflects_projectiles entity (only breeze today) whose
-		//     deflection(projectile) isn't NONE bounces it —
-		//     hitTargetOrDeflectSelf's REVERSE arm flips the delta at
-		//     half speed, spins the facing 170-190°, and a hurting
-		//     projectile's onDeflection(flag=false) halves its
-		//     accelerationPower. lastDeflectedBy dedups: the same entity
-		//     deflects a projectile once, later hits land normally.
-		//   - otherwise Projectile.onHit runs: a redirectable_projectile
-		//     hit takes AIM_DEFLECT (delta := the shooter's look, owner
-		//     := the shooter's, accelerationPower := 0.1), then the
-		//     shooter's own onHitEntity fires — an arrow can't hurt it
-		//     (hurtServer false) so it REVERSEs and slows ×0.2.
-		if hurtingProjectileTypes[name] || name == "arrow" || name == "spectral_arrow" || name == "trident" {
+		// A shaft evaluates a single ordered sweep before drag. A hit
+		// can remove it, bounce it, or leave a spent trident in flight.
+		if sticks {
+			if s.shaftImpact(e, name, ox, oy, oz) {
+				continue
+			}
+			if !bounce {
+				e.advanceShaft(name)
+			}
+		}
+		if hurtingProjectileTypes[name] {
 			de, dt0, deflectAt := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, tn string) bool {
 				if !t.Living || t.Dying || t.ID == e.arrowShooter || t.ID == e.LastDeflectedBy {
 					return false
@@ -780,26 +791,18 @@ func (s *Server) arrowTickStep() {
 				// types — its own shots land as a normal hit.
 				return tn != "breeze" || (name != "wind_charge" && name != "breeze_wind_charge")
 			})
-			re, rt0, redirectAt := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, tn string) bool {
+			re, rt0, _ := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, tn string) bool {
 				return t.ID != e.arrowShooter && entityTypeInTag(tn, "redirectable_projectile")
 			})
 			_, lt0, _ := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, _ string) bool {
 				return t.Living && !t.Dying && t.ID != e.arrowShooter
 			})
 			if de != nil && (re == nil || dt0 <= rt0) && (dt0 <= lt0) {
-				if sticks {
-					e.reboundShaftAt(name, deflectAt, .5)
-					e.LastDeflectedBy = de.ID
-					s.playSoundEntity(e.Dim, de.ID, 199, 5, 1, 1, nil)
-					continue
-				}
 				e.X, e.Y, e.Z = deflectAt[0], deflectAt[1], deflectAt[2]
 				e.MotionX, e.MotionY, e.MotionZ = -0.5*e.MotionX, -0.5*e.MotionY, -0.5*e.MotionZ
 				e.Yaw += 170 + rand.Float32()*20
 				e.LastDeflectedBy = de.ID
-				if hurtingProjectileTypes[name] {
-					e.AccelPower *= 0.5
-				}
+				e.AccelPower *= 0.5
 				if dn, ok := EntityTypeName(de.Type); ok && dn == "breeze" {
 					// The breeze's PROJECTILE_DEFLECTION lambda wraps
 					// REVERSE with its BREEZE_DEFLECT sound — entity-
@@ -820,28 +823,13 @@ func (s *Server) arrowTickStep() {
 			}
 			if re != nil && rt0 <= lt0 {
 				s.deflectRedirectable(e, re)
-				if hurtingProjectileTypes[name] {
-					// Fireball.onHitEntity's hurtServer fails on the
-					// redirectable — no tail, the shooter flies on.
-					continue
-				}
-				e.reboundShaftAt(name, redirectAt, .1)
 				continue
 			}
-		}
-		// A redirect uses the incoming speed. On ordinary flight the
-		// next velocity is ready before resolving damage or embedding.
-		if sticks && !bounce {
-			e.advanceShaft(name)
 		}
 		var collided bool
 		switch {
 		case isPotion:
 			collided = s.potionCollide(e, ox, oy, oz)
-		case isTrident:
-			collided = s.projectileCollide(e, ox, oy, oz, tridentHitDamage, "trident")
-		case sticks:
-			collided = s.arrowCollide(e, ox, oy, oz)
 		case name == "llama_spit":
 			// Spit can hurt one target per step through a living owner.
 			collided = s.spitCollide(e, ox, oy, oz)
@@ -874,14 +862,6 @@ func (s *Server) arrowTickStep() {
 			// ShulkerBullet.onHitEntity — mobProjectile 4.0 +
 			// LEVITATION 200t when the hurt lands.
 			collided = s.shulkerBulletCollide(e, ox, oy, oz)
-		}
-		// Hurting projectiles (fireball/wind_charge/rocket) keep
-		// their own impact paths; the block hit below still applies.
-		if collided && isTrident {
-			// The channeling enchantment's post_attack effect is
-			// data-driven in 26.2: thundering + can_see_sky at the
-			// victim summons a bolt at the struck point.
-			s.channelingStrike(e.arrowShooter, e, e.X, e.Y, e.Z)
 		}
 		if collided {
 			// Projectile.onHit → gameEvent(PROJECTILE_LAND) at the
@@ -1178,156 +1158,6 @@ func blockNameAt(d *dimension, p world.Pos) (string, bool) {
 	return world.StateOwner(d.w.GetBlock(p))
 }
 
-// tridentHitDamage is ThrownTrident's flat BASE_DAMAGE — 8.0 hearts
-// regardless of flight speed (impaling adds per level, unmodeled).
-const tridentHitDamage = 8
-
-// arrowCollide resolves the arrow's hit against every living entity and
-// player in its dimension, applying damage on the first target whose
-// bounding box the arrow tip enters. The shooter is exempt for the
-// first few ticks so a released arrow cannot hit its owner.
-func (s *Server) arrowCollide(e *Entity, ox, oy, oz float64) bool {
-	return s.projectileCollide(e, ox, oy, oz, 0, "arrow")
-}
-
-// projectileCollide is the shared arrow/trident entity-collision path.
-// flat > 0 pins the hit damage (tridents deal a constant 8); flat = 0
-// uses the arrow's speed-scaled formula. typeName drives the damage
-// type name — the is_projectile tag and the adv predicate read it.
-func (s *Server) projectileCollide(e *Entity, ox, oy, oz float64, flat float32, typeName string) bool {
-	shooter := s.sessionByEntityID(e.arrowShooter)
-	damage := flat
-	if damage <= 0 {
-		// AbstractArrow.onHitEntity: ceil(clamp(speed·baseDamage)) —
-		// baseDamage is the NBT damage double, 2.0 by default.
-		base := e.arrowDamage
-		if base == 0 {
-			base = 2.0
-		}
-		damage = float32(math.Ceil(math.Sqrt(e.MotionX*e.MotionX+e.MotionY*e.MotionY+e.MotionZ*e.MotionZ) * base))
-		if damage < 1 {
-			damage = 1
-		}
-	}
-	hit := false
-	s.entities.mu.RLock()
-	targets := make([]*Entity, 0, len(s.entities.byID))
-	for _, t := range s.entities.byID {
-		targets = append(targets, t)
-	}
-	s.entities.mu.RUnlock()
-	for _, t := range targets {
-		if hit || !t.Living || t.Dying || t.ID == e.ID || t.ID == e.arrowShooter {
-			continue
-		}
-		if t.Dim != e.Dim {
-			continue
-		}
-		bb := entityBBDims(t)
-		if _, ok := projectileTargetFraction(e, ox, oy, oz, t.X, t.Y, t.Z, bb[0], bb[1]); ok {
-			hit = true
-			headOminous := t.Equips[equipHelmet].Ominous
-			dealt, _, died := s.damageMob(t, damage, typeName, shooter, &damageInfo{
-				typeName: typeName,
-				cause:    e.arrowShooter,
-				direct:   e.ID,
-			})
-			if dealt > 0 {
-				for _, eff := range e.arrowEffects {
-					mobAddEffect(t, eff.id, 0, s.gameTime()+int64(eff.dur), s.gameTime())
-				}
-				// doPostHurtEffects: a burning arrow ignites the
-				// victim for 5 seconds (flame bows, wither
-				// skeleton shots).
-				if e.FireTicks > 0 {
-					s.igniteMob(t, 100)
-				}
-				if shooter != nil {
-					s.firePlayerHurtEntity(shooter, typeName, true, damage, "", false)
-					if died {
-						// killed:<type> lands inside die() on the
-						// credited hurter, not at the hit site.
-						if tn, ok := EntityTypeName(t.Type); ok {
-							vx, vz := t.X, t.Z
-							ax, _, az, _, _, _ := shooter.Pos()
-							s.firePlayerKilledEntityDamage(shooter, tn, vx, vz, ax, az, true, typeName, headOminous)
-							s.fireKillNearSculk(shooter, t.X, t.Y, t.Z, t.Dim)
-							if e.arrowWeapon != "" {
-								s.fireKilledByArrow(shooter, tn, e.arrowWeapon)
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-	s.sessions.Range(func(_, v any) bool {
-		if hit {
-			return false
-		}
-		sess := v.(*Session)
-		if sess.state.Load() != StatePlay || sess.dead || (sess.mode() != GameModeSurvival && sess.mode() != GameModeAdventure) {
-			return true
-		}
-		if sess.entityID.Load() == e.arrowShooter {
-			return true
-		}
-		if sess.dimName() != e.Dim {
-			return true
-		}
-		px, py, pz, _, _, _ := sess.Pos()
-		if _, ok := projectileTargetFraction(e, ox, oy, oz, px, py, pz, .6, 1.8); ok {
-			hit = true
-			if shooter != nil {
-				dealt := s.damageWith(sess, damage, translatable("death.attack."+typeName,
-					literal(sess.getName()), literal(shooter.getName())), damageSource{
-					typeName: typeName,
-					cause:    e.arrowShooter,
-					direct:   e.ID,
-				})
-				if dealt > 0 {
-					s.firePlayerHurtEntity(shooter, typeName, true, damage, "", false)
-					for _, eff := range e.arrowEffects {
-						s.playerGiveEffect(sess, eff.id, 0, eff.dur, false)
-					}
-					if e.FireTicks > 0 && sess.fireTicks < 100 {
-						sess.fireTicks = 100 // doPostHurtEffects' 5s ignite
-					}
-					if typeName == "arrow" && !e.Silent && shooter.ver.Protocol == ProtocolVersion {
-						_ = s.sendGameEvent(shooter, 6, 0)
-					}
-				}
-			} else {
-				dealt := s.damageWith(sess, damage, translatable("death.attack."+typeName,
-					literal(sess.getName())), damageSource{
-					typeName: typeName,
-					direct:   e.ID,
-				})
-				if dealt > 0 {
-					for _, eff := range e.arrowEffects {
-						s.playerGiveEffect(sess, eff.id, 0, eff.dur, false)
-					}
-					if e.FireTicks > 0 && sess.fireTicks < 100 {
-						sess.fireTicks = 100 // doPostHurtEffects' 5s ignite
-					}
-				}
-			}
-		}
-		return true
-	})
-	if hit {
-		// onHitEntity plays the arrow's soundEvent once —
-		// entity.arrow.hit, item.trident.hit on a trident, at
-		// 1.2/(rand·0.2+0.9).
-		snd := int32(85)
-		if typeName == "trident" {
-			snd = 1625
-		}
-		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, snd, 6, 1.0, 1.2/(rand.Float32()*0.2+0.9), nil)
-	}
-	return hit
-}
-
 // signumOf is Math.signum: -1, 0, +1 by the value's sign.
 func signumOf(v float64) float64 {
 	switch {
@@ -1362,8 +1192,8 @@ func segmentHitsBox(sx, sy, sz, ex, ey, ez, bx, by, bz, w, h, m float64) bool {
 }
 
 // Stop at the first face. The rebound sets next tick's velocity.
-// A trident loses another factor of ten in the horizontal plane
-// on hitting a redirectable target.
+// On a body or redirectable target, a trident loses another
+// factor of ten in the horizontal plane.
 func (e *Entity) reboundShaftAt(kind string, p [3]float64, scale float64) {
 	e.X, e.Y, e.Z = p[0], p[1], p[2]
 	h := scale

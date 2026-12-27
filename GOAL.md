@@ -1514,6 +1514,9 @@ four moving players, and cold four-client joins with exact terrain readback.
       breeze damage and removals at a frozen world border.
       Rebound tests check 15 fireball contacts, 18 wind charge shots
       and nine early and late contacts along the fireball’s face.
+      Two-villager tests check 54 arrow and trident lanes for
+      victim order, damage credit, health, impulse and removal.
+      Spent tridents have 32 in-ground frames and five moving cases.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
@@ -38754,3 +38757,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestProjectileReboundParity` checks exact positions, ownership, packed velocities and power for three shaft types and five owner conditions. `TestWindChargeReboundParity` varies age and shot height. `TestShaftEntryParity` covers nine face and margin cases. `TestProjectileOwnerDataParity` adds nine shaft launches and eighteen edits. The frozen deflection test compares the full sequence of arrow velocities at the fireball and border.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The checks do not settle piercing, simultaneous hits on multiple bodies, trident returns after damaging a mob, or every metadata field on the redirected entity.
+
+## Slice — arrow damage at contact and spent tridents (2026-12-27)
+
+- **Measured** The official server dealt one point for a speed of 0.50000002 and two for 0.50000003. A zero base damage still pushed a villager. An ownerless shaft filled both source slots in the damage packet. A trident stopped at the entry face and reversed at one hundredth of its incoming horizontal speed before drag. A fireball consumed its hit and a breeze did not. Six stationary ticks set `DealtDamage` even when `life` started at 50.
+- **Implemented** Choose the closest contact across players, mobs and redirectable projectiles. Round incoming speed to single precision before multiplying by the double base damage. Preserve an explicit zero. Use the flight direction for knockback and let rejected arrows rebound. Retain a spent trident, skip further entity contacts and count consecutive embedded ticks separately from saved life.
+- **Pinned** `TestShaftLivingContactParity` compares 54 two-villager flights including reversed insertion order, origins inside the near target, invulnerability, grazing shots, absent owners and precision boundaries. `TestTridentSpentParity` checks four grounding timelines and five flight cases. Unit tests cover repeat contact, numeric flags, owner credit and damage thresholds.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases cover one impact in a step. Multiple contacts after a rejected hit, piercing, spectral effect duration and loyalty returns need separate checks.
