@@ -1512,6 +1512,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       63 shape trials and the impact and release metadata.
       `TestProjectileDeflectHitsParity` follows the two arrow heights,
       breeze damage and removals at a frozen world border.
+      Rebound tests check 15 fireball contacts, 18 wind charge shots
+      and nine early and late contacts along the fireball’s face.
       Powder snow checks cover 95 shaft flights, including grazing
       contacts, long diagonals, embedded shafts and the freeze limit.
       Velocity checks cover 168 summons and edits across 23 entity
@@ -1526,6 +1528,8 @@ four moving players, and cold four-client joins with exact terrain readback.
       Twelve projectile types also have 72 owner edits and 36 impact
       cases covering live, absent and nonliving shooters, plus four
       two-tick health checks for skulls, fireballs and spit.
+      Arrows, spectral arrows and tridents add nine owner launches
+      and eighteen live edits, including pairing by runtime ID.
       `TestProjectileItemParity` checks the saved item and every
       slot 8 update for 80 summoned projectiles through three edits.
       Eight charges pin non-default pairing, live metadata resets,
@@ -38742,3 +38746,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestBoatSurfaceEntryParity` samples 34 boat, raft and chest boat launches. `TestVehicleWaterTravelParity` checks twelve cart and boat cases, including three flowing water levels and a fall into the pool. Unit checks cover the entry step, first oscillation, cart speed and gravity after leaving water. Each water level has its own pool and a block check before launch. Reusing a pool let a scheduled change affect a later measurement.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These cases cover flat water surfaces and uniformly filled levels. They do not establish mixed currents, bubble column launches, transitions to submerged rails, or paddling by a rider.
+
+## Slice — shaft contacts and transferred projectile owners (2026-12-27)
+
+- **Measured** On the official server a hit on a fireball stopped the shaft on the entry face. The next velocity reversed before drag and gravity. A trident kept one tenth of an arrow’s horizontal rebound. A direct hit took priority over the wider age-dependent box. A near miss at step seven mapped Y 136.25 to 136.33333333333334. An ordinary wind charge changed aim from its fifth completed tick. A breeze charge had no such delay.
+- **Implemented** Use the first intersection from outside and project near misses onto the true box. Apply the vertical offset of a wind charge. Reverse once and let the next step integrate the new velocity. Load shaft owners through the shared projectile path, copy unresolved UUIDs, and use the live shooter’s view for a redirect. An earlier test showed a spurious second arrow reversal and an upward speed after a fireball hit.
+- **Pinned** `TestProjectileReboundParity` checks exact positions, ownership, packed velocities and power for three shaft types and five owner conditions. `TestWindChargeReboundParity` varies age and shot height. `TestShaftEntryParity` covers nine face and margin cases. `TestProjectileOwnerDataParity` adds nine shaft launches and eighteen edits. The frozen deflection test compares the full sequence of arrow velocities at the fireball and border.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The checks do not settle piercing, simultaneous hits on multiple bodies, trident returns after damaging a mob, or every metadata field on the redirected entity.

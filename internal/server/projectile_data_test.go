@@ -6,7 +6,7 @@ func TestProjectileOwnerRebind(t *testing.T) {
 	s := simulationTestServer(t)
 	words := []int32{-2, 4, 15, 44}
 	uid := uuidFromInts(words)
-	for _, kind := range []string{"snowball", "egg", "ender_pearl", "experience_bottle", "splash_potion", "lingering_potion", "llama_spit", "small_fireball", "fireball", "wither_skull", "dragon_fireball", "shulker_bullet"} {
+	for _, kind := range []string{"snowball", "egg", "ender_pearl", "experience_bottle", "splash_potion", "lingering_potion", "llama_spit", "small_fireball", "fireball", "wither_skull", "dragon_fireball", "shulker_bullet", "arrow", "spectral_arrow", "trident"} {
 		if !usesProjectileFlight(kind) {
 			t.Fatal("missing load", kind)
 		}

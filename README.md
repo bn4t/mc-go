@@ -1097,8 +1097,15 @@ chunks. Tracking during the initial chunk stream remains unverified.
 `TestProjectileDeflectHitsParity` waits for all eight lane columns
 before launching the projectiles. The test checks who owns the
 redirected fireball, which entities disappear, and whether the
-border reverses the arrow. The arrow’s full trajectory after a
-fireball contact still differs.
+border reverses the arrow.
+
+Arrows, spectral arrows and tridents now rebound from the face of
+a fireball. They start moving away on the following step. A live
+shooter supplies the new direction. An unresolved owner UUID can
+transfer even when there is no aim to copy. An ordinary wind charge
+must have ticked five times before a hit changes its aim. A breeze
+wind charge can turn immediately. Both can stop and reverse an
+incoming arrow during those first ticks.
 
 A fast wind charge can hit a player, mob or large fireball between
 ticks. The burst starts at the first face it enters before a wall.

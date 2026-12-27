@@ -18,6 +18,7 @@ package blackbox
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -647,7 +648,7 @@ func TestProjectileDeflectHitsParity(t *testing.T) {
 		// fireball takes the shooter's look (0,0,1) as its new delta
 		// at power 0.1; the arrow reverses at −0.1 of its approach.
 		// The low arrow is a computeMargin pin: a fresh projectile's
-		// pick margin is 0 for its first ~8 ticks, so the clip is
+		// pick margin is 0 for its first two ticks, so the clip is
 		// the target's exact box — the center ray at the box's
 		// bottom edge drops under it and the arrow sails through.
 		summon("fireball 0 -59 4 {Motion:[0.0d,0.0d,0.0d]}")
@@ -695,6 +696,10 @@ func TestProjectileDeflectHitsParity(t *testing.T) {
 	}
 
 	v, g := obs["vanilla"], obs["mcgo"]
+
+	if !slices.Equal(v.ar1Motions, g.ar1Motions) || !slices.Equal(v.ar2Motions, g.ar2Motions) {
+		t.Errorf("arrow motion at fireball and border: vanilla %v %v mc-go %v %v", v.ar1Motions, v.ar2Motions, g.ar1Motions, g.ar2Motions)
+	}
 
 	// Lane A — the redirectable hit deflects the fireball along the
 	// shooter's look (0,0,1) at power 0.1 and reverses the arrow.

@@ -2,10 +2,10 @@ package server
 
 import "mc-go/internal/world"
 
-// Thrown objects, fireballs and guided shots share this save data.
-// Arrows, tridents and fireworks have their own loading paths.
+// The owner and flight flags also apply to shafts. Fireworks load
+// them together with their attachment state.
 func usesProjectileFlight(name string) bool {
-	return summonThrownNames[name] || hurtingProjectileTypes[name] || name == "shulker_bullet"
+	return summonThrownNames[name] || hurtingProjectileTypes[name] || name == "shulker_bullet" || name == "arrow" || name == "spectral_arrow" || name == "trident"
 }
 
 // Keep a saved owner even if its chunk has not loaded yet. Only a

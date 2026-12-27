@@ -742,14 +742,9 @@ func (s *Server) runSummon(player string, args []string) (out reply) {
 			}
 		}
 		e.readSummonRotation(tag)
-		// Owner:[I;a,b,c,d] stores an EntityReference to the shooter —
-		// its kills credit that player (advancements, death messages).
 		if tag != nil {
-			if u, ok := snbtUUID(tag, "Owner"); ok {
-				if owner := s.sessionByUUID(u); owner != nil {
-					e.arrowShooter = owner.entityID.Load()
-				}
-			}
+			save, _ := snbtToValue(tag).(map[string]any)
+			s.loadProjectileFlight(e, save)
 			// AbstractArrow.readAdditionalSaveData's tail: a stuck
 			// arrow resumes through inGround+inBlockState; the rest
 			// round-trips plain fields into the save block.

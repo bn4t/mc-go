@@ -173,11 +173,15 @@ func rotateTowardsMovement(e *Entity, dx, dy, dz float64, f float32) {
 	e.Yaw += f * (ty - e.Yaw)
 }
 
+func projectileEntryMargin(ticks int32) float64 {
+	return float64(min(float32(.3), max(0, float32(ticks-2)/20)))
+}
+
 // A target is struck when a moving shot crosses an entry face.
 // A box around the origin cannot shield another target downrange.
 // Use the current flight age and float-sized hitboxes.
 func projectileEntryFraction(from, to [3]float64, ticks int32, x, y, z, width, height float64) (float64, bool) {
-	margin := float64(min(float32(.3), max(0, float32(ticks-2)/20)))
+	margin := projectileEntryMargin(ticks)
 	half := float64(float32(width)) * .5
 	low := [3]float64{x - half - margin, y - margin, z - half - margin}
 	high := [3]float64{x + half + margin, y + float64(float32(height)) + margin, z + half + margin}
@@ -187,10 +191,40 @@ func projectileEntryFraction(from, to [3]float64, ticks int32, x, y, z, width, h
 }
 
 func projectileTargetFraction(e *Entity, ox, oy, oz, x, y, z, width, height float64) (float64, bool) {
+	from, to := [3]float64{ox, oy, oz}, [3]float64{e.X, e.Y, e.Z}
 	if !shaftType(e.Type) {
-		return projectileEntryFraction([3]float64{ox, oy, oz}, [3]float64{e.X, e.Y, e.Z}, e.TicksLived, x, y, z, width, height)
+		return projectileEntryFraction(from, to, e.TicksLived, x, y, z, width, height)
 	}
-	return segmentHitsBoxT(ox, oy, oz, e.X, e.Y, e.Z, x, y, z, width, height, projectilePickMargin(e.TicksLived))
+	t, _, hit := shaftBoxEntry(from, to, e.TicksLived, x, y, z, width, height)
+	return t, hit
+}
+
+// A direct hit uses the true box. On a near miss a shaft can still
+// enter a larger box, with the contact mapped proportionally onto
+// the corresponding face of the real one. Neither clip counts a ray
+// departing a face or ending exactly at the face.
+func shaftBoxEntry(from, to [3]float64, ticks int32, x, y, z, width, height float64) (float64, [3]float64, bool) {
+	t, ok := projectileEntryFraction(from, to, 0, x, y, z, width, height)
+	margin := 0.0
+	if !ok && ticks > 2 {
+		t, ok = projectileEntryFraction(from, to, ticks, x, y, z, width, height)
+		margin = projectileEntryMargin(ticks)
+	}
+	if !ok {
+		return 0, [3]float64{}, false
+	}
+	var contact [3]float64
+	for i := range contact {
+		contact[i] = from[i] + (to[i]-from[i])*t
+	}
+	if margin > 0 {
+		r, h := float64(float32(width))*.5, float64(float32(height))*.5
+		center := [3]float64{x, y + h, z}
+		for i, half := range [3]float64{r, h, r} {
+			contact[i] = center[i] + (contact[i]-center[i])*half/(half+margin)
+		}
+	}
+	return t, contact, true
 }
 
 // entitySweepHit clips each pred-matching entity's bounding box
@@ -199,7 +233,7 @@ func projectileTargetFraction(e *Entity, ox, oy, oz, x, y, z, width, height floa
 // getHitResultOnMoveVector picks the closest clip, so callers
 // compare t across candidate sets to find the one entity hit
 // vanilla would land.
-func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(t *Entity, name string) bool) (*Entity, float64) {
+func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(t *Entity, name string) bool) (*Entity, float64, [3]float64) {
 	s.entities.mu.RLock()
 	targets := make([]*Entity, 0, len(s.entities.byID))
 	for _, t := range s.entities.byID {
@@ -207,6 +241,7 @@ func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(t *Enti
 	}
 	s.entities.mu.RUnlock()
 	var best *Entity
+	var at [3]float64
 	bt := 2.0
 	for _, t := range targets {
 		if t.ID == e.ID || t.Dim != e.Dim {
@@ -217,13 +252,32 @@ func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(t *Enti
 			continue
 		}
 		bb := entityBBDims(t)
-		t0, hit := projectileTargetFraction(e, ox, oy, oz, t.X, t.Y, t.Z, bb[0], bb[1])
+		from := [3]float64{ox, oy, oz}
+		to := [3]float64{e.X, e.Y, e.Z}
+		var point [3]float64
+		var t0 float64
+		var hit bool
+		if shaftType(e.Type) {
+			y := t.Y
+			// The origin of a charge sits above the base of its box.
+			if isWindCharge(name) {
+				y -= .15
+			}
+			t0, point, hit = shaftBoxEntry(from, to, e.TicksLived, t.X, y, t.Z, bb[0], bb[1])
+		} else {
+			t0, hit = projectileEntryFraction(from, to, e.TicksLived, t.X, t.Y, t.Z, bb[0], bb[1])
+			if hit {
+				for i := range point {
+					point[i] = from[i] + (to[i]-from[i])*t0
+				}
+			}
+		}
 		if !hit || t0 > bt || t0 == bt && best != nil && compareSectionEntries(t, best) >= 0 {
 			continue
 		}
-		best, bt = t, t0
+		best, bt, at = t, t0, point
 	}
-	return best, bt
+	return best, bt, at
 }
 
 // A projectile may cross several bodies in one step. Select the first
@@ -231,7 +285,7 @@ func (s *Server) entitySweepHit(e *Entity, ox, oy, oz float64, pred func(t *Enti
 // at that point before any damage, splash or explosion is evaluated.
 // Players have a separate pose-aware box held by the session.
 func (s *Server) firstProjectileBody(e *Entity, ox, oy, oz float64, includePlayers bool) (*Entity, *Session) {
-	mob, at := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, _ string) bool {
+	mob, at, _ := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, _ string) bool {
 		return t.Living && !t.Dying && t.Type != EntityTypePlayer && t.ID != e.arrowShooter
 	})
 	var player *Session
@@ -273,11 +327,7 @@ func (s *Server) firstProjectileBody(e *Entity, ox, oy, oz float64, includePlaye
 // sendChanges gate.
 func (s *Server) deflectAimProjectile(sess *Session, e *Entity) {
 	_, _, _, yaw, pitch, _ := sess.Pos()
-	yawR := float64(yaw) * math.Pi / 180
-	pitchR := float64(pitch) * math.Pi / 180
-	e.MotionX = -math.Sin(yawR) * math.Cos(pitchR)
-	e.MotionY = -math.Sin(pitchR)
-	e.MotionZ = math.Cos(yawR) * math.Cos(pitchR)
+	e.aimProjectile(yaw, pitch)
 	e.ProjOwner = sess.getUUID()
 	e.HasProjOwner = true
 	// The attacker is the owner the hit tails credit from here on — a
@@ -289,34 +339,32 @@ func (s *Server) deflectAimProjectile(sess *Session, e *Entity) {
 	e.NeedsSync = true
 }
 
-// deflectRedirectable is Projectile.onHit's redirectable arm: the
-// hit projectile takes AIM_DEFLECT — delta := the shooter's look
-// angle (the AIM lambda's ifnull skips the delta on an ownerless
-// shot) — its owner becomes the shooter's, and onDeflection's
-// flag=true arm resets accelerationPower to 0.1.
+func (e *Entity) aimProjectile(yaw, pitch float32) {
+	v := viewVector(pitch, yaw)
+	e.MotionX, e.MotionY, e.MotionZ = v[0], v[1], v[2]
+}
+
+// An unresolved UUID still transfers to a redirected projectile.
+// Only a live shooter supplies a new direction.
 func (s *Server) deflectRedirectable(e, re *Entity) {
-	var owner *Session
-	if e.HasProjOwner {
-		owner = s.sessionByUUID(e.ProjOwner)
+	// The charge still blocks the shot during its first four
+	// completed steps. The breeze variant has no such delay.
+	if re.Type == mustEntityType("wind_charge") && re.TicksLived < 5 {
+		return
 	}
-	if owner == nil {
-		owner = s.sessionByEntityID(e.arrowShooter)
+	re.arrowShooter = e.arrowShooter
+	re.ProjOwner, re.HasProjOwner = e.ProjOwner, e.HasProjOwner
+	if owner := s.sessionByEntityID(e.arrowShooter); owner != nil {
+		s.deflectAimProjectile(owner, re)
+	} else {
+		if owner, ok := s.entities.GetPtr(e.arrowShooter); ok && !owner.Dormant && owner.Dim == e.Dim {
+			re.aimProjectile(owner.Yaw, owner.Pitch)
+			re.ProjOwner, re.HasProjOwner = owner.UUID, true
+		}
+		re.AccelPower = .1
+		re.NeedsSync = true
 	}
-	if owner != nil {
-		_, _, _, oyaw, opit, _ := owner.Pos()
-		yawR := float64(oyaw) * math.Pi / 180
-		pitchR := float64(opit) * math.Pi / 180
-		re.MotionX = -math.Sin(yawR) * math.Cos(pitchR)
-		re.MotionY = -math.Sin(pitchR)
-		re.MotionZ = math.Cos(yawR) * math.Cos(pitchR)
-		re.ProjOwner = owner.getUUID()
-		re.HasProjOwner = true
-		re.arrowShooter = owner.entityID.Load()
-	}
-	if rn, ok := EntityTypeName(re.Type); ok && hurtingProjectileTypes[rn] {
-		re.AccelPower = 0.1
-	}
-	re.NeedsSync = true
+	re.Data = re.arrowShooter
 }
 
 // projOutsideOwnerRange is Projectile.isOutsideOwnerCollisionRange:
@@ -661,10 +709,7 @@ func (s *Server) arrowTickStep() {
 			// every loaded chunk — on a dedicated server a chunk is
 			// loaded only while a player tickets it, so the boundary
 			// is the streamed window plus the ticket ring's border
-			// chunk. mc-go sets ProjOwner only on AIM_DEFLECT, so
-			// shot projectiles read as ownerless like summons; a
-			// live owner blocks the discard (vanilla's
-			// owner.isRemoved() arm).
+			// chunk. A connected player owner keeps this shot active.
 			ownerless := !e.HasProjOwner || s.sessionByUUID(e.ProjOwner) == nil
 			if ownerless && !s.chunkTicketed(e.Dim, e.X, e.Z) {
 				s.entities.Remove(e.ID)
@@ -695,7 +740,7 @@ func (s *Server) arrowTickStep() {
 		}
 		if thrown || sticks || name == "llama_spit" {
 			e.faceFlight(mvx, mvy, mvz)
-			if !thrown && !bounce {
+			if name == "llama_spit" {
 				e.advanceShaft(name)
 			}
 		}
@@ -724,7 +769,7 @@ func (s *Server) arrowTickStep() {
 		//     shooter's own onHitEntity fires — an arrow can't hurt it
 		//     (hurtServer false) so it REVERSEs and slows ×0.2.
 		if hurtingProjectileTypes[name] || name == "arrow" || name == "spectral_arrow" || name == "trident" {
-			de, dt0 := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, tn string) bool {
+			de, dt0, deflectAt := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, tn string) bool {
 				if !t.Living || t.Dying || t.ID == e.arrowShooter || t.ID == e.LastDeflectedBy {
 					return false
 				}
@@ -735,18 +780,20 @@ func (s *Server) arrowTickStep() {
 				// types — its own shots land as a normal hit.
 				return tn != "breeze" || (name != "wind_charge" && name != "breeze_wind_charge")
 			})
-			re, rt0 := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, tn string) bool {
+			re, rt0, redirectAt := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, tn string) bool {
 				return t.ID != e.arrowShooter && entityTypeInTag(tn, "redirectable_projectile")
 			})
-			_, lt0 := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, _ string) bool {
+			_, lt0, _ := s.entitySweepHit(e, ox, oy, oz, func(t *Entity, _ string) bool {
 				return t.Living && !t.Dying && t.ID != e.arrowShooter
 			})
 			if de != nil && (re == nil || dt0 <= rt0) && (dt0 <= lt0) {
-				// setPos at the segment's box-entry point —
-				// vanilla's setPos(hitResult.location).
-				e.X = ox + (e.X-ox)*dt0
-				e.Y = oy + (e.Y-oy)*dt0
-				e.Z = oz + (e.Z-oz)*dt0
+				if sticks {
+					e.reboundShaftAt(name, deflectAt, .5)
+					e.LastDeflectedBy = de.ID
+					s.playSoundEntity(e.Dim, de.ID, 199, 5, 1, 1, nil)
+					continue
+				}
+				e.X, e.Y, e.Z = deflectAt[0], deflectAt[1], deflectAt[2]
 				e.MotionX, e.MotionY, e.MotionZ = -0.5*e.MotionX, -0.5*e.MotionY, -0.5*e.MotionZ
 				e.Yaw += 170 + rand.Float32()*20
 				e.LastDeflectedBy = de.ID
@@ -778,22 +825,14 @@ func (s *Server) arrowTickStep() {
 					// redirectable — no tail, the shooter flies on.
 					continue
 				}
-				// AbstractArrow.onHitEntity's hurt-fail arm:
-				// deflect(REVERSE) then delta·0.2 — net −0.1. The
-				// near-stopped arrow's getPickupItem drop needs
-				// speed²<1e-7 — dead in practice (a still arrow
-				// can't sweep a hit), measured but unimplemented.
-				e.MotionX, e.MotionY, e.MotionZ = -0.1*e.MotionX, -0.1*e.MotionY, -0.1*e.MotionZ
-				e.Yaw += 170 + rand.Float32()*20
-				// Same-tick move: the deflect ran inside onHit,
-				// before move() — the reversed delta integrates
-				// now like the deflect arm's does.
-				e.X += e.MotionX
-				e.Y += e.MotionY
-				e.Z += e.MotionZ
-				e.NeedsSync = true
+				e.reboundShaftAt(name, redirectAt, .1)
 				continue
 			}
+		}
+		// A redirect uses the incoming speed. On ordinary flight the
+		// next velocity is ready before resolving damage or embedding.
+		if sticks && !bounce {
+			e.advanceShaft(name)
 		}
 		var collided bool
 		switch {
@@ -1185,7 +1224,7 @@ func (s *Server) projectileCollide(e *Entity, ox, oy, oz float64, flat float32, 
 			continue
 		}
 		bb := entityBBDims(t)
-		if segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, t.X, t.Y, t.Z, bb[0], bb[1], projectilePickMargin(e.TicksLived)) {
+		if _, ok := projectileTargetFraction(e, ox, oy, oz, t.X, t.Y, t.Z, bb[0], bb[1]); ok {
 			hit = true
 			headOminous := t.Equips[equipHelmet].Ominous
 			dealt, _, died := s.damageMob(t, damage, typeName, shooter, &damageInfo{
@@ -1237,7 +1276,7 @@ func (s *Server) projectileCollide(e *Entity, ox, oy, oz float64, flat float32, 
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
-		if segmentHitsBox(ox, oy, oz, e.X, e.Y, e.Z, px, py, pz, 0.6, 1.8, projectilePickMargin(e.TicksLived)) {
+		if _, ok := projectileTargetFraction(e, ox, oy, oz, px, py, pz, .6, 1.8); ok {
 			hit = true
 			if shooter != nil {
 				dealt := s.damageWith(sess, damage, translatable("death.attack."+typeName,
@@ -1322,14 +1361,23 @@ func segmentHitsBox(sx, sy, sz, ex, ey, ez, bx, by, bz, w, h, m float64) bool {
 	return hit
 }
 
-// projectilePickMargin is ProjectileUtil.computeMargin: the
-// entity-sweep pick radius ramps over the shooter's first ticks —
-// max(0, min(0.3, (tickCount-2)/20)) — so a fresh projectile clips
-// the exact (uninflated) target box and only reaches the full 0.3
-// expansion at tick 9. Entity.tick's tickCount++ runs at the END of
-// the tick (Projectile.tick is the last call in AbstractArrow.tick),
-// so during the Nth sweep vanilla's tickCount is still N-1; mc-go's
-// TicksLived counts the current tick, hence N-3 here.
+// Stop at the first face. The rebound sets next tick's velocity.
+// A trident loses another factor of ten in the horizontal plane
+// on hitting a redirectable target.
+func (e *Entity) reboundShaftAt(kind string, p [3]float64, scale float64) {
+	e.X, e.Y, e.Z = p[0], p[1], p[2]
+	h := scale
+	if kind == "trident" && scale == .1 {
+		h = .01
+	}
+	e.MotionX, e.MotionY, e.MotionZ = -h*e.MotionX, -scale*e.MotionY, -h*e.MotionZ
+	e.Yaw += 170 + rand.Float32()*20
+	e.advanceShaft(kind)
+	e.NeedsSync = true
+}
+
+// Fishing and thrown potion checks supply their own flight age.
+// Shaft contacts use projectileEntryMargin at the current step.
 func projectilePickMargin(ticksLived int32) float64 {
 	return math.Max(0, math.Min(0.3, float64(ticksLived-3)/20))
 }

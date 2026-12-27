@@ -35,7 +35,7 @@ func TestProjectileOwnerDataParity(t *testing.T) {
 		if shooter <= 0 {
 			t.Fatal("missing shooter")
 		}
-		for _, kind := range contactTypesBB {
+		for _, kind := range slices.Concat(contactTypesBB, []string{"arrow", "spectral_arrow", "trident"}) {
 			for i, tc := range []struct {
 				tail, uuid           string
 				id                   int32
