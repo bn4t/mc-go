@@ -39189,3 +39189,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   Include malformed positions, corrections, chunk transitions, earlier
   movers and callback invalidation. Recheck the official movement,
   range, icon, dimension and join cases.
+
+## Slice — Measure active players over local TCP (2026-12-27)
+
+- **Measured** — TestMovementParity, TestClientTickEndMovementParity
+  and TestBlockPredictionAckWireParity exercise inputs and prediction
+  against Java 26.2 (Temurin 25.0.5+8, server SHA-1
+  823e2250d24b3ddac457a60c92a6a941943fcd6a). Under load a nominal
+  20 TPS can coincide with long waits for an acknowledged change.
+- **Implemented** — TestCapacityTCP drives one shared flat Overworld
+  with compressed local connections. Gate play on complete chunk views.
+  Move, place and break in Creative. Measure ticks, actions, skipped
+  attempts, queue samples, allocations, memory and drain time. The server
+  and load generator share one process. This measures a particular
+  workload with no default claim about production capacity.
+- **Pinned** — TestCapacityTCPActionReceipt checks order, stale sequences,
+  duplicate responses, incorrect block types and neighboring coordinates.
+  The opt-in trial checks each client's own and observed movement,
+  final position, both parts of the block response, continuous population
+  and shutdown. Run small live trials normally and under the race detector.

@@ -1103,6 +1103,52 @@ delivered windows and excludes the login exchange, terrain streaming,
 skylight, wire compression and TCP. Small samples identify expensive paths.
 Use sustained network sessions for capacity and tail-latency claims.
 
+`TestCapacityTCP` opens a private loopback TCP listener. It runs both the
+server and the load generator in the same Go process. Limits and memory
+samples cover both. To compare the same traffic at different CPU counts
+on an otherwise idle host, use a fresh process for each setting, for example
+
+```sh
+for cores in 1 2 4
+do
+  GOMAXPROCS=$cores GOMEMLIMIT=3500MiB MCGO_TCP_PLAYERS=48 \
+    MCGO_TCP_SECONDS=20 MCGO_TCP_VIEW=2 MCGO_TCP_SPACING=16 \
+    go test -count=1 -timeout=45m -v -run '^TestCapacityTCP$' ./internal/server
+done
+```
+
+Record CPU affinity and quota separately. Use `MCGO_SIMULATION_WORKERS`
+to vary simulation parallelism on the same cores. `GOMEMLIMIT` is a
+soft limit. Record the actual memory available, including space for
+socket buffers. Increase `MCGO_TCP_PLAYERS` (2 to 16,384 in this test)
+until the workload misses its target. For a longer trial increase
+`MCGO_TCP_SECONDS` (4 to 3,600, default 10). Vary the negotiated view
+(2 to 32, default 4), spacing in blocks (6 to 16 times view minus two,
+default 16) and concurrent logins (`MCGO_TCP_JOINERS`, up to 128,
+default up to eight). A fresh `MCGO_TCP_CPU` path records CPU samples
+from the start of gameplay through verification.
+
+Each client joins the same flat Overworld through compressed protocol
+776. After all home positions and full chunk windows arrive, each client
+moves in a small circle and sends a client tick end at 20 Hz. Once a
+second each alternates placing and breaking stone in Creative. Completion
+requires the matching sequence acknowledgement and the authoritative
+block update. Each client must observe another player moving and be
+observed moving. The server must reach every final position, keep every
+client through the trial and release them at shutdown.
+
+Report tick and action durations in ms as p50/p95/p99/maximum. Compare
+wall TPS with actual sends per player per second, completed actions during
+the window, skipped opportunities while awaiting replies, late replies
+and time to drain outstanding work. Queue peaks are per-connection lower
+bounds sampled every 250 ms. Payload volume excludes framing and counts
+uncompressed Play bodies during the window. The test checks completion.
+A pass can still have unacceptable latency, reduced input rate or low TPS.
+This traffic includes skylight, chunk delivery, compression and local
+socket I/O. It excludes Internet delay, new terrain exploration, survival
+AI load and durable storage. Measure those costs separately before making
+a production capacity claim.
+
 The vehicle, minecart, knot, cloud, effect and short-lived entity passes
 capture eligible IDs and types at each phase boundary. The simulation
 rechecks the live body before use. No manager lock spans the tick callbacks.

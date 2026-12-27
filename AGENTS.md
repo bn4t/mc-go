@@ -50,6 +50,12 @@ MCGO_BLACKBOX=1 go test -tags blackbox -count=1 -run TestX ./tests/blackbox/   #
 MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ # full suite
 ```
 
+- For single-world load tests, use the opt-in TestCapacityFrames and
+  TestCapacityTCP workloads in ARCHITECTURE.md. Preserve the exact revision,
+  settings, CPU and memory limits and complete output. Report active movement,
+  block completions, skipped actions, drain delay and tail latency alongside
+  TPS. Run throughput trials without unrelated builds or game instances.
+  Repeat small correctness trials under the race detector separately.
 - Blackbox needs `java` (JDK 25) on PATH and
   `vanilla/server-26.2.jar` — fetch + datagen per README.
 - `MCGO_TARGET=host:port` diffs an external server against vanilla.
