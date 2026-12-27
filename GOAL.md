@@ -39227,3 +39227,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   deliveries, coordinates, dimensions and dormant bodies.
   TestTrackingSnapshotConcurrent checks moving positions, pairing and
   detachment. Retain the official tracking and respawn comparisons.
+
+## Slice — Check placement blockers without copying the entity roster (2026-12-27)
+
+- **Measured** — TestPlacementDyingBodyParity and
+  TestPlacementCollisionContextParity against the official server
+  (Temurin 25.0.5+8, 26.2 SHA-1 823e2250d24b3ddac457a60c92a6a941943fcd6a)
+  cover blocking until removal and the placement shape. A four-core
+  128-client TCP profile attributed 5.82% of samples to the obstruction
+  pass, which copied every entity and sorted every active player by name.
+- **Implemented** — Check active player positions directly. Reject
+  distant players using a conservative standing box including fixed
+  sleeping and dying dimensions, then test the exact current pose.
+  Check non-player bounds in the manager's existing unbound set.
+  Neither read pass mutates or publishes world state.
+- **Pinned** — TestPlacementLivePlayerBounds and TestPlacementBodyMembership
+  cover scales, touching faces, inactive and spectator exclusions,
+  physical dimension, dying bodies, markers, vehicles and removal.
+  Keep the neutral avatar and official placement comparisons.
+  BenchmarkPlacementCrowdedWorld exercises a clear cell among 1,000 bodies
+  and reported zero heap allocations per check on Linux/amd64 Go 1.27.3.

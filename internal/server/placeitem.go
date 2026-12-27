@@ -132,23 +132,16 @@ func (s *Server) placeUnobstructed(d *dimension, st world.Block, pos world.Pos) 
 		}
 		return false
 	}
-	for _, p := range s.activePlayersOwned() {
-		if p.physicalDimName() != d.name || p.mode() == GameModeSpectator {
-			continue
-		}
-		if sess := p.java; sess != nil && (sess.state.Load() != StatePlay || !sess.spawned.Load()) {
-			continue
-		}
-		position := p.position()
-		x, y, z := position.X, position.Y, position.Z
-		half, height := s.playerCollisionDims(p)
-		if hits(x-half, y, z-half, x+half, y+height, z+half) {
-			return false
-		}
+	if s.playerBlocksPlacement(d, hits) {
+		return false
 	}
-	playerType := mustEntityType("player")
-	for _, e := range s.entities.All() {
-		if e.Dim != d.name || e.Type == playerType {
+	// Java bodies have already been considered at their live positions.
+	// The remaining bounding-box checks are read-only and call no manager methods.
+	m := s.entities
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, e := range m.unbound {
+		if e.Dim != d.name || e.Type == EntityTypePlayer {
 			continue
 		}
 		name, _ := EntityTypeName(e.Type)
@@ -160,13 +153,43 @@ func (s *Server) placeUnobstructed(d *dimension, st world.Block, pos world.Pos) 
 		if _, living := entityAttrBases[name]; !living && !blocksBuildingType(name) {
 			continue
 		}
-		dims := entityBBDims(&e)
+		dims := entityBBDims(e)
 		hw := dims[0] / 2
 		if hits(e.X-hw, e.Y, e.Z-hw, e.X+hw, e.Y+dims[1], e.Z+hw) {
 			return false
 		}
 	}
 	return true
+}
+
+// This is an existence query. Walk the live roster without sorting by
+// name. Even the smallest scaled player can have a fixed sleeping or
+// dying box, so use at least standing size for the rejection test.
+func (s *Server) playerBlocksPlacement(d *dimension, hits func(float64, float64, float64, float64, float64, float64) bool) bool {
+	s.playersMu.RLock()
+	defer s.playersMu.RUnlock()
+	for _, p := range s.players {
+		if !p.active.Load() {
+			continue
+		}
+		position := p.position()
+		x, y, z := position.X, position.Y, position.Z
+		half, height := playerPoseDimsAtScale(0, max(float32(1), p.collisionScale))
+		if !hits(x-half, y, z-half, x+half, y+height, z+half) {
+			continue
+		}
+		if p.physicalDimName() != d.name || p.mode() == GameModeSpectator {
+			continue
+		}
+		if sess := p.java; sess != nil && (sess.state.Load() != StatePlay || !sess.spawned.Load()) {
+			continue
+		}
+		half, height = s.playerCollisionDims(p)
+		if hits(x-half, y, z-half, x+half, y+height, z+half) {
+			return true
+		}
+	}
+	return false
 }
 
 // blocksBuildingType names the non-living entity types that set
