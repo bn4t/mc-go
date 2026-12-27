@@ -5,7 +5,7 @@ package blackbox
 import "testing"
 
 func TestExecuteItemSyntaxParity(t *testing.T) {
-	checkItemCommandRows(t, "execute ", 291, "ddc4e8ff122357278c9ecd5207d30b9bcae3a729a6f85b4cf0e46a74f6d95e66", func(d *combatClock) []string {
+	checkPlayerCommandRows(t, "execute ", 291, "ddc4e8ff122357278c9ecd5207d30b9bcae3a729a6f85b4cf0e46a74f6d95e66", func(d *combatClock) []string {
 		d.command("item replace entity @s weapon.mainhand with stick[custom_data={key:3,other:4}] 3", "commands.item.entity.set.success.single")
 		d.command("item replace entity @s weapon.offhand with apple 2", "commands.item.entity.set.success.single")
 		d.command("item replace entity @s hotbar.1 with oak_planks 5", "commands.item.entity.set.success.single")

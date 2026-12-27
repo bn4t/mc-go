@@ -8,7 +8,7 @@ import (
 )
 
 func TestItemSlotAliasesParity(t *testing.T) {
-	checkItemCommandRows(t, "", 252, "15bcece7e4926a30c5c295119d26e58d6265535129ace3a55da90cec83aefab8", func(d *combatClock) []string {
+	checkPlayerCommandRows(t, "", 252, "15bcece7e4926a30c5c295119d26e58d6265535129ace3a55da90cec83aefab8", func(d *combatClock) []string {
 		d.command("setblock 8 -59 8 chest", "commands.setblock.success")
 		d.command("summon zombie 11 -59 8 {Tags:[ShelfWear],UUID:[I;111,222,333,444],NoAI:1b,PersistenceRequired:1b}", "commands.summon.success")
 		var inputs []string

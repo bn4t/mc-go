@@ -1595,6 +1595,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   Item modifiers also have 917 checks for environment values and
   related numeric inputs, including all 48 registered attributes,
   three dimensions, biome boundaries and changing weather.
+  `TestWeatherCommandGrammarParity` checks 117 player commands and
+  `TestDedicatedWeatherCountersParity` covers 122 console responses
+  and 24 weather saves, including omitted durations.
   `TestRandomCommandWireParity` checks the operator
   and regular-player trees and the server's sequence suggestion replies.
   Named draws, resets and loot rolls check the typed native sequence file
@@ -38254,3 +38257,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestExecuteItemSyntaxParity` compares 291 full player responses, including slot names, missing and extra arguments, nested successes and errors, and repeated spaces. `TestItemConditionSyntaxOnly` supplies no world to a skipped branch. `TestItemConditionSourceOffsets` checks blank and relative axes.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. These checks are specific to item conditions and redirects. Other command grammars and trailing input after the final subcommand remain separate.
+
+## Slice — Weather commands, stored results and saved durations (2026-12-27)
+
+- **Measured** A bare 1 meant one tick, 0.05s meant one tick and 2d meant 48,000. Invalid values preserved the preceding timers. An omitted duration returned -1 while writing a sampled value. Frozen saves and the official server's weather constants identified inclusive tick ranges of 12,000 to 180,000 for clear weather, 12,000 to 24,000 for rain and 3,600 to 15,600 for thunder.
+- **Implemented** RCON supplies a privileged source for weather. Duration parsing shares the tick command's unit conversion, rounding and minimum checks. The command distinguishes returned values from saved countdowns and validates mode and duration separators before changing the weather. An omitted duration draws from the server's existing simulation generator.
+- **Pinned** `TestWeatherCommandGrammarParity` compares 117 player System Chat sequences. `TestDedicatedWeatherCountersParity` checks 122 RCON replies with score controls, 15 exact `weather.dat` saves and nine omitted-duration saves against their ranges and flags. `TestWeatherCommandTimers` checks that invalid values leave both flags, timers and generator untouched.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. RCON covers literal tabs separately. The random values are checked against their inclusive ranges. Matching a specific random sequence and natural weather transitions remain open.

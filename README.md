@@ -1773,8 +1773,12 @@ selector names with their tooltips. These suggestions require command permission
 Custom resources, nested completions and broader parser cases remain partial.
 
 Weather intensities preserve native float32 steps and project rain/thunder
-changes to clients, including initial weather for late joins. Natural/random
-weather cycling and complete duration behavior remain partial.
+changes to clients, including initial weather for late joins. `/weather`
+accepts ticks by default. For example, `/weather rain 30s` requests 600
+ticks and `/weather clear 0.5d` requests 12,000. The duration rounds to
+a whole tick and must be at least one. Omitting it samples a duration
+for that weather type and returns -1 to `execute store result`.
+Natural weather cycles and exact random sequences remain partial.
 
 Scheduled block and fluid callbacks retain the registered type that queued them;
 source and flowing fluid types remain distinct. Duplicate pending requests

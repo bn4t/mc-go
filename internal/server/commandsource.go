@@ -86,6 +86,11 @@ func (s *Server) commandDisplayName(actor string) component {
 // console dispatch, command blocks and functions keep their own sinks.
 func (s *Server) runChatCommand(sess *Session, name string, display component, input string, fields []string) (reply, bool) {
 	if fields[0] != "execute" {
+		if fields[0] == "weather" && s.permissionLevel(name) >= commandLevel(fields[0]) {
+			if bad := weatherCommandSpacing(input, 0, fields[1:]); bad != nil {
+				return *bad, true
+			}
+		}
 		return s.runCommand(name, fields[0], fields[1:])
 	}
 	source := s.functionSource(name)

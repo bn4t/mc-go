@@ -191,6 +191,11 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 			if len(sub) == 0 {
 				return errTokenEnd("command.unknown.command", argTokBase+i)
 			}
+			if source != nil && sub[0] == "weather" && source.level >= commandLevel(sub[0]) {
+				if bad := weatherCommandSpacing(source.input, argTokBase+i+1, sub[1:]); bad != nil {
+					return *bad
+				}
+			}
 			if !ctx.alive {
 				// A failed conditional ends the chain with no output
 				// at all — vanilla's only reply is the run command's.
@@ -1166,7 +1171,7 @@ func formatRate(rate float64) string {
 	return strconv.FormatFloat(math.Round(rate*10)/10, 'f', 1, 64)
 }
 
-// tickDuration parses the optional duration for step and sprint. Errors
+// tickDuration parses the duration for step, sprint and weather. Errors
 // within the duration take precedence over trailing command arguments.
 func tickDuration(args []string) (int64, *reply) {
 	if len(args) == 0 {

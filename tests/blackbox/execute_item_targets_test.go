@@ -5,51 +5,10 @@ package blackbox
 import (
 	"fmt"
 	"testing"
-
-	"mc-go/internal/server"
 )
 
-// A missing source can suppress a continuation without any System Chat.
-// Keep the owner receipt inside capture for those commands too.
-func checkItemCommandRows(t *testing.T, prefix string, count int, digest string, setup func(*combatClock) []string) {
-	t.Helper()
-	var reference []string
-	runHiveClock(t, "AnySlot", func(d *combatClock) {
-		t := d.t
-		before := d.now()
-		inputs := setup(d)
-		if len(inputs) != count {
-			t.Fatalf("got %d commands want %d", len(inputs), count)
-		}
-		var rows []string
-		for _, input := range inputs {
-			cmd := prefix + input
-			var replies []string
-			for _, f := range d.capture(cmd) {
-				if f.ID != server.IDPlaySystemChatCB {
-					continue
-				}
-				tree, ok := componentTree(fmt.Sprintf("%#x:%s", f.ID, f.Data), true)
-				if !ok {
-					t.Fatalf("%s undecoded %x", cmd, f.Data)
-				}
-				replies = append(replies, tree)
-			}
-			row := fmt.Sprintf("%s | %v", input, replies)
-			if reference != nil && row != reference[len(rows)] {
-				t.Fatalf("got %s\nwant %s", row, reference[len(rows)])
-			}
-			rows = append(rows, row)
-		}
-		checkHiveRows(t, t.Name(), rows, digest)
-		reference = rows
-		if d.now() != before {
-			t.Fatal("time moved")
-		}
-	})
-}
 func TestExecuteItemTargetsParity(t *testing.T) {
-	checkItemCommandRows(t, "execute ", 189, "0c4f0afca613b312587e31f1f93e34ca3e3ed224b85a9039f77ebfa787046e26", func(d *combatClock) []string {
+	checkPlayerCommandRows(t, "execute ", 189, "0c4f0afca613b312587e31f1f93e34ca3e3ed224b85a9039f77ebfa787046e26", func(d *combatClock) []string {
 		d.command("item replace entity @s weapon.mainhand with stick[custom_data={key:3,other:4}] 3", "commands.item.entity.set.success.single")
 		d.command("item replace entity @s weapon.offhand with apple 2", "commands.item.entity.set.success.single")
 		d.command("item replace entity @s hotbar.1 with oak_planks 5", "commands.item.entity.set.success.single")
@@ -110,7 +69,7 @@ func TestExecuteItemTargetsParity(t *testing.T) {
 	})
 }
 func TestExecuteItemVehicleCargoParity(t *testing.T) {
-	checkItemCommandRows(t, "execute ", 105, "e94b261615a63153e78dab8c89366b555cf84f8170a4bfdf4885fb3c43671b24", func(d *combatClock) []string {
+	checkPlayerCommandRows(t, "execute ", 105, "e94b261615a63153e78dab8c89366b555cf84f8170a4bfdf4885fb3c43671b24", func(d *combatClock) []string {
 		for i, typ := range []string{"chest_minecart", "hopper_minecart", "oak_chest_boat", "bamboo_chest_raft"} {
 			d.command(fmt.Sprintf("summon %s %d -59 12 {Tags:[Cargo,Box%d],NoGravity:1b,Enabled:0b,Items:[{Slot:0b,id:'minecraft:stick',count:%d},{Slot:4b,id:'minecraft:gold_ingot',count:3}]}", typ, 5+i*2, i, i+1), "commands.summon.success")
 		}

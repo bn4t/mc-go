@@ -1,11 +1,6 @@
 package server
 
-import (
-	"math"
-	"strconv"
-	"strings"
-	"sync/atomic"
-)
+import "sync/atomic"
 
 // weatherTimers holds the three server-wide native countdowns under
 // simulation ownership. The saved timers are independent of the rain
@@ -13,10 +8,6 @@ import (
 type weatherTimers struct {
 	clear, rain, thunder int32
 }
-
-// weatherDefaultTicks is the fixed duration used when /weather omits
-// one; vanilla rolls a uniform provider per mode instead.
-const weatherDefaultTicks = 5 * 60 * 20
 
 // isThundering answers the channeling weather_check the way vanilla's
 // Level.isThundering does: the lerped thunder level must exceed 0.9 —
@@ -89,61 +80,104 @@ func (s *Server) setWeatherDurationOwned(duration int32, raining, thundering boo
 	s.weatherThunder.Store(thundering)
 }
 
-// runWeather implements /weather <clear|rain|thunder> [duration] and
-// sends the commands.weather.set.* reply to the issuer and admins.
+// The mode is a literal. A tab does not delimit it, and a second
+// space starts a duration at an empty number. Validate before sampling
+// a default or mutating the existing weather.
+func weatherCommandSpacing(input string, at int, args []string) *reply {
+	if input == "" {
+		return nil
+	}
+	start, end := tokenBounds(input, at)
+	if input[start:end] != "weather" || end == len(input) {
+		return nil
+	}
+	if input[end] != ' ' {
+		return errp(errAbsCmd("command.unknown.command", start))
+	}
+	if end+1 == len(input) {
+		return errp(errAbsCmd("command.unknown.argument", end))
+	}
+	if input[end+1] == ' ' || input[end+1] == '\t' {
+		return errp(errAbsCmd("command.unknown.argument", end+1))
+	}
+	if len(args) == 0 {
+		return nil
+	}
+	switch args[0] {
+	case "rain", "thunder", "clear":
+	default:
+		return nil
+	}
+	start, end = nextCommandArg(input, end)
+	if end == len(input) {
+		return nil
+	}
+	if input[end] != ' ' {
+		return errp(errAbsCmd("command.unknown.argument", start))
+	}
+	if end+1 == len(input) {
+		return errp(errAbsCmd("command.unknown.argument", end))
+	}
+	if input[end+1] == ' ' || input[end+1] == '\t' {
+		return errp(errAbsCmd("parsing.float.expected", end+1))
+	}
+	if len(args) != 2 {
+		return nil
+	}
+	_, end = nextCommandArg(input, end)
+	if end == len(input) {
+		return nil
+	}
+	if _, bad := tickDuration(args[1:]); bad != nil {
+		return nil
+	}
+	if input[end] != ' ' {
+		return errp(errAbsCmd("command.expected.separator", end))
+	}
+	if end+1 < len(input) {
+		end++
+	}
+	return errp(errAbsCmd("command.unknown.argument", end))
+}
+
+// An omitted duration returns -1 to execute store, independently
+// of the sampled duration written into the world's weather timers.
+func (s *Server) defaultWeatherTicks(mode string) int32 {
+	low, high := 12000, 180000
+	switch mode {
+	case "rain":
+		high = 24000
+	case "thunder":
+		low, high = 3600, 15600
+	}
+	return int32(low + s.rng.intn(high-low+1))
+}
+
 func (s *Server) runWeather(player string, args []string) reply {
-	sess := s.findSessionByName(player)
-	if sess == nil && s.commandFrame(player) == nil || s.permissionLevel(player) < 2 {
+	if s.findSessionByName(player) == nil && s.commandFrame(player) == nil || s.permissionLevel(player) < 2 {
 		return reply{comp: unknownCommand(), styled: true, fail: &failMark{}}
 	}
 	if len(args) == 0 {
-		return errTokenEnd("command.unknown.command", 1)
+		return errTokenEnd("command.unknown.command", 0)
 	}
-	var rain, thunder bool
 	switch args[0] {
-	case "clear":
-	case "rain":
-		rain = true
-	case "thunder":
-		rain, thunder = true, true
+	case "clear", "rain", "thunder":
 	default:
-		// The modes are brigadier literals — a bad word fails the
-		// dispatch itself.
-		return errTokenEnd("command.unknown.command", 1)
+		return errToken("command.unknown.argument", 1)
 	}
-	ticks := int32(weatherDefaultTicks)
-	if len(args) > 1 {
-		v, ok := parseWeatherDuration(args[1])
-		if !ok {
-			return errTokenEnd("command.unknown.command", 1)
+	result := -1
+	var ticks int32
+	if len(args) == 1 {
+		ticks = s.defaultWeatherTicks(args[0])
+	} else {
+		duration, bad := tickDuration(args[1:])
+		if bad != nil {
+			return *bad
 		}
-		ticks = v
+		ticks, result = int32(duration), int(duration)
 	}
-	if len(args) > 2 {
-		return errToken("command.unknown.argument", 3)
-	}
-	s.setWeatherDurationOwned(ticks, rain, thunder)
-	msg := translatable("commands.weather.set." + args[0])
-	return opsEchoReply(msg)
-}
-
-// parseWeatherDuration retains the existing command grammar. Clamp the
-// final duration to the signed timer range used by native SavedData.
-func parseWeatherDuration(s string) (int32, bool) {
-	unit := int64(20)
-	num := s
-	if strings.HasSuffix(s, "t") {
-		unit = 1
-		num = strings.TrimSuffix(s, "t")
-	} else if strings.HasSuffix(s, "s") {
-		num = strings.TrimSuffix(s, "s")
-	} else if strings.HasSuffix(s, "d") {
-		unit = 24000 * 20
-		num = strings.TrimSuffix(s, "d")
-	}
-	v, err := strconv.ParseInt(num, 10, 64)
-	if err != nil || v < 1 || v > 1000000 {
-		return 0, false
-	}
-	return int32(min(v*unit, math.MaxInt32)), true
+	s.setWeatherDurationOwned(ticks, args[0] != "clear", args[0] == "thunder")
+	r := opsEchoReply(translatable("commands.weather.set." + args[0]))
+	r.result, r.hasResult = result, true
+	return r
 }

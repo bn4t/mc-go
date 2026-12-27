@@ -239,13 +239,18 @@ func (s *Server) rconRunWithSourceOwned(line string, remote bool) string {
 }
 
 func (s *Server) runRconCommand(input, name string, args []string, remote bool) (reply, bool) {
+	if name == "weather" {
+		if bad := weatherCommandSpacing(input, 0, args); bad != nil {
+			return *bad, true
+		}
+	}
 	switch name {
 	case "clone", "data", "fill", "fillbiome", "loot", "setblock":
 		if !remote {
 			break
 		}
 		fallthrough
-	case "effect", "execute", "experience", "gamemode", "setworldspawn", "spawnpoint", "summon", "xp":
+	case "effect", "execute", "experience", "gamemode", "setworldspawn", "spawnpoint", "summon", "weather", "xp":
 		// The frame supplies the console's permissions and Overworld origin
 		// to position and selector resolution. Its initial executor is empty.
 		spawn := s.effectiveDefaultSpawnOwned()
