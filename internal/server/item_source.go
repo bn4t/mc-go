@@ -34,6 +34,9 @@ func executeRunSeparator(input string, token int) *reply {
 	if input[start:end] != "run" {
 		return nil
 	}
+	if end < len(input) && input[end] != ' ' {
+		return errp(errAbsCmd("command.unknown.argument", start))
+	}
 	return executeRedirectEnd(input, end)
 }
 

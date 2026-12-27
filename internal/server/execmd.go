@@ -191,8 +191,8 @@ func (s *Server) execTail(ctx *executeContext, player string, args []string, arg
 			if len(sub) == 0 {
 				return errTokenEnd("command.unknown.command", argTokBase+i)
 			}
-			if source != nil && sub[0] == "weather" && source.level >= commandLevel(sub[0]) {
-				if bad := weatherCommandSpacing(source.input, argTokBase+i+1, sub[1:]); bad != nil {
+			if source != nil && source.level >= commandLevel(sub[0]) {
+				if bad := s.validateCommandEnd(source.input, argTokBase+i+1, sub[0], sub[1:]); bad != nil {
 					return *bad
 				}
 			}

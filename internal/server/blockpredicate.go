@@ -27,6 +27,9 @@ func parseBlockPredicateNBT(token string, tokenIndex int) (world.Block, map[stri
 	block, props, ok := parseBlockSpec(spec)
 	if !ok {
 		r := errTokenEnd("argument.block.id.invalid", tokenIndex)
+		if !strings.Contains(spec, "[") {
+			r = errToken("argument.block.id.invalid", tokenIndex, componentResourceID(spec))
+		}
 		return world.Air, nil, nil, &r
 	}
 	return block, props, pattern, nil

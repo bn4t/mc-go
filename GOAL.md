@@ -1583,6 +1583,9 @@ four moving players, and cold four-client joins with exact terrain readback.
   results across item edits, item conditions and loot replacement.
   `TestExecuteItemSyntaxParity` checks 291 complete and partial
   conditions, including nested redirects and error positions.
+  `TestCommandTrailingSpacesParity` checks 113 player requests and
+  `TestDedicatedCommandEndParity` checks 664 console replies including
+  inactive branches, missing scales and final tabs.
   Item counts include 203 player edits and 216 copy and recovery steps.
   These check effective stack limits, rounding, component retention and
   the distinction between a zero-count chest slot and a copy of it.
@@ -38276,3 +38279,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestDedicatedWeatherCycleParity` checks 28 fresh saves on each server, the exact elapsed ticks, the phase ranges and the subsequent counters relative to each draw. `TestWeatherCycleLevelsParity` compares all 308 Game Event payloads at 27 boundaries over 252 ticks. Unit tests check overlap with clear, independent timer expiration and draw order.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The draws use the existing server RNG. Exact random sequences, sleep transitions and storm effects remain open.
+
+## Slice — command endings before execution and target resolution (2026-12-27)
+
+- **Measured** Compared 26.2 System Chat trees and console text for one to three spaces, trailing tabs and empty arguments after redirects. One trailing space can reject a complete command. Another character can start an optional argument, including a missing double after an NBT path. Malformed placements left the block unchanged and invalid step requests left the clock frozen.
+- **Implemented** Kept the original input for cursor calculation and shared the clock and data query readers with preflight checks. Execute plans can parse item, block, loaded and data conditions without reading targets. Terminal errors survive empty forks. Preserved literal console tabs in bare keys and score holders.
+- **Pinned** `TestCommandTrailingSpacesParity` compares 113 commands including malformed placements and a final air check. `TestDedicatedCommandEndParity` compares 664 untrimmed commands and replies plus frozen age. Unit tests check cursor positions without an executor and repeated inspection of literal tabs.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Covers selected forms of time, data, execute, setblock, scoreboard, weather, gamerule, list, difficulty, seed and tick. Other command grammars, quoted paths and whitespace inside arguments remain partial.

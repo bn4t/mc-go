@@ -155,33 +155,42 @@ func builtinTimelinePeriod(name string) (int64, bool) {
 	}
 	return 0, false
 }
-func (s *Server) runClockQuery(player string, args []string, target *clockCommandTarget) reply {
+
+// Read the query without resolving a source dimension or reading a clock.
+// Token positions include any enclosing execute stages.
+func parseClockQuery(args []string, at int, defaultClock bool) (string, int64, *reply) {
 	if len(args) == 0 {
-		return errTokenEnd("command.unknown.command", 1)
+		return "", 0, errp(errTokenEnd("command.unknown.command", at-1))
 	}
-	if target == nil && args[0] == "gametime" {
-		if len(args) > 1 {
-			return errToken("command.unknown.argument", 3)
-		}
-		age := s.gameTime()
-		return clockCommandResult(componentReply(translatable("commands.time.query.gametime", age)), clockWrappedResult(age))
-	}
-	absolute := args[0] == "time"
+	literal := args[0] == "time" || defaultClock && args[0] == "gametime"
 	name := args[0]
 	if !strings.Contains(name, ":") {
 		name = "minecraft:" + name
 	}
 	period, known := builtinTimelinePeriod(name)
-	if !absolute && !known {
-		return errTokenEnd("argument.resource.not_found", 2, name, "minecraft:timeline")
+	if !literal && !known {
+		return "", 0, errp(errTokenEnd("argument.resource.not_found", at, name, "minecraft:timeline"))
 	}
-	repetition := len(args) > 1 && !absolute && args[1] == "repetition"
-	if len(args) > 1 && !repetition {
-		return errToken("command.unknown.argument", 3)
+	if len(args) > 1 && (literal || args[1] != "repetition") {
+		return "", 0, errp(errToken("command.unknown.argument", at+1))
 	}
 	if len(args) > 2 {
-		return errToken("command.unknown.argument", 4)
+		return "", 0, errp(errToken("command.unknown.argument", at+2))
 	}
+	return name, period, nil
+}
+
+func (s *Server) runClockQuery(player string, args []string, target *clockCommandTarget) reply {
+	name, period, bad := parseClockQuery(args, 2, target == nil)
+	if bad != nil {
+		return *bad
+	}
+	if target == nil && args[0] == "gametime" {
+		age := s.gameTime()
+		return clockCommandResult(componentReply(translatable("commands.time.query.gametime", age)), clockWrappedResult(age))
+	}
+	absolute := args[0] == "time"
+	repetition := len(args) == 2
 	clock, ok := s.commandClock(player, target)
 	if !ok {
 		return componentReply(commandError("commands.time.no_default_clock", clock.name))

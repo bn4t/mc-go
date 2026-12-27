@@ -13,10 +13,9 @@ type dataQueryScale struct {
 	factor float64
 }
 
-func readDataQuery(root any, args []string, pathToken int) (any, *dataQueryScale, *reply) {
-	if len(args) == 0 {
-		return root, nil, nil
-	}
+// Parse a nonempty path and optional scale without opening the target.
+// Syntax errors apply even when a preceding execute condition is false.
+func parseDataQuery(args []string, pathToken int) ([]nbtPathStep, *dataQueryScale, *reply) {
 	path := args[0]
 	steps, ok := readNBTPath(path, true)
 	if !ok {
@@ -37,10 +36,22 @@ func readDataQuery(root any, args []string, pathToken int) (any, *dataQueryScale
 		}
 		scale = &dataQueryScale{path: path, factor: factor}
 	}
+
+	return steps, scale, nil
+}
+
+func readDataQuery(root any, args []string, pathToken int) (any, *dataQueryScale, *reply) {
+	if len(args) == 0 {
+		return root, nil, nil
+	}
+	steps, scale, bad := parseDataQuery(args, pathToken)
+	if bad != nil {
+		return nil, nil, bad
+	}
 	target, count, deepest := findDataQueryValue(root, steps)
 	switch count {
 	case 0:
-		return nil, nil, errp(dataQueryFailure("arguments.nbtpath.nothing_found", path[:steps[deepest].end]))
+		return nil, nil, errp(dataQueryFailure("arguments.nbtpath.nothing_found", args[0][:steps[deepest].end]))
 	case 1:
 		return target, scale, nil
 	default:

@@ -2152,6 +2152,12 @@ and `!` negates a test. A stack that matches two alternatives counts once.
 Supported filters include stack size, damage, durability, custom data and
 several component defaults. Some component predicates remain unsupported.
 
+Trailing spaces matter in commands. For example, a trailing space after
+`/setblock 7 -59 8 stone` rejects the request before placing stone.
+The server also checks the syntax of supported `run` commands when an
+item condition has no matches. A tab in a console command can be part
+of an unquoted NBT key or a score holder. Coverage varies by command.
+
 `/execute if items` also counts cargo in chest and hopper minecarts,
 chest boats and chest rafts. For example, use
 `/execute if items entity @e[type=chest_minecart] container.* apple`

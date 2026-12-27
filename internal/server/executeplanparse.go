@@ -40,6 +40,14 @@ func (s *Server) compileExecutePlan(player string, args []string, base int) (*ex
 			}
 			sub := args[i+1:]
 			if sub[0] == "execute" {
+				if len(sub) == 1 {
+					if frame := s.commandFrame(player); frame != nil {
+						if issue := s.validateCommandEnd(frame.input, base+i+1, sub[0], nil); issue != nil {
+							return nil, issue, true
+						}
+					}
+					return nil, errp(errTokenEnd("command.unknown.command", base+i+1)), true
+				}
 				next, r, ok := s.compileExecutePlan(player, sub[1:], base+i+2)
 				if !ok || r != nil {
 					return nil, r, ok
@@ -87,6 +95,13 @@ func (s *Server) compileExecutePlan(player string, args []string, base int) (*ex
 			step.negate = args[i] == "unless"
 			step.kind = "condition"
 			switch args[i+1] {
+			case "items", "loaded", "block", "data":
+				// Parse without resolving a selector, loading a chunk or reading loot.
+				consumed, _, _, _, bad := s.executeCondition(&executeContext{}, player, args[i+1:], base+i+1)
+				if bad != nil {
+					return nil, bad, true
+				}
+				need = 1 + consumed
 			case "entity":
 				need = 3
 			case "score":
@@ -114,6 +129,20 @@ func (s *Server) compileExecutePlan(player string, args []string, base int) (*ex
 		}
 		i += need
 		if step.kind == "condition" && i == len(args) {
+			if source := s.commandFrame(player); source != nil && source.input != "" && step.args[0] != "items" {
+				_, end := tokenBounds(source.input, base+i-1)
+				if step.args[0] == "data" && end < len(source.input) && source.input[end] == '\t' {
+					tail := commandTail{source.input, end}
+					step.args = append([]string(nil), step.args...)
+					if problem := tail.pathEnd(&step.args[len(step.args)-1]); problem != nil {
+						return nil, problem, true
+					}
+					end = tail.end
+				}
+				if bad := executeRedirectEnd(source.input, end); bad != nil {
+					return nil, bad, true
+				}
+			}
 			p.terminal = &step
 			return p, nil, true
 		}
@@ -205,6 +234,9 @@ func (s *Server) validateExecutePlanStep(step executePlanStep) (*reply, bool) {
 			return nil, false
 		}
 	case "condition":
+		if a[0] == "items" || a[0] == "loaded" || a[0] == "block" || a[0] == "data" {
+			return nil, true
+		}
 		if a[0] == "entity" {
 			return executePlanSelector(a[1], at+1, false), true
 		}
@@ -235,6 +267,11 @@ func (s *Server) validateExecutePlanLeaf(player string, sub []string, at int) (*
 	if !s.commandExists(sub[0]) || s.permissionLevel(player) < commandLevel(sub[0]) {
 		r := errToken("command.unknown.argument", at)
 		return &r, true
+	}
+	if frame := s.commandFrame(player); frame != nil {
+		if bad := s.validateCommandEnd(frame.input, at, sub[0], sub[1:]); bad != nil {
+			return bad, true
+		}
 	}
 	missing := func() *reply { r := errTokenEnd("command.unknown.command", at+len(sub)-1); return &r }
 	extra := func(index int) *reply { r := errToken("command.unknown.argument", at+index); return &r }

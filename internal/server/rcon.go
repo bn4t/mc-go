@@ -202,7 +202,7 @@ func (s *Server) rconRunWithSourceOwned(line string, remote bool) string {
 	if s.ShuttingDown() {
 		return "Server closed"
 	}
-	fields := splitCommandArgs(line)
+	fields := consoleFields(line)
 	if len(fields) == 0 {
 		return ""
 	}
@@ -239,10 +239,8 @@ func (s *Server) rconRunWithSourceOwned(line string, remote bool) string {
 }
 
 func (s *Server) runRconCommand(input, name string, args []string, remote bool) (reply, bool) {
-	if name == "weather" {
-		if bad := weatherCommandSpacing(input, 0, args); bad != nil {
-			return *bad, true
-		}
+	if bad := s.validateCommandEnd(input, 0, name, args); bad != nil {
+		return *bad, true
 	}
 	switch name {
 	case "clone", "data", "fill", "fillbiome", "loot", "setblock":
