@@ -525,6 +525,7 @@ four moving players, and cold four-client joins with exact terrain readback.
       pin removal and reuse, including the empty-mask light update.
       `TestSkyFluidColumnParity` checks three columns across 123
       edits and observed stages of falling and spreading water.
+      The digest includes each numeric checkpoint and condition.
       The free-running comparison also waits for the floor-level
       change in both neighboring columns.
 - [~] Fluids: water and lava flow with vanilla's levels, drop-off,
@@ -38101,3 +38102,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestSkyPropParity` passed all twelve changes on the two servers in 164.57 seconds. It now fails explicitly on disconnection while waiting for either floor update. `TestLightSectionCycleParity` and `TestLightSectionOffsetParity` still require a single packet per write and the original payload digests.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The free-running test merges updates by section. The frozen tests separately check whole packets. This change covers test admission and observation only.
+
+## Slice — Include the falling-water checkpoint numbers in the reference digest (2026-12-27)
+
+- **Measured** The original offline calculation stripped the leading number of each row. The Go test included it. Comparing the two full logs directly showed exactly 123 matching rows in the same order, including every packet digest and both final empty lists.
+- **Implemented** Recomputed the reference from the indexed vanilla rows with a newline after each row. The packet listener, block checks and row-by-row comparison are unchanged.
+- **Pinned** `TestSkyFluidColumnParity` compares the numeric checkpoint, block condition and all recorded light data. The indexed SHA-256 is `4d0f3a265f3ecf60cf9825ccbb46c4d81ea33136642fc6e42eea20cdf7c149ca` on both sides.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This corrects the test expectation only.

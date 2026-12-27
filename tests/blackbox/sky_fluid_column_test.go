@@ -85,7 +85,7 @@ func TestSkyFluidColumnParity(t *testing.T) {
 			}
 			rows = append(rows, row)
 		}
-		checkHiveRows(t, "sky and falling water", rows, "9d1ffe2e77157f33a27aed437e9c2ae5e49303ec37e2b0814056249072e1858f")
+		checkHiveRows(t, "sky and falling water", rows, "4d0f3a265f3ecf60cf9825ccbb46c4d81ea33136642fc6e42eea20cdf7c149ca")
 		reference = rows
 	})
 }
