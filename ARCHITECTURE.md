@@ -1117,11 +1117,30 @@ waits for the entire phase before processing later changes.
 `Server.SimulationWorkers` or `-simulation-workers` bounds the total
 concurrency of a simulation phase, including the calling goroutine. The
 default follows `GOMAXPROCS`. One forces a serial phase. Locator updates
-use at least 16 receivers per lane before starting additional goroutines.
+use at least 16 receivers per lane for the full pass. Smaller groups can
+run in parallel when only published view centers changed.
 Workers last only for that phase. Immediate movement and command updates
 still run at the point of the original action. The periodic pass shares
 input proportional to the number of sources and receivers. The persistent
 connection tables can still grow with every reachable source per player.
+
+For an ordinary group of at least 32 Java players sharing a dimension,
+the owner can reuse the last locator frame between movement packets.
+Both ends of a connection have to remain within the bounds from its
+last evaluation. For distant players, these bounds leave room for
+rounding, angle wrap and the transition at 332 blocks. Movement beyond
+a bound runs the usual packet decision. A new view center takes effect
+on the next applicable visit. Generic actions revalidate all inputs
+before reuse. Changed connections, custom ranges, spectators, additional
+transmitters and passenger trees can require the full path.
+
+The optional movement table stores 32 bytes per ordered pair, or 32 MB
+for 1,000 players, plus row metadata. Its backing arrays can use at most
+one eighth of the Go runtime's soft memory limit. Set `GOMEMLIMIT` for
+the process to match its share of the machine. Go defaults to no practical
+limit. A larger table falls back to direct visits. This threshold only
+controls this optimization. It does not cap player admission, other
+allocations, network bandwidth or the number of visible pairs.
 
 Use `go test -run '^$' -bench '^BenchmarkWaypointFrame$' -benchmem -cpu=1,2,4 -count=3 ./internal/server`
 to isolate the locator phase at different populations. Compare complete

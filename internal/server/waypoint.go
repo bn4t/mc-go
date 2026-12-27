@@ -111,6 +111,9 @@ func (s *Server) waypointTickStep() {
 		return
 	}
 	frame := s.captureWaypointFrame()
+	if s.wpMotion != nil && s.wpReuseFrame(views, &frame) {
+		return
+	}
 	// One receiver owns all of its waypoint transitions and outbound
 	// writes for this phase. The owner joins before the next world change.
 	s.simulationRanges(len(views), 16, func(first, last int) {
@@ -118,6 +121,10 @@ func (s *Server) waypointTickStep() {
 			s.refreshWaypointFrame(&frame, &views[i])
 		}
 	})
+	if s.wpDemand {
+		s.wpDemand = false
+		s.wpBuildMotion(views, &frame)
+	}
 }
 
 // waypointUpdatePlayer is ServerWaypointManager.updatePlayer for one
@@ -126,6 +133,7 @@ func (s *Server) waypointTickStep() {
 func (s *Server) waypointUpdatePlayer(r *Session) { s.wpVisitPlayer(r, false) }
 
 func (s *Server) wpVisitPlayer(r *Session, replace bool) {
+	s.wpMotion = nil
 	if r.entityID.Load() == 0 || !s.wpLocatorBar(r) {
 		return
 	}
@@ -171,6 +179,12 @@ func (s *Server) refreshMovementWaypoints(p *Session, moved bool) {
 		return
 	}
 
+	if s.wpMover == p {
+		s.wpDemand = true
+		if s.wpMotion != nil && s.wpVisitMovement(p, e, moved) {
+			return
+		}
+	}
 	if moved {
 		s.wpMoveSource(e, nil)
 	}
@@ -182,6 +196,7 @@ func (s *Server) refreshMovementWaypoints(p *Session, moved bool) {
 // Movement temporarily changes the source seen by observers. The
 // accepted client position remains the basis of the next frame.
 func (s *Server) wpMoveSource(e *Entity, at *[3]float64) {
+	s.wpMotion = nil
 	src := s.wpSourceOf(e, nil)
 	if src.transmit <= 0 || !s.gameRuleBool("minecraft:locator_bar") {
 		return
@@ -319,6 +334,7 @@ func (s *Server) wpChunkVisible(chunk [2]int32, r *Session) bool {
 // TRACK (no UNTRACK; Table.put drops the old silently), a dead one drops
 // with UNTRACK. Fires from the scoreboard's team callbacks.
 func (s *Server) wpRemakeConnections(e *Entity) {
+	s.wpMotion = nil
 	s.sessions.Range(func(_, v any) bool {
 		r := v.(*Session)
 		if r.state.Load() != StatePlay || r.entityID.Load() == 0 || r.dimName() != e.Dim {
@@ -390,6 +406,7 @@ func (s *Server) wpToggleBar(enabled bool) {
 }
 
 func (s *Server) wpClearReceiver(r *Session) {
+	s.wpMotion = nil
 	r.wpMu.Lock()
 	defer r.wpMu.Unlock()
 	for _, c := range r.wpConns {
@@ -645,6 +662,7 @@ func wpEncodeOp(op int32, conn *wpConn) []byte {
 // Player withdrawal clears any waypoint after the tracked body and
 // before the global roster entry. This also reaches distant receivers.
 func (s *Server) wpRetireSource(id int32) {
+	s.wpMotion = nil
 	s.sessions.Range(func(_, v any) bool {
 		r := v.(*Session)
 		r.wpMu.Lock()
@@ -659,6 +677,7 @@ func (s *Server) wpRetireSource(id int32) {
 
 // wpDropAll forgets a receiver that has left Play.
 func (s *Server) wpDropAll(r *Session) {
+	s.wpMotion = nil
 	r.wpMu.Lock()
 	r.wpConns = nil
 	r.wpMu.Unlock()

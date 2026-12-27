@@ -985,6 +985,7 @@ func (s *Server) sendCenterChunk(sess *Session, cx, cz int) {
 	if same {
 		return
 	}
+	s.wpPublishCenter(sess)
 	var b protocol.Buffer
 	b.VarInt(int32(cx))
 	b.VarInt(int32(cz))

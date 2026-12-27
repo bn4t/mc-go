@@ -93,13 +93,26 @@ func (s *Server) readPlayPackets(sess *Session) *playReconfiguration {
 		if p.ID == IDPlayChatSessionUpdateSB && sess.ver.Protocol == ProtocolVersion && sess.state.Load() == StatePlay {
 			h = s.prepareChatSessionUpdate(p)
 		}
-		s.simulationAction(func() {
-			if sess.state.Load() == StatePlay {
-				h(s, sess, p)
-			}
-		})
+		s.playPacketAction(sess, p, h)
 		sess.busy.Add(-1)
 	}
+}
+
+// Only adjacent player movement and tick-end packets can reuse the
+// previous movement's locator inputs without a fresh cohort check.
+func (s *Server) playPacketAction(sess *Session, p protocol.Packet, h playHandler) {
+	var mover *Session
+	if sess.ver.Protocol == ProtocolVersion {
+		switch p.ID {
+		case IDPlayMovePosSB, IDPlayMovePosRotSB, IDPlayMoveRotSB, IDPlayMoveStatusSB, IDPlayClientTickEndSB:
+			mover = sess
+		}
+	}
+	s.simulationStep(mover, func() {
+		if sess.state.Load() == StatePlay {
+			h(s, sess, p)
+		}
+	})
 }
 
 // joinPlayOwned initializes and publishes a player atomically with respect to

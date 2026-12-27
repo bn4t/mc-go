@@ -33,10 +33,26 @@ type simulationWork struct {
 const maxPendingSimulationActions = 256
 
 func (s *Server) simulationAction(action func()) {
+	s.simulationStep(nil, action)
+}
+
+// The same gameplay lock, hook drain and flush ordering apply to every
+// action. An intervening general action can alter any locator input.
+func (s *Server) simulationStep(mover *Session, action func()) {
 	s.simulation.mu.Lock()
 	defer s.simulation.mu.Unlock()
+	if mover != nil {
+		s.wpValidateMotion()
+		s.wpMover = mover
+	} else if s.wpMotion != nil {
+		s.wpMotion.recheck = true
+	}
 	action()
+	s.wpMover = nil
 	s.drainSimulationActionsOwned()
+	if mover == nil && s.wpMotion != nil {
+		s.wpMotion.recheck = true
+	}
 	s.flushWorldUpdatesOwned()
 	s.flushPlayerUpdatesOwned()
 	if s.EnableStatus && s.statusRefreshAt.IsZero() {
@@ -72,6 +88,9 @@ func (s *Server) drainSimulationActionsOwned() {
 	pending := s.simulation.pending
 	s.simulation.pending = nil
 	s.simulation.pendingMu.Unlock()
+	if len(pending) > 0 && s.wpMotion != nil {
+		s.wpMotion.recheck = true
+	}
 	for i, action := range pending {
 		if s.shuttingDown.Load() {
 			for _, skipped := range pending[i:] {

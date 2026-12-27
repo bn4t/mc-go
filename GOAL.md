@@ -38954,3 +38954,40 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   TestPlayerScalePoseMovementParity, TestFrozenItemPickupParity,
   TestOrbPlayerTouchDispatchParity, TestReturningViewerTrackingWireParity
   and TestRespawnTrackerWireParity on both implementations.
+
+## Slice — reuse stable locator decisions across ordered moves (2026-12-27)
+
+- **Measured** — Protocol 776 movement, range, icons, join and dimension
+  comparisons on the official 26.2 server (Temurin 25.0.5+8, SHA-1
+  823e2250d24b3ddac457a60c92a6a941943fcd6a) exercise receiver visits,
+  source moves and replacements, including frozen worlds. In the
+  1,000-player movement profile on b3a760bd, 75% of CPU samples were
+  inside movement-triggered waypoint refreshes. Retain both ordered
+  visits and the measured half-degree update threshold.
+- **Implemented** — Maintain two-ended movement bounds for stable Java
+  player pairs in one dimension. Bound drift from both last-visited
+  positions. Fall through to the exact connection rules on block,
+  column, angle and range transitions. A published center affects
+  the next source or receiver visit. Validate the cohort after general
+  actions and expire the index on connection changes. Workers prepare
+  disjoint rows and combine reciprocal bounds behind a barrier. Use
+  at most one eighth of the Go memory limit for the optional matrix.
+  Custom inputs and unstable markers retain the direct path.
+- **Pinned** — TestWaypointMotionEquivalence compares the full per-source
+  packet sequence across 1,450 movements with the immediate visitor.
+  Additional tests cover the angle bound, changed centers, real capacity
+  limits on a slow receiver, mutation, unstable remakes and memory limits.
+  Repeat TestWaypointMovementParity, TestWaypointRangeParity,
+  TestWaypointParity, TestWaypointRangeBatchParity, TestLivingWaypointParity,
+  TestWaypointIconParity, TestJoinWaypointParity and TestWaypointDimensionParity.
+- **Capacity evidence** — A development build of this path (before the
+  memory guard and the separate Creative respawn fix), Go 1.27.3, Linux
+  amd64, AMD EPYC 9V74, four CPU quota, 16 GiB cgroup, same 1,000-player
+  simulation and three warmup frames as the initial baseline, measured
+  six-frame medians of 163.20 ms at GOMAXPROCS=1 and 152.54 ms at 4.
+  Both averaged 4,739 movements, 13,717 packets, 248,961 payload bytes
+  and 12.92 MB allocated per frame. Worst frames were 223.82 and
+  1,347.33 ms. A 65-frame run at four measured 310.56 ms median,
+  459.67 ms p95 and 577.15 ms max. The workload still exceeds 50 ms.
+  These are simulation diagnostics with in-memory queues. They cannot
+  establish concurrent network capacity or sustained scaling.

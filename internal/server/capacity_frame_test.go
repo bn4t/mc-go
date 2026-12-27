@@ -173,7 +173,7 @@ func TestCapacityFrames(t *testing.T) {
 			packet.Float(float32(step % 360))
 			packet.Float(0)
 			packet.Byte(1)
-			s.simulationAction(func() { s.handleMove(q, protocol.Packet{ID: q.ids().PlayMovePosRotSB, Data: packet.Bytes()}) })
+			s.playPacketAction(q, protocol.Packet{ID: q.ids().PlayMovePosRotSB, Data: packet.Bytes()}, (*Server).handleMove)
 			xx, _, zz, _, _, _ := q.Pos()
 			if xx != x || zz != z {
 				t.Fatalf("movement step %d player %d got %g,%g want %g,%g", step, i, xx, zz, x, z)

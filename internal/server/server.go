@@ -207,6 +207,12 @@ type Server struct {
 
 	// simulation owns gameplay mutations; network I/O remains on its connections.
 	simulation simulationExecutor
+
+	// Owned by the simulation. Only admitted movement actions may reuse
+	// the last validated locator snapshot between world frames.
+	wpMover  *Session
+	wpMotion *wpMotionIndex
+	wpDemand bool
 	// Initial Java joins prepare shared column caches in separate owner turns.
 	joinPreparationMu sync.Mutex
 	joinPreparer      *joinPreparationScheduler
