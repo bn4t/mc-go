@@ -1057,6 +1057,16 @@ A frame has a 50 ms budget. Count movement handling as well as the player
 and world phases. A tick timer that starts after the input queue drains
 can miss most of the cost.
 
+At 32 online players, Java 776 movement and client tick-end packets
+share a FIFO of waiting readers. Each connection waits for its request
+to finish before reading another packet. The first reader takes at most
+64 ready requests without waiting to fill a group. It yields gameplay
+ownership between complete actions after 2 ms or at the end of that
+group. A single slow handler may take longer. Every packet rechecks
+Play state and has its own hook drain and publication boundary. World
+ticks and commands can take ownership between groups. Grouping avoids
+repeated lock handoffs. Mutating actions still commit sequentially.
+
 `TestCapacityFrames` is an opt-in simulation workload. Use the same test
 file, settings, host and Go version when comparing two revisions. Avoid
 overlapping compiles, other game instances or race instrumentation during a

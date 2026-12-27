@@ -16,7 +16,8 @@ import (
 // simulationAction recursively. In particular, commands use owned tick helpers
 // while public tick methods acquire ownership for external callers.
 type simulationExecutor struct {
-	mu sync.Mutex
+	mu       sync.Mutex
+	movement movementQueue
 
 	// Deferred mutations use a separate mutex so a synchronous gameplay hook can
 	// submit work without reentering the owner. A bounded batch runs after the
@@ -41,6 +42,12 @@ func (s *Server) simulationAction(action func()) {
 func (s *Server) simulationStep(mover *Session, action func()) {
 	s.simulation.mu.Lock()
 	defer s.simulation.mu.Unlock()
+	s.simulationStepOwned(mover, action)
+}
+
+// Complete the hook drain and publication for each request even when
+// the next reader can reuse this owner's turn.
+func (s *Server) simulationStepOwned(mover *Session, action func()) {
 	if mover != nil {
 		s.wpValidateMotion()
 		s.wpMover = mover

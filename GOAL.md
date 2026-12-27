@@ -39152,3 +39152,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   TestOutboundGroupBoundaries crosses a compression change, verifies
   a receipt and checks EOF after a disconnect. Replay slow peer, queue
   limit, interruption, cancellation, chunk, movement and reentry cases.
+
+## Slice — Share simulation ownership across a bounded group of waiting readers (2026-12-27)
+
+- **Measured** — TestClientTickEndMovementParity,
+  TestWaypointMovementParity and TestTeleportPendingMovementParity on
+  official 26.2 (Temurin 25.0.5+8, server SHA-1
+  823e2250d24b3ddac457a60c92a6a941943fcd6a) pin packet boundaries and
+  effects. In the 48-client local workload, nearly all sampled mutex
+  wait time was attributed to the shared simulation step.
+- **Implemented** — At 32 online players, queue one request per waiting
+  Java 776 movement or tick-end reader. A reader runs at most 64 ready
+  requests, yielding after 2 ms between handlers. Validate Play state at
+  dispatch. Preserve each handler, deferred action drain and publication
+  boundary. No background consumer or new goroutine per packet.
+- **Pinned** — TestMovementGroupOrder compares 133 submissions with
+  queue order and hook commits. TestMovementGroupHandoff retires a
+  waiting session. TestMovementGroupConcurrentReaders mixes ordinary
+  actions and tick ends with movement. Recheck teleport correction,
+  observer updates, late joins, plugin hooks and shutdown.

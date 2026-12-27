@@ -108,6 +108,10 @@ func (s *Server) playPacketAction(sess *Session, p protocol.Packet, h playHandle
 			mover = sess
 		}
 	}
+	if mover != nil && s.OnlineCount() >= 32 {
+		s.simulation.movement.submit(s, mover, p, h)
+		return
+	}
 	s.simulationStep(mover, func() {
 		if sess.state.Load() == StatePlay {
 			h(s, sess, p)
