@@ -39346,3 +39346,27 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   13,313 packets. With and without masks, TestPlannedMarkerMoves matched
   all 8,579 packets on one and four workers, including corrections and
   changed centers. These counts measure equivalence, not capacity.
+
+## Slice — Full paced frame and input backlog measurements (2026-12-27)
+
+- **Measured** — On 3036252e plus the Java socket change (5942680c),
+  TestCapacityTCP admitted 1,000 loopback players in 404.68 s and delivered
+  49,000 chunks by 408.20 s. On four pinned CPUs with GOMEMLIMIT=3500MiB,
+  eight joiners, view 2 and spacing 16, the 20.01 s window kept all online
+  at 19.94 inputs/s but only 10.40 TPS. The world timer p50/p95/p99/max
+  was 33.56/77.13/290.60/478.78 ms. Sixteen actions completed in time,
+  nine late, 18,948 were skipped and 992 were pending after 10 s of drain.
+  Every position was behind. Go memory was 1,821.64 MB with zero collections
+  during measurement. Shutdown took 30.12 s. This failed run exposes costs
+  omitted by a world-only timer and censored action samples.
+- **Implemented** — Sample the player phase and owner wait with the same
+  100 indices as world work. Sum the phases before computing full-frame
+  percentiles, preserving /tick output. Measure outstanding movements
+  from the sent path, yaw and both exact coordinates after senders stop.
+  Keep partial diagnostics on disconnect and fail the test. Report the
+  last successful keepalive echo write and check socket retirement.
+- **Pinned** — TestCapacityTCPFrameSamples covers ring wrap, overwrite
+  detection and unpaced entries. TestCapacityTCPBacklog covers 72,000
+  inputs, angle wrap, missing and invalid positions. A 48-player
+  correctness trial with the stationary locator patch received all 384
+  replies and matched all final positions after 7,680 inputs.

@@ -75,6 +75,11 @@ type tickClock struct {
 	times    [100]int64
 	timesAgg int64
 	timesIdx int64
+	// Same indices as times. The paced loop also records time spent
+	// preparing and ticking players, and how long it waited for the
+	// simulation owner. These samples never feed /tick query.
+	playerTimes [100]time.Duration
+	ownerWaits  [100]time.Duration
 
 	// runMu gives a synchronous step/sprint exclusive control of world ticks
 	// while it yields gameplay ownership between complete ticks. Acquire it
@@ -981,9 +986,11 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 		// command may have frozen the world or started a sprint while we waited.
 		if run && !s.clock.isFrozen() {
 			ranWorldFrame := false
-			var worldStart time.Time
+			var worldStart, frameStart time.Time
 			s.clock.runMu.Lock()
+			requested := time.Now()
 			s.simulationAction(func() {
+				frameStart = time.Now()
 				if s.clock.isFrozen() || s.clock.sprintOwnsFrames() {
 					return
 				}
@@ -1003,7 +1010,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 				since = 0
 				if !worldStart.IsZero() {
 					since = time.Since(worldStart)
-					s.recordTick(since)
+					s.recordFrameTiming(since, worldStart.Sub(frameStart), frameStart.Sub(requested))
 				}
 				continue
 			}
@@ -1066,10 +1073,15 @@ func (s *Server) runPacedStepOwned() bool {
 // recordTick adds one tick's duration to the ring — vanilla writes it
 // at the end of every simulated tick, sprint and step runs included.
 func (s *Server) recordTick(d time.Duration) {
+	s.recordFrameTiming(d, 0, 0)
+}
+
+func (s *Server) recordFrameTiming(d, players, wait time.Duration) {
 	s.clock.mu.Lock()
 	i := int(s.clock.timesIdx % 100)
 	s.clock.timesAgg -= s.clock.times[i]
 	s.clock.times[i] = d.Nanoseconds()
+	s.clock.playerTimes[i], s.clock.ownerWaits[i] = players, wait
 	s.clock.timesAgg += d.Nanoseconds()
 	s.clock.timesIdx++
 	s.clock.mu.Unlock()

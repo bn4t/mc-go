@@ -1160,10 +1160,22 @@ Each client must observe another player moving and be
 observed moving. The server must reach every final position, keep every
 client through the trial and release them at shutdown.
 
-Report tick and action durations in ms as p50/p95/p99/maximum. Compare
+Durations are p50/p95/p99/maximum in milliseconds. `tickMS` follows
+the existing world timer used by `/tick query`. In the paced game loop
+`playersMS` measures the preceding part of the frame under simulation
+ownership. `frameMS` includes both parts, summed per sample before sorting.
+`ownerWaitMS` measures how long the paced loop waited to acquire that
+ownership. Wall TPS also reflects input processing and pacing. Compare
 wall TPS with actual sends per player per second, completed actions during
 the window, skipped opportunities while awaiting replies, late replies
-and time to drain outstanding work. Queue peaks are per-connection lower
+and time to drain outstanding work. Once senders stop, `inputSnapshot`
+records time since the end of the window. The harness matches each
+server pose to the circular path, disambiguating repeated yaw values with
+both coordinates. `outstanding` and the four `inputsBehind` percentiles
+are lower bounds for matched clients at window end. Check `unmatched`
+and the snapshot delay. Clients can still make progress during sampling.
+A disconnect can end a window early. Use the reported duration and test
+status when interpreting partial results. Queue peaks are per-connection lower
 bounds sampled every 250 ms. Payload volume excludes framing and counts
 uncompressed Play bodies during the window. The test checks completion.
 A pass can still have unacceptable latency, reduced input rate or low TPS.

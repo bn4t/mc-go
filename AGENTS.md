@@ -54,7 +54,10 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   TestCapacityTCP workloads in ARCHITECTURE.md. Preserve the exact revision,
   settings, CPU and memory limits and complete output. Report active movement,
   block completions, skipped actions, drain delay and tail latency alongside
-  TPS. Run throughput trials without unrelated builds or game instances.
+  TPS. Compare frameMS and ownerWaitMS alongside the world timer, and
+  include the input snapshot delay and unmatched count with backlog
+  measurements. A shortened or failed test provides diagnostic data only.
+  Run throughput trials without unrelated builds or game instances.
   Repeat small correctness trials under the race detector separately.
 - Blackbox needs `java` (JDK 25) on PATH and
   `vanilla/server-26.2.jar` — fetch + datagen per README.

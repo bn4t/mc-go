@@ -132,6 +132,7 @@ func (c *capacityClient) login() error {
 func (c *capacityClient) receive() error {
 	ids := LatestVersion().IDs
 	var synced, home, loaded bool
+	var echo time.Time
 	remaining := map[[2]int32]struct{}{}
 	for dx := -c.view - 1; dx <= c.view+1; dx++ {
 		for dz := -c.view - 1; dz <= c.view+1; dz++ {
@@ -152,11 +153,16 @@ func (c *capacityClient) receive() error {
 		}
 		switch p.ID {
 		case IDPlayDisconnect:
-			return fmt.Errorf("disconnected: %x", p.Data[:min(len(p.Data), 130)])
+			reason := p.Data[:min(len(p.Data), 130)]
+			if !echo.IsZero() {
+				return fmt.Errorf("disconnected %s after last keepalive echo write: %x", time.Since(echo), reason)
+			}
+			return fmt.Errorf("disconnected before any keepalive echo: %x", reason)
 		case IDPlayKeepAliveCB:
 			if err := c.send(IDPlayKeepAliveSB, p.Data); err != nil {
 				return err
 			}
+			echo = time.Now()
 		case IDPlayJoinGame:
 			id, err := protocol.NewPacketReader(p.Data).Int()
 			if err != nil {
@@ -453,6 +459,85 @@ func (c *capacityClient) changeBlock() error {
 	return c.send(IDPlayPlayerActionSB, b.Bytes())
 }
 
+// Use the original motion path as a sequence number, with no new
+// packets or server counters. Yaw repeats every 360 inputs. Both
+// coordinates must agree before assigning a sample to that turn.
+func (c *capacityClient) target(i, k int) (x, z float64) {
+	phase := .125*float64(k) + float64(i)
+	return float64(c.x) + .5 + .8*math.Sin(phase), float64(c.z) + .5 + .8*math.Cos(phase)
+}
+
+func (c *capacityClient) backlog(i int) (int, bool) {
+	sent := int(c.sent.Load())
+	x, y, z, yaw, _, _ := c.session.Pos()
+	if y != -60 || !(yaw >= -180 && yaw < 180) || yaw != float32(int(yaw)) {
+		return 0, false
+	}
+	if x == float64(c.x)+.5 && z == float64(c.z)+.5 && yaw == 0 {
+		return sent, true
+	}
+	if yaw < 0 {
+		yaw += 360
+	}
+	for k := sent - 1 - (sent-1+360-int(yaw))%360; k >= 0; k -= 360 {
+		a, b := c.target(i, k)
+		if a == x && b == z {
+			return sent - 1 - k, true
+		}
+	}
+	return 0, false
+}
+
+// A lower bound on queued inputs at window end. The server can keep
+// processing while the last writes return and we sample the positions.
+func (run *capacityTCPRun) reportBacklog(t *testing.T, ended time.Time) {
+	var sent, queued, unknown int
+	counts := make([]int, 0, len(run.clients))
+	for i, c := range run.clients {
+		sent += int(c.sent.Load())
+		lag, ok := c.backlog(i)
+		if !ok {
+			unknown++
+			continue
+		}
+		queued += lag
+		counts = append(counts, lag)
+	}
+	delay := time.Since(ended)
+	slices.Sort(counts)
+	at := func(p int) int {
+		if len(counts) == 0 {
+			return -1
+		}
+		return counts[(p*len(counts)+99)/100-1]
+	}
+	t.Logf("inputSnapshot=%v sent=%d outstanding=%d inputsBehind=%d/%d/%d/%d unmatched=%d", delay, sent, queued, at(50), at(95), at(99), at(100), unknown)
+}
+
+func TestCapacityTCPBacklog(t *testing.T) {
+	c := capacityClient{session: &Session{}, x: 1528, z: -1545}
+	c.sent.Store(72000)
+	check := func(x, y, z float64, yaw float32, want int, ok bool) {
+		t.Helper()
+		c.session.setPos(x, y, z, yaw, 0, true)
+		if n, found := c.backlog(783); n != want || found != ok {
+			t.Fatalf("got %d/%v, want %d/%v", n, found, want, ok)
+		}
+	}
+	check(1528.5, -60, -1544.5, 0, 72000, true)
+	for _, k := range []int{0, 1, 179, 180, 181, 359, 360, 719, 9433, 71999} {
+		x, z := c.target(783, k)
+		yaw, _ := javaPlayerRotation(float32(k%360), 0)
+		check(x, -60, z, yaw, 71999-k, true)
+		check(x, -60, z, yaw+.5, 0, false)
+		check(x, -60, z, math.Float32frombits(0x7fc00000), 0, false)
+		check(x, -60, math.Nextafter(z, 0), yaw, 0, false)
+		check(x, -59, z, yaw, 0, false)
+	}
+	x, z := c.target(783, 72000)
+	check(x, -60, z, 0, 0, false)
+}
+
 // Pace each client independently. A delayed client skips missed inputs
 // rather than catching up with a burst. Only one block action may be
 // outstanding per player. Both the authoritative block and the matching
@@ -468,9 +553,8 @@ func (c *capacityClient) play(ctx context.Context, i int) error {
 	tick := time.NewTicker(50 * time.Millisecond)
 	defer tick.Stop()
 	for k := 0; ctx.Err() == nil; k++ {
-		phase := .125*float64(k) + float64(i)
 		var b protocol.Buffer
-		c.lastX, c.lastZ = float64(c.x)+.5+.8*math.Sin(phase), float64(c.z)+.5+.8*math.Cos(phase)
+		c.lastX, c.lastZ = c.target(i, k)
 		b.Double(c.lastX)
 		b.Double(-60)
 		b.Double(c.lastZ)
@@ -522,16 +606,57 @@ func capacityTCPPercentiles(d []time.Duration) string {
 // Take the actual duration ring frequently enough to catch every sample.
 // The measured wall-clock rate additionally accounts for time spent
 // waiting behind packet handlers and idle time between paced frames.
-func capacityTCPTicks(s *Server, cursor *int64, dst *[]time.Duration) error {
+func capacityTCPTicks(s *Server, cursor *int64, w *capacityTCPWindow) error {
 	s.clock.mu.Lock()
 	defer s.clock.mu.Unlock()
 	if s.clock.timesIdx-*cursor > int64(len(s.clock.times)) {
 		return errors.New("missed tick samples")
 	}
 	for ; *cursor < s.clock.timesIdx; *cursor++ {
-		*dst = append(*dst, time.Duration(s.clock.times[*cursor%int64(len(s.clock.times))]))
+		i := *cursor % int64(len(s.clock.times))
+		tick, players := time.Duration(s.clock.times[i]), s.clock.playerTimes[i]
+		w.ticks = append(w.ticks, tick)
+		w.players = append(w.players, players)
+		w.frameTime = append(w.frameTime, tick+players)
+		w.ownerWait = append(w.ownerWait, s.clock.ownerWaits[i])
 	}
 	return nil
+}
+
+func TestCapacityTCPFrameSamples(t *testing.T) {
+	s := New("unused")
+	t.Cleanup(s.Stop)
+	var w capacityTCPWindow
+	var cursor int64
+	for i := range 205 {
+		d := time.Duration(i + 1)
+		if i%4 == 0 {
+			s.recordTick(d)
+		} else {
+			s.recordFrameTiming(d, 2*d, 3*d)
+		}
+		if i == 99 || i == 199 || i == 204 {
+			if err := capacityTCPTicks(s, &cursor, &w); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if len(w.ticks) != 205 || len(w.frameTime) != 205 || len(w.players) != 205 || len(w.ownerWait) != 205 || s.clock.timesAgg != 15550 {
+		t.Fatalf("sample count %d sum %d", len(w.ticks), s.clock.timesAgg)
+	}
+	for i, d := range w.ticks {
+		p, wait := 2*d, 3*d
+		if i%4 == 0 {
+			p, wait = 0, 0
+		}
+		if d != time.Duration(i+1) || w.frameTime[i] != d+p || w.players[i] != p || w.ownerWait[i] != wait {
+			t.Fatal("samples diverged", i)
+		}
+	}
+	cursor = 104
+	if capacityTCPTicks(s, &cursor, &w) == nil {
+		t.Fatal("missed overwritten samples")
+	}
 }
 
 type capacityTCPRun struct {
@@ -617,6 +742,9 @@ func (run *capacityTCPRun) shutdown(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Error("listener failed to retire")
+	}
+	if n := run.s.pendingJava.Load(); n != 0 {
+		t.Errorf("%d pending Java sockets after shutdown", n)
 	}
 	if left := run.s.OnlineCount(); left != 0 {
 		t.Errorf("%d players after shutdown", left)
@@ -731,12 +859,13 @@ func (run *capacityTCPRun) join(t *testing.T, parallel int) {
 }
 
 type capacityTCPWindow struct {
-	first, last    runtime.MemStats
-	ticks          []time.Duration
-	started, ended time.Time
-	frames         int64
-	peakPackets    int
-	peakBytes      int64
+	first, last                   runtime.MemStats
+	ticks                         []time.Duration
+	players, frameTime, ownerWait []time.Duration
+	started, ended                time.Time
+	frames                        int64
+	peakPackets                   int
+	peakBytes                     int64
 }
 
 // Sample active charges under each session's lock. Queue peaks are
@@ -791,16 +920,19 @@ run:
 	for {
 		select {
 		case err := <-failed:
-			t.Fatal(err)
+			t.Error(err)
+			break run
 		case <-end.C:
 			break run
 		case <-probe.C:
 			run.sample(&w)
-			if err := capacityTCPTicks(s, &cursor, &w.ticks); err != nil {
-				t.Fatal(err)
+			if err := capacityTCPTicks(s, &cursor, &w); err != nil {
+				t.Error(err)
+				break run
 			}
 			if s.OnlineCount() != n {
-				t.Fatalf("population fell to %d / %d", s.OnlineCount(), n)
+				t.Errorf("population fell to %d / %d", s.OnlineCount(), n)
+				break run
 			}
 		}
 	}
@@ -808,20 +940,22 @@ run:
 
 	w.ended = time.Now()
 	w.frames = s.TickCount() - base
-	if err := capacityTCPTicks(s, &cursor, &w.ticks); err != nil {
-		t.Fatal(err)
+	if err := capacityTCPTicks(s, &cursor, &w); err != nil {
+		t.Error(err)
 	}
 	runtime.ReadMemStats(&w.last)
 	// Bound writes stuck behind a stalled reader at the end of the window.
 	for _, c := range clients {
 		if err := c.conn.SetWriteDeadline(w.ended.Add(15 * time.Second)); err != nil {
-			t.Fatal(err)
+			t.Error(err)
+			_ = c.conn.Close()
 		}
 	}
 	run.senders.Wait()
 	for _, c := range clients {
 		c.tracking.Store(false)
 	}
+	run.reportBacklog(t, w.ended)
 	run.verify(t, &w)
 }
 
@@ -842,12 +976,13 @@ func (run *capacityTCPRun) drain(t *testing.T) (pending, behind int) {
 				behind++
 			}
 		}
-		if pending+behind == 0 || time.Now().After(deadline) {
+		if pending+behind == 0 || time.Now().After(deadline) || t.Failed() {
 			return
 		}
 		select {
 		case err := <-run.failed:
-			t.Fatal(err)
+			t.Error(err)
+			return
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
@@ -917,12 +1052,13 @@ func (run *capacityTCPRun) verify(t *testing.T, w *capacityTCPWindow) {
 	}
 	select {
 	case err := <-failed:
-		t.Fatal(err)
+		t.Error(err)
 	default:
 	}
 
 	t.Logf("drain=%v pending=%d behind=%d completedInWindow=%d late=%d skipped=%d peakPackets=%d peakBytes=%d goMemoryMB=%.2f", drained, pending, behind, len(latency)-late, late, skipped, w.peakPackets, w.peakBytes, float64(last.Sys-last.HeapReleased)/1e6)
 	t.Logf("sectionReplies=%d mismatched=%d", sectionReplies, mismatched)
+	t.Logf("frameMS=%s playersMS=%s ownerWaitMS=%s", capacityTCPPercentiles(w.frameTime), capacityTCPPercentiles(w.players), capacityTCPPercentiles(w.ownerWait))
 	t.Logf("first two actions/client ms=%s later ms=%s", capacityTCPPercentiles(firstPair), capacityTCPPercentiles(later))
 	t.Logf("TCP players=%d online=%d cores=%d workers=%d limit=%d view=%d gap=%d seconds=%.2f ticks=%d tps=%.2f tickMS=%s samples=%d "+
 		"actions=%d actionMS=%s incomplete=%d sendHz=%.2f moves=%d missing=%d silent=%d corrections=%d chunks=%d packets=%d payloadMB=%.2f heapMB=%.2f allocatedMB=%.2f gc=%d",
