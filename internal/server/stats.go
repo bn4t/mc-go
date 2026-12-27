@@ -119,9 +119,10 @@ func (sess *Session) awardStat(category, id, delta int32) {
 	sess.statMu.Lock()
 	st := sess.ensureStats()
 	k := statKey{category, id}
-	sum := int64(st.counts[k]) + int64(delta)
+	previous, seen := st.counts[k]
+	sum := int64(previous) + int64(delta)
 	next := int32(min(sum, math.MaxInt32))
-	if _, seen := st.counts[k]; !seen {
+	if !seen {
 		st.insertOrder = append(st.insertOrder, k)
 	}
 	st.counts[k] = next

@@ -3027,6 +3027,12 @@ NBT retains its native numeric types. Effect templates reproduce through
 `tools/geneffectattrs/README.md` and do not imply complete effect mechanics.
 
 
+An empty scoreboard skips live-value sampling and stat criterion name
+construction. The persistent stat store still records awards and resets.
+Adding a live objective records each online player's current value.
+Stat objectives count subsequent deltas. Hidden objectives continue to
+receive changes even when they have no display slot.
+
 Scoreboard visibility derives from display-slot assignments. Hidden objectives
 and score mutations do not broadcast updates. First tracking sends create,
 ordered display assignments and the current score snapshot; later slot changes

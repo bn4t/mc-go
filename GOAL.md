@@ -39860,3 +39860,17 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   BenchmarkPairingEquipmentWire ran three 300 ms samples on CPUs 0–3
   at GOMAXPROCS four. The empty, hand and full cases allocated 0, 320
   and 1,776 bytes respectively, saving 8,192 bytes per pairing in each.
+
+## Slice — Avoid empty scoreboard sampling during player updates (2026-12-27)
+
+- **Measured** — Live objectives compare with current values when
+  created. A stat objective starts with future awards. The simulation
+  sampled live values and built criterion names even without objectives.
+- **Implemented** — Check objective membership before those operations.
+  Preserve stat accumulation, dirty flags and reset handling. Reuse
+  the original stat lookup when detecting a new key. Hidden objectives
+  continue to receive live changes.
+- **Pinned** — TestEmptyScoreboardFeeds covers awards before creation,
+  baseline values, hidden objectives, reset, removal and re-creation.
+  The combined build passed 66 targeted tests normally and with race
+  detection, including scoreboard commands and equipment pairing.

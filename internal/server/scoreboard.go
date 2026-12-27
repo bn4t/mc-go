@@ -1510,6 +1510,15 @@ func statCriteriaName(category, id int32) string {
 	return "minecraft." + statTypeNames[category] + ":minecraft." + vname
 }
 
+// Commands establish live baselines when adding an objective. With
+// an empty board there is no observer of a live value, stat award or
+// stat reset. Team membership and display slots are not substitutes.
+func (b *scoreboard) hasObjectives() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.objectives) != 0
+}
+
 // feedStatCriteria is vanilla's awardStat scoreboard hook:
 // forAllObjectives(stat, holder, access -> access.add(amount)) —
 // every objective whose criterion IS this (type, value) stat gains
@@ -1519,6 +1528,9 @@ func statCriteriaName(category, id int32) string {
 // (die's deathCount, awardKillScore's totalKillCount/
 // playerKillCount).
 func (s *Server) feedStatCriteria(sess *Session, category, id int32, delta int32) {
+	if !s.board.hasObjectives() {
+		return
+	}
 	criteria := statCriteriaName(category, id)
 	if criteria == "" {
 		return
@@ -1530,6 +1542,9 @@ func (s *Server) feedStatCriteria(sess *Session, category, id int32, delta int32
 // forAllObjectives(stat, holder, access -> access.set(0)) — every
 // objective tracking the stat drops to zero.
 func (s *Server) resetStatCriteria(sess *Session, category, id int32) {
+	if !s.board.hasObjectives() {
+		return
+	}
 	criteria := statCriteriaName(category, id)
 	if criteria == "" {
 		return
@@ -1591,6 +1606,9 @@ func criteriaReadOnly(criteria string) bool {
 // health/food on SetHealth, xp/level on SetExperience, armor on
 // equipment writes — so they are event-driven rather than ticked.
 func (s *Server) criteriaFeed(sess *Session, criteria ...string) {
+	if !s.board.hasObjectives() {
+		return
+	}
 	name := sess.getName()
 	type write struct {
 		obj string
