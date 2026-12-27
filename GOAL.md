@@ -40169,3 +40169,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   8.18 ms and 34,048 B over three 370 ms samples. Go 1.27.3 on CPUs
   0–3, GOMAXPROCS 4, GOMEMLIMIT 3500 MiB. This component measurement
   excludes eligibility, terrain checks and actual mob creation.
+
+## Slice — Block entry at negative coordinates (2026-12-27)
+
+- **Measured** — With a gateway or a contained water source at
+  (-5, -56, -9), the official 26.2 server withheld the entry reward at
+  (-5.5, -56.25, -9.5) and granted it at (-4.5, -55.875, -8.5).
+  Truncating toward zero granted both rewards at the outside pose in
+  mc-go. The two negative-coordinate tests reproduced those early grants
+  before the fix.
+- **Implemented** — Floor X, Y and Z when selecting the block at the
+  player's feet. The recipe and game advancement listeners use the
+  same cell.
+- **Pinned** — TestEnterEndGatewayParity, TestNegativeGatewayEntryParity
+  and TestNegativeWaterRecipeEntryParity passed against both servers.
+  Verify the commanded poses, bracket entry with play-time scores,
+  compare advancement progress and require independent server predicates
+  or an actual recipe removal. Compare ten distinct incremental recipe
+  bodies by display ID and all ten in_water criteria. Six internal checks
+  passed, including exact boundary positions and trigger selection.

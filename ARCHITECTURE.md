@@ -1559,7 +1559,8 @@ Four-mover TCP runs with the same observed movement cut median process
 allocations from about 911 MB to 742 MB over the measured interval.
 
 Enter-block recipe checks look up criteria by the block at the player's
-feet and keep the generated order for grants. The active game advancement
+feet, flooring all three coordinates even below zero. Water grants keep
+the generated order. The active game advancement
 registry records which blocks have a supported criterion after data-pack
 replacements are loaded. Ordinary blocks skip the game advancement scan.
 Blocks with a match still use the existing criterion and reward path.

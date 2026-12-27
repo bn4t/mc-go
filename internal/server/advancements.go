@@ -293,7 +293,7 @@ var recipeEnterBlockCriteria = func() map[string][]recipeEnterBlockCriterion {
 // "water" this way.
 func (s *Server) fireEnterBlock(sess *Session) {
 	sess.posMu.RLock()
-	bx, by, bz := int(sess.px), int(sess.py), int(sess.pz)
+	bx, by, bz := floor(sess.px), floor(sess.py), floor(sess.pz)
 	sess.posMu.RUnlock()
 	blk := sess.world().GetBlock(world.Pos{X: bx, Y: by, Z: bz})
 	feet, _ := world.StateOwner(blk)
