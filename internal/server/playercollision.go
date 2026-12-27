@@ -166,9 +166,14 @@ func clipTravelAxes(box cellBox, motion [3]float64, clip func(cellBox, int, floa
 
 func (s *Server) playerCollisionDims(player *playerRecord) (float64, float64) {
 	pose := int32(0)
-	if entity, ok := s.entities.Get(player.entityID.Load()); ok {
+	// The collision path only needs the current pose, not a full
+	// copy of the equipment, effects and tracker state.
+	m := s.entities
+	m.mu.RLock()
+	if entity := m.byID[player.entityID.Load()]; entity != nil {
 		pose = entity.Pose
 	}
+	m.mu.RUnlock()
 	scale := player.collisionScale
 	if scale == 0 {
 		scale = 1
@@ -184,12 +189,15 @@ func (s *Server) playerRecordPoseDims(player *playerRecord, pose int32) (float64
 
 func (s *Server) playerEffectiveScale(player *playerRecord) float32 {
 	scale := 1.0
-	if entity, ok := s.entities.Get(player.entityID.Load()); ok {
+	m := s.entities
+	m.mu.RLock()
+	if entity := m.byID[player.entityID.Load()]; entity != nil {
 		if base, ok := entity.AttrBase["scale"]; ok {
 			scale = base
 		}
 		scale = attrValue(scale, entity.AttrMods["scale"])
 	}
+	m.mu.RUnlock()
 	if math.IsNaN(scale) {
 		scale = .0625
 	}

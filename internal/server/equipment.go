@@ -100,6 +100,45 @@ func (s *Server) flushMobEquipment(e *Entity) {
 	}
 }
 
+// The visible slots in protocol order. The caller holds invMu and
+// cannot keep any of the pointers after releasing it.
+func (sess *Session) visibleEquipmentLocked() [playerEquipmentCount]*ItemStack {
+	var main *ItemStack
+	if held := sess.held.Load(); held >= 0 && held < 9 {
+		main = &sess.inv[invSlotForHotbar(held)]
+	}
+	return [playerEquipmentCount]*ItemStack{
+		equipMainHand: main,
+		equipOffHand:  &sess.inv[slotOffhand],
+		equipBoots:    &sess.inv[slotArmorStart+3],
+		equipLegs:     &sess.inv[slotArmorStart+2],
+		equipChest:    &sess.inv[slotArmorStart+1],
+		equipHelmet:   &sess.inv[slotArmorStart],
+		equipBody:     &sess.bodyArmor,
+		equipSaddle:   &sess.saddle,
+	}
+}
+
+// Compare in place before constructing an equipment packet snapshot.
+// Match empty slots without moving component records onto the stack.
+func (sess *Session) visibleEquipmentUnchanged() bool {
+	sess.invMu.RLock()
+	defer sess.invMu.RUnlock()
+	for i, current := range sess.visibleEquipmentLocked() {
+		last := &sess.lastEquip[i]
+		if current == nil || current.ID == 0 || current.Count <= 0 {
+			if last.ID != 0 && last.Count > 0 {
+				return false
+			}
+			continue
+		}
+		if !equipMatch(*last, *current) {
+			return false
+		}
+	}
+	return true
+}
+
 // playerEquipment snapshots a player's visible equipment: main hand,
 // off hand, the four armor slots and both command-only slots.
 func playerEquipment(sess *Session) []struct {
@@ -108,23 +147,17 @@ func playerEquipment(sess *Session) []struct {
 } {
 	sess.invMu.RLock()
 	defer sess.invMu.RUnlock()
-	var main ItemStack
-	if held := sess.held.Load(); held >= 0 && held < 9 {
-		main = sess.inv[invSlotForHotbar(held)]
-	}
-	return []struct {
+	slots := make([]struct {
 		slot  byte
 		stack ItemStack
-	}{
-		{equipMainHand, main},
-		{equipOffHand, sess.inv[slotOffhand]},
-		{equipBoots, sess.inv[slotArmorStart+3]},
-		{equipLegs, sess.inv[slotArmorStart+2]},
-		{equipChest, sess.inv[slotArmorStart+1]},
-		{equipHelmet, sess.inv[slotArmorStart]},
-		{equipBody, sess.bodyArmor},
-		{equipSaddle, sess.saddle},
+	}, playerEquipmentCount)
+	for i, current := range sess.visibleEquipmentLocked() {
+		slots[i].slot = byte(i)
+		if current != nil {
+			slots[i].stack = *current
+		}
 	}
+	return slots
 }
 
 // encodeEquipment builds a Set Equipment body; the high bit of each
@@ -149,11 +182,8 @@ func encodeEquipment(eid int32, entries []struct {
 // Equipment updates and hand swaps compare the full stack, including
 // the count. Patch serialization order is independent of its value.
 func equipMatch(a, b ItemStack) bool {
-	if a.Empty() {
-		a = ItemStack{}
-	}
-	if b.Empty() {
-		b = ItemStack{}
+	if a.Empty() || b.Empty() {
+		return a.Empty() && b.Empty()
 	}
 	a.patchOrder, b.patchOrder = "", ""
 	a.beeWire, b.beeWire = "", ""
@@ -242,6 +272,9 @@ func (s *Server) detectEquipmentUpdates(sess *Session) {
 	s.updatePlayerEquipmentAttributes(sess)
 	s.updatePlayerArmorAttributes(sess)
 	defer s.flushPlayerAttributes(sess)
+	if sess.equipInit && sess.visibleEquipmentUnchanged() {
+		return
+	}
 	cur := playerEquipment(sess)
 	if !sess.equipInit {
 		for _, c := range cur {

@@ -38991,3 +38991,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   459.67 ms p95 and 577.15 ms max. The workload still exceeds 50 ms.
   These are simulation diagnostics with in-memory queues. They cannot
   establish concurrent network capacity or sustained scaling.
+
+## Slice — Read only the pose and equipment data needed for a frame (2026-12-27)
+
+- **Measured** — Protocol 776 armor, held items, equipment attributes,
+  replacement, movement and stationary pose comparisons with official
+  26.2 (Temurin 25.0.5+8, SHA-1
+  823e2250d24b3ddac457a60c92a6a941943fcd6a) cover implicit empty
+  slots, selected hand changes and exact player dimensions. The
+  movement profile also caught full entity copies for pose lookups
+  and eight visible stack snapshots with no equipment change.
+- **Implemented** — Read pose and effective scale under the manager's
+  read lock. Check the eight equipment slots against the last emitted
+  values under the inventory read lock. Build a detached snapshot only
+  on first use or a change. Keep pending attribute delivery independent
+  of an equipment change.
+- **Pinned** — TestVisibleEquipmentPreflight compares each slot and
+  several empty representations to the packet path. BenchmarkStableEquipment
+  covers the steady empty case. Replay the same-frame and respawn
+  equipment comparisons, armor and body attributes, scale and both
+  stationary and moving pose checks. No gameplay capacity claim.
