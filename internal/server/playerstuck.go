@@ -118,6 +118,9 @@ func (s *Server) applyPlayerHoneySlide(sess *Session, y float64) {
 func (s *Server) visitPlayerMovementCells(sess *Session, from, to [3]float64, cellHeight func(*world.World, world.Pos, world.Block) float64, visit func(world.Pos, world.Block) bool) bool {
 	w := sess.world()
 	half, height := s.playerCollisionDims(&sess.playerRecord)
+	if sess.terrain.airSweep(w, from, to, half, height) {
+		return false
+	}
 	const inset = float64(float32(1e-5))
 	lower := [3]float64{-half + inset, inset, -half + inset}
 	upper := [3]float64{half - inset, height - inset, half - inset}

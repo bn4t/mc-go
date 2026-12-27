@@ -39472,3 +39472,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   with direct scans. Masks allocated about 43 KB per batch. Empty
   dispatch measured 114 ns and 48 B compared with 2.01 ms and
   359,040 B for gathering admissions alone. Neither measures callbacks.
+
+## Slice — Reuse verified air columns for player contact sweeps (2026-12-27)
+
+- **Measured** — Every accepted movement checks the swept body for
+  contact. A passable or dry cell can still apply effects. Existing
+  official comparisons distinguish a portal crossed between endpoints,
+  fire warmup, ignition, powder melting and the return to air.
+- **Implemented** — Let the parallel terrain pass retain a bit for
+  each column with four air cells above the supporting layer. Require
+  the inclusive upper face, all horizontal columns and every current
+  revision for the whole sweep. Preserve live fallback for changed
+  cells, scaled or outlying boxes and dynamic shapes. Clear stale
+  powder contact and settle the fire timer even when air is certain.
+- **Pinned** — TestPlayerAirSweepEffects checks late portal edits,
+  crossing either way, heat, wet cells, powder and unread boundaries.
+  TestPlayerAirSweepAgainstCells compared the bit mask against 5,382
+  open and 2,810 obstructed envelopes. Three four-CPU 300 ms trials of
+  BenchmarkPlayerAirSweep took a median 305 ns for the prepared
+  inside, stuck and portal scans versus 2,504 ns live, excluding
+  preparation. Both paths allocated zero bytes.

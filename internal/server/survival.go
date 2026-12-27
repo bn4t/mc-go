@@ -2114,6 +2114,18 @@ func (s *Server) playerInsideBlocksAlong(sess *Session, from, to [3]float64) {
 	}
 	x, y, z := to[0], to[1], to[2]
 	beforeFire := sess.fireTicks
+	if sess.terrain.airBits != 0 {
+		half, height := s.playerCollisionDims(&sess.playerRecord)
+		// Powder and lava use live pose dimensions. Fire and cauldrons
+		// also inspect the unscaled standing footprint at the endpoint.
+		if sess.terrain.airSweep(d.w, from, to, max(half, 0.3), max(height, 1.8)) {
+			if e, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+				e.IsInPowderSnow = false
+			}
+			sess.fireTicks = settledPlayerFire(beforeFire, beforeFire)
+			return
+		}
+	}
 	s.playerPowderInside(sess, d, x, y, z)
 	lava := s.visitPlayerMovementCells(sess, from, to, lavaContactHeight, func(world.Pos, world.Block) bool { return true })
 	wet, burn := false, float32(0)

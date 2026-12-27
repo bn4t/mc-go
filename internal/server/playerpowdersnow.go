@@ -87,8 +87,7 @@ func (s *Server) playerPowderInside(sess *Session, d *dimension, x, y, z float64
 }
 
 func (s *Server) playerPowderTick(sess *Session, pe *Entity) {
-	canFreeze := playerCanFreeze(sess)
-	if pe.IsInPowderSnow && canFreeze {
+	if pe.IsInPowderSnow && playerCanFreeze(sess) {
 		pe.TicksFrozen = min(140, pe.TicksFrozen+s.playerPowderTravelContacts(sess))
 	} else {
 		pe.TicksFrozen = max(0, pe.TicksFrozen-2)

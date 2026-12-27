@@ -1358,6 +1358,12 @@ dry bounds can skip water, lava and bubble contact scans. Full support
 under the center of an ordinary foot box can answer the boolean
 ground test. Selecting a specific surface for travel still examines all
 nearby live shapes. A missed proof always takes the live path.
+The worker also marks columns with four air cells from the foot layer.
+Only an intact stamp and a fully covered swept box can exclude contact
+with webs, bushes, lava, fire, cauldrons, powder snow or portals. The
+test includes both pose dimensions and the fixed standing box for
+endpoint effects. Even in air the server settles the fire counter
+and clears the previous powder flag.
 A possible overlap still uses the original old and new box comparisons.
 Scaffolding, powder snow, moving pistons, shulker boxes, crowded geometry
 and missing provider columns all keep the live path. Preparation does

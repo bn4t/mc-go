@@ -17,6 +17,7 @@ type playerTerrain struct {
 	obstacles [8]aabb
 	dry       bool
 	floorBits uint32
+	airBits   uint32 // columns with four air cells starting at center.Y
 }
 
 // Static collision reads are independent. No worker commits movement,
@@ -47,7 +48,7 @@ func (c *playerTerrain) prepare(w *world.World, x, y, z float64) {
 		return
 	}
 	c.center, c.count = center, -1
-	c.dry, c.floorBits = true, 0
+	c.dry, c.floorBits, c.airBits = true, 0, allPlayerAir
 	lowX, lowZ := center.X-2, center.Z-2
 	highX, highZ := center.X+2, center.Z+2
 	// Never generate an extra chunk for speculation. If a base is
@@ -77,6 +78,9 @@ func (c *playerTerrain) prepare(w *world.World, x, y, z float64) {
 				if name == "moving_piston" || name == "scaffolding" || name == "powder_snow" || isShulkerBoxBlock(b) {
 					return
 				}
+				if i > 0 {
+					c.airBits &^= 1 << (5*(px-lowX) + pz - lowZ)
+				}
 				if i > 0 && c.dry {
 					_, _, wet := fluidOf(b)
 					c.dry = !wet && name != "bubble_column"
@@ -100,6 +104,36 @@ func (c *playerTerrain) prepare(w *world.World, x, y, z float64) {
 		}
 	}
 	c.count = n
+}
+
+const allPlayerAir = 1<<25 - 1
+
+// The full swept box contains both the straight contact scan and
+// every axis-ordered portal segment. Include the upper face because
+// fire and cauldron tests round both endpoints down without an inset.
+// A dry or passable cell alone does not prove the absence of effects.
+func (c *playerTerrain) airSweep(w *world.World, from, to [3]float64, half, height float64) bool {
+	if c.airBits == 0 || c.count < 0 {
+		return false
+	}
+	x0, x1 := min(from[0], to[0])-half, max(from[0], to[0])+half
+	z0, z1 := min(from[2], to[2])-half, max(from[2], to[2])+half
+	lowX, lowZ := c.center.X-2, c.center.Z-2
+	y := float64(c.center.Y)
+	if !(half > 0 && height > 0 && min(from[1], to[1]) >= y && max(from[1], to[1])+height < y+4 &&
+		x0 >= float64(lowX) && x1 < float64(lowX+5) && z0 >= float64(lowZ) && z1 < float64(lowZ+5)) {
+		return false
+	}
+	if c.airBits != allPlayerAir {
+		start, end := int(math.Floor(z0))-lowZ, int(math.Floor(z1))-lowZ
+		mask := uint32(1<<(end+1)-1) & (^uint32(0) << start)
+		for x := int(math.Floor(x0)); x <= int(math.Floor(x1)); x++ {
+			if c.airBits>>(5*(x-lowX))&mask != mask {
+				return false
+			}
+		}
+	}
+	return c.stamp.Current(w)
 }
 
 // Dry layers start at the prepared foot level. The layer below can
