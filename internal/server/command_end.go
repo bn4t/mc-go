@@ -1,11 +1,6 @@
 package server
 
-import (
-	"fmt"
-	"strings"
-
-	"mc-go/internal/nbt"
-)
+import "strings"
 
 // The command reader keeps trailing blanks outside quoted arguments.
 // One space after a terminal value is unexpected at its own position.
@@ -168,26 +163,13 @@ func (tail commandTail) dataQuery(at int, args []string) *reply {
 		}
 		return tail.reject(false, at+len(args), "command.unknown.argument")
 	}
-	// Keep the original end for an unfinished index. A following tab is
-	// input to the integer reader, even if a bare key would consume it.
-	indexCursor := tail.end
 	if len(args) == path+1 {
 		if bad := tail.pathEnd(&args[path]); bad != nil {
 			return bad
 		}
 	}
-	if _, _, bad := parseDataQuery(args[path:], at+path+1); bad != nil {
-		if bad.fail != nil {
-			return bad
-		}
-		if path := strings.TrimRight(args[path], " \t"); strings.HasSuffix(path, "[") {
-			if indexCursor < len(tail.input) {
-				return errp(errAbsCmd("parsing.int.expected", indexCursor))
-			}
-			size := nbt.UTF16Len(tail.input)
-			return errp(errAbsCmd("command.exception", indexCursor, fmt.Sprintf("Index %d out of bounds for length %d", size, size)))
-		}
-		return nil
+	if _, _, bad := parseDataQuery(args[path:], at+path+1, tail.input); bad != nil {
+		return bad
 	}
 	if len(args) == path+1 {
 		return tail.reject(false, at+len(args), "parsing.double.expected")

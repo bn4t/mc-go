@@ -2176,6 +2176,12 @@ Use one space before the placement mode. Extra spaces there reject the
 edit. If a local coordinate such as `^1e2` breaks the first or second
 axis, the error highlights the whole coordinate argument.
 
+`/data get` and `/execute if data` distinguish malformed NBT paths
+from paths that match nothing. For example, `Items[0]id` needs a dot
+before `id`, while `Items[0].id.` still addresses the item ID. Errors
+show up to ten UTF-16 code units before the failure, including in
+commands with accented characters or emoji.
+
 `/execute if items` also counts cargo in chest and hopper minecarts,
 chest boats and chest rafts. For example, use
 `/execute if items entity @e[type=chest_minecart] container.* apple`

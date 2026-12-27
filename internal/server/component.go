@@ -399,14 +399,15 @@ func errorContext(input string, cursor int) component {
 		cursor = len(input)
 	}
 	var items []component
-	if cursor > 10 {
+	// The parser measures byte offsets. The context includes the
+	// preceding ten Java UTF-16 code units, including supplementary
+	// characters and a possible cut between surrogate halves.
+	units := nbt.UTF16Units(input[:cursor])
+	if len(units) > 10 {
 		items = append(items, component{emptyKey: "..."})
+		units = units[len(units)-10:]
 	}
-	start := cursor - 10
-	if start < 0 {
-		start = 0
-	}
-	if prefix := input[start:cursor]; prefix != "" {
+	if prefix := nbt.StringFromUTF16(units); prefix != "" {
 		items = append(items, component{emptyKey: prefix})
 	}
 	if tail := input[cursor:]; tail != "" {

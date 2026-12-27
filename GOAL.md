@@ -1593,6 +1593,10 @@ four moving players, and cold four-client joins with exact terrain readback.
   covering coordinates, state properties, modes and inactive branches.
   `TestBlockPlacementErrorOffsetsParity` adds 225 local positions,
   identifiers, state and block entity errors across three command paths.
+  `TestQueryPathErrorsParity` compares 237 NBT path requests and
+  `TestDedicatedQueryPathErrorsParity` compares 102 RCON results.
+  These include invalid indices, quoted names, compound selectors,
+  valid trailing separators and UTF-16 context in inactive branches.
   Item counts include 203 player edits and 216 copy and recovery steps.
   These check effective stack limits, rounding, component retention and
   the distinction between a zero-count chest slot and a copy of it.
@@ -38331,3 +38335,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestHelpTopicPermissionsParity` compares 216 chat requests at all five permission levels. `TestDedicatedHelpTopicsParity` compares 328 requests and `TestDedicatedTypedHelpParity` checks 347 more including multi-frame RCON replies, ambiguous teleports, argument bounds, stored result and success. Only the ordering of gamerule names is normalized.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Specialized parsers without a typed help reader still fall back to token boundaries. The topic checks do not establish full suggestion or execution parity.
+
+## Slice — NBT query path errors and Unicode command context (2026-12-27)
+
+- **Measured** Invalid bracket indices distinguish a missing integer, an invalid signed integer, a missing bracket and end of input. A final period can terminate a path. An adjacent compound after a bracket is an invalid node. In the context prefix, an accented letter occupies one UTF-16 unit and an emoji occupies two. A player command containing a tab disconnected on both servers before reaching the path parser.
+- **Implemented** Share the index reader between storage number providers and query paths. Keep provider errors relative to their string. Queries retain typed syntax errors, issue positions and the UTF-16 length of the full command for an unfinished index. Use UTF-16 units when clipping error context. Validate paths before resolving an execute target.
+- **Pinned** `TestQueryPathErrorsParity` checks 79 spellings in player queries, data conditions and inactive commands. `TestDedicatedQueryPathErrorsParity` compares 102 complete console replies. `TestUnsignedChatCommandWireParity` adds the separate forbidden-tab disconnect. Focused unit tests check the cursor and the matched prefix before a trailing period.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. This covers query and condition syntax. Mutation paths, command suggestions and other NBT consumers still have separate parsing and coverage.

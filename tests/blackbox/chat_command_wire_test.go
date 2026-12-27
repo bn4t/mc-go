@@ -33,6 +33,7 @@ func TestUnsignedChatCommandWireParity(t *testing.T) {
 		{"truncated", []byte{4, 'l', 'i', 's'}, "disconnect.genericReason", ""},
 		{"trailing", append(commandBody("list"), 0), "disconnect.genericReason", ""},
 		{"illegal_character", commandBody("list\n"), "multiplayer.disconnect.illegal_characters", ""},
+		{"illegal_path_tab", commandBody("data get block 8 -59 8 Items[\t"), "multiplayer.disconnect.illegal_characters", ""},
 	}
 	for _, target := range []struct{ name, addr string }{{"vanilla", tg.vanilla}, {"mc-go", tg.mcgo}} {
 		t.Run(target.name, func(t *testing.T) {

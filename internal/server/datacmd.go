@@ -185,7 +185,7 @@ func parseNBTPath(s string) ([]nbtPathStep, bool) {
 }
 
 func readNBTPath(s string, allowSelectors bool) ([]nbtPathStep, bool) {
-	steps, failure := readPathSteps(s, allowSelectors, false)
+	steps, failure := readPathSteps(s, allowSelectors, simplePath)
 	return steps, failure == nil
 }
 
@@ -193,42 +193,61 @@ type nbtPathIssue struct {
 	reason    string
 	pos       int
 	exception bool
+	key       string
+	with      []any
 }
 
-// Paths in storage providers are decoded from a string. This reader
-// retains the cursor within that string for the nested syntax error.
-// Existing /data callers still use the command argument grammar.
-func readPathSteps(s string, allowSelectors, codec bool) ([]nbtPathStep, *nbtPathIssue) {
+type nbtPathMode byte
+
+const (
+	simplePath nbtPathMode = iota
+	providerPath
+	queryPath
+)
+
+// Providers keep a message relative to the path string. Command
+// queries use translated errors at the cursor in the complete input.
+func readPathSteps(s string, allowSelectors bool, mode nbtPathMode) ([]nbtPathStep, *nbtPathIssue) {
+	strict := mode != simplePath
 	if s == "{}" {
 		return nil, nil
 	}
 	var steps []nbtPathStep
 	i := 0
 	for i < len(s) {
-		if codec && s[i] == ' ' {
+		if strict && s[i] == ' ' {
 			break
 		}
 		hasKey := false
 		switch {
 		case allowSelectors && i == 0 && s[i] == '{':
-			pattern, end, ok := nbtPathCompound(s, i)
-			if !ok {
-				return nil, &nbtPathIssue{reason: "Invalid NBT path element", pos: i}
+			pattern, end, issue := nbtPathCompound(s, i, mode)
+			if issue != nil {
+				return nil, issue
 			}
 			steps = append(steps, nbtPathStep{match: pattern})
 			i = end
 		case s[i] == '[':
 			if allowSelectors && i+1 < len(s) && s[i+1] == '{' {
-				pattern, end, ok := nbtPathCompound(s, i+1)
-				if !ok || end == len(s) || s[end] != ']' {
+				pattern, end, issue := nbtPathCompound(s, i+1, mode)
+				if issue != nil {
+					if mode == providerPath {
+						issue.pos = i
+					}
+					return nil, issue
+				}
+				if end == len(s) || s[end] != ']' {
+					if mode == queryPath {
+						return nil, &nbtPathIssue{pos: end, key: "parsing.expected", with: []any{"]"}}
+					}
 					return nil, &nbtPathIssue{reason: "Invalid NBT path element", pos: i}
 				}
 				steps = append(steps, nbtPathStep{isIndex: true, allIndices: true, match: pattern})
 				i = end + 1
 				break
 			}
-			if codec {
-				step, end, failure := storagePathIndex(s, i+1)
+			if strict {
+				step, end, failure := readPathIndex(s, i+1)
 				if failure != nil {
 					return nil, failure
 				}
@@ -252,9 +271,20 @@ func readPathSteps(s string, allowSelectors, codec bool) ([]nbtPathStep, *nbtPat
 			}
 			i += j + 1
 		case allowSelectors && (s[i] == '"' || s[i] == '\''):
-			key, end, ok := parseSNBTQuoted(s, i)
-			if !ok {
-				return nil, &nbtPathIssue{reason: "Invalid NBT path element", pos: i}
+			var key string
+			var end int
+			if mode == queryPath {
+				var bad *snbtError
+				key, end, bad = readCommandString(s, i)
+				if bad != nil {
+					return nil, &nbtPathIssue{key: bad.key, pos: bad.pos, with: bad.with}
+				}
+			} else {
+				var ok bool
+				key, end, ok = parseSNBTQuoted(s, i)
+				if !ok {
+					return nil, &nbtPathIssue{reason: "Invalid NBT path element", pos: i}
+				}
 			}
 			steps = append(steps, nbtPathStep{key: key})
 			i = end
@@ -269,7 +299,7 @@ func readPathSteps(s string, allowSelectors, codec bool) ([]nbtPathStep, *nbtPat
 		default:
 			j := i
 			for j < len(s) && s[j] != '.' && s[j] != '[' && (!allowSelectors || s[j] != '{') {
-				if codec && strings.ContainsRune(" ]}\"'", rune(s[j])) {
+				if strict && strings.ContainsRune(" ]}\"'", rune(s[j])) {
 					break
 				}
 				j++
@@ -282,9 +312,9 @@ func readPathSteps(s string, allowSelectors, codec bool) ([]nbtPathStep, *nbtPat
 			hasKey = true
 		}
 		if allowSelectors && hasKey && i < len(s) && s[i] == '{' {
-			pattern, end, ok := nbtPathCompound(s, i)
-			if !ok {
-				return nil, &nbtPathIssue{reason: "Invalid NBT path element", pos: i}
+			pattern, end, issue := nbtPathCompound(s, i, mode)
+			if issue != nil {
+				return nil, issue
 			}
 			// A named filter is one argument node for error reporting.
 			steps[len(steps)-1].end = end
@@ -294,20 +324,23 @@ func readPathSteps(s string, allowSelectors, codec bool) ([]nbtPathStep, *nbtPat
 		steps[len(steps)-1].end = i
 		if i < len(s) && s[i] == '.' {
 			i++
-			if i >= len(s) && !codec {
+			if i >= len(s) && !strict {
 				return nil, &nbtPathIssue{reason: "Invalid NBT path element", pos: i}
 			}
-		} else if allowSelectors && i < len(s) && s[i] != '[' && !(codec && s[i] == ' ') {
-			return nil, &nbtPathIssue{reason: "Invalid NBT path element", pos: i}
+		} else if allowSelectors && i < len(s) && s[i] != '[' && !(strict && s[i] == ' ') {
+			if mode == queryPath && s[i] == '{' {
+				return nil, &nbtPathIssue{pos: i, key: "arguments.nbtpath.node.invalid"}
+			}
+			return nil, &nbtPathIssue{reason: "Invalid NBT path element", pos: i, key: "parsing.expected", with: []any{"."}}
 		}
 	}
 	return steps, nil
 }
 
-func storagePathIndex(s string, start int) (nbtPathStep, int, *nbtPathIssue) {
+func readPathIndex(s string, start int) (nbtPathStep, int, *nbtPathIssue) {
 	step := nbtPathStep{isIndex: true}
 	if start == len(s) {
-		size := strconv.Itoa(len(nbt.UTF16Units(s)))
+		size := strconv.Itoa(nbt.UTF16Len(s))
 		return step, start, &nbtPathIssue{reason: "Index " + size + " out of bounds for length " + size, pos: start, exception: true}
 	}
 	if s[start] == ']' {
@@ -319,25 +352,28 @@ func storagePathIndex(s string, start int) (nbtPathStep, int, *nbtPathIssue) {
 		end++
 	}
 	if end == start {
-		return step, end, &nbtPathIssue{reason: "Expected integer", pos: start}
+		return step, end, &nbtPathIssue{reason: "Expected integer", pos: start, key: "parsing.int.expected"}
 	}
 	n, err := strconv.ParseInt(s[start:end], 10, 32)
 	if err != nil {
-		return step, end, &nbtPathIssue{reason: "Invalid integer '" + s[start:end] + "'", pos: start}
+		return step, end, &nbtPathIssue{reason: "Invalid integer '" + s[start:end] + "'", pos: start, key: "parsing.int.invalid", with: []any{s[start:end]}}
 	}
 	if end == len(s) || s[end] != ']' {
-		return step, end, &nbtPathIssue{reason: "Expected ']'", pos: end}
+		return step, end, &nbtPathIssue{reason: "Expected ']'", pos: end, key: "parsing.expected", with: []any{"]"}}
 	}
 	step.index = int(n)
 	return step, end + 1, nil
 }
 
-func nbtPathCompound(s string, start int) (map[string]any, int, bool) {
+func nbtPathCompound(s string, start int, mode nbtPathMode) (map[string]any, int, *nbtPathIssue) {
 	pattern, end, err := parseSNBTCompound(s, start)
 	if err != nil {
-		return nil, end, false
+		if mode == queryPath {
+			return nil, end, &nbtPathIssue{pos: err.pos, key: err.key, with: err.with}
+		}
+		return nil, end, &nbtPathIssue{pos: start, reason: "Invalid NBT path element"}
 	}
-	return snbtToValue(pattern).(map[string]any), end, true
+	return snbtToValue(pattern).(map[string]any), end, nil
 }
 
 // nbtGet follows steps into root: map[string]any compounds and

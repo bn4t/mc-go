@@ -212,7 +212,7 @@ func storageModifierNumber(n *snbtTag) (any, modifierIssue) {
 	var steps []nbtPathStep
 	if msg == "" {
 		var failure *nbtPathIssue
-		steps, failure = readPathSteps(path, true, true)
+		steps, failure = readPathSteps(path, true, providerPath)
 		if failure != nil {
 			if failure.exception {
 				return nil, modifierIssue{message: failure.reason, exception: true}

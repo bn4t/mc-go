@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"math"
 	"math/big"
 	"strconv"
@@ -13,13 +14,37 @@ type dataQueryScale struct {
 	factor float64
 }
 
+func readQueryPath(path string, token int, input string) ([]nbtPathStep, *reply) {
+	steps, issue := readPathSteps(path, true, queryPath)
+	if issue == nil {
+		return steps, nil
+	}
+	if issue.exception {
+		// A final '[' reads beyond the end of the entire command. A
+		// following space or tab is instead the first invalid index byte.
+		size := nbt.UTF16Len(path)
+		if input != "" {
+			start, _ := tokenBounds(input, token)
+			if start+issue.pos < len(input) {
+				return nil, errp(errTokenOff("parsing.int.expected", token, issue.pos))
+			}
+			size = nbt.UTF16Len(input)
+		}
+		return nil, errp(errTokenOff("command.exception", token, issue.pos, fmt.Sprintf("Index %d out of bounds for length %d", size, size)))
+	}
+	if issue.key == "" {
+		issue.key = "arguments.nbtpath.node.invalid"
+	}
+	return nil, errp(errTokenOff(issue.key, token, issue.pos, issue.with...))
+}
+
 // Parse a nonempty path and optional scale without opening the target.
 // Syntax errors apply even when a preceding execute condition is false.
-func parseDataQuery(args []string, pathToken int) ([]nbtPathStep, *dataQueryScale, *reply) {
+func parseDataQuery(args []string, pathToken int, input string) ([]nbtPathStep, *dataQueryScale, *reply) {
 	path := args[0]
-	steps, ok := readNBTPath(path, true)
-	if !ok {
-		return nil, nil, errp(componentReply(commandError("command.unknown.command")))
+	steps, bad := readQueryPath(path, pathToken, input)
+	if bad != nil {
+		return nil, nil, bad
 	}
 	var scale *dataQueryScale
 	if len(args) > 1 {
@@ -44,7 +69,7 @@ func readDataQuery(root any, args []string, pathToken int) (any, *dataQueryScale
 	if len(args) == 0 {
 		return root, nil, nil
 	}
-	steps, scale, bad := parseDataQuery(args, pathToken)
+	steps, scale, bad := parseDataQuery(args, pathToken, "")
 	if bad != nil {
 		return nil, nil, bad
 	}

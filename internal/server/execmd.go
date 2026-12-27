@@ -659,10 +659,13 @@ func (s *Server) executeIfData(ctx *executeContext, player string, args []string
 		r := errToken("command.unknown.argument", tokBase+next)
 		return 0, 0, &r
 	}
-	steps, ok := readNBTPath(args[next], true)
-	if !ok {
-		r := errToken("command.unknown.argument", tokBase+next)
-		return 0, 0, &r
+	var input string
+	if source := s.commandFrame(player); source != nil {
+		input = source.input
+	}
+	steps, issue := readQueryPath(args[next], tokBase+next, input)
+	if issue != nil {
+		return 0, 0, issue
 	}
 	if !ctx.alive {
 		return next + 1, 0, nil
@@ -675,6 +678,7 @@ func (s *Server) executeIfData(ctx *executeContext, player string, args []string
 			ctx.condErr.hasResult = true
 			return next + 1, 0, nil
 		}
+		var ok bool
 		if base, ok = s.blockEntitySaveMap(ctx.dim, pos); !ok {
 			failedTarget = "commands.data.block.invalid"
 		}
