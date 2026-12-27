@@ -1121,7 +1121,7 @@ func (s *Server) handleMoveVehicle(sess *Session, p protocol.Packet) {
 	z = clampTo(z, -3.0e7, 3.0e7)
 	y = clampTo(y, -2.0e7, 2.0e7)
 	yaw = wrapDegrees32(yaw)
-	pitch = wrapDegrees32(pitch)
+	pitch = min(float32(90), max(float32(-90), wrapDegrees32(pitch)))
 	dx := x - ep.VehAnchor[0]
 	dy := y - ep.VehAnchor[1]
 	dz := z - ep.VehAnchor[2]
@@ -1132,11 +1132,22 @@ func (s *Server) handleMoveVehicle(sess *Session, p protocol.Packet) {
 		s.sendMoveVehicle(sess, ep)
 		return
 	}
+	if sess.ver.Protocol == ProtocolVersion && isBoatEntityName(name) {
+		if blocked, ground := s.boatMoveBlocked(sess.dimension(), ep, [3]float64{x, y, z}); blocked {
+			// A collision rolls back translation but applies the new look.
+			ep.Yaw, ep.Pitch, ep.Grounded = yaw, pitch, ground
+			ep.PosDirty, ep.NeedsSync = true, true
+			s.sendMoveVehicle(sess, ep)
+			return
+		}
+	}
 	sess.setKnownMovement([3]float64{x - ep.X, y - ep.Y, z - ep.Z})
 	ep.X, ep.Y, ep.Z = x, y, z
 	ep.Yaw, ep.Pitch = yaw, pitch
 	ep.Grounded = onGround
-	ep.VehAnchor = [3]float64{x, y, z}
+	if sess.ver.Protocol != ProtocolVersion {
+		ep.VehAnchor = [3]float64{x, y, z}
+	}
 	ep.PosDirty = true
 	ep.NeedsSync = true
 	s.mobSyncFlush(ep)
@@ -1169,7 +1180,7 @@ func (s *Server) sendMoveVehicle(sess *Session, e *Entity) {
 	b.Double(e.Z)
 	b.Float(e.Yaw)
 	b.Float(e.Pitch)
-	_ = sess.write(0x39, b.Bytes())
+	_ = sess.write(sess.ids().PlayMoveVehicleCB, b.Bytes())
 }
 
 // clampTo is vanilla's clampHorizontal/clampVertical bound.
@@ -1185,9 +1196,16 @@ func clampTo(v, lo, hi float64) float64 {
 
 // wrapDegrees32 is Mth.wrapDegrees for a float32 angle.
 func wrapDegrees32(d float32) float32 {
-	v := float64(d)
-	v -= float64(math.Floor(v/360+0.5)) * 360
-	return float32(v)
+	// Remainder preserves negative zero and the low degrees of large
+	// finite floats even where subtracting whole turns loses precision.
+	v := float32(math.Mod(float64(d), 360))
+	if v >= 180 {
+		return v - 360
+	}
+	if v < -180 {
+		return v + 360
+	}
+	return v
 }
 
 // handlePaddleBoat is vanilla's ServerGamePacketListenerImpl.

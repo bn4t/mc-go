@@ -1513,6 +1513,11 @@ a world step to count down the damage.
 The front player controls the boat paddles. A second rider can take over
 when the driver leaves. The first simulation tick without a player in
 front clears active paddles, including when a mob occupies that seat.
+Boat speed checks use the position at the start of the player frame.
+An excessive move sends the driver back to the last accepted position
+and rotation. A blocked move can turn the boat in place. The server
+checks the path through solid blocks and other bodies, including players
+outside spectator mode, and sends corrections only to the driver.
 Boats send `Silent` before `NoGravity` when both flags change. A boat
 ignores the mob-only `NoAI` tag.
 If a player changes a paddle several times before the next tracker

@@ -1043,6 +1043,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       copies target position/orientation and crosses dimensions (wire-pinned).
       `TestTeleportPendingMovementParity` checks four player movement
       forms, vehicle movement, quiet waits and late retries while frozen.
+      `TestVehicleCorrectionWireParity`, `TestVehicleWallsParity`,
+      `TestVehicleContactParity`, `TestVehicleBarrierParity` and
+      `TestVehicleAnglesParity` check exact driver corrections and both
+      viewers’ boat state. `TestBoatMoveFrameParity` covers multiple
+      moves sharing a speed limit while frozen and running.
       `TestPendingTeleportRetryAndLook` covers the tick 20/21 boundary
       and confirms a superseded ID cannot release the newer correction.
       `TestRosterDepartureParity` compares close, kick and replacement
@@ -37998,3 +38003,11 @@ Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Te
 - **Pinned** `TestEquipmentPresenceParity` checks 15 transitions including a named item, offhand, helmet and game mode changes. `TestHeldEquipmentHandoff` carries stone from Java to Go, returns sticks to Java and verifies the cleared save. Unit tests cover both ends of the hotbar and invalid saved selections.
 
 Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. The handoff covers the selected slot and exact saved item types in these cases. Additional equipment component combinations remain open.
+
+## Slice — Boat movement corrections and per-frame speed checks (2026-12-27)
+
+- **Measured** Official 26.2 vehicle packets and two clients’ entity queries. Overspeed preserves the last accepted look. A collision can leave the boat in place with the new wrapped yaw and clamped pitch. Negative zero survives in the reply and becomes positive zero in the rotation tag. Three bursts per clock mode, fenced by numbered queries in a single play-time frame, accepted 6 and 10 blocks, rejected 16 and allowed a return to the start.
+- **Implemented** Use the driver’s frame origin for the protocol 776 speed gate and the last accepted position for corrections. Share the vertical and horizontal shape sweeps and inset contact check with player movement. Boats test other boats, pushable bodies and non-spectator players outside the seat list. Preserve float remainders for large turns and select the outbound ID from the session.
+- **Pinned** `TestVehicleCorrectionWireParity`, `TestVehicleAnglesParity`, `TestVehicleWallsParity`, `TestVehicleContactParity` and `TestVehicleBarrierParity` check 105 observations including exact driver bytes, observer silence, both queried poses, floor, roof, diagonal and overlap cases. `TestBoatMoveFrameParity` checks each accepted or rejected move and the final position on the observer. Unit tests cover the correction types, frame origin and signed float bounds.
+
+Official 26.2 server bundle SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a`, Temurin 25.0.5+8 and Go 1.27.3. Factual checks used `ServerGamePacketListenerImpl`, `AbstractBoat`, `LivingEntity` and `FloatTag` for motion thresholds, body eligibility and zero encoding. The inventory now counts 190 checked and 66 partial packet rows. This covers the reply format and measured boat cases. Other mount physics, world borders and compound obstacle combinations remain open.

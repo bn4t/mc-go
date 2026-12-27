@@ -688,7 +688,9 @@ func entitySaveMap(e *Entity, now int64, ents *Manager) entitySave {
 		"OnGround":       nbtBool(e.Grounded),
 		"PortalCooldown": e.PortalCooldown,
 		"Pos":            nbt.List{Elem: nbt.TagDouble, Items: []any{x, e.Y, z}},
-		"Rotation":       nbt.List{Elem: nbt.TagFloat, Items: []any{e.Yaw, e.Pitch}},
+		// FloatTag canonicalizes signed zero in an entity rotation.
+		// The movement reply still carries the original float signs.
+		"Rotation": nbt.List{Elem: nbt.TagFloat, Items: []any{e.Yaw + 0, e.Pitch + 0}},
 		"UUID": []int32{
 			int32(e.UUID[0])<<24 | int32(e.UUID[1])<<16 | int32(e.UUID[2])<<8 | int32(e.UUID[3]),
 			int32(e.UUID[4])<<24 | int32(e.UUID[5])<<16 | int32(e.UUID[6])<<8 | int32(e.UUID[7]),

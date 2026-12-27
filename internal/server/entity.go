@@ -442,9 +442,9 @@ type Entity struct {
 	// not at the feet, and keeps that box until the entity moves
 	// elsewhere — a NoAI rider's box stays welded forever.
 	WeldedPos *[3]float64
-	// VehAnchor is the listener's vehicleFirstGood anchor: the last
-	// vehicle position the driver's move_vehicle was validated
-	// against. Set at mount; updated on each accepted move.
+	// VehAnchor is the position at the start of the driver's frame.
+	// Protocol 776 uses it for every speed check in that frame, even
+	// after accepting another position. Initialize it on mount.
 	VehAnchor [3]float64
 	// PaddleL/PaddleR are AbstractBoat's DATA_ID_PADDLE_LEFT/RIGHT —
 	// the driver's paddle input as last reported by paddle_boat.

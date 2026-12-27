@@ -767,6 +767,11 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		}
 		s.playerHeadTrackingAt(sess, effectFrame)
 		s.finishSeatChange(sess)
+		if id := sess.riding.Load(); id != 0 && sess.ver.Protocol == ProtocolVersion {
+			if v, ok := s.entities.GetPtr(id); ok && len(v.Passengers) > 0 && v.Passengers[0] == sess.entityID.Load() {
+				v.VehAnchor = [3]float64{v.X, v.Y, v.Z}
+			}
+		}
 		if sess.ver.Protocol == ProtocolVersion {
 			// Changes from input and the previous pose fit reach both
 			// streams before this frame's play_time increment.

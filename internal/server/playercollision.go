@@ -27,17 +27,26 @@ func playerBoxCollidesWithDims(w *world.World, ox, oy, oz, nx, ny, nz, half, hei
 }
 
 func playerBoxCollidesWithShapes(w *world.World, ox, oy, oz, nx, ny, nz, half, height float64, shapeAt func(world.Block, world.Pos, playerShapeContext) []cellBox) bool {
+	context := playerShapeContext{feet: oy, placement: true}
+	old := movementContactBox(ox, oy, oz, half, height)
+	next := movementContactBox(nx, ny, nz, half, height)
+	return entersBlockShape(w, old, next, func(block world.Block, pos world.Pos) []cellBox { return shapeAt(block, pos, context) })
+}
+
+// The server compares boxes inset by a widened float, including the
+// starting box so an existing overlap need not trap the mover.
+func movementContactBox(x, y, z, half, height float64) aabb {
 	const epsilon = float64(float32(1e-5))
-	box := func(x, y, z float64) aabb {
-		return aabb{x - half + epsilon, y + epsilon, z - half + epsilon, x + half - epsilon, y + height - epsilon, z + half - epsilon}
-	}
-	old, next := box(ox, oy, oz), box(nx, ny, nz)
+	return aabb{x - half + epsilon, y + epsilon, z - half + epsilon, x + half - epsilon, y + height - epsilon, z + half - epsilon}
+}
+
+func entersBlockShape(w *world.World, old, next aabb, shapeAt func(world.Block, world.Pos) []cellBox) bool {
 	for x := int(math.Floor(next[0])) - 1; x <= int(math.Floor(next[3]))+1; x++ {
 		for y := int(math.Floor(next[1])) - 1; y <= int(math.Floor(next[4]))+1; y++ {
 			for z := int(math.Floor(next[2])) - 1; z <= int(math.Floor(next[5]))+1; z++ {
 				position := world.Pos{X: x, Y: y, Z: z}
 				oldHit, nextHit := false, false
-				for _, shape := range shapeAt(w.GetBlock(position), position, playerShapeContext{feet: oy, placement: true}) {
+				for _, shape := range shapeAt(w.GetBlock(position), position) {
 					bounds := aabb{float64(x) + shape[0], float64(y) + shape[1], float64(z) + shape[2], float64(x) + shape[3], float64(y) + shape[4], float64(z) + shape[5]}
 					oldHit = oldHit || bounds.intersects(old)
 					nextHit = nextHit || bounds.intersects(next)
@@ -124,6 +133,12 @@ func (s *Server) clipPlayerTravelMove(sess *Session, d *dimension, box cellBox, 
 	shapeAt := func(block world.Block, pos world.Pos) []cellBox {
 		return s.playerWorldContextShapeAt(d, block, pos, context)
 	}
+	return s.clipBodyTravel(d, box, motion, shapeAt, nil)
+}
+
+// Travel resolves vertical motion first, then the longer horizontal
+// component. Boats can meet solid entities along the same sweep.
+func (s *Server) clipBodyTravel(d *dimension, box cellBox, motion [3]float64, shapeAt func(world.Block, world.Pos) []cellBox, bodies []aabb) (cellBox, [3]float64) {
 	order := [3]int{1, 0, 2}
 	if math.Abs(motion[2]) > math.Abs(motion[0]) {
 		order[1], order[2] = 2, 0
@@ -133,6 +148,9 @@ func (s *Server) clipPlayerTravelMove(sess *Session, d *dimension, box cellBox, 
 			continue
 		}
 		motion[axis] = s.clipBlockShapeMove(d, box, axis, motion[axis], shapeAt)
+		for _, body := range bodies {
+			motion[axis] = clipBodyAxis(aabb(box), body, axis, motion[axis])
+		}
 		box[axis] += motion[axis]
 		box[axis+3] += motion[axis]
 	}
