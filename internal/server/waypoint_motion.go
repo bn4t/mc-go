@@ -12,7 +12,8 @@ import (
 type wpMotionIndex struct {
 	group      *wpMovementGroup
 	peers      []wpMotionPeer
-	checking   []*Entity // retained storage, cleared before publishing or dispatch
+	members    *sessionMembership // exact roster, with no extra connections
+	checking   []*Entity          // retained storage, cleared before publishing or dispatch
 	slot       map[*Session]int
 	pending    []wpPending
 	candidates []int

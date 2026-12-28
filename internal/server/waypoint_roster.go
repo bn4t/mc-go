@@ -36,8 +36,7 @@ func (s *Server) wpSameInputs(m *wpMotionIndex) bool {
 		for i := first; i < last; i++ {
 			a := &m.peers[i]
 			q, e := a.view.session, m.checking[i]
-			if !q.active.Load() || e.javaPlayer != q || e.Dim != a.view.dimension || len(e.Passengers) != 0 ||
-				s.wpViewForBody(q, q.entityID.Load(), e) != a.view || s.wpSourceOf(e, nil) != a.source {
+			if !s.wpMatchesPeer(a, q, e) {
 				changed.Store(true)
 				return
 			}
@@ -45,6 +44,34 @@ func (s *Server) wpSameInputs(m *wpMotionIndex) bool {
 	})
 	return !changed.Load()
 }
+
+// wpRegular admitted a live, non-passenger player with matching
+// source and receiver positions, UUIDs and modes. Rebuild the view
+// once. The source's block and chunk derive from the same position,
+// and an active current-version player never has a first-tick delay.
+func (s *Server) wpMatchesPeer(a *wpMotionPeer, q *Session, e *Entity) bool {
+	id := q.entityID.Load()
+	if q.state.Load() != StatePlay || !q.active.Load() || id != a.source.id || e.ID != id ||
+		e.javaPlayer != q || e.Dim != a.view.dimension || len(e.Passengers) != 0 {
+		return false
+	}
+	if e.Type != EntityTypePlayer || q.ver.Protocol != ProtocolVersion {
+		return s.wpViewForBody(q, id, e) == a.view && s.wpSourceOf(e, nil) == a.source
+	}
+	if q.wpSourceWithdrawn || e.UUID != a.source.uuid {
+		return false
+	}
+	if len(e.AttrBase) == 0 && len(e.AttrMods) == 0 && wpDefaultRanges {
+		return s.wpViewForBody(q, id, nil) == a.view
+	}
+	return s.wpViewForBody(q, id, e) == a.view && s.mobAttr(e, "player", "waypoint_transmit_range", 0) == a.source.transmit
+}
+
+var wpDefaultRanges = func() bool {
+	base := entityAttrBases["player"]
+	receive, ok := base["waypoint_receive_range"]
+	return (!ok || receive == 6e7) && base["waypoint_transmit_range"] == 6e7
+}()
 
 // Each registered participant must account for exactly one bound
 // body. An extra bound player or even a temporarily suppressed
@@ -61,26 +88,48 @@ func (s *Server) wpCollectBodies(m *wpMotionIndex) bool {
 			return false
 		}
 	}
+	roster := s.sessions.snapshot()
+	if roster == nil {
+		return false
+	}
+	if roster == m.members {
+		// This generation consists solely of indexed peers. Re-read
+		// each current entity, even with no change of connection.
+		for i := range m.peers {
+			e := entities.byID[m.peers[i].source.id]
+			if e == nil {
+				return false
+			}
+			m.checking[i] = e
+		}
+		return true
+	}
+	m.members = nil
 	checked := 0
-	s.sessions.Range(func(_, u any) bool {
-		q := u.(*Session)
+	for _, entry := range roster.entries {
+		q := entry.player
 		id := q.entityID.Load()
 		if q.state.Load() != StatePlay || id == 0 {
-			return true
+			continue
 		}
 		i, ok := m.slot[q]
 		if !ok || m.checking[i] != nil || id != m.peers[i].source.id {
-			checked = -1
 			return false
 		}
 		e := entities.byID[id]
 		if e == nil {
-			checked = -1
 			return false
 		}
 		m.checking[i] = e
 		checked++
-		return true
-	})
-	return checked == len(m.peers)
+	}
+	if checked != len(m.peers) {
+		return false
+	}
+	// A connection outside Play can enter without a directory change.
+	// Never reuse the mapping while any such participant is present.
+	if len(roster.entries) == checked {
+		m.members = roster
+	}
+	return true
 }

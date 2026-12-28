@@ -40246,3 +40246,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   ranged from 1,004 to 3,299 ns. A 20 s TCP run still failed with
   280,978 inputs outstanding and 767 mismatched blocks after drain.
   This only demonstrates a faster lookup in isolation.
+
+## Slice — Shared player inputs for locator validation (2026-12-28)
+
+- **Measured** — A settled locator table rechecks the live participants
+  before reuse. A player outside Play can join the set without a
+  directory change. For an active ordinary player the source uses
+  the same pose and spectator status as the receiving view.
+- **Implemented** — Reuse a membership mapping only if every registered
+  connection was in the table. Look up current bodies again under the
+  manager lock, then compare source and receiver inputs on workers.
+  Check identity, withdrawal, phase, range overrides, view and mounts.
+  Unusual sources retain the complete comparison.
+- **Pinned** — 33 selected tests normal and under the race detector.
+  Checked replacements under the same ID, transitions with unchanged
+  membership and complete view/source comparisons including modified
+  and offsetting ranges. On CPUs 0–3, GOMAXPROCS=4, the median of
+  three 300 ms BenchmarkWaypointRoster/check samples at 1,000 players
+  went from 268 to 118 µs. The TCP run still had 235,428 outstanding
+  movements and 299 mismatched blocks after drain. See the tracking
+  comparison in ARCHITECTURE.md.

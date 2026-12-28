@@ -1341,6 +1341,44 @@ includes completed actions only. No clients disconnected during play.
 Shutdown took 3.77, 4.62 and 16.96 seconds respectively. Keep the
 timer optional and measure the actual workload before enabling it.
 
+#### Player tracking and locator validation under load
+
+The following TestCapacityTCP runs used the settings in the preceding
+timer test with 1,000 players, clientBatch 1 and trackingWriteInterval
+18 ms. The first included the directory viewer bits. The second
+also reused complete locator membership. Both were built from
+`954e013d` with the preceding timer change and the indicated source
+changes. Executable SHA-256 values in column order were
+`505e36c3e033e5ad9c94816e98909a8eb484a256917e1e666fe5beac64156391` and
+`8758e9de5263f51aaf91144bd069b73df5801b437797f04da9719ac80db1aa41`.
+
+| Metric | Viewer bits | + Locator validation |
+| --- | ---: | ---: |
+| Online / TPS / sampled frames | 1000 / 20.00 / 400 | 1000 / 19.99 / 400 |
+| All views ready | 50.74162412s | 47.177693038s |
+| Movement inputs / Hz per player | 399446 / 19.97 | 399760 / 19.98 |
+| Remote movement packets | 1047223 | 1310126 |
+| Snapshot delay / unmatched / outstanding | 3.014478ms / 0 / 280978 | 1.914393ms / 0 / 235428 |
+| Inputs behind per player | 281/283/285/286 | 235/238/240/243 |
+| Actions in window / late / skipped | 1943 / 205 / 17058 | 2046 / 701 / 16947 |
+| Drain / pending / players behind | 10.084368324s / 768 / 1000 | 10.00339143s / 299 / 1000 |
+| Mismatched blocks / incomplete actions | 767 / 767 | 299 / 299 |
+| Action latency, ms | 6034.57/16192.20/17690.03/18829.72 | 7117.42/14430.76/14814.24/15169.40 |
+| World tick, ms | 13.00/24.74/42.00/268.07 | 11.74/22.54/32.72/178.37 |
+| Frame, ms | 27.48/44.47/76.12/278.71 | 25.76/39.82/57.50/188.81 |
+| Players, ms | 13.15/24.69/38.18/216.14 | 13.29/22.27/31.38/37.19 |
+| Owner wait, ms | 1.13/6.10/14.50/43.25 | 0.88/6.38/13.42/18.04 |
+| Process CPU cores / host steal % | 2.330 / 9.66 | 2.366 / 8.01 |
+| Peak RSS / final heap, MB | 1296.65 / 1122.66 | 1340.61 / 1155.31 |
+| Server writes / up to 128 bytes | 722324 / 653931 | 832438 / 722879 |
+| Framed bytes / decoded payload, MB | 63144159 / 136.51 | 77229114 / 152.64 |
+| Missing peers / silent / corrections | 0 / 0 / 0 | 0 / 0 / 0 |
+
+Both runs failed the drain check. No player disconnected during play.
+Shutdown took 17.67 and 18.71 seconds. Host contention varied and
+both runs left more outstanding inputs than the timer control.
+The lookup benchmarks alone cannot predict sustainable throughput.
+
 #### Shared world load on four CPUs
 
 These short diagnostic runs use the server and test code from
@@ -1473,7 +1511,13 @@ before reuse. Changed connections, custom ranges, spectators, additional
 transmitters and passenger trees can require the full path.
 
 For a settled table the owner matches the current roster to live bodies
-once, then releases the manager lock. Workers compare receiver and
+once, then releases the manager lock. A membership snapshot can supply
+the same mapping again only when every connection was present in the
+table. An additional connection outside Play prevents this shortcut.
+Every pass looks up the live body again. For an ordinary player the
+source and receiver share the same position, mode and UUID. Workers
+read that pose once and still check custom ranges, body ownership,
+phase, view center and withdrawal. Workers compare receiver and
 source inputs for disjoint sets of at least 64 players. The owner waits
 for every set before using the result. A match can skip the periodic
 icon and source tables when no view center needs work. A new player,
