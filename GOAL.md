@@ -40279,3 +40279,22 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   TestEffectiveViewRadius checks all 256 byte values against server
   caps from -2 through 64. Also exercised distance properties, full
   chunk windows, locator input changes and concurrent tracking.
+
+## Slice — Movement receipts for shulker lid collision tests (2026-12-28)
+
+- **Measured** — A replay on 26.2 returned the starting X of 2 in
+  the closed east-facing case even though the other server reached
+  1.34. The unchanged replay passed in isolation. Removing the 100 ms
+  delay reproduced stale reads in both directions and in spectator
+  setup, even with a successful perpendicular movement first.
+- **Implemented** — The observer checks for a fresh position sync,
+  moves from Z 0.625 to 0.5 and verifies the exact starting position.
+  Both that move and the X attempt now precede distinct block entity
+  queries for the lid. Each query must return its transaction and a
+  complete compound before the position read. Kept the original game
+  clock checks and all seven expected positions in each scenario.
+- **Pinned** — TestShulkerDynamicCollisionParity,
+  TestShulkerNegativeCollisionParity and TestShulkerSpectatorCollisionParity
+  passed on both servers. The 42 samples include the first opening
+  step, half-closed obstruction and the fully closed release. The
+  spectator opener leaves the east-facing path clear throughout.

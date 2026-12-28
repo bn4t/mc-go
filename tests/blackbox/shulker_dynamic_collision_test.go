@@ -43,22 +43,53 @@ func runShulkerDynamicCollisionParity(t *testing.T, facing string, start, target
 		sendCommand(t, d.pw, fmt.Sprintf("tp @s %.1f 160 2", x-2))
 		sendCommand(t, pw, fmt.Sprintf("setblock %d 160 0 shulker_box[facing=%s]", int(x), facing))
 		shulkerStepTicks(t, pw, sink, 12)
-		move := func(tag string) float64 {
-			sendCommand(t, pw, fmt.Sprintf("tp @s %.2f 160 0.5", x+start))
-			// Readback confirms the teleport was consumed before the attempted move.
-			sx, _ := dataGetVec2(t, sink, pw, "@s", "Pos")
-			if math.Abs(sx-(x+start)) > 1e-6 {
-				t.Fatalf("%s %s setupx=%v", addr, tag, sx)
-			}
+		syncCount := func() int {
+			sink.mu.Lock()
+			defer sink.mu.Unlock()
+			return sink.ids[server.IDPlaySyncPos]
+		}
+		var serial int32
+		walk := func(dest float64) {
+			t.Helper()
 			var b protocol.Buffer
-			b.Double(x + target)
+			b.Double(dest)
 			b.Double(160)
 			b.Double(.5)
 			b.Byte(0)
 			if err := pw.WritePacket(server.IDPlayMovePosSB, b.Bytes()); err != nil {
 				t.Fatal(err)
 			}
-			time.Sleep(100 * time.Millisecond)
+			// Chat commands can overtake movement on the reference
+			// server. A tagged query follows the movement on the same
+			// packet stream, even if a collision rejected that movement.
+			serial++
+			var query protocol.Buffer
+			query.VarInt(serial)
+			query.Position(int32(x), 160, 0)
+			if err := pw.WritePacket(server.IDPlayBlockEntityTagQuerySB, query.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			bucketNameReadTag(t, sink, serial)
+		}
+		move := func(tag string) float64 {
+			// The server already reports the teleport destination before
+			// it receives the confirmation. Wait for the sink to consume
+			// SyncPos and echo it, then prove an ordinary move along Z
+			// reached the start of the X probe on this frozen phase.
+			before := syncCount()
+			sendCommand(t, pw, fmt.Sprintf("tp @s %.2f 160 0.625", x+start))
+			marker := fmt.Sprintf("LIDSTART%dX", serial)
+			sendCommand(t, pw, "say "+marker)
+			waitForExactSayBB(t, sink, marker, 10*time.Second)
+			if syncCount() <= before {
+				t.Fatalf("%s %s missing position sync", addr, tag)
+			}
+			walk(x + start)
+			at := dataGetVec3(t, sink, pw, "@s", "Pos")
+			if at != [3]float64{x + start, 160, .5} {
+				t.Fatalf("%s %s setup move got %v", addr, tag, at)
+			}
+			walk(x + target)
 			got, _ := dataGetVec2(t, sink, pw, "@s", "Pos")
 			t.Logf("%s %s relativeX=%.8f", addr, tag, got-x)
 			return got - x
