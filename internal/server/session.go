@@ -231,8 +231,12 @@ type Session struct {
 	// lastEquip is the player's equipment baseline — the stack
 	// detectEquipmentUpdates last sent per wire slot (0-7). Count-only
 	// changes also produce equipment updates.
-	lastEquip [playerEquipmentCount]ItemStack
-	equipInit bool
+	lastEquip        [playerEquipmentCount]ItemStack
+	equipInit        bool
+	equipSettledOK   bool
+	equipSettledRev  uint64
+	equipSettledHeld int32
+	equipSettledBody int32
 	// riding is the entity id of the vehicle this player mounted
 	// (boat etc.) — zero when on foot.
 	riding   atomic.Int32

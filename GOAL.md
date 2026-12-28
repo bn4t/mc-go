@@ -40309,3 +40309,24 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
 - **Pinned** — TestPlayerRotationTextComponents checks plain strings,
   styled numeric text, compact text with siblings, rotation text and
   a non-component. TestFastTravelTrace exercises the portal trace.
+
+## Slice — Revision-cached player equipment settlement (2026-12-28)
+
+- **Measured** — In a 1,000-player 20 s TestCapacityTCP CPU profile on
+  `338c6e1` (4 cores, Go 1.27.1, GOMAXPROCS=4, GOMEMLIMIT=3500MiB),
+  `detectEquipmentUpdates` took 0.97 s of simulation-owner CPU comparing
+  occupied `ItemStack` slots via `sameEquipmentStack` and re-fetching the
+  player entity in `flushPlayerAttributes` every tick even when neither
+  inventory nor hotbar selection changed.
+- **Implemented** — Cache a verified settled equipment state on `Session`
+  keyed by nonzero `invMu.revision`, selected hotbar slot and live entity
+  ID, invalidated on equipment/attribute updates and reconfiguration.
+  Reuse the resolved `*Entity` in `flushPlayerAttributesFor` and skip
+  attribute encoding when `AttrsDirty` is empty. Zero-revision sessions
+  retain the full comparison for direct unlocked fixtures.
+- **Pinned** — `TestEquipmentRevisionCache` plus 14 existing equipment,
+  armor and inventory revision tests pass both normally and under
+  `-race`, covering dirty attribute flushes, hotbar switches, locked
+  mutations, respawned bodies and concurrent locked writers. On 4 cores
+  (Go 1.27.1), `BenchmarkDetectEquipmentUpdates` for 1,000 players dropped
+  from a median 679.2 µs/op to 164.3 µs/op (4.1× faster, 0 B/op).

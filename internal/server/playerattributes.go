@@ -15,6 +15,7 @@ func (s *Server) updatePlayerEquipmentAttributes(sess *Session) {
 	previous := player.playerAttributeStack
 	player.playerAttributeStack = held
 	player.playerEquipmentAttrsInit = true
+	sess.equipSettledOK = false
 	if sess.ver.Protocol == ProtocolVersion {
 		const key = "minecraft:enchantment.efficiency/mainhand"
 		if level := held.enchLevel("efficiency"); level > 0 {
@@ -62,6 +63,13 @@ func (s *Server) updatePlayerEquipmentAttributes(sess *Session) {
 func (s *Server) flushPlayerAttributes(sess *Session) {
 	player, ok := s.entities.GetPtr(sess.entityID.Load())
 	if !ok {
+		return
+	}
+	s.flushPlayerAttributesFor(sess, player)
+}
+
+func (s *Server) flushPlayerAttributesFor(sess *Session, player *Entity) {
+	if len(player.AttrsDirty) == 0 {
 		return
 	}
 	body := mobSyncAttrs(player, s.clock.count)

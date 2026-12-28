@@ -103,8 +103,12 @@ func (s *Server) flushMobEquipment(e *Entity) {
 // The visible slots in protocol order. The caller holds invMu and
 // cannot keep any of the pointers after releasing it.
 func (sess *Session) visibleEquipmentLocked() [playerEquipmentCount]*ItemStack {
+	return sess.visibleEquipmentLockedFor(sess.held.Load())
+}
+
+func (sess *Session) visibleEquipmentLockedFor(held int32) [playerEquipmentCount]*ItemStack {
 	var main *ItemStack
-	if held := sess.held.Load(); held >= 0 && held < 9 {
+	if held >= 0 && held < 9 {
 		main = &sess.inv[invSlotForHotbar(held)]
 	}
 	return [playerEquipmentCount]*ItemStack{
@@ -156,7 +160,11 @@ func (sess *Session) equipmentSettled(player *Entity) bool {
 	}
 	sess.invMu.RLock()
 	defer sess.invMu.RUnlock()
-	slots := sess.visibleEquipmentLocked()
+	return sess.equipmentSettledLocked(player, sess.held.Load())
+}
+
+func (sess *Session) equipmentSettledLocked(player *Entity, held int32) bool {
+	slots := sess.visibleEquipmentLockedFor(held)
 	if slots[equipMainHand] == nil || !sameEquipmentStack(&player.playerAttributeStack, slots[equipMainHand]) {
 		return false
 	}
@@ -166,6 +174,33 @@ func (sess *Session) equipmentSettled(player *Entity) bool {
 		}
 	}
 	return sess.visibleEquipmentMatches(slots)
+}
+
+// Reuse a verified settled state when no locked inventory writer ran, the
+// selected hotbar slot is unchanged and the player body is the same entity.
+// A zero revision always performs the full comparison so direct unlocked
+// test fixtures continue to be detected.
+func (sess *Session) equipmentSettledChecked(player *Entity) bool {
+	if !sess.equipInit || !player.playerEquipmentAttrsInit || !player.playerArmorAttrsInit {
+		return false
+	}
+	held := sess.held.Load()
+	sess.invMu.RLock()
+	rev := sess.invMu.revision
+	if sess.equipSettledOK && rev != 0 && rev == sess.equipSettledRev &&
+		held == sess.equipSettledHeld && player.ID == sess.equipSettledBody {
+		sess.invMu.RUnlock()
+		return true
+	}
+	settled := sess.equipmentSettledLocked(player, held)
+	sess.invMu.RUnlock()
+	if settled && rev != 0 && held >= 0 && held < 9 {
+		sess.equipSettledRev = rev
+		sess.equipSettledHeld = held
+		sess.equipSettledBody = player.ID
+		sess.equipSettledOK = true
+	}
+	return settled
 }
 
 // playerEquipment snapshots a player's visible equipment: main hand,
@@ -284,6 +319,7 @@ func (s *Server) publishPlayerEquipment(sess *Session, admission bool) {
 		sess.lastEquip[c.slot] = c.stack
 	}
 	sess.equipInit = true
+	sess.equipSettledOK = false
 	dim := sess.dimName()
 	var body []byte
 	s.sessions.Range(func(_, v any) bool {
@@ -315,15 +351,20 @@ func (s *Server) detectEquipmentUpdates(sess *Session) {
 	if eid == 0 {
 		return
 	}
-	if player, ok := s.entities.GetPtr(eid); ok && sess.equipmentSettled(player) {
-		// Standing on another block can activate or remove Soul Speed
-		// independently of changing boots. Other attribute changes still
-		// reach the owner and current observers on this frame.
-		if state := &player.playerSoulSpeed; state.level > 0 || state.active {
-			player.updateSoulSpeed(sess, player.playerArmorStacks[3], false)
+	if player, ok := s.entities.GetPtr(eid); ok {
+		if sess.equipmentSettledChecked(player) {
+			// Standing on another block can activate or remove Soul Speed
+			// independently of changing boots. Other attribute changes still
+			// reach the owner and current observers on this frame.
+			if state := &player.playerSoulSpeed; state.level > 0 || state.active {
+				player.updateSoulSpeed(sess, player.playerArmorStacks[3], false)
+			}
+			if len(player.AttrsDirty) > 0 {
+				s.flushPlayerAttributesFor(sess, player)
+			}
+			return
 		}
-		s.flushPlayerAttributes(sess)
-		return
+		sess.equipSettledOK = false
 	}
 	s.updatePlayerEquipmentAttributes(sess)
 	s.updatePlayerArmorAttributes(sess)

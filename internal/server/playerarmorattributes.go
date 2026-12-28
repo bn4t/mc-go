@@ -64,4 +64,5 @@ func (s *Server) updatePlayerArmorAttributes(sess *Session) {
 		}
 	}
 	player.playerArmorAttrsInit = true
+	sess.equipSettledOK = false
 }

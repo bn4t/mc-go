@@ -123,3 +123,112 @@ func TestEquipmentSoulSpeedRefresh(t *testing.T) {
 		t.Fatal("boots removed")
 	}
 }
+
+func TestEquipmentRevisionCache(t *testing.T) {
+	s := simulationTestServer(t)
+	p := s.entities.Spawn(&Entity{Type: mustEntityType("player"), Dim: dimOverworld})
+	q := survivalSession(t, s, "Holder")
+	q.setEntityID(p.ID)
+	q.setSlot(slotHotbarStart, world.ItemIDs["iron_sword"], 1)
+	q.setSlot(slotHotbarStart+1, world.ItemIDs["stone"], 64)
+	s.detectEquipmentUpdates(q)
+	if q.equipSettledOK {
+		t.Fatal("settled before first stable pass")
+	}
+	s.detectEquipmentUpdates(q)
+	if !q.equipSettledOK || q.equipSettledRev == 0 || q.equipSettledBody != p.ID || q.equipSettledHeld != 0 {
+		t.Fatalf("cache not populated: ok=%v rev=%d body=%d held=%d", q.equipSettledOK, q.equipSettledRev, q.equipSettledBody, q.equipSettledHeld)
+	}
+	if q.heldAttackDamage() != 6 {
+		t.Fatalf("sword damage = %g, want 6", q.heldAttackDamage())
+	}
+	// An unrelated dirty attribute still flushes while equipment is cached.
+	p.markAttrDirty("movement_speed")
+	s.detectEquipmentUpdates(q)
+	if len(p.AttrsDirty) != 0 {
+		t.Fatal("dirty attribute skipped while equipment cached")
+	}
+	// Switching held slot invalidates the cached settled state immediately.
+	q.held.Store(1)
+	s.detectEquipmentUpdates(q)
+	if q.heldAttackDamage() != 1 {
+		t.Fatalf("switched hand damage = %g, want 1", q.heldAttackDamage())
+	}
+	s.detectEquipmentUpdates(q)
+	if !q.equipSettledOK || q.equipSettledHeld != 1 {
+		t.Fatal("cache did not re-settle after hand switch")
+	}
+	// A locked inventory mutation advances invMu.revision and invalidates cache.
+	q.setSlot(slotHotbarStart+1, world.ItemIDs["diamond_sword"], 1)
+	s.detectEquipmentUpdates(q)
+	if q.heldAttackDamage() != 7 {
+		t.Fatalf("updated stack damage = %g, want 7", q.heldAttackDamage())
+	}
+	s.detectEquipmentUpdates(q)
+	if !q.equipSettledOK {
+		t.Fatal("cache did not re-settle after locked write")
+	}
+	// Replacing the player entity (respawn) invalidates the cached body ID.
+	p2 := s.entities.Spawn(&Entity{Type: mustEntityType("player"), Dim: dimOverworld})
+	q.setEntityID(p2.ID)
+	s.detectEquipmentUpdates(q)
+	if !p2.playerEquipmentAttrsInit || !p2.playerArmorAttrsInit {
+		t.Fatal("respawned body skipped equipment attribute init")
+	}
+	if q.heldAttackDamage() != 7 {
+		t.Fatalf("respawned body damage = %g, want 7", q.heldAttackDamage())
+	}
+	// A concurrent locked writer must stay race-free with detectEquipmentUpdates.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := int32(1); i <= 64; i++ {
+			q.invMu.Lock()
+			q.inv[slotHotbarStart+1].Count = i
+			q.invMu.Unlock()
+		}
+	}()
+	for range 64 {
+		s.detectEquipmentUpdates(q)
+	}
+	<-done
+	s.detectEquipmentUpdates(q)
+	if q.lastEquip[equipMainHand].Count != 64 {
+		t.Fatalf("final count = %d, want 64", q.lastEquip[equipMainHand].Count)
+	}
+}
+
+func BenchmarkDetectEquipmentUpdates(b *testing.B) {
+	const n = 1000
+	s := New("unused")
+	b.Cleanup(func() {
+		for _, d := range s.dims {
+			d.w.Stop()
+		}
+	})
+	players := make([]*Session, n)
+	for i := range n {
+		q := &Session{server: s, ver: LatestVersion(), done: make(chan struct{})}
+		q.initOutbound()
+		q.setSlot(slotHotbarStart, world.ItemIDs["stone"], 64)
+		e := s.entities.Spawn(&Entity{Type: mustEntityType("player"), Dim: dimOverworld, javaPlayer: q})
+		q.entityID.Store(e.ID)
+		s.detectEquipmentUpdates(q)
+		s.detectEquipmentUpdates(q)
+		players[i] = q
+	}
+	for _, mode := range []string{"compare", "cached"} {
+		b.Run(mode, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				for _, q := range players {
+					if mode == "compare" {
+						q.equipSettledOK = false
+					}
+					s.detectEquipmentUpdates(q)
+				}
+			}
+		})
+	}
+}
+

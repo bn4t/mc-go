@@ -227,6 +227,7 @@ func (s *Server) restoreReconfiguredPlayer(sess *Session, reentry *playReconfigu
 	sess.advDirty, sess.advDirtyOrder = nil, nil
 	sess.advMu.Unlock()
 	sess.equipInit = false
+	sess.equipSettledOK = false
 	sess.invSnapOK = false
 	sess.carriedMaps = nil
 }
