@@ -111,6 +111,9 @@ func (w *World) invalidateBlock(pos Pos, occupancyMayChange bool, override *Bloc
 	if table := w.revisions.Load(); table != nil {
 		table[revisionSlot(pos.X>>4, pos.Z>>4)].Add(1)
 	}
+	if override != nil && sensorState(*override) {
+		w.sensorOverrides.Store(true)
+	}
 	if c := w.sensors.Load(); c != nil {
 		c.invalidate(pos, override)
 	}

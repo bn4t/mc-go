@@ -94,6 +94,9 @@ func (c *sensorCache) section(w *World, origin Pos) *sensorMask {
 // SculkSensors appends the ordinary and calibrated sensors inside the
 // inclusive event box. Visit in absolute X, Y, Z order across sections.
 func (w *World) SculkSensors(dst []Pos, min, max Pos) []Pos {
+	if w.flatSensorFree && !w.sensorOverrides.Load() {
+		return dst
+	}
 	c := w.sensors.Load()
 	for c == nil {
 		w.sensors.CompareAndSwap(nil, &sensorCache{sections: make(map[Pos]*sensorMask)})

@@ -132,7 +132,7 @@ func (s *Server) placeUnobstructed(d *dimension, st world.Block, pos world.Pos) 
 		}
 		return false
 	}
-	if s.playerBlocksPlacement(d, hits) {
+	if s.playerBlocksPlacement(d, pos, hits) {
 		return false
 	}
 	// Java bodies have already been considered at their live positions.
@@ -162,30 +162,52 @@ func (s *Server) placeUnobstructed(d *dimension, st world.Block, pos world.Pos) 
 	return true
 }
 
+func (s *Server) playerRecordBlocksPlacement(d *dimension, p *playerRecord, hits func(float64, float64, float64, float64, float64, float64) bool) bool {
+	if !p.active.Load() {
+		return false
+	}
+	position := p.position()
+	x, y, z := position.X, position.Y, position.Z
+	half, height := playerPoseDimsAtScale(0, max(float32(1), p.collisionScale))
+	if !hits(x-half, y, z-half, x+half, y+height, z+half) {
+		return false
+	}
+	if p.physicalDimName() != d.name || p.mode() == GameModeSpectator {
+		return false
+	}
+	if sess := p.java; sess != nil && (sess.state.Load() != StatePlay || !sess.spawned.Load()) {
+		return false
+	}
+	half, height = s.playerCollisionDims(p)
+	return hits(x-half, y, z-half, x+half, y+height, z+half)
+}
+
 // This is an existence query. Walk the live roster without sorting by
 // name. Even the smallest scaled player can have a fixed sleeping or
 // dying box, so use at least standing size for the rejection test.
-func (s *Server) playerBlocksPlacement(d *dimension, hits func(float64, float64, float64, float64, float64, float64) bool) bool {
+func (s *Server) playerBlocksPlacement(d *dimension, pos world.Pos, hits func(float64, float64, float64, float64, float64, float64) bool) bool {
 	s.playersMu.RLock()
-	defer s.playersMu.RUnlock()
-	for _, p := range s.players {
-		if !p.active.Load() {
-			continue
+	count := len(s.players)
+	if count <= 16 || int(s.sessions.attached.Load())+len(s.avatarReceivers) < count {
+		defer s.playersMu.RUnlock()
+		for _, p := range s.players {
+			if s.playerRecordBlocksPlacement(d, p, hits) {
+				return true
+			}
 		}
-		position := p.position()
-		x, y, z := position.X, position.Y, position.Z
-		half, height := playerPoseDimsAtScale(0, max(float32(1), p.collisionScale))
-		if !hits(x-half, y, z-half, x+half, y+height, z+half) {
-			continue
+		return false
+	}
+	s.playersMu.RUnlock()
+	// Max vanilla player scale is 16 (half-width 4.8 blocks), so an 8-block
+	// horizontal radius around the placed cell covers every possible Java player.
+	var scratch [32]*Session
+	for _, sess := range s.sessions.nearbyWithin(float64(pos.X)+0.5, float64(pos.Z)+0.5, 8.0, scratch[:0]) {
+		if s.playerRecordBlocksPlacement(d, &sess.playerRecord, hits) {
+			return true
 		}
-		if p.physicalDimName() != d.name || p.mode() == GameModeSpectator {
-			continue
-		}
-		if sess := p.java; sess != nil && (sess.state.Load() != StatePlay || !sess.spawned.Load()) {
-			continue
-		}
-		half, height = s.playerCollisionDims(p)
-		if hits(x-half, y, z-half, x+half, y+height, z+half) {
+	}
+	for _, p := range s.avatarReceivers {
+		if s.playerRecordBlocksPlacement(d, p, hits) {
 			return true
 		}
 	}
@@ -286,16 +308,16 @@ func (s *Server) placedByOtherHalf(sess *Session, d *dimension, pos world.Pos, s
 		up = with(up, "half", "upper")
 		f, _ := world.StateProperty(st, "facing")
 		up = copyWaterlogged(d, above, with(up, "facing", f))
-		s.setBlockAndBroadcast(sess.getName(), above, up)
+		s.setBlockAndBroadcastBySession(sess, above, up)
 	case hasClassName(name, "DoorBlock"):
-		s.setBlockAndBroadcast(sess.getName(), above, with(st, "half", "upper"))
+		s.setBlockAndBroadcastBySession(sess, above, with(st, "half", "upper"))
 	case hasClassName(name, "DoublePlantBlock"):
 		up, _ := world.BlockState(name)
 		up = copyWaterlogged(d, above, with(up, "half", "upper"))
-		s.setBlockAndBroadcast(sess.getName(), above, up)
+		s.setBlockAndBroadcastBySession(sess, above, up)
 	case hasClassName(name, "BedBlock"):
 		f, _ := world.StateProperty(st, "facing")
 		fd, _ := pdirFromName(f)
-		s.setBlockAndBroadcast(sess.getName(), fd.rel(pos), with(st, "part", "head"))
+		s.setBlockAndBroadcastBySession(sess, fd.rel(pos), with(st, "part", "head"))
 	}
 }

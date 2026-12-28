@@ -34,9 +34,11 @@ type World struct {
 	wg       sync.WaitGroup
 	changes  blockChangeJournal
 	// Section occupancy for point queries of stored cave or void air.
-	airSections atomic.Pointer[sync.Map]
-	sensors     atomic.Pointer[sensorCache]
-	revisions   atomic.Pointer[columnRevisions]
+	airSections     atomic.Pointer[sync.Map]
+	sensors         atomic.Pointer[sensorCache]
+	flatSensorFree  bool
+	sensorOverrides atomic.Bool
+	revisions       atomic.Pointer[columnRevisions]
 	// changeHook, when set, sees every accepted block mutation's position.
 	changeHook atomic.Pointer[func(Pos)]
 	// blockEntities holds the block entity compounds the last load read
@@ -71,7 +73,9 @@ func (w *World) Biome() string { return w.biomeName() }
 // New builds a sharded world with live workers generating the vanilla
 // flat preset. shards<=0 defaults to 8.
 func New(bus *event.Bus, shards int) *World {
-	return NewGen(bus, shards, flat)
+	w := newGenWorld(bus, shards, flat, nil)
+	w.flatSensorFree = true
+	return w
 }
 
 // NewGen is New with a caller-supplied terrain generator. The generator is
@@ -80,10 +84,13 @@ func NewGen(bus *event.Bus, shards int, gen func(Pos) Block) *World {
 	if shards <= 0 {
 		shards = 8
 	}
+	sensorFree := gen == nil
 	if gen == nil {
 		gen = flat
 	}
-	return newGenWorld(bus, shards, gen, nil)
+	w := newGenWorld(bus, shards, gen, nil)
+	w.flatSensorFree = sensorFree
+	return w
 }
 
 func newGenWorld(bus *event.Bus, shards int, gen func(Pos) Block, base *baseCache) *World {
@@ -208,6 +215,9 @@ func (w *World) ReadColumn(bottom Pos, dst []Block) {
 
 // SetBlock stores an override on the owning shard before notifying hooks.
 func (w *World) SetBlock(p Pos, b Block) {
+	if sensorState(b) {
+		w.sensorOverrides.Store(true)
+	}
 	tracked := false
 	if sections := w.airSections.Load(); sections != nil {
 		_, tracked = sections.Load(sectionOrigin(p))

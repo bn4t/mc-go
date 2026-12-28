@@ -641,15 +641,15 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		if worldgen.FluidInWaterTag(d.w.GetBlock(above)) {
 			repl, _ = world.BlockState("water")
 		}
-		s.setBlockAndBroadcast(sess.getName(), above, repl)
+		s.setBlockAndBroadcastBySession(sess, above, repl)
 	}
-	s.setBlockAndBroadcast(sess.getName(), target, blk)
+	s.setBlockAndBroadcastBySession(sess, target, blk)
 	placedStorage := false
 	if bstate(d.w.GetBlock(target)) == bstate(blk) {
 		// updateBlockStateFromTag: the stack's block_state component
 		// rewrites the placed state (flag 2).
 		if nb := blockStateComponentApply(d.w.GetBlock(target), held); nb != d.w.GetBlock(target) {
-			s.setBlockAndBroadcast(sess.getName(), target, nb)
+			s.setBlockAndBroadcastBySession(sess, target, nb)
 		}
 		blk = d.w.GetBlock(target)
 		if native {

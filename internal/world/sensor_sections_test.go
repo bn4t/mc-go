@@ -133,3 +133,25 @@ func TestSensorSectionsBound(t *testing.T) {
 		t.Fatalf("sections %d", len(cache.sections))
 	}
 }
+
+func TestSensorSectionsFlatFastPath(t *testing.T) {
+	w := New(nil, 4)
+	t.Cleanup(w.Stop)
+	p := Pos{320, -60, -240}
+	w.SetBlock(p, Stone)
+	if got := w.SculkSensors(nil, Pos{p.X - 16, p.Y - 16, p.Z - 16}, Pos{p.X + 16, p.Y + 16, p.Z + 16}); len(got) != 0 {
+		t.Fatalf("unexpected sensors %v", got)
+	}
+	if w.sensors.Load() != nil {
+		t.Fatal("allocated sensor cache on sensor-free flat world")
+	}
+	sensor := BlockStateMust("sculk_sensor")
+	w.SetBlock(p, sensor)
+	if got := w.SculkSensors(nil, Pos{p.X - 16, p.Y - 16, p.Z - 16}, Pos{p.X + 16, p.Y + 16, p.Z + 16}); !slices.Equal(got, []Pos{p}) {
+		t.Fatalf("placed sensor missed: got %v want [%v]", got, p)
+	}
+	w.SetBlock(p, Air)
+	if got := w.SculkSensors(nil, Pos{p.X - 16, p.Y - 16, p.Z - 16}, Pos{p.X + 16, p.Y + 16, p.Z + 16}); len(got) != 0 {
+		t.Fatalf("removed sensor lingered: %v", got)
+	}
+}

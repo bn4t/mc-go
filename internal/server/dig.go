@@ -265,6 +265,12 @@ func (s *Server) setBlockAndBroadcast(player string, pos world.Pos, blk world.Bl
 	s.setBlockAndBroadcastNotify(player, pos, blk, false)
 }
 
+// setBlockAndBroadcastBySession avoids resolving the acting session by name
+// when a live Play handler already owns sess.
+func (s *Server) setBlockAndBroadcastBySession(sess *Session, pos world.Pos, blk world.Block) {
+	s.setBlockAndBroadcastForOwned(sess.dimension(), sess, "", pos, blk, false)
+}
+
 // setBlockAndBroadcastNotify is setBlockAndBroadcast with the
 // neighbourChanged flavour picked: gameplay writes (dig, place) hand
 // neighbours the OLD state; command writes (/setblock — vanilla's
@@ -276,6 +282,10 @@ func (s *Server) setBlockAndBroadcastNotify(player string, pos world.Pos, blk wo
 // setBlockAndBroadcastInOwned is the existing write pipeline with an explicit
 // dimension. Typed privileged edits never infer a dimension from a player name.
 func (s *Server) setBlockAndBroadcastInOwned(d *dimension, player string, pos world.Pos, blk world.Block, commandWrite bool) {
+	s.setBlockAndBroadcastForOwned(d, nil, player, pos, blk, commandWrite)
+}
+
+func (s *Server) setBlockAndBroadcastForOwned(d *dimension, actor *Session, player string, pos world.Pos, blk world.Block, commandWrite bool) {
 	oldTop := columnTop(d, pos.X, pos.Z)
 	old := d.w.GetBlock(pos)
 	notify := blk
@@ -324,7 +334,13 @@ func (s *Server) setBlockAndBroadcastInOwned(d *dimension, player string, pos wo
 		// Snapshot the actor's position for reach checks; the
 		// session read loop may move them before a plugin reacts.
 		var px, py, pz float64
-		if sess := s.findSessionByName(player); sess != nil {
+		sess := actor
+		if sess != nil {
+			if player == "" {
+				player = sess.getName()
+			}
+			px, py, pz, _, _, _ = sess.Pos()
+		} else if sess = s.findSessionByName(player); sess != nil {
 			px, py, pz, _, _, _ = sess.Pos()
 		}
 		s.bus.Publish(event.TopicBlockChange, BlockChange{
@@ -624,7 +640,7 @@ func (s *Server) handleDig(sess *Session, p protocol.Packet) {
 		// the trigger — only the survival dig path does (breakBlock).
 		// The occupants vanish with the block entity: nothing calls
 		// emptyAllLivingFromHive on this path.
-		s.setBlockAndBroadcast(sess.getName(), pos, world.Air)
+		s.setBlockAndBroadcastBySession(sess, pos, world.Air)
 		// ServerLevel.destroyBlock posts BLOCK_DESTROY at the broken
 		// position with the old state as context — wool muffles it.
 		oldName, _ := world.StateOwner(broken)

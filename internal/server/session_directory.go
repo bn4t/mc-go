@@ -16,6 +16,7 @@ type sessionDirectory struct {
 	entries       sync.Map
 	members       atomic.Pointer[sessionMembership]
 	columns       columnAudience
+	attached      atomic.Int64
 	membership    sync.Mutex
 	mu            sync.RWMutex
 	cells         map[[2]int][]trackingLocation
@@ -120,6 +121,9 @@ func (d *sessionDirectory) attach(q *Session, on bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if on {
+		if q.directory == nil {
+			d.attached.Add(1)
+		}
 		q.directory = d
 		// Never recycle a slot. After exhaustion every new registration
 		// uses the original maps, as do distant registration numbers.
@@ -131,6 +135,9 @@ func (d *sessionDirectory) attach(q *Session, on bool) {
 		d.bindBodyLocked(q, q.entityID.Load())
 		d.addLocked(q, trackingCell(q.px, q.pz))
 	} else {
+		if q.directory == d {
+			d.attached.Add(-1)
+		}
 		q.directory = nil
 		d.bindBodyLocked(q, 0)
 		d.removeLocked(q)
@@ -430,6 +437,26 @@ func (d *sessionDirectory) nearby(x, z, span float64, body int32, dst []*Session
 		c := q.trackingCell
 		if c[0] < minCell[0] || c[0] > maxCell[0] || c[1] < minCell[1] || c[1] > maxCell[1] {
 			dst = append(dst, q)
+		}
+	}
+	d.mu.RUnlock()
+	return dst
+}
+
+// nearbyWithin appends every registered session whose tracked horizontal
+// coordinates lie within span blocks of (x, z), without scanning distant cells.
+func (d *sessionDirectory) nearbyWithin(x, z, span float64, dst []*Session) []*Session {
+	minCell, maxCell := trackingCell(x-span, z-span), trackingCell(x+span, z+span)
+	limit := span * span
+	d.mu.RLock()
+	for cx := minCell[0]; cx <= maxCell[0]; cx++ {
+		for cz := minCell[1]; cz <= maxCell[1]; cz++ {
+			for _, entry := range d.cells[[2]int{cx, cz}] {
+				dx, dz := entry.x-x, entry.z-z
+				if dx*dx+dz*dz <= limit {
+					dst = append(dst, entry.player)
+				}
+			}
 		}
 	}
 	d.mu.RUnlock()

@@ -40330,3 +40330,31 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   mutations, respawned bodies and concurrent locked writers. On 4 cores
   (Go 1.27.1), `BenchmarkDetectEquipmentUpdates` for 1,000 players dropped
   from a median 679.2 µs/op to 164.3 µs/op (4.1× faster, 0 B/op).
+
+## Slice — Block action O(N) elimination and direct columnTop scans (2026-12-28)
+
+- **Measured** — In the 1,000-player 20 s `TestCapacityTCP` CPU profile
+  on `338c6e1` (4 cores, Go 1.27.1, GOMAXPROCS=4, GOMEMLIMIT=3500MiB),
+  `handleUseItem` spent 1.85 s across 1,555 placements:
+  `setBlockAndBroadcast` (0.62 s: `dimOf` 0.35 s, `findSessionByName`
+  0.19 s, `columnTop` 0.13 s), `emitGameEvent` → `world.SculkSensors`
+  (0.51 s), `placementState` → `placeUnobstructed` (0.36 s), and
+  `playSoundSrc` → `broadcastPositionedSound` (0.18 s).
+- **Implemented** — Added a `flatSensorFree` + `sensorOverrides` atomic
+  fast path in `internal/world` so `SculkSensors` returns in O(1) on
+  built-in flat worlds until a sculk sensor is written or region data
+  loads. Added `sessionDirectory.nearbyWithin(x, z, span, dst)` and an
+  `attached` counter, `setBlockAndBroadcastBySession` for live Play
+  place/dig handlers, spatial `playerBlocksPlacement` (8-block radius
+  covering max scale 16 plus `avatarReceivers`, with fallback to
+  `s.players` when small or untracked sessions exist), and spatial
+  `broadcastPositionedSound` for `r <= 512`. Replaced `make` + `FillBox`
+  in `columnTop` with a 512-entry stack buffer (heap fallback for taller
+  dimensions) and `ReadColumn`.
+- **Pinned** — `TestSensorSectionsFlatFastPath`,
+  `TestSpatialPlacementAndSoundParity`, `TestColumnTopParity`, plus 5
+  world sensor/column tests and 43 server placement, digging, sculk,
+  column, and light tests pass normally and under `-race`. With
+  `GOMAXPROCS=4`, `BenchmarkBlockPlacement1000Players` (median of 3)
+  dropped from 232.7 µs/op (4,429 B/op, 45 allocs/op) before the
+  `columnTop` change to 184.4 µs/op (1,576 B/op, 34 allocs/op) after it.

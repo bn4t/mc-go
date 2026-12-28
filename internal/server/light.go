@@ -53,16 +53,20 @@ func chunkTops(d *dimension, cx, cz int) [256]int32 {
 // columnTop returns one column's highest light-occluding Y in
 // dimension d (vanilla's sky heightmap looks through transparent
 // cells, so a torch or pane sitting above ground moves nothing).
-// Reads the column in one FillBox round trip: a column is one shard
-// op while per-cell reads are one shard op apiece — over a 384-cell
-// column that difference lands inside every setSilentBlock.
+// Reads the column directly from its owning shard into a stack buffer
+// so every block write avoids both a FillBox worker hop and a heap slice.
 func columnTop(d *dimension, x, z int) int32 {
-	buf := make([]world.Block, d.height)
-	d.w.FillBox(
-		world.Pos{X: x, Y: d.minY, Z: z},
-		world.Pos{X: x, Y: d.minY + d.height - 1, Z: z},
-		buf,
-	)
+	if d.height <= 0 {
+		return int32(d.minY - 1)
+	}
+	var stack [512]world.Block
+	var buf []world.Block
+	if d.height <= len(stack) {
+		buf = stack[:d.height]
+	} else {
+		buf = make([]world.Block, d.height)
+	}
+	d.w.ReadColumn(world.Pos{X: x, Y: d.minY, Z: z}, buf)
 	for y := len(buf) - 1; y >= 0; y-- {
 		if blocksSky(buf[y]) {
 			return int32(d.minY + y)

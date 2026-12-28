@@ -851,6 +851,7 @@ func (w *World) loadRegion(dir string, minY, height int, resolveBiome func(strin
 		w.sensors.Store(nil)
 		w.revisions.Store(nil)
 	}()
+	w.sensorOverrides.Store(true)
 	w.blockEntities = nil
 	w.savedChunkTicks = nil
 	w.referencedStarts = nil

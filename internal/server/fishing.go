@@ -226,17 +226,26 @@ func (s *Server) broadcastPositionedSound(dim string, x, y, z float64, vol float
 		r = 16 * float64(vol)
 	}
 	r2 := r * r
-	s.sessions.Range(func(_, v any) bool {
-		other := v.(*Session)
+	visit := func(other *Session) {
 		if other == except || other.state.Load() != StatePlay || !other.spawned.Load() || other.dimName() != dim {
-			return true
+			return
 		}
 		px, py, pz, _, _, _ := other.Pos()
 		dx, dy, dz := x-px, y-py, z-pz
 		if dx*dx+dy*dy+dz*dz >= r2 {
-			return true
+			return
 		}
 		_ = other.write(other.ids().PlaySound, body)
+	}
+	if r <= 512 {
+		var scratch [32]*Session
+		for _, other := range s.sessions.nearbyWithin(x, z, r, scratch[:0]) {
+			visit(other)
+		}
+		return
+	}
+	s.sessions.Range(func(_, v any) bool {
+		visit(v.(*Session))
 		return true
 	})
 }
