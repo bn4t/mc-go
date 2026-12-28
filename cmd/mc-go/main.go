@@ -24,6 +24,7 @@ func main() {
 	motd := flag.String("motd", server.MOTD, "server list description")
 	maxPlayers := flag.Int("max-players", server.MaxPlayers, "status max players and login cap")
 	simulationWorkers := flag.Int("simulation-workers", 0, "maximum concurrent simulation workers including the owner (0 uses GOMAXPROCS)")
+	trackingInterval := flag.Duration("tracking-write-interval", 0, "group movement, head and waypoint writes for up to 20ms (0 disables)")
 	chunkWorkers := flag.Int("chunk-encoding-workers", 0, "maximum concurrent chunk encoders (0 uses GOMAXPROCS)")
 	chunkJobs := flag.Int("chunk-encoding-jobs", 0, "maximum reserved, queued and active chunk jobs (0 uses 128)")
 	chunkBytes := flag.Int64("chunk-encoding-bytes", 0, "chunk encoder input budget in bytes (0 uses 64 MiB)")
@@ -53,6 +54,10 @@ func main() {
 		log.Fatal("-simulation-workers must be non-negative")
 	}
 	s.SimulationWorkers = *simulationWorkers
+	if *trackingInterval < 0 || *trackingInterval > 20*time.Millisecond {
+		log.Fatal("-tracking-write-interval must be between 0 and 20ms")
+	}
+	s.TrackingWriteInterval = *trackingInterval
 	if *chunkWorkers < 0 || *chunkJobs < 0 || *chunkBytes < 0 || *terrainBytes < -1 {
 		log.Fatal("chunk encoding limits must be non-negative and the terrain cache limit must be at least -1")
 	}

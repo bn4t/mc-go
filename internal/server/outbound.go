@@ -55,6 +55,7 @@ func (sess *Session) closeQueue() {
 }
 
 func (sess *Session) closeQueueLocked() {
+	sess.discardTrackingLocked()
 	sess.closing.Store(true)
 	sess.closeOnce.Do(func() { close(sess.done) })
 }
@@ -118,7 +119,7 @@ func (sess *Session) enqueue(pkt sendPkt) error {
 	if byteLimit <= 0 {
 		byteLimit = defaultOutboundBytes
 	}
-	if sess.outPackets < packetLimit && pkt.charge <= byteLimit-sess.outBytes && sess.pushOutboundLocked(pkt) {
+	if sess.outPackets < packetLimit && pkt.charge <= byteLimit-sess.outBytes && sess.admitOutboundLocked(pkt) {
 		sess.outPackets++
 		sess.outBytes += pkt.charge
 		if pkt.closeAfter {
@@ -245,6 +246,9 @@ func (sess *Session) writeLoop() {
 			if pkt.closeAfter || pkt.terminal || pkt.id == sess.ids().PlayDisconnect {
 				sess.outMu.Lock()
 				sess.outTerminal = true
+				// Half-closing the TCP socket leaves the read side open.
+				// No packets can be delivered after this disconnect.
+				sess.discardTrackingLocked()
 				sess.outMu.Unlock()
 				halfClosed = sess.finishTerminalWrite()
 				return
@@ -372,6 +376,9 @@ func (sess *Session) setWriteThreshold(n int32) {
 // for successful delivery. Short-lived status/login replies use this before
 // closing their connection.
 func (sess *Session) flush(timeout time.Duration) {
+	sess.outMu.Lock()
+	sess.releaseTrackingLocked()
+	sess.outMu.Unlock()
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	tick := time.NewTicker(time.Millisecond)

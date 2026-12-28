@@ -88,6 +88,10 @@ type Server struct {
 	OutboundByteLimit   int64
 	// WriteTimeout bounds each packet's socket write; non-positive uses 5s.
 	WriteTimeout time.Duration
+	// TrackingWriteInterval groups short bursts of entity movement and
+	// locator updates per recipient, up to 20 ms. Zero disables grouping.
+	TrackingWriteInterval time.Duration
+	trackingWrites        trackingWriteSchedule
 
 	// Chunk encoding workers consume immutable owner-captured snapshots.
 	// The global job/byte quotas include queued, running and reserved inputs;

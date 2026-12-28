@@ -618,6 +618,8 @@ type Session struct {
 	outMu             sync.Mutex
 	outPackets        int
 	outFirst, outLast *outboundPage
+	trackingPending   []sendPkt
+	trackingListed    bool
 	outBytes          int64
 	outTerminal       bool
 	outPacketLimit    int

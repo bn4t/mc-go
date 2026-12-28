@@ -996,7 +996,8 @@ pages. An open chunk batch can cross a page boundary before any of
 its packets retire. Active writes still count towards both budgets.
 Compression changes use the same FIFO. The protocol writer serializes
 complete frames, including threshold changes, and rejects short writes.
-A single frame uses a reusable header and a separate payload write.
+Small frames share a 512-byte buffer with their header. Larger single
+frames keep the payload separate to avoid copying it.
 For protocol 776, the chunk pump marks the start of a batch. The FIFO
 consumer waits for its columns before exposing that start to the client,
 which times the batch to choose its next rate. It groups at most 64
@@ -1012,6 +1013,19 @@ packet and includes the packet ID in the body length. The serverbound reader
 rejects compressed packets whose declared inflated length is below the
 threshold, and accepts raw frames with a zero data length marker. A negative
 threshold omits Set Compression and keeps both directions uncompressed.
+
+The optional `-tracking-write-interval` starts one timer for the server.
+The default of zero leaves writes immediate. With a positive interval up
+to 20 ms, small Play position, rotation, head and locator packets can wait
+for the next timer event. Each connection has at most one scheduled entry
+and 64 pending packets. Packet and byte limits apply from admission.
+The group releases early when full, on an explicit flush or before any
+other packet, including a write receipt or a change in compression.
+Scheduling delay and a slow socket can increase actual delivery time.
+The timer releases its own lock before touching any connection. It stops
+with the game loop and releases the final pending writes. Disconnected
+clients discard any remaining tail. The writer keeps its FIFO order,
+frame boundaries, deadlines and accounting throughout.
 
 Buffered VarInts and longs encode into stack arrays before being copied
 into the packet body. Chunk palettes use this path for their lengths and
@@ -1257,6 +1271,12 @@ The client writer also allocates a 64 KiB buffer on its first batch.
 Report `clientBatch` with these results. Both modes include the load
 generator in the CPU and memory figures.
 
+Use `MCGO_TCP_TRACK_INTERVAL_US` in the range 0 through 20000 to
+test the optional server timer. Compare `trackingWriteInterval` with
+zero on the same executable. Keep client batching, worker count, CPU
+affinity, memory limits and the player layout unchanged. In particular
+the client write setting and the server timer work independently.
+
 The TCP test samples completed server-side Write calls on the loopback
 sockets just before and after the active window. It reports the call
 count, calls of up to 128 bytes, total framed bytes after compression
@@ -1274,6 +1294,52 @@ This traffic includes skylight, chunk delivery, compression and local
 socket I/O. It excludes Internet delay, new terrain exploration, survival
 AI load and durable storage. Measure those costs separately before making
 a production capacity claim.
+
+#### Tracking write timer on four CPUs
+
+TestCapacityTCP used the same executable for all three runs. It was
+built from `954e013d` with the tracking timer change, Go 1.27.3,
+`-trimpath -buildvcs=false -ldflags=-w`. The SHA-256 was
+`30b03d2ddd08ba8ffca6dd245ff6bada6c31d51389a246ca56919cdcafb6db5e`.
+The server and its loopback clients shared CPUs 0–3, a four-CPU
+quota and a 16 GiB container. GOMAXPROCS was 4, GOMEMLIMIT 3500MiB
+and GOGC 100. Simulation workers were automatic. Each run used CPU
+profiling and a 20 s window after eight concurrent joiners completed
+all views. The flat creative Overworld used view and simulation
+distance 2, spacing 16, no seams, grouped client input
+(`MCGO_TCP_BATCH=1`) and one shared grid (`MCGO_TCP_GROUP_SIZE=0`,
+pitch 496 or 640 for 512 or 1,000 players). The server timer was
+disabled or set to 18,000 µs. Quartets give p50/p95/p99/maximum.
+
+| Metric | 512 immediate | 512 at 18 ms | 1,000 at 18 ms |
+| --- | ---: | ---: | ---: |
+| Online / TPS / sampled frames | 512 / 20.00 / 400 | 512 / 20.00 / 400 | 1000 / 20.00 / 399 |
+| All views ready | 15.47167858s | 17.867345429s | 43.165638442s |
+| Movement inputs / Hz per player | 204748 / 19.99 | 204528 / 19.97 | 399988 / 20.00 |
+| Remote movement packets | 931341 | 906921 | 1335556 |
+| Snapshot delay / unmatched / outstanding | 2.486342ms / 0 / 139 | 4.85259ms / 0 / 7103 | 2.851523ms / 0 / 233479 |
+| Inputs behind per player | 0/1/1/1 | 14/16/17/19 | 233/236/237/239 |
+| Actions in window / late / skipped | 10207 / 33 / 0 | 9789 / 350 / 87 | 2313 / 649 / 16885 |
+| Drain / pending / players behind | 54.640941ms / 0 / 0 | 740.768021ms / 0 / 0 | 10.007755846s / 155 / 1000 |
+| Mismatched blocks / incomplete actions | 0 / 0 | 0 / 0 | 155 / 155 |
+| Action latency, ms | 205.55/769.30/852.69/956.12 | 255.30/892.88/991.61/1133.57 | 7631.81/14952.06/15348.63/15783.25 |
+| World tick, ms | 12.28/19.41/29.23/63.37 | 13.05/20.48/29.07/205.06 | 11.58/20.60/28.95/137.31 |
+| Frame, ms | 19.73/29.25/40.08/71.12 | 20.24/29.04/53.39/215.10 | 24.26/38.15/72.20/150.51 |
+| Players, ms | 6.99/10.88/13.81/28.67 | 6.62/10.79/14.97/78.38 | 12.11/20.42/33.20/83.12 |
+| Owner wait, ms | 0.68/3.62/7.89/12.08 | 0.83/3.39/6.57/137.15 | 0.89/6.47/10.53/72.87 |
+| Process CPU cores / host steal % | 2.370 / 5.76 | 2.175 / 5.87 | 2.332 / 6.22 |
+| Peak RSS / final heap, MB | 715.36 / 361.44 | 726.50 / 441.87 | 1227.47 / 941.10 |
+| Server writes / up to 128 bytes | 1509982 / 1497606 | 850702 / 688902 | 856714 / 747045 |
+| Framed bytes / decoded payload, MB | 74336172 / 465.38 | 71921421 / 446.35 | 78719177 / 164.49 |
+| Missing peers / silent / corrections | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+The 512-player runs passed the final checks. Fewer writes reduced
+system CPU time from 15.31 to 11.79 seconds, but the grouped run
+delivered fewer actions on time and had higher tail latency. The
+1,000-player run failed after the ten-second drain limit. Latency
+includes completed actions only. No clients disconnected during play.
+Shutdown took 3.77, 4.62 and 16.96 seconds respectively. Keep the
+timer optional and measure the actual workload before enabling it.
 
 #### Shared world load on four CPUs
 

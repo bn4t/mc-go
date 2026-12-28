@@ -1139,8 +1139,10 @@ func (s *Server) startGameTicks() chan struct{} {
 func (s *Server) startRuntimeTicks() func() {
 	stop := make(chan struct{})
 	done := make(chan struct{})
+	stopWrites := s.startTrackingWrites()
 	go func() {
 		defer close(done)
+		defer stopWrites()
 		s.runGameLoop(stop)
 	}()
 	var once sync.Once

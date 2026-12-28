@@ -40203,3 +40203,23 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   passed on both servers. The expected VarInt bodies in order were 11,
   ac 02, 03 and 05 in hexadecimal. The subsequent reads also detect
   intervening replies. Production acknowledgment handling is unchanged.
+
+## Slice — Scheduled delivery of movement and locator updates (2026-12-28)
+
+- **Measured** — Movement, head and locator packets can arrive in
+  short bursts. In the 512-player TCP control most server writes
+  were 128 bytes or shorter. A timer reduced those writes but the
+  effect on response latency varied between runs.
+- **Implemented** — Optional `-tracking-write-interval` (default zero,
+  maximum 20 ms), one server timer and a per-recipient FIFO tail. All
+  packets still count toward byte and packet budgets until retirement.
+  Receipts, chunk boundaries, compression and disconnects release the
+  tail in order. Explicit flush, shutdown, write failure and successful
+  TCP half-close cannot leave a deferred packet pending.
+- **Pinned** — 56 focused normal and race tests, including live framed
+  delivery with compression, full queues, simultaneous producers and
+  shutdown, terminal writes and explicit flush. See the matched
+  TestCapacityTCP results in ARCHITECTURE.md. Both 512-player windows
+  completed, with 87 actions skipped in the grouped run. At 1,000
+  players 155 changes were still incomplete after the drain. These
+  results do not establish sustained capacity.

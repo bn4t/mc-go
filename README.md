@@ -2120,6 +2120,11 @@ Useful flags (see `cmd/mc-go/main.go` for all of them):
   Movement commits and most world changes still use one simulation owner.
   See [single-world capacity](ARCHITECTURE.md#single-world-capacity) for
   workload commands and current limits.
+- `-tracking-write-interval` optionally groups small movement, head and
+  locator updates for each viewer on a shared timer. The default is
+  `0` (immediate). Values up to `20ms` can reduce socket writes at
+  the cost of waiting up to a timer interval plus scheduling delay.
+  Other packet types release the pending group in order.
 - `-chunk-encoding-workers` limits concurrent column encoders. The default
   follows `GOMAXPROCS` at pool startup. `-chunk-encoding-jobs` and
   `-chunk-encoding-bytes` bound outstanding snapshots, including active

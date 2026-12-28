@@ -747,6 +747,8 @@ func TestCapacityTCP(t *testing.T) {
 	s := New("127.0.0.1:0")
 	s.ViewDistance, s.SimulationDistance, s.MaxPlayers = distance, distance, n
 	s.SimulationWorkers = capacityTCPSetting(t, "MCGO_SIMULATION_WORKERS", 0, 0, 4096)
+	s.TrackingWriteInterval = time.Duration(capacityTCPSetting(t, "MCGO_TCP_TRACK_INTERVAL_US", 0, 0, 20000)) * time.Microsecond
+	t.Logf("trackingWriteInterval=%v", s.TrackingWriteInterval)
 	s.GameMode = GameModeCreative
 	clients := make([]*capacityClient, n)
 	size := capacityTCPSetting(t, "MCGO_TCP_GROUP_SIZE", 0, 0, n)
