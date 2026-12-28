@@ -6,11 +6,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"sync"
 	"time"
 
-	"mc-go/internal/compression"
 	"mc-go/internal/nbt"
 )
 
@@ -28,19 +28,73 @@ const MaxPacketLen = 1<<(7*frameLengthBytes) - 1
 var ErrPacketTooLarge = errors.New("packet too large")
 var errCompressedBelowThreshold = errors.New("compressed packet below threshold")
 
+// emptyPacketData is a shared non-nil zero-length slice returned for empty
+// payloads so callers that distinguish nil from empty frames keep working
+// without per-packet heap allocations.
+var emptyPacketData = []byte{}
+
 // Writer serializes complete frames to its underlying writer.
 // Compression is off until SetThreshold is called with a value >= 0,
 // mirroring the vanilla Set Compression handshake.
 type Writer struct {
-	mu        sync.Mutex // protects complete frames and compression changes
-	w         io.Writer
-	threshold int32
-	noComp    bool
-	header    [512]byte // framing and small packet body, under mu
-	batch     []byte    // allocated only for grouped writes
+	mu            sync.Mutex // protects complete frames, compression changes, and deadlines
+	w             io.Writer
+	threshold     int32
+	noComp        bool
+	writeTimeout  time.Duration
+	writeDeadline WriteDeadlineCache
+	header        [512]byte // framing and small packet body, under mu
+	batch         []byte    // allocated only for grouped writes exceeding header
 }
 
-func NewWriter(w io.Writer) *Writer { return &Writer{w: w, threshold: -1, noComp: true} }
+func NewWriter(w io.Writer) *Writer {
+	return &Writer{
+		w:             w,
+		threshold:     -1,
+		noComp:        true,
+		writeDeadline: NewWriteDeadlineCache(extractWriteDeadlineSetter(w)),
+	}
+}
+
+// SetWriteDeadlineSetter overrides the target used for write deadlines (for
+// example when w wraps a net.Conn behind a custom io.Writer). Passing nil
+// disables write deadline calls on this Writer.
+func (pw *Writer) SetWriteDeadlineSetter(s WriteDeadlineSetter) {
+	pw.mu.Lock()
+	defer pw.mu.Unlock()
+	pw.writeDeadline.SetTarget(s)
+}
+
+// SetWriteTimeout configures automatic amortized write deadlines on WritePacket
+// and WriteBatch. A non-positive timeout disables automatic deadlines and
+// immediately clears any armed deadline on the underlying connection.
+func (pw *Writer) SetWriteTimeout(timeout time.Duration) error {
+	pw.mu.Lock()
+	defer pw.mu.Unlock()
+	if timeout <= 0 {
+		pw.writeTimeout = 0
+		return pw.writeDeadline.Clear()
+	}
+	pw.writeTimeout = timeout
+	return nil
+}
+
+// RefreshWriteDeadline refreshes the amortized write deadline for timeout and
+// returns the check timestamp. Callers managing their own write timeout can
+// call this instead of invoking net.Conn.SetWriteDeadline before every write.
+func (pw *Writer) RefreshWriteDeadline(timeout time.Duration) (time.Time, error) {
+	pw.mu.Lock()
+	defer pw.mu.Unlock()
+	return pw.writeDeadline.Refresh(timeout)
+}
+
+// ClearWriteDeadline immediately removes any active write deadline on the
+// underlying connection and resets the deadline cache.
+func (pw *Writer) ClearWriteDeadline() error {
+	pw.mu.Lock()
+	defer pw.mu.Unlock()
+	return pw.writeDeadline.Clear()
+}
 
 // SetThreshold enables compression: bodies with uncompressed length
 // >= n are zlib-compressed. Negative n disables compression.
@@ -59,14 +113,103 @@ func (pw *Writer) SetThreshold(n int32) {
 func (pw *Writer) WritePacket(id int32, data []byte) error {
 	pw.mu.Lock()
 	defer pw.mu.Unlock()
-	header, body, err := pw.frame(id, data)
+	return pw.writePacketLocked(id, data)
+}
+
+func (pw *Writer) writePacketLocked(id int32, data []byte) error {
+	if pw.writeTimeout > 0 {
+		if _, err := pw.writeDeadline.Refresh(pw.writeTimeout); err != nil {
+			return err
+		}
+	}
+	// Fast path for small uncompressed frames (the common Play traffic case).
+	if uint32(id) < 0x80 {
+		bodyLen := 1 + len(data)
+		if pw.noComp {
+			if bodyLen < 0x80 && 1+bodyLen <= len(pw.header) {
+				pw.header[0] = byte(bodyLen)
+				pw.header[1] = byte(id)
+				copy(pw.header[2:], data)
+				return pw.writePart(pw.header[:1+bodyLen])
+			}
+			if bodyLen < 0x4000 && 2+bodyLen <= len(pw.header) {
+				pw.header[0] = byte(bodyLen&0x7F | 0x80)
+				pw.header[1] = byte(bodyLen >> 7)
+				pw.header[2] = byte(id)
+				copy(pw.header[3:], data)
+				return pw.writePart(pw.header[:2+bodyLen])
+			}
+		} else if int32(bodyLen) < pw.threshold {
+			length := bodyLen + 1 // leading zero data-length byte
+			if length < 0x80 && 1+length <= len(pw.header) {
+				pw.header[0] = byte(length)
+				pw.header[1] = 0
+				pw.header[2] = byte(id)
+				copy(pw.header[3:], data)
+				return pw.writePart(pw.header[:1+length])
+			}
+			if length < 0x4000 && 2+length <= len(pw.header) {
+				pw.header[0] = byte(length&0x7F | 0x80)
+				pw.header[1] = byte(length >> 7)
+				pw.header[2] = 0
+				pw.header[3] = byte(id)
+				copy(pw.header[4:], data)
+				return pw.writePart(pw.header[:2+length])
+			}
+		}
+	}
+
+	size := VarIntLen(id) + len(data)
+	if size > MaxInflatedLen {
+		return ErrPacketTooLarge
+	}
+	bodyLen := int32(size)
+	if pw.noComp || bodyLen < pw.threshold {
+		length := bodyLen
+		if !pw.noComp {
+			length++ // compression framing adds a one-byte data length of zero
+		}
+		if length > MaxPacketLen {
+			return ErrPacketTooLarge
+		}
+		header := AppendVarInt(pw.header[:0], length)
+		if !pw.noComp {
+			header = append(header, 0)
+		}
+		header = AppendVarInt(header, id)
+		return pw.writeFrame(header, data)
+	}
+
+	d := acquireWriterDeflater()
+	defer releaseWriterDeflater(d)
+	deflated, err := d.deflateFrame(id, data)
 	if err != nil {
 		return err
 	}
-	return pw.writeFrame(header, body)
+	length := VarIntLen(bodyLen) + len(deflated)
+	if length > MaxPacketLen {
+		return ErrPacketTooLarge
+	}
+	header := AppendVarInt(pw.header[:0], int32(length))
+	header = AppendVarInt(header, bodyLen)
+	return pw.writeFrame(header, deflated)
 }
 
-const batchBufferSize = 64 << 10
+const (
+	initialBatchBufferSize = 4 << 10
+	batchBufferSize        = 64 << 10
+)
+
+func nextBatchCap(needed int) int {
+	c := initialBatchBufferSize
+	for c < needed && c < batchBufferSize {
+		c <<= 1
+	}
+	if c > batchBufferSize {
+		c = batchBufferSize
+	}
+	return c
+}
 
 // WriteBatch groups consecutive frames into bounded writes. Each packet
 // retains its own length, ID and compression stream. Large frames can go
@@ -77,71 +220,142 @@ func (pw *Writer) WriteBatch(packets []Packet) error {
 	if len(packets) == 0 {
 		return nil
 	}
-	if pw.batch == nil {
-		pw.batch = make([]byte, 0, batchBufferSize)
+	if len(packets) == 1 {
+		return pw.writePacketLocked(packets[0].ID, packets[0].Data)
 	}
-	buf := pw.batch
-	for _, pkt := range packets {
-		header, body, err := pw.frame(pkt.ID, pkt.Data)
-		if err != nil {
+	if pw.writeTimeout > 0 {
+		if _, err := pw.writeDeadline.Refresh(pw.writeTimeout); err != nil {
 			return err
 		}
-		size := len(header) + len(body)
-		if len(buf) != 0 && size > cap(buf)-len(buf) {
+	}
+
+	var buf []byte
+	if pw.batch != nil {
+		buf = pw.batch[:0]
+	} else {
+		// Small grouped writes fit in the embedded header scratch without
+		// allocating a separate batch buffer on the heap.
+		buf = pw.header[:0]
+	}
+
+	ensureSpace := func(frameSize int) error {
+		if len(buf) != 0 && len(buf)+frameSize > batchBufferSize {
 			if err := pw.writePart(buf); err != nil {
 				return err
 			}
 			buf = buf[:0]
 		}
-		if size > cap(buf) {
-			if err := pw.writeFrame(header, body); err != nil {
+		if len(buf)+frameSize > cap(buf) {
+			nextCap := nextBatchCap(len(buf) + frameSize)
+			nb := make([]byte, len(buf), nextCap)
+			copy(nb, buf)
+			pw.batch = nb
+			buf = nb
+		}
+		return nil
+	}
+
+	var defl *writerDeflater
+	defer func() {
+		if defl != nil {
+			releaseWriterDeflater(defl)
+		}
+	}()
+
+	for _, pkt := range packets {
+		idLen := VarIntLen(pkt.ID)
+		size := idLen + len(pkt.Data)
+		if size > MaxInflatedLen {
+			return ErrPacketTooLarge
+		}
+		bodyLen := int32(size)
+		if pw.noComp || bodyLen < pw.threshold {
+			length := bodyLen
+			if !pw.noComp {
+				length++ // compression framing adds a one-byte data length of zero
+			}
+			if length > MaxPacketLen {
+				return ErrPacketTooLarge
+			}
+			hdrLen := VarIntLen(length) + idLen
+			if !pw.noComp {
+				hdrLen++
+			}
+			frameSize := hdrLen + len(pkt.Data)
+			if frameSize > batchBufferSize {
+				if len(buf) != 0 {
+					if err := pw.writePart(buf); err != nil {
+						return err
+					}
+					buf = buf[:0]
+				}
+				hdr := AppendVarInt(pw.header[:0], length)
+				if !pw.noComp {
+					hdr = append(hdr, 0)
+				}
+				hdr = AppendVarInt(hdr, pkt.ID)
+				if err := pw.writeFrame(hdr, pkt.Data); err != nil {
+					return err
+				}
+				continue
+			}
+			if err := ensureSpace(frameSize); err != nil {
+				return err
+			}
+			if uint32(length) < 0x80 && uint32(pkt.ID) < 0x80 {
+				if pw.noComp {
+					buf = append(buf, byte(length), byte(pkt.ID))
+				} else {
+					buf = append(buf, byte(length), 0, byte(pkt.ID))
+				}
+			} else {
+				buf = AppendVarInt(buf, length)
+				if !pw.noComp {
+					buf = append(buf, 0)
+				}
+				buf = AppendVarInt(buf, pkt.ID)
+			}
+			buf = append(buf, pkt.Data...)
+			continue
+		}
+
+		if defl == nil {
+			defl = acquireWriterDeflater()
+		}
+		deflated, err := defl.deflateFrame(pkt.ID, pkt.Data)
+		if err != nil {
+			return err
+		}
+		length := VarIntLen(bodyLen) + len(deflated)
+		if length > MaxPacketLen {
+			return ErrPacketTooLarge
+		}
+		frameSize := VarIntLen(int32(length)) + length
+		if frameSize > batchBufferSize {
+			if len(buf) != 0 {
+				if err := pw.writePart(buf); err != nil {
+					return err
+				}
+				buf = buf[:0]
+			}
+			hdr := AppendVarInt(pw.header[:0], int32(length))
+			hdr = AppendVarInt(hdr, bodyLen)
+			if err := pw.writeFrame(hdr, deflated); err != nil {
 				return err
 			}
 			continue
 		}
-		buf = append(buf, header...)
-		buf = append(buf, body...)
+		if err := ensureSpace(frameSize); err != nil {
+			return err
+		}
+		buf = AppendVarInt(buf, int32(length))
+		buf = AppendVarInt(buf, bodyLen)
+		buf = append(buf, deflated...)
 	}
 	if len(buf) != 0 {
 		return pw.writePart(buf)
 	}
 	return nil
-}
-
-// The header aliases pw.header until the next call. The caller holds pw.mu.
-func (pw *Writer) frame(id int32, data []byte) ([]byte, []byte, error) {
-	size := VarIntLen(id) + len(data)
-	if size > MaxInflatedLen {
-		return nil, nil, ErrPacketTooLarge
-	}
-	bodyLen := int32(size)
-	if pw.noComp || bodyLen < pw.threshold {
-		length := bodyLen
-		if !pw.noComp {
-			length++ // compression framing adds a one-byte data length of zero
-		}
-		if length > MaxPacketLen {
-			return nil, nil, ErrPacketTooLarge
-		}
-		header := AppendVarInt(pw.header[:0], length)
-		if !pw.noComp {
-			header = append(header, 0)
-		}
-		header = AppendVarInt(header, id)
-		return header, data, nil
-	}
-	packetID := AppendVarInt(pw.header[:0], id)
-	deflated, err := compression.Deflate(packetID, data)
-	if err != nil {
-		return nil, nil, err
-	}
-	length := VarIntLen(bodyLen) + len(deflated)
-	if length > MaxPacketLen {
-		return nil, nil, ErrPacketTooLarge
-	}
-	header := AppendVarInt(pw.header[:0], int32(length))
-	header = AppendVarInt(header, bodyLen)
-	return header, deflated, nil
 }
 
 func (pw *Writer) writeFrame(header, body []byte) error {
@@ -161,7 +375,10 @@ func (pw *Writer) writeFrame(header, body []byte) error {
 func (pw *Writer) writePart(p []byte) error {
 	n, err := pw.w.Write(p)
 	if err == nil && n != len(p) {
-		return io.ErrShortWrite
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		pw.writeDeadline.Invalidate()
 	}
 	return err
 }
@@ -172,32 +389,99 @@ type Buffer struct {
 }
 
 func (b *Buffer) VarInt(v int32) {
+	u := uint32(v)
+	if u < 0x80 {
+		_ = b.WriteByte(byte(u))
+		return
+	}
 	var encoded [5]byte
-	b.Raw(AppendVarInt(encoded[:0], v))
+	_, _ = b.Write(AppendVarInt(encoded[:0], v))
 }
 
 func (b *Buffer) Long(v int64) {
 	var encoded [8]byte
 	binary.BigEndian.PutUint64(encoded[:], uint64(v))
-	b.Raw(encoded[:])
+	_, _ = b.Write(encoded[:])
 }
 
-func (b *Buffer) VarLong(v int64)  { _ = WriteVarLong(b, v) }
-func (b *Buffer) String(s string)  { _ = WriteString(b, s) }
-func (b *Buffer) UShort(v uint16)  { _ = WriteUShort(b, v) }
-func (b *Buffer) UUID(v [16]byte)  { _ = WriteUUID(b, v) }
-func (b *Buffer) Byte(v byte)      { _ = WriteByte(b, v) }
-func (b *Buffer) Bool(v bool)      { _ = WriteBool(b, v) }
-func (b *Buffer) Int(v int32)      { _ = WriteInt(b, v) }
-func (b *Buffer) Short(v int16)    { _ = WriteShort(b, v) }
-func (b *Buffer) Float(v float32)  { _ = WriteFloat(b, v) }
-func (b *Buffer) Double(v float64) { _ = WriteDouble(b, v) }
+func (b *Buffer) VarLong(v int64) {
+	u := uint64(v)
+	if u < 0x80 {
+		_ = b.WriteByte(byte(u))
+		return
+	}
+	var encoded [10]byte
+	_, _ = b.Write(appendVarLong(encoded[:0], v))
+}
+
+func (b *Buffer) String(s string) {
+	if len(s) > MaxStringLen {
+		return
+	}
+	b.VarInt(int32(len(s)))
+	_, _ = b.WriteString(s)
+}
+
+func (b *Buffer) UShort(v uint16) {
+	var encoded [2]byte
+	binary.BigEndian.PutUint16(encoded[:], v)
+	_, _ = b.Write(encoded[:])
+}
+
+func (b *Buffer) UUID(v [16]byte) {
+	_, _ = b.Write(v[:])
+}
+
+func (b *Buffer) Byte(v byte) {
+	_ = b.WriteByte(v)
+}
+
+func (b *Buffer) Bool(v bool) {
+	if v {
+		_ = b.WriteByte(1)
+		return
+	}
+	_ = b.WriteByte(0)
+}
+
+func (b *Buffer) Int(v int32) {
+	var encoded [4]byte
+	binary.BigEndian.PutUint32(encoded[:], uint32(v))
+	_, _ = b.Write(encoded[:])
+}
+
+func (b *Buffer) Short(v int16) {
+	var encoded [2]byte
+	binary.BigEndian.PutUint16(encoded[:], uint16(v))
+	_, _ = b.Write(encoded[:])
+}
+
+func (b *Buffer) Float(v float32) {
+	var encoded [4]byte
+	binary.BigEndian.PutUint32(encoded[:], math.Float32bits(v))
+	_, _ = b.Write(encoded[:])
+}
+
+func (b *Buffer) Double(v float64) {
+	var encoded [8]byte
+	binary.BigEndian.PutUint64(encoded[:], math.Float64bits(v))
+	_, _ = b.Write(encoded[:])
+}
 
 // Position appends a packed BlockPos long.
-func (b *Buffer) Position(x, y, z int32) { _ = WritePosition(b, x, y, z) }
+func (b *Buffer) Position(x, y, z int32) {
+	var encoded [8]byte
+	binary.BigEndian.PutUint64(encoded[:], EncodePosition(x, y, z))
+	_, _ = b.Write(encoded[:])
+}
 
 // Raw appends raw bytes to the packet body.
 func (b *Buffer) Raw(p []byte) { _, _ = b.Write(p) }
+
+const (
+	readerSlabSize    = 1024
+	readerSlabMaxItem = 256
+)
 
 // Reader reads framed packets. Compression is off until SetThreshold
 // is called with a value >= 0. A read deadline preserves a partial frame
@@ -211,6 +495,7 @@ type Reader struct {
 	lengthN           int
 	frame             []byte
 	frameN            int
+	slab              []byte
 }
 
 func NewReader(r io.Reader) *Reader { return &Reader{r: r, threshold: -1} }
@@ -308,6 +593,77 @@ func (pr *Reader) SetServerboundThreshold(n int32) {
 	pr.validateThreshold = true
 }
 
+func (pr *Reader) handleReadError(err error) error {
+	var ne net.Error
+	if !errors.As(err, &ne) || !ne.Timeout() {
+		pr.lengthN, pr.frameN, pr.frame = 0, 0, nil
+	}
+	return err
+}
+
+// allocPayload copies payload into caller-owned memory. Small payloads are
+// carved from a bounded slab with cap==len so callers cannot overwrite
+// adjacent packets via append, and large payloads allocate directly.
+func (pr *Reader) allocPayload(src []byte) []byte {
+	n := len(src)
+	if n == 0 {
+		return emptyPacketData
+	}
+	if n <= readerSlabMaxItem {
+		if len(pr.slab) < n {
+			pr.slab = make([]byte, readerSlabSize)
+		}
+		out := pr.slab[:n:n]
+		pr.slab = pr.slab[n:]
+		copy(out, src)
+		return out
+	}
+	out := make([]byte, n)
+	copy(out, src)
+	return out
+}
+
+func (pr *Reader) readLengthBuffered(b *bufio.Reader) (int, error) {
+	if pr.lengthN == 0 {
+		first, err := b.ReadByte()
+		if err != nil {
+			return 0, pr.handleReadError(err)
+		}
+		if first < 0x80 {
+			if first == 0 {
+				return 0, io.ErrUnexpectedEOF
+			}
+			return int(first), nil
+		}
+		pr.length[0] = first
+		pr.lengthN = 1
+	}
+	for {
+		c, err := b.ReadByte()
+		if err != nil {
+			return 0, pr.handleReadError(err)
+		}
+		pr.length[pr.lengthN] = c
+		pr.lengthN++
+		if c&0x80 != 0 {
+			if pr.lengthN == len(pr.length) {
+				pr.lengthN = 0
+				return 0, ErrPacketTooLarge
+			}
+			continue
+		}
+		length, _, err := ReadVarIntFromBytes(pr.length[:pr.lengthN])
+		pr.lengthN = 0
+		if err != nil {
+			return 0, err
+		}
+		if length == 0 {
+			return 0, io.ErrUnexpectedEOF
+		}
+		return int(length), nil
+	}
+}
+
 // readFrame retains only interrupted deadline reads. Terminal I/O errors and
 // malformed lengths keep their previous behavior and discard partial state.
 func (pr *Reader) readFrame() ([]byte, error) {
@@ -315,60 +671,63 @@ func (pr *Reader) readFrame() ([]byte, error) {
 	if pr.buffered != nil {
 		source = pr.buffered
 	}
-	readError := func(err error) ([]byte, error) {
-		var ne net.Error
-		if !errors.As(err, &ne) || !ne.Timeout() {
-			pr.lengthN, pr.frameN, pr.frame = 0, 0, nil
-		}
-		return nil, err
-	}
 	if pr.frame == nil {
-		for {
-			n, err := io.ReadFull(source, pr.length[pr.lengthN:pr.lengthN+1])
-			pr.lengthN += n
-			if err != nil {
-				return readError(err)
-			}
-			if pr.length[pr.lengthN-1]&0x80 != 0 {
-				if pr.lengthN == len(pr.length) {
-					pr.lengthN = 0
-					return nil, ErrPacketTooLarge
-				}
-				continue
-			}
-			length, _, err := ReadVarIntFromBytes(pr.length[:pr.lengthN])
-			pr.lengthN = 0
+		var length int
+		if pr.buffered != nil {
+			var err error
+			length, err = pr.readLengthBuffered(pr.buffered)
 			if err != nil {
 				return nil, err
 			}
-			if length == 0 {
-				return nil, io.ErrUnexpectedEOF
+		} else {
+			for {
+				n, err := io.ReadFull(source, pr.length[pr.lengthN:pr.lengthN+1])
+				pr.lengthN += n
+				if err != nil {
+					return nil, pr.handleReadError(err)
+				}
+				if pr.length[pr.lengthN-1]&0x80 != 0 {
+					if pr.lengthN == len(pr.length) {
+						pr.lengthN = 0
+						return nil, ErrPacketTooLarge
+					}
+					continue
+				}
+				v, _, err := ReadVarIntFromBytes(pr.length[:pr.lengthN])
+				pr.lengthN = 0
+				if err != nil {
+					return nil, err
+				}
+				if v == 0 {
+					return nil, io.ErrUnexpectedEOF
+				}
+				length = int(v)
+				break
 			}
-			pr.frame = make([]byte, length)
-			break
 		}
+		pr.frame = make([]byte, length)
 	}
 	n, err := io.ReadFull(source, pr.frame[pr.frameN:])
 	pr.frameN += n
 	if err != nil {
-		return readError(err)
+		return nil, pr.handleReadError(err)
 	}
 	raw := pr.frame
 	pr.frame, pr.frameN = nil, 0
 	return raw, nil
 }
 
-func (pr *Reader) ReadPacket() (Packet, error) {
-	raw, err := pr.readFrame()
-	if err != nil {
-		return Packet{}, err
-	}
+func (pr *Reader) decodeFrame(raw []byte, copyUncompressed bool) (Packet, error) {
 	if pr.threshold < 0 {
 		id, n, err := ReadVarIntFromBytes(raw)
 		if err != nil {
 			return Packet{}, err
 		}
-		return Packet{ID: id, Data: raw[n:]}, nil
+		payload := raw[n:]
+		if copyUncompressed {
+			payload = pr.allocPayload(payload)
+		}
+		return Packet{ID: id, Data: payload}, nil
 	}
 	dataLen, n, err := ReadVarIntFromBytes(raw)
 	if err != nil {
@@ -380,7 +739,11 @@ func (pr *Reader) ReadPacket() (Packet, error) {
 		if err != nil {
 			return Packet{}, err
 		}
-		return Packet{ID: id, Data: body[m:]}, nil
+		payload := body[m:]
+		if copyUncompressed {
+			payload = pr.allocPayload(payload)
+		}
+		return Packet{ID: id, Data: payload}, nil
 	}
 	if dataLen < 0 || dataLen > MaxInflatedLen {
 		return Packet{}, ErrPacketTooLarge
@@ -399,36 +762,246 @@ func (pr *Reader) ReadPacket() (Packet, error) {
 	return Packet{ID: id, Data: inflated[m:]}, nil
 }
 
+func (pr *Reader) ReadPacket() (Packet, error) {
+	if pr.buffered != nil && pr.frame == nil {
+		length, err := pr.readLengthBuffered(pr.buffered)
+		if err != nil {
+			return Packet{}, err
+		}
+		if length <= pr.buffered.Buffered() {
+			raw, err := pr.buffered.Peek(length)
+			if err == nil {
+				pkt, decErr := pr.decodeFrame(raw, true)
+				_, _ = pr.buffered.Discard(length)
+				return pkt, decErr
+			}
+		}
+		pr.frame = make([]byte, length)
+		n, err := io.ReadFull(pr.buffered, pr.frame)
+		pr.frameN = n
+		if err != nil {
+			return Packet{}, pr.handleReadError(err)
+		}
+		raw := pr.frame
+		pr.frame, pr.frameN = nil, 0
+		return pr.decodeFrame(raw, false)
+	}
+	raw, err := pr.readFrame()
+	if err != nil {
+		return Packet{}, err
+	}
+	return pr.decodeFrame(raw, false)
+}
+
 // PacketReader reads fields sequentially from packet data.
 type PacketReader struct {
-	buf *bytes.Reader
+	data []byte
+	off  int
 }
 
 func NewPacketReader(data []byte) *PacketReader {
-	return &PacketReader{buf: bytes.NewReader(data)}
+	return &PacketReader{data: data}
 }
 
 func (r *PacketReader) VarInt() (int32, error) {
-	// adapt bytes.Reader to io.Reader for ReadVarInt
-	return ReadVarInt(r.buf)
+	if r.off >= len(r.data) {
+		return 0, io.EOF
+	}
+	b0 := r.data[r.off]
+	if b0 < 0x80 {
+		r.off++
+		return int32(b0), nil
+	}
+	var result uint32
+	var shift uint
+	for i := 0; i < 5; i++ {
+		if r.off >= len(r.data) {
+			return 0, io.EOF
+		}
+		b := r.data[r.off]
+		r.off++
+		result |= uint32(b&0x7F) << shift
+		shift += 7
+		if b&0x80 == 0 {
+			return int32(result), nil
+		}
+	}
+	return 0, ErrVarIntTooBig
 }
 
-func (r *PacketReader) VarLong() (int64, error) { return ReadVarLong(r.buf) }
+func (r *PacketReader) VarLong() (int64, error) {
+	if r.off >= len(r.data) {
+		return 0, io.EOF
+	}
+	b0 := r.data[r.off]
+	if b0 < 0x80 {
+		r.off++
+		return int64(b0), nil
+	}
+	var result uint64
+	var shift uint
+	for i := 0; i < 10; i++ {
+		if r.off >= len(r.data) {
+			return 0, io.EOF
+		}
+		b := r.data[r.off]
+		r.off++
+		result |= uint64(b&0x7F) << shift
+		shift += 7
+		if b&0x80 == 0 {
+			return int64(result), nil
+		}
+	}
+	return 0, ErrVarIntTooBig
+}
 
-func (r *PacketReader) String() (string, error)  { return ReadString(r.buf) }
-func (r *PacketReader) UShort() (uint16, error)  { return ReadUShort(r.buf) }
-func (r *PacketReader) Long() (int64, error)     { return ReadLong(r.buf) }
-func (r *PacketReader) UUID() ([16]byte, error)  { return ReadUUID(r.buf) }
-func (r *PacketReader) Byte() (byte, error)      { return ReadByte(r.buf) }
-func (r *PacketReader) Bool() (bool, error)      { return ReadBool(r.buf) }
-func (r *PacketReader) Int() (int32, error)      { return ReadInt(r.buf) }
-func (r *PacketReader) Short() (int16, error)    { return ReadShort(r.buf) }
-func (r *PacketReader) Float() (float32, error)  { return ReadFloat(r.buf) }
-func (r *PacketReader) Double() (float64, error) { return ReadDouble(r.buf) }
+func (r *PacketReader) String() (string, error) {
+	n, err := r.VarInt()
+	if err != nil {
+		return "", err
+	}
+	if n < 0 || n > MaxStringLen {
+		return "", ErrStringTooLong
+	}
+	if n == 0 {
+		return "", nil
+	}
+	rem := len(r.data) - r.off
+	if rem == 0 {
+		return "", io.EOF
+	}
+	if rem < int(n) {
+		r.off = len(r.data)
+		return "", io.ErrUnexpectedEOF
+	}
+	s := string(r.data[r.off : r.off+int(n)])
+	r.off += int(n)
+	return s, nil
+}
+
+func (r *PacketReader) UShort() (uint16, error) {
+	rem := len(r.data) - r.off
+	if rem < 2 {
+		r.off = len(r.data)
+		if rem == 0 {
+			return 0, io.EOF
+		}
+		return 0, io.ErrUnexpectedEOF
+	}
+	v := binary.BigEndian.Uint16(r.data[r.off : r.off+2])
+	r.off += 2
+	return v, nil
+}
+
+func (r *PacketReader) Long() (int64, error) {
+	rem := len(r.data) - r.off
+	if rem < 8 {
+		r.off = len(r.data)
+		if rem == 0 {
+			return 0, io.EOF
+		}
+		return 0, io.ErrUnexpectedEOF
+	}
+	v := int64(binary.BigEndian.Uint64(r.data[r.off : r.off+8]))
+	r.off += 8
+	return v, nil
+}
+
+func (r *PacketReader) UUID() ([16]byte, error) {
+	var id [16]byte
+	rem := len(r.data) - r.off
+	if rem < 16 {
+		copy(id[:], r.data[r.off:])
+		r.off = len(r.data)
+		if rem == 0 {
+			return id, io.EOF
+		}
+		return id, io.ErrUnexpectedEOF
+	}
+	copy(id[:], r.data[r.off:r.off+16])
+	r.off += 16
+	return id, nil
+}
+
+func (r *PacketReader) Byte() (byte, error) {
+	if r.off >= len(r.data) {
+		return 0, io.EOF
+	}
+	b := r.data[r.off]
+	r.off++
+	return b, nil
+}
+
+func (r *PacketReader) Bool() (bool, error) {
+	b, err := r.Byte()
+	if err != nil {
+		return false, err
+	}
+	switch b {
+	case 0:
+		return false, nil
+	case 1:
+		return true, nil
+	default:
+		return false, ErrBoolInvalid
+	}
+}
+
+func (r *PacketReader) Int() (int32, error) {
+	rem := len(r.data) - r.off
+	if rem < 4 {
+		r.off = len(r.data)
+		if rem == 0 {
+			return 0, io.EOF
+		}
+		return 0, io.ErrUnexpectedEOF
+	}
+	v := int32(binary.BigEndian.Uint32(r.data[r.off : r.off+4]))
+	r.off += 4
+	return v, nil
+}
+
+func (r *PacketReader) Short() (int16, error) {
+	v, err := r.UShort()
+	return int16(v), err
+}
+
+func (r *PacketReader) Float() (float32, error) {
+	rem := len(r.data) - r.off
+	if rem < 4 {
+		r.off = len(r.data)
+		if rem == 0 {
+			return 0, io.EOF
+		}
+		return 0, io.ErrUnexpectedEOF
+	}
+	v := math.Float32frombits(binary.BigEndian.Uint32(r.data[r.off : r.off+4]))
+	r.off += 4
+	return v, nil
+}
+
+func (r *PacketReader) Double() (float64, error) {
+	rem := len(r.data) - r.off
+	if rem < 8 {
+		r.off = len(r.data)
+		if rem == 0 {
+			return 0, io.EOF
+		}
+		return 0, io.ErrUnexpectedEOF
+	}
+	v := math.Float64frombits(binary.BigEndian.Uint64(r.data[r.off : r.off+8]))
+	r.off += 8
+	return v, nil
+}
 
 // Position reads a packed BlockPos long.
 func (r *PacketReader) Position() (x, y, z int32, err error) {
-	return ReadPosition(r.buf)
+	v, err := r.Long()
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	x, y, z = DecodePosition(uint64(v))
+	return x, y, z, nil
 }
 
 // lpVec3Unpack decodes one 15-bit coordinate: min(v & 32767, 32766)
@@ -457,10 +1030,16 @@ func (r *PacketReader) ReadLpVec3() (x, y, z float64, err error) {
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	raw, err := r.Read(4)
-	if err != nil {
-		return 0, 0, 0, err
+	rem := len(r.data) - r.off
+	if rem < 4 {
+		r.off = len(r.data)
+		if rem == 0 {
+			return 0, 0, 0, io.EOF
+		}
+		return 0, 0, 0, io.ErrUnexpectedEOF
 	}
+	raw := r.data[r.off : r.off+4]
+	r.off += 4
 	u := int64(raw[0])<<24 | int64(raw[1])<<16 | int64(raw[2])<<8 | int64(raw[3])
 	v := u<<16 | int64(b1)<<8 | int64(b0)
 	scale := float64(b0 & 3)
@@ -508,18 +1087,36 @@ func (r *PacketReader) OptionalVarInt() (int32, bool, error) {
 // NamedTag reads one named NBT tag — the COMPOUND_TAG stream form
 // (type byte, u16 name, payload) — as written by writeNbt.
 func (r *PacketReader) NamedTag() (string, any, error) {
-	return nbt.ReadNamed(r.buf)
+	br := bytes.NewReader(r.data[r.off:])
+	name, val, err := nbt.ReadNamed(br)
+	r.off = len(r.data) - br.Len()
+	return name, val, err
 }
 
 // UnnamedTag reads one network NBT value and leaves any following bytes unread.
 func (r *PacketReader) UnnamedTag() (any, error) {
-	return nbt.ReadUnnamed(r.buf)
+	br := bytes.NewReader(r.data[r.off:])
+	val, err := nbt.ReadUnnamed(br)
+	r.off = len(r.data) - br.Len()
+	return val, err
 }
 
 func (r *PacketReader) Read(n int) ([]byte, error) {
+	if n == 0 {
+		return []byte{}, nil
+	}
+	rem := len(r.data) - r.off
+	if rem == 0 {
+		return nil, io.EOF
+	}
+	if rem < n {
+		r.off = len(r.data)
+		return nil, io.ErrUnexpectedEOF
+	}
 	buf := make([]byte, n)
-	_, err := io.ReadFull(r.buf, buf)
-	return buf, err
+	copy(buf, r.data[r.off:r.off+n])
+	r.off += n
+	return buf, nil
 }
 
-func (r *PacketReader) Remaining() int { return r.buf.Len() }
+func (r *PacketReader) Remaining() int { return len(r.data) - r.off }

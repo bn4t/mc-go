@@ -20,6 +20,58 @@ func Deflate(body []byte) ([]byte, error) {
 	return compression.Deflate(body)
 }
 
+const maxPooledDeflateCap = 256 << 10
+
+// writerDeflater reuses both its zlib.Writer and its output buffer across
+// internal Writer frame emissions. Callers must consume the returned slice
+// before releasing the deflater back to the pool.
+type writerDeflater struct {
+	output bytes.Buffer
+	writer *zlib.Writer
+	idBuf  [5]byte
+}
+
+var writerDeflaters = sync.Pool{
+	New: func() any {
+		d := new(writerDeflater)
+		d.writer = zlib.NewWriter(&d.output)
+		return d
+	},
+}
+
+func acquireWriterDeflater() *writerDeflater {
+	d := writerDeflaters.Get().(*writerDeflater)
+	d.output.Reset()
+	return d
+}
+
+func releaseWriterDeflater(d *writerDeflater) {
+	if d.output.Cap() > maxPooledDeflateCap {
+		d.output = bytes.Buffer{}
+	} else {
+		d.output.Reset()
+	}
+	writerDeflaters.Put(d)
+}
+
+func (d *writerDeflater) deflateFrame(id int32, data []byte) ([]byte, error) {
+	d.output.Reset()
+	d.writer.Reset(&d.output)
+	packetID := AppendVarInt(d.idBuf[:0], id)
+	if _, err := d.writer.Write(packetID); err != nil {
+		return nil, err
+	}
+	if len(data) != 0 {
+		if _, err := d.writer.Write(data); err != nil {
+			return nil, err
+		}
+	}
+	if err := d.writer.Close(); err != nil {
+		return nil, err
+	}
+	return d.output.Bytes(), nil
+}
+
 // A decoder owns its input wrapper. Resetting it to nil releases the
 // frame even if the zlib reader keeps the wrapper across calls. No
 // packet buffers or output slices are shared between borrowers.

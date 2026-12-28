@@ -35,6 +35,10 @@ func WriteString(w io.Writer, s string) error {
 	if err := WriteVarInt(w, int32(len(s))); err != nil {
 		return err
 	}
+	if sw, ok := w.(io.StringWriter); ok {
+		_, err := sw.WriteString(s)
+		return err
+	}
 	_, err := w.Write([]byte(s))
 	return err
 }

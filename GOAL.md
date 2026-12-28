@@ -40358,3 +40358,38 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   `GOMAXPROCS=4`, `BenchmarkBlockPlacement1000Players` (median of 3)
   dropped from 232.7 µs/op (4,429 B/op, 45 allocs/op) before the
   `columnTop` change to 184.4 µs/op (1,576 B/op, 34 allocs/op) after it.
+
+## Slice — Amortized protocol write deadlines and zero-alloc framing/codecs (2026-12-28)
+
+- **Measured** — In the 1,000-player 20 s `TestCapacityTCP` CPU profile
+  on `338c6e1` (4 cores, Go 1.27.1, GOMAXPROCS=4, GOMEMLIMIT=3500MiB),
+  `writeLoop` spent 25.12 s across 1,460,744 tiny writes, with
+  `SetWriteDeadline` / `internal/poll.setDeadlineImpl` alone taking
+  1.56 s, while `WritePacket`, `WriteBatch`, `ReadPacket`, `Buffer`, and
+  `PacketReader` incurred per-frame framing, compression, and scalar
+  boxing allocations.
+- **Implemented** — Added `WriteDeadlineCache` and `Writer` deadline
+  methods in `internal/protocol/deadline.go` and `packet.go` (amortizing
+  long timeouts >= 500 ms at `min(timeout/4, 500ms)` with >50% remaining,
+  while immediately updating on first write, short timeouts < 500 ms,
+  any timeout change, explicit clear, or write error, unwrapping both
+  `net.Conn` and encrypted `*cipher.StreamWriter`). Optimized
+  `WritePacket`, `WriteBatch` (single-packet fast path, embedded 512 B
+  header scratch, lazy 4 KiB→64 KiB batch growth, pooled `writerDeflater`
+  capped at 256 KiB), `Reader.ReadPacket` (buffered `Peek`/`Discard` +
+  bounded 1 KiB `cap==len` slab for <= 256 B payloads + shared empty
+  sentinel), zero-escape `Buffer` scalar writes, slice-backed
+  `PacketReader`, and 1/2-byte VarInt/byte/string fast paths.
+- **Pinned** — All `internal/protocol` tests including
+  `TestWriteDeadlineCacheAmortizationAndBoundaries` (covering `<2x`
+  widening, tightening, short timeouts, clear, and error invalidation),
+  `TestWriterDeadlineStrictShortTimeoutAndClear`, and synctest stall
+  checks pass normally and under `-race`. Microbenchmarks (`-benchmem`):
+  `WritePacket/small_uncompressed` 211–275 → 36.5–41.1 ns/op (0 allocs),
+  `WriteBatch/16_small_uncompressed` 1,716–1,932 → 283–293 ns/op (0
+  allocs), `WriteBatch/chunk_batch_compressed` 493–595 → 125–150 µs/op
+  (0 allocs), `ReadPacket/small_move_buffered` 648–718 → 97–173 ns/op (0
+  allocs), `PacketReader_MovePosRot` 1,392–1,648 → 42.2–54.0 ns/op (0
+  allocs), and `SetWriteDeadlineTCP` >99.9999% fewer deadline calls.
+  (Session `outbound.go:startWrite` wiring queued to land after
+  `tracker-fanout`.)

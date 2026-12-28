@@ -14,11 +14,19 @@ import (
 var ErrBoolInvalid = errors.New("invalid boolean")
 
 func WriteByte(w io.Writer, v byte) error {
-	_, err := w.Write([]byte{v})
+	if bw, ok := w.(io.ByteWriter); ok {
+		return bw.WriteByte(v)
+	}
+	var b [1]byte
+	b[0] = v
+	_, err := w.Write(b[:])
 	return err
 }
 
 func ReadByte(r io.Reader) (byte, error) {
+	if br, ok := r.(io.ByteReader); ok {
+		return br.ReadByte()
+	}
 	var b [1]byte
 	if _, err := io.ReadFull(r, b[:]); err != nil {
 		return 0, err
