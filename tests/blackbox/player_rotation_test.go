@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"fmt"
 	"math"
-	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
 	"mc-go/internal/server"
 	"strconv"
@@ -129,25 +128,6 @@ func TestPlayerFiniteRotationParity(t *testing.T) {
 			}
 		})
 	}
-}
-func playerRotationTextBB(value any) string {
-	switch v := value.(type) {
-	case string:
-		return v
-	case map[string]any:
-		text, _ := v["text"].(string)
-		if compact, ok := v[""].(string); ok {
-			text = compact
-		}
-		return text + playerRotationTextBB(v["extra"])
-	case nbt.List:
-		var b strings.Builder
-		for _, part := range v.Items {
-			b.WriteString(playerRotationTextBB(part))
-		}
-		return b.String()
-	}
-	return ""
 }
 
 func playerRotationPairBB(text string) [2]float32 {

@@ -40298,3 +40298,14 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   passed on both servers. The 42 samples include the first opening
   step, half-closed obstruction and the fully closed release. The
   spectator opener leaves the east-facing path clear throughout.
+
+## Slice — Shared command text in both test builds (2026-12-28)
+
+- **Measured** — Default go vet on the combined archive reported
+  playerRotationTextBB undefined in the portal cooldown trace. The
+  decoder was compiled only with the blackbox tag.
+- **Implemented** — Move the existing decoder unchanged into an
+  untagged test file. Keep the travel trace available in both modes.
+- **Pinned** — TestPlayerRotationTextComponents checks plain strings,
+  styled numeric text, compact text with siblings, rotation text and
+  a non-component. TestFastTravelTrace exercises the portal trace.
