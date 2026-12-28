@@ -640,6 +640,9 @@ type Session struct {
 	// persistenceSuperseded is simulation-owned and sticky: a later admitted
 	// Java session owns this UUID's remembered/native state, even after leaving.
 	persistenceSuperseded bool
+
+	// Protected by directory.mu while attached.
+	pairHints trackingHints
 }
 
 // sendPkt is one queued outbound action: either a packet or a

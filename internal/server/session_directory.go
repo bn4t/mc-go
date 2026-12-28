@@ -22,6 +22,7 @@ type sessionDirectory struct {
 	viewers       map[int32]map[*Session]struct{}
 	unusedViewers atomic.Pointer[pairedViewers]
 	bodies        map[int32]*Session
+	lastPairSlot  uint64
 }
 
 func (d *sessionDirectory) Load(key any) (any, bool) { return d.entries.Load(key) }
@@ -120,6 +121,12 @@ func (d *sessionDirectory) attach(q *Session, on bool) {
 	defer d.mu.Unlock()
 	if on {
 		q.directory = d
+		// Never recycle a slot. After exhaustion every new registration
+		// uses the original maps, as do distant registration numbers.
+		if d.lastPairSlot != ^uint64(0) {
+			d.lastPairSlot++
+			q.pairHints.slot = d.lastPairSlot
+		}
 		q.trackingPos = [3]float64{q.px, q.py, q.pz}
 		d.bindBodyLocked(q, q.entityID.Load())
 		d.addLocked(q, trackingCell(q.px, q.pz))
@@ -131,12 +138,19 @@ func (d *sessionDirectory) attach(q *Session, on bool) {
 	for id := range q.trackedEnts {
 		d.observeLocked(q, id, on)
 	}
+	if !on {
+		q.pairHints = trackingHints{}
+	}
 }
 
 // The session can lose its current body on reconfiguration. Only
 // the old owner may remove a binding when entity IDs are reused.
 func (d *sessionDirectory) bindBodyLocked(q *Session, after int32) {
 	before := q.trackedBodyID
+	if before == after && q.pairHints.bound {
+		return
+	}
+	q.pairHints.unbind()
 	q.trackedBodyID = after
 	if before != 0 && d.bodies[before] == q {
 		delete(d.bodies, before)
@@ -145,7 +159,14 @@ func (d *sessionDirectory) bindBodyLocked(q *Session, after int32) {
 		if d.bodies == nil {
 			d.bodies = make(map[int32]*Session)
 		}
+		if previous := d.bodies[after]; previous != nil {
+			previous.pairHints.unbind()
+		}
 		d.bodies[after] = q
+		q.pairHints.bound = true
+		for viewer := range d.viewers[after] {
+			q.pairHints.set(viewer.pairHints.slot, true)
+		}
 	}
 }
 
@@ -239,6 +260,9 @@ func (d *sessionDirectory) move(q *Session, x, y, z float64) {
 }
 
 func (d *sessionDirectory) observeLocked(q *Session, id int32, on bool) {
+	if owner := d.bodies[id]; owner != nil {
+		owner.pairHints.set(q.pairHints.slot, on)
+	}
 	if on {
 		if d.viewers == nil {
 			d.viewers = make(map[int32]map[*Session]struct{})
@@ -330,8 +354,25 @@ func (d *sessionDirectory) trackingNeighbors(mover *Session, x, z, span float64,
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	watchers := d.viewers[id]
+	missingViewers, missingBodies := len(watchers), len(mover.trackedEnts)
+	var slot uint64
+	if mover.directory == d {
+		slot = mover.pairHints.slot
+	}
+	direct := slot != 0 && mover.trackedBodyID == id && mover.pairHints.bound
 	add := func(q *Session, distance2 float64, watching bool) {
-		_, paired := mover.trackedEnts[q.trackedBodyID]
+		paired, known := q.pairHints.test(slot)
+		if !known {
+			_, paired = mover.trackedEnts[q.trackedBodyID]
+		}
+		if watching {
+			missingViewers--
+		}
+		// A stale body can still carry an ID now owned by another
+		// player. Only the current owner accounts for a unique ID.
+		if paired && q.pairHints.bound && distance2 <= limit {
+			missingBodies--
+		}
 		near = append(near, trackingNeighbor{q: q, pos: q.trackingPos, distance2: distance2, body: q.trackedBodyID, seesMover: watching, seenByMover: paired})
 	}
 	for cx := lo[0]; cx <= hi[0]; cx++ {
@@ -340,23 +381,36 @@ func (d *sessionDirectory) trackingNeighbors(mover *Session, x, z, span float64,
 				q := entry.player
 				dx, dz := entry.x-x, entry.z-z
 				if d2 := dx*dx + dz*dz; q != mover && d2 <= limit {
-					_, watching := watchers[q]
+					watching, known := false, false
+					if direct {
+						watching, known = mover.pairHints.test(q.pairHints.slot)
+					}
+					if !known {
+						_, watching = watchers[q]
+					}
 					add(q, d2, watching)
 				}
 			}
 		}
 	}
-	for q := range d.viewers[id] {
-		if q == mover {
-			continue
-		}
-		if d2 := q.trackingDistance2(x, z); d2 > limit {
-			add(q, d2, true)
+	// Skip a reverse scan only when the near rows have accounted
+	// for every entry. A teleport, a mob or a detached body can leave
+	// an entry outside the cells visited above.
+	if missingViewers != 0 {
+		for q := range watchers {
+			if q == mover {
+				continue
+			}
+			if d2 := q.trackingDistance2(x, z); d2 > limit {
+				add(q, d2, true)
+			}
 		}
 	}
-	for seen := range mover.trackedEnts {
-		if owner := d.bodies[seen]; owner == nil || owner.trackingDistance2(x, z) > limit {
-			old = append(old, seen)
+	if missingBodies != 0 {
+		for seen := range mover.trackedEnts {
+			if owner := d.bodies[seen]; owner == nil || owner.trackingDistance2(x, z) > limit {
+				old = append(old, seen)
+			}
 		}
 	}
 	return near, old

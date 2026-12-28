@@ -1644,6 +1644,14 @@ still checks dimension, the individual radius, exact distance, retirement
 state and delivered columns. Each moving body also visits existing viewers
 outside those cells, and a moving viewer retires old distant subjects.
 A reverse index lets body movement visit the paired recipients directly.
+Each bound body mirrors one window of 2,048 registration numbers as
+256 bytes of viewer bits. The full maps remain authoritative. Distant
+registration numbers and unbound or superseded bodies use those maps.
+New connections get fresh numbers even when an entity ID is reused.
+The directory skips a scan of distant subjects or viewers only when it
+accounts for every corresponding map entry inside the search circle.
+A duplicate ID counts only at its current bound body. A mob, a missing
+owner or a distant entry can still require the full reverse scan.
 Absolute movement takes a single snapshot of the moving body if any
 viewers are paired. The directory keeps one reusable recipient buffer
 and clears its pointers after all writers finish. For a player

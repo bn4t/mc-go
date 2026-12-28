@@ -40223,3 +40223,26 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   completed, with 87 actions skipped in the grouped run. At 1,000
   players 155 changes were still incomplete after the drain. These
   results do not establish sustained capacity.
+
+## Slice — Visibility checks for nearby registrations (2026-12-28)
+
+- **Measured** — The existing trackers search a horizontal circle and
+  recheck the two reverse sets on every move. A player can remain
+  paired outside the new circle after a teleport. A stale binding
+  and its successor can also carry the same entity ID.
+- **Implemented** — Under the existing directory lock, mirror the
+  viewers of each current body in a fixed 2,048-bit window. Fresh
+  registration numbers prevent aliasing. Unknown entries still read
+  the full maps. Skip each reverse scan only after accounting for
+  every corresponding entry. Keep all dimension, phase, column,
+  distance and retirement checks.
+- **Pinned** — 32 focused tests normal and under the race detector.
+  Compared both directions to full maps over 6,400 randomized steps,
+  including detach, stale ownership, reused IDs, clearing, movement
+  and out-of-window pairs. Tested both ends and exhaustion of the
+  counter. On the 1,000-player grid BenchmarkTrackingHintNeighbors
+  with GOMAXPROCS=4 went from 1,262 to 423 ns per query, medians of
+  five 400 ms samples on CPUs 0–3 with no allocations. The original
+  ranged from 1,004 to 3,299 ns. A 20 s TCP run still failed with
+  280,978 inputs outstanding and 767 mismatched blocks after drain.
+  This only demonstrates a faster lookup in isolation.
