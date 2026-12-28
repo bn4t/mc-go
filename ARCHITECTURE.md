@@ -1683,7 +1683,9 @@ session map. It cannot restore the old membership. Visitors run without
 the registration lock and can change membership themselves.
 
 Java movement uses 64-block horizontal cells for potential observers.
-The search spans the server's view distance. The regular pairing predicate
+The search spans the server's view distance. At a positive server cap
+of two chunks or less, every client request resolves to the same cap.
+A higher cap still checks the individual setting. The regular pairing predicate
 still checks dimension, the individual radius, exact distance, retirement
 state and delivered columns. Each moving body also visits existing viewers
 outside those cells, and a moving viewer retires old distant subjects.

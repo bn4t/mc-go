@@ -1217,6 +1217,11 @@ func (s *Server) handleClientInfo(sess *Session, p protocol.Packet) {
 // distance of 2, and a client asking for 3 is sent 81 - so the fallback
 // is 2 and not the smallest window mc-go used to send.
 func (sess *Session) viewRadius(serverVD int) int {
+	// Clamping the client request can never produce a smaller
+	// value. This cap is independent of concurrent settings changes.
+	if serverVD > 0 && serverVD <= minViewDistance {
+		return serverVD
+	}
 	sess.infoMu.Lock()
 	v := int(sess.info.ViewDistance)
 	sess.infoMu.Unlock()

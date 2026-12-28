@@ -40266,3 +40266,16 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   went from 268 to 118 µs. The TCP run still had 235,428 outstanding
   movements and 299 mismatched blocks after drain. See the tracking
   comparison in ARCHITECTURE.md.
+
+## Slice — Minimum view distance under the server cap (2026-12-28)
+
+- **Measured** — The effective client request has a lower bound of
+  two chunks. A positive server cap at or below that bound determines
+  the radius regardless of the settings packet. The existing listener
+  tests also distinguish a higher request and an unset cap.
+- **Implemented** — Resolve this case without the client settings
+  lock. Keep the existing negotiation for uncapped and larger views.
+- **Pinned** — 12 focused tests normal and under the race detector.
+  TestEffectiveViewRadius checks all 256 byte values against server
+  caps from -2 through 64. Also exercised distance properties, full
+  chunk windows, locator input changes and concurrent tracking.
