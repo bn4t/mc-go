@@ -383,9 +383,15 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 	s.entities.mu.RLock()
 	var mobs []*Entity
 	var blastItems []*Entity
+	var blastOrbs []*Entity
+	orbType := mustEntityType("experience_orb")
+	itemType := mustEntityType("item")
 	for _, e := range s.entities.byID {
-		if e.Type == mustEntityType("item") && e.Dim == src.dim && (src.entity == nil || e.ID != src.entity.ID) {
+		if e.Type == itemType && e.Dim == src.dim && (src.entity == nil || e.ID != src.entity.ID) {
 			blastItems = append(blastItems, e)
+		}
+		if e.Type == orbType && !e.Dormant && e.Dim == src.dim && (src.entity == nil || e.ID != src.entity.ID) {
+			blastOrbs = append(blastOrbs, e)
 		}
 		if e.Living && !e.Dying && !e.Dormant && e.Type != EntityTypePlayer && e.Dim == src.dim && (src.entity == nil || e.ID != src.entity.ID) {
 			if math.Abs(e.X-x) <= doubleR && math.Abs(e.Y-y) <= doubleR && math.Abs(e.Z-z) <= doubleR {
@@ -451,6 +457,7 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 	})
 
 	s.blastItemEntities(src, blastItems, x, y, z, radius, grief)
+	s.blastExperienceOrbs(src, blast, blastOrbs)
 
 	// End crystals in range take explosion damage too (removed, no
 	// chain blast).

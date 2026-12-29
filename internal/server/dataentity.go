@@ -1618,15 +1618,17 @@ func (s *Server) applyEntitySave(e *Entity, save map[string]any) {
 	if e.Living {
 		e.wpIcon = readWaypointIcon(save["locator_bar_icon"])
 	}
-	if e.Living || shaftType(e.Type) {
+	if e.Living || shaftType(e.Type) || name == "experience_orb" {
 		frozen, _ := numericNBTElement[int32](save["TicksFrozen"])
 		if frozen != e.TicksFrozen {
 			e.TicksFrozen = frozen
 			e.MetaDirty = true
 		}
 	}
-	if e.Living {
+	if e.Living || name == "experience_orb" {
 		e.FireTicks = int32(itemSavedShort(save["Fire"], 0))
+	}
+	if e.Living {
 		e.HurtTime = itemSavedShort(save["HurtTime"], 0)
 		e.deathTicks = int32(itemSavedShort(save["DeathTime"], 0))
 		e.Effects = mobEffectsFromNBT(save["active_effects"], s.clock.count)

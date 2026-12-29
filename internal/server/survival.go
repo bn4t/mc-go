@@ -747,7 +747,11 @@ func (s *Server) tickItemBatch(batch, items []*Entity) {
 			s.broadcastEntityRemoveIn(e.Dim, nil, []int32{e.ID})
 			continue
 		}
-		if !orb {
+		if orb {
+			if !s.orbBaseTick(e, s.dims[e.Dim], w) {
+				continue
+			}
+		} else {
 			e.TickCount++
 			if e.FireTicks > 0 {
 				if itemFireImmune(e) {
@@ -816,13 +820,14 @@ func (s *Server) tickItemBatch(batch, items []*Entity) {
 			} else if !e.NoGravity {
 				e.MotionY -= 0.03
 			}
+			orbLavaBounce(e, w)
 			if e.OrbCount < 1 {
 				e.OrbCount = 1 // orbs always carry a count of one from spawn
 			}
 			// scanForMerges: tickCount % 20 == 1 — self absorbs every
 			// orb whose box reaches the inflated-0.5 scan box, age
 			// goes to the pair's minimum.
-			if e.ItemAge%20 == 1 {
+			if e.TickCount%20 == 1 {
 				s.orbScanForMerges(e, items)
 			}
 			// followNearbyPlayer: keep the latched player while
@@ -1018,7 +1023,7 @@ func (s *Server) orbScanForMerges(e *Entity, items []*Entity) {
 		if (o.ID-e.ID)%40 != 0 || o.OrbValue != e.OrbValue {
 			continue
 		}
-		if math.Abs(o.X-e.X) > 0.75 || math.Abs(o.Y-e.Y) > 0.75 || math.Abs(o.Z-e.Z) > 0.75 {
+		if math.Abs(o.X-e.X) >= 1.0 || math.Abs(o.Y-e.Y) >= 1.0 || math.Abs(o.Z-e.Z) >= 1.0 {
 			continue
 		}
 		if _, ok := s.entities.GetPtr(o.ID); !ok {
@@ -1055,6 +1060,9 @@ func (s *Server) repairPlayerItems(sess *Session, value int32) int32 {
 	slot := candidates[rand.Intn(len(candidates))]
 	it := sess.stackAt(slot)
 	modified := value * 2
+	if modified <= 0 {
+		return 0
+	}
 	repaired := modified
 	if it.Damage < repaired {
 		repaired = it.Damage
@@ -1076,7 +1084,7 @@ func (s *Server) repairPlayerItems(sess *Session, value int32) int32 {
 // stays while non-spectator and within 8 blocks (squared 64).
 func (s *Server) orbFollowingOK(e *Entity, playerEID int32) bool {
 	p := s.sessionByEntityID(playerEID)
-	if p == nil || p.mode() == GameModeSpectator || p.dead {
+	if p == nil || p.state.Load() != StatePlay || !p.spawned.Load() || p.dimName() != e.Dim || p.mode() == GameModeSpectator || p.dead {
 		return false
 	}
 	px, py, pz, _, _, _ := p.Pos()

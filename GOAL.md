@@ -889,8 +889,11 @@ four moving players, and cold four-client joins with exact terrain readback.
       Damaged equines also verify their saved death counter before
       and after the two post-impact frames.
       First-hit player XP/value/pickup has a live-oracle pin; broader
-      damage, death and drop parity remains incomplete. Live XP-orb counters
-      have summon/data codec pins; disk restart and orb health damage remain open.
+      damage, death and drop parity remains incomplete. Live XP-orb counters,
+      health/damage (`cactus`, `in_fire`/`on_fire`, `lava`, `/damage`,
+      explosions, void, 6,000t age expiry), and native save/restart handoff
+      have live-oracle pins (`TestXPOrbDamageParity`,
+      `TestXPOrbExplosionParity`, `TestXPOrbNativeSaveRestartParity`).
       `TestPlayerActionDropParity` checks single and whole-stack hotbar
       drops at five aim angles, including slot prediction, item metadata,
       pickup delay and the remaining inventory.
@@ -40435,3 +40438,40 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   speedup). In `TestCapacityFrames` (`n=1000, spacing=16, view=4`),
   odd-even player frame delta dropped from ~27 ms to ~5 ms with exact
   wire counts (`packets=55144, moves=20970, bytes=866115`).
+
+## Slice — Experience orb health, damage, explosions, and native save restart parity (2026-12-29)
+
+- **Measured** — Bytecode inspection (`javap` on `ExperienceOrb`,
+  `Entity`, `ServerExplosion`, `CactusBlock`, `BaseFireBlock`,
+  `LavaFluid`, `LavaCauldronBlock`, `ServerLevel` in
+  `vanilla/versions/26.2/server-26.2.jar`) plus live wire observation
+  against `vanilla/server-26.2.jar` (JDK 25): `ExperienceOrb.hurtServer`
+  checks `isInvulnerableToBase` (no `mob_griefing` gate, no
+  `ENTITY_DAMAGE` game event), sets `hurtMarked=true`, truncates
+  `int32(float32(health) - amount)` (Java `f2i`), and discards at
+  `<= 0`. `baseTick`/`tick` increments `tickCount`, deals 1 `on_fire`
+  at `Fire % 20 == 0 && !isInLava()`, syncs shared on-fire flags,
+  discards below `minY - 64`, hops in lava, runs `scanForMerges` on
+  `tickCount % 20 == 1` over `bb.inflate(0.5)` (`< 1.0`), and expires
+  at `age >= 6000`. Cactus (`1`), fire/soul fire (`1`/`2` + 160t
+  ignite), lava/lava cauldron (`4` + 300t ignite + `entity.generic.burn`),
+  and explosions (`0.5` box, eye height `0.425f`, ignoring `mob_griefing`)
+  all damage orbs; native region persistence preserves `Health`, `Age`,
+  `Value`, `Count`, `Fire`, `TicksFrozen`, cold-column parking, and
+  `DATA_VALUE` pairing metadata.
+- **Implemented** — Added `internal/server/orbdamage.go`
+  (`damageExperienceOrb`, `blastExperienceOrbs`, `orbBaseTick`,
+  `orbLavaBounce`) and wired `/damage` (`entcmd.go`), inside-block
+  damage (`entityinside.go`), explosions (`tnt.go`), tick/merge/mending/
+  follow guards (`survival.go`), native entity-region save/restore and
+  cold parking (`native_entity_records.go`, `entsave.go`, `dataentity.go`),
+  and `DATA_VALUE` pairing metadata (`entity.go`).
+- **Pinned** — Unit + `-race` suite (`orbdamage_test.go`,
+  `TestNativeEntity*`, `TestItemDamage*` — PASS) and 4 live Vanilla 26.2
+  differential blackbox tests (`tests/blackbox/xporb_health_save_parity_test.go`):
+  `TestXPOrbDamageParity` (23 identical readings),
+  `TestXPOrbExplosionParity` (4 identical readings),
+  `TestXPOrbNativeSaveRestartParity` (Vanilla 26.2 → mc-go → Vanilla
+  26.2 round-trip verifying UUID, Age, Health, Value, Count, Fire,
+  Invulnerable, and post-restart `on_fire` boundary), and
+  `TestXpOrbMergeParity`.

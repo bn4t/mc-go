@@ -2466,6 +2466,10 @@ func (s *Server) sendPairingAt(sess *Session, e *Entity, x, y, z float64, latch 
 		// A firework rocket pairs its own data — fireworks item,
 		// attached target, shot-at-angle — not the item-entity slot.
 		meta = encodeRocketMetadata(e)
+	case e.Type == mustEntityType("experience_orb"):
+		if e.OrbValue != 0 {
+			meta = encodeOrbMetadata(e.OrbValue)
+		}
 	case e.Item.ID != 0:
 		meta = encodeItemMetadata(e.Item)
 	case e.Type == mustEntityType("player"):

@@ -129,6 +129,9 @@ func (s *Server) entityInsideStep() {
 			continue
 		}
 		name, _ := EntityTypeName(e.Type)
+		if e.Dormant && name == "experience_orb" {
+			continue
+		}
 		// Entity.baseTick clears isInPowderSnow before the inside
 		// pass re-sets it for this tick's powder-snow overlap.
 		if name != "player" && !shaftType(e.Type) {
@@ -178,6 +181,8 @@ func (s *Server) entityInsideStep() {
 					case "cactus":
 						if name == "item" {
 							s.damageItemEntity(e, 1, "cactus", 0)
+						} else if name == "experience_orb" {
+							s.damageExperienceOrb(e, 1, "cactus", 0)
 						}
 					case "fire":
 						if name != "player" {
@@ -344,10 +349,15 @@ func (s *Server) fireBlockInside(e *Entity, name string, dmg float32) {
 		e.FireTicks++
 	}
 	if e.FireTicks >= 0 && !mobFireImmune[name] {
-		s.igniteMob(e, 160)
+		if name != "experience_orb" || e.FireTicks < 160 {
+			s.igniteMob(e, 160)
+		}
 	}
 	if name == "item" {
 		s.damageItemEntity(e, dmg, "in_fire", 0)
+	}
+	if name == "experience_orb" {
+		s.damageExperienceOrb(e, dmg, "in_fire", 0)
 	}
 	if e.Living {
 		s.damageMob(e, dmg, "in_fire", nil, &damageInfo{typeName: "in_fire"})
@@ -361,13 +371,21 @@ func (s *Server) fireBlockInside(e *Entity, name string, dmg float32) {
 func (s *Server) lavaInside(e *Entity, name string) {
 	e.TicksFrozen = 0
 	if !mobFireImmune[name] && !(name == "item" && itemFireImmune(e)) {
-		s.igniteMob(e, 300)
+		if name != "experience_orb" || e.FireTicks < 300 {
+			s.igniteMob(e, 300)
+		}
 	}
 	if name == "item" {
 		if itemFireImmune(e) {
 			return
 		}
 		if s.damageItemEntity(e, 4, "lava", 0) && !e.Silent && (e.ItemHP <= 0 || e.TickCount%10 == 0) {
+			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, soundEventIDs["entity.generic.burn"], srcAmbient, 0.4, 2+rand.Float32()*0.4, nil)
+		}
+		return
+	}
+	if name == "experience_orb" {
+		if s.damageExperienceOrb(e, 4, "lava", 0) && !e.Silent {
 			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, soundEventIDs["entity.generic.burn"], srcAmbient, 0.4, 2+rand.Float32()*0.4, nil)
 		}
 		return

@@ -674,6 +674,11 @@ func (s *Server) applyDamageCommand(sender *Session, target *dataEntity, amount 
 			return componentReply(commandError("commands.damage.invulnerable"))
 		}
 		return opsEchoReply(translatable("commands.damage.success", nestedCompound{key: "", value: amount}, target.nameComp()))
+	} else if name == "experience_orb" {
+		if !s.damageExperienceOrb(mob, amount, dmgType, causeID) {
+			return componentReply(commandError("commands.damage.invulnerable"))
+		}
+		return opsEchoReply(translatable("commands.damage.success", nestedCompound{key: "", value: amount}, target.nameComp()))
 	}
 	info := &damageInfo{typeName: dmgType, cause: causeID, direct: srcID, hasPos: hasAt, x: atPos[0], y: atPos[1], z: atPos[2]}
 	// Vanilla's DamageSource falls back to the direct entity when no

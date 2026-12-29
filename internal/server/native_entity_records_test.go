@@ -144,7 +144,7 @@ func TestNativeEntityOpaquePassengerComposite(t *testing.T) {
 			}
 			pos := nbt.List{Elem: nbt.TagDouble, Items: []any{float64(1), float64(0), float64(1)}}
 			opaque := map[string]any{"id": "minecraft:" + rootName, "UUID": []int32{1, 2, 3, 4}, "Pos": pos, "Item": map[string]any{"id": "minecraft:stone", "count": int32(1)}, "Passengers": nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{"id": "minecraft:pig", "Pos": pos, "Passengers": nbt.List{Elem: nbt.TagCompound, Items: []any{map[string]any{"id": "minecraft:arrow", "sentinel": []byte{2, 7, 1}}}}}}}}
-			if rootName == "area_effect_cloud" || rootName == "experience_orb" || rootName == "marker" {
+			if rootName == "area_effect_cloud" || rootName == "marker" {
 				delete(opaque, "Passengers")
 			}
 			neighbor := map[string]any{"id": "minecraft:item", "UUID": []int32{11, 22, 33, 44}, "Pos": pos, "Item": map[string]any{"id": "minecraft:stone", "count": int32(1)}}

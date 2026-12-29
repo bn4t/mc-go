@@ -124,7 +124,7 @@ func waitsForNativeColumn(e *Entity) bool {
 		return e.dragon == nil
 	}
 	name, _ := EntityTypeName(e.Type)
-	return name == "item" || name == "firework_rocket" || name == "tnt" || isWindCharge(name)
+	return name == "item" || name == "experience_orb" || name == "firework_rocket" || name == "tnt" || isWindCharge(name)
 }
 
 func (s *Server) restoreEntityRecordOwned(d *dimension, save map[string]any) *Entity {
@@ -196,7 +196,7 @@ func (e *Entity) finishNativeMetadata() {
 		e.tntFuseDirty, e.tntBlockDirty = false, false
 		e.baseNameDirty, e.baseNameVisibleDirty = false, false
 	}
-	if name, _ := EntityTypeName(e.Type); name == "tnt" || name == "firework_rocket" || isWindCharge(name) {
+	if name, _ := EntityTypeName(e.Type); name == "tnt" || name == "firework_rocket" || name == "experience_orb" || isWindCharge(name) {
 		e.baseSilentDirty = false
 		e.rocketAngleDirty = false
 		e.noGravityDirty = false
