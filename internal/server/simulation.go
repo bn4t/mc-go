@@ -99,8 +99,11 @@ func (s *Server) drainSimulationActionsOwned() {
 	pending := s.simulation.pending
 	s.simulation.pending = nil
 	s.simulation.pendingMu.Unlock()
-	if len(pending) > 0 && s.wpMotion != nil {
-		s.wpMotion.recheck = true
+	if len(pending) > 0 {
+		s.completeMovementRunOwned()
+		if s.wpMotion != nil {
+			s.wpMotion.recheck = true
+		}
 	}
 	for i, action := range pending {
 		if s.shuttingDown.Load() {

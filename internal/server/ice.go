@@ -168,6 +168,7 @@ func (s *Server) frostWalkerStep(sess *Session, x, y, z float64, onGround bool) 
 	if level <= 0 {
 		return
 	}
+	s.completeMovementRunOwned()
 	r := level + 2
 	if r > 16 {
 		r = 16

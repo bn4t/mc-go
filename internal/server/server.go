@@ -224,6 +224,7 @@ type Server struct {
 	// the last validated locator snapshot between world frames.
 	wpMover      *Session
 	wpMotion     *wpMotionIndex
+	moveRun      movementRun
 	wpStationary map[int32]wpView
 	wpDemand     bool
 	// Initial Java joins prepare shared column caches in separate owner turns.

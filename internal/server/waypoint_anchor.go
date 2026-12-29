@@ -59,3 +59,13 @@ func (a *wpMotionPeer) updateMotionKinds(i, j int, b *wpMotionPeer) {
 	}
 	b.byMove.set(i, kind)
 }
+
+// shareMotionKinds is updateMotionKinds for workers that own different pairs.
+func (a *wpMotionPeer) shareMotionKinds(i, j int, b *wpMotionPeer) {
+	kind := a.movementKind(j, b)
+	a.byMove.setShared(j, kind)
+	if a.limits[j].kind != wpInCone {
+		kind = b.limits[i].kind
+	}
+	b.byMove.setShared(i, kind)
+}

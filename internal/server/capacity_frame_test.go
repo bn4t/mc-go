@@ -87,51 +87,8 @@ func TestCapacityFrames(t *testing.T) {
 		}
 		return
 	}
-	s.simulationAction(func() {
-		for i := range p {
-			name := fmt.Sprintf("Cap%05d", i)
-			q := &Session{
-				id: s.nextID.Add(1), server: s, ver: LatestVersion(), done: make(chan struct{}),
-				info: clientInfo{Locale: "en_us", MainHand: 1, ViewDistance: byte(s.ViewDistance)},
-			}
-			q.java, q.core = q, s
-			q.initOutbound()
-			q.setIdentity(name, offlineUUID(name))
-			q.dim.Store(s.dims[dimOverworld])
-			q.initSurvival()
-			q.state.Store(StatePlay)
-			s.track(q)
-			if err := s.reservePlayerOwned(t.Context(), &q.playerRecord); err != nil {
-				t.Fatal(name, err)
-			}
-			x, z := home(i)
-			q.setPos(x, -60, z, 0, 0, true)
-			q.centerX, q.centerZ = chunkCenterAt(x, z)
-			q.centerSet = true
-			q.liveTarget = joinPreparationTarget{dimension: q.dimension(), cx: q.centerX, cz: q.centerZ,
-				radius: s.ViewDistance, incarnation: q.ID()}
-			q.liveTargetSet = true
-			q.queued = make(map[[2]int]bool)
-			q.sent = make(map[[2]int]bool)
-			edge := s.ViewDistance + 1
-			for dx := -edge; dx <= edge; dx++ {
-				for dz := -edge; dz <= edge; dz++ {
-					if chunkInWindow(s.ViewDistance, dx, dz) {
-						k := [2]int{q.centerX + dx, q.centerZ + dz}
-						q.sent[k] = true
-						q.queued[k] = true
-					}
-				}
-			}
-			e := s.entities.Spawn(&Entity{Type: EntityTypePlayer, UUID: q.getUUID(), Dim: dimOverworld, X: x, Y: -60, Z: z, javaPlayer: q})
-			q.setEntityID(e.ID)
-			s.commitPlayerAdmissionOwned(&q.playerRecord)
-			q.spawned.Store(true)
-			q.loaded.Store(true)
-			q.teleportAck.Store(-1)
-			p[i] = q
-		}
-	})
+	admitTestCrowd(t, s, p, home)
+	defer s.openPacketQueue()()
 	samples := make([]float64, 0, iters)
 	var init, final runtime.MemStats
 	var movement, player, world, draining time.Duration
@@ -174,6 +131,13 @@ func TestCapacityFrames(t *testing.T) {
 			packet.Float(0)
 			packet.Byte(1)
 			s.playPacketAction(q, protocol.Packet{ID: q.ids().PlayMovePosRotSB, Data: packet.Bytes()}, (*Server).handleMove)
+		}
+		s.simulationAction(func() { s.drainPlayPacketsOwned(time.Hour) })
+		for i, q := range p {
+			x, z := home(i)
+			phase := float64(step)*0.125 + float64(i)
+			x += 1.25 * math.Sin(phase)
+			z += 1.25 * math.Cos(phase)
 			xx, _, zz, _, _, _ := q.Pos()
 			if xx != x || zz != z {
 				t.Fatalf("movement step %d player %d got %g,%g want %g,%g", step, i, xx, zz, x, z)
@@ -219,4 +183,55 @@ func TestCapacityFrames(t *testing.T) {
 			t.Fatalf("player %d received %d movements, seen by peers=%t", i, k, observed[p[i].entityID.Load()])
 		}
 	}
+}
+
+// admitTestCrowd puts Java players without sockets into the Overworld. Their
+// columns count as delivered and their packets stay in sendCh.
+func admitTestCrowd(t *testing.T, s *Server, p []*Session, home func(int) (x, z float64)) {
+	t.Helper()
+	s.simulationAction(func() {
+		for i := range p {
+			name := fmt.Sprintf("Cap%05d", i)
+			q := &Session{
+				id: s.nextID.Add(1), server: s, ver: LatestVersion(), done: make(chan struct{}),
+				info: clientInfo{Locale: "en_us", MainHand: 1, ViewDistance: byte(s.ViewDistance)},
+			}
+			q.java, q.core = q, s
+			q.initOutbound()
+			q.setIdentity(name, offlineUUID(name))
+			q.dim.Store(s.dims[dimOverworld])
+			q.initSurvival()
+			q.state.Store(StatePlay)
+			s.track(q)
+			if err := s.reservePlayerOwned(t.Context(), &q.playerRecord); err != nil {
+				t.Fatal(name, err)
+			}
+			x, z := home(i)
+			q.setPos(x, -60, z, 0, 0, true)
+			q.centerX, q.centerZ = chunkCenterAt(x, z)
+			q.centerSet = true
+			q.liveTarget = joinPreparationTarget{dimension: q.dimension(), cx: q.centerX, cz: q.centerZ,
+				radius: s.ViewDistance, incarnation: q.ID()}
+			q.liveTargetSet = true
+			q.queued = make(map[[2]int]bool)
+			q.sent = make(map[[2]int]bool)
+			edge := s.ViewDistance + 1
+			for dx := -edge; dx <= edge; dx++ {
+				for dz := -edge; dz <= edge; dz++ {
+					if chunkInWindow(s.ViewDistance, dx, dz) {
+						k := [2]int{q.centerX + dx, q.centerZ + dz}
+						q.sent[k] = true
+						q.queued[k] = true
+					}
+				}
+			}
+			e := s.entities.Spawn(&Entity{Type: EntityTypePlayer, UUID: q.getUUID(), Dim: dimOverworld, X: x, Y: -60, Z: z, javaPlayer: q})
+			q.setEntityID(e.ID)
+			s.commitPlayerAdmissionOwned(&q.playerRecord)
+			q.spawned.Store(true)
+			q.loaded.Store(true)
+			q.teleportAck.Store(-1)
+			p[i] = q
+		}
+	})
 }

@@ -130,6 +130,11 @@ type Session struct {
 	// Play logins and late death returns can receive columns before
 	// movement or a section change makes stationary entities visible.
 	deferChunkPairing bool
+	// One-based place in the current movement run, and the pairings that the
+	// run decides for this receiver. Only used by the simulation owner and its
+	// workers.
+	moveStep   int32
+	moveVisits []movementVisit
 	// Delivered columns right before the first pending frozen teleport.
 	// Only used by the simulation owner until the next player frame.
 	beforeTeleportColumns map[[2]int]bool

@@ -11,7 +11,6 @@ import (
 // owner maintains both directions of every link. Changes that can
 // remake a connection use the general packet path.
 type wpMotionIndex struct {
-	group      *wpMovementGroup
 	peers      []wpMotionPeer
 	sessions   []*Session         // compact mirror of peers[j].view.session
 	pos        [][3]float64       // compact mirror of peers[j].source.pos
@@ -125,8 +124,21 @@ func (l *wpLimit) contains(x, y, z float64) bool {
 }
 
 func wpLinkLimits(a, b *wpMotionPeer, i, j int, ab, ba wpLimit) bool {
-	if ab.kind == wpUnstable || ba.kind == wpUnstable {
+	ab, ba, ok := wpJoinLimits(ab, ba)
+	if !ok {
 		return false
+	}
+	a.limits[j] = ab
+	b.limits[i] = ba
+	a.updateMotionKinds(i, j, b)
+	return true
+}
+
+// wpJoinLimits combines the two directions of one pair. Both players' rows
+// get the same bounds.
+func wpJoinLimits(ab, ba wpLimit) (wpLimit, wpLimit, bool) {
+	if ab.kind == wpUnstable || ba.kind == wpUnstable {
+		return ab, ba, false
 	}
 	if ab.kind == wpInCone && ba.kind == wpInCone {
 		ab.lower = max(ab.lower, ba.lower)
@@ -137,10 +149,7 @@ func wpLinkLimits(a, b *wpMotionPeer, i, j int, ab, ba wpLimit) bool {
 		// directions at the edge of the trigger get a full refresh.
 		ab, ba = wpLimit{kind: wpAlways}, wpLimit{kind: wpAlways}
 	}
-	a.limits[j] = ab
-	b.limits[i] = ba
-	a.updateMotionKinds(i, j, b)
-	return true
+	return ab, ba, true
 }
 
 // All admitted endpoints are unsuppressed in the fast path. This
@@ -347,26 +356,15 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 	if rebase {
 		a.anchor = wpAnchorAt(src.pos)
 	}
-	// Consume a proposal only for the exact old and accepted poses.
-	// In particular a correction, center change or clipped movement
-	// must walk the general row. Recheck candidates at commit time.
 	var candidates []int
 	n := len(a.limits)
-	if m.group != nil && m.group.current != nil {
-		row := m.group.current
-		m.group.current = nil
-		if !rebase && !center && m.centers == 0 && !m.recheck && row.slot == i && row.from == a.source.pos && row.to == src.pos {
-			candidates = row.peers
-			n = len(candidates)
-		}
-	}
 	a.view, a.source = view, src
 	m.pos[i] = src.pos
 	m.pending = m.pending[:0]
 	hasOut := m.hasOut
 
 	switch {
-	case candidates == nil && share && !rebase && len(a.byMove.words) > 0:
+	case share && !rebase && len(a.byMove.words) > 0:
 		// Block and position bits are mutually exclusive and never include self.
 		if a.byMove.block > 0 {
 			for wi, word := range a.byMove.words {
@@ -421,7 +419,7 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 				}
 			}
 		}
-	case candidates == nil && !block && !rebase && !center && m.centers == 0 && a.sparseMovement(false):
+	case !block && !rebase && !center && m.centers == 0 && a.sparseMovement(false):
 		if a.byMove.position > 0 {
 			for wi, word := range a.byMove.words {
 				for set := word.position; set != 0; set &= set - 1 {
@@ -449,7 +447,7 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 			}
 		}
 	default:
-		if !rebase && candidates == nil && !center && m.centers == 0 && a.sparseMovement(block) {
+		if !rebase && !center && m.centers == 0 && a.sparseMovement(block) {
 			m.candidates = a.byMove.appendTo(m.candidates[:0], block)
 			candidates = m.candidates
 			n = len(candidates)
@@ -631,4 +629,22 @@ func (s *Server) wpSettleCenters(m *wpMotionIndex, frame *wpFrame) {
 		a.centerChanged = false
 	}
 	m.centers = 0
+}
+
+func (m *wpMotionIndex) stablePair(l *wpLimit, j int, pos [3]float64, block bool) bool {
+	switch l.kind {
+	case wpOnChunk:
+		return true
+	case wpOnBlock:
+		return !block
+	case wpInCone:
+		var p *[3]float64
+		if len(m.pos) == len(m.peers) {
+			p = &m.pos[j]
+		} else {
+			p = &m.peers[j].source.pos
+		}
+		return l.contains(p[0]-pos[0], p[1]-pos[1], p[2]-pos[2])
+	}
+	return false
 }

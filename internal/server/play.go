@@ -392,6 +392,7 @@ func (s *Server) handleMove(sess *Session, p protocol.Packet) {
 			case hasRotation:
 				class = "Rot"
 			}
+			s.completeMovementRunOwned()
 			s.disconnectPlayDecodeError(sess, p.ID, class, extra)
 			return
 		}
@@ -417,6 +418,7 @@ func (s *Server) handleMove(sess *Session, p protocol.Packet) {
 	}
 	flags := p.Data[off]
 	if invalidPlayerPacketNumbers(hasPosition, hasRotation, x, y, z, yaw, pitch) {
+		s.completeMovementRunOwned()
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_player_movement"))
 		return
 	}
@@ -463,6 +465,10 @@ func (s *Server) finishJavaPlayerMoveFastOwned(sess *Session, from, move fronten
 	movement := [3]float64{x - ox, y - oy, z - oz}
 	airSweepAll := d != nil && sess.terrain.airBits != 0 &&
 		sess.terrain.airSweep(d.w, start, end, max(half, 0.3), max(height, 1.8))
+	if !airSweepAll {
+		// Contact with a block can reach other players before the fan-out.
+		s.completeMovementRunOwned()
+	}
 	stuck, tracked := s.playerMoveStuckContactWithAir(sess, start, end, movement, airSweepAll)
 	if sess.fallDistance != 0 && !airSweepAll && playerFallResetRayHits(d, start, end) {
 		s.resetPlayerFallDistance(sess, oy)
@@ -485,12 +491,15 @@ func (s *Server) finishJavaPlayerMoveFastOwned(sess *Session, from, move fronten
 	}
 	// ChunkMap.updatePlayerPos re-evaluates the entity map on accepted
 	// movement, including rotation alone after a late death return.
-	s.refreshMovementTrackingWithEntity(sess, entity)
-	// An echo can refine the receiving player's markers after the
-	// new center arrives. Only a real step updates the source position
-	// and triggers location changes such as Frost Walker.
 	moved := x != ox || y != oy || z != oz
-	s.refreshMovementWaypoints(sess, moved)
+	if !airSweepAll || !s.joinMovementRunOwned(sess, entity, start, end) {
+		s.moveRun.entering = nil
+		s.refreshMovementTrackingWithEntity(sess, entity)
+		// An echo can refine the receiving player's markers after the
+		// new center arrives. Only a real step updates the source position
+		// and triggers location changes such as Frost Walker.
+		s.refreshMovementWaypoints(sess, moved)
+	}
 	if moved {
 		sess.lastPlayerAction = at
 		s.frostWalkerStep(sess, x, y, z, onGround)
@@ -518,6 +527,9 @@ func (s *Server) finishJavaPlayerMoveFastOwned(sess *Session, from, move fronten
 				sess.addExhaustion(0.05)
 			}
 		}
+	}
+	if onGround && sess.fallDistance > 0 {
+		s.completeMovementRunOwned()
 	}
 	if onGround && sess.fallDistance > 0 && sess.extraFallParticles {
 		s.emitExtraFallParticles(sess, x, y, z)

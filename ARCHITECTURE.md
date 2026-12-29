@@ -1070,8 +1070,18 @@ work left over, and at least a quarter of it. Packets that do not fit keep
 their order for the next frame. Overload therefore delays input evenly across
 players, where vanilla lowers the tick rate. One connection can have 4,096
 packets or 4 MiB queued before its reader waits for the next frame. Groups of
-up to 128 packets share their parallel terrain and locator preparation. The
-handlers still run one after another.
+up to 128 packets share their parallel terrain preparation. The handlers still
+run one after another.
+
+Nearly all the time of an ordinary step goes to telling others about it: who
+now sees whom, and which locator markers change. Up to 256 consecutive steps
+therefore form a run (`movement_run.go`) that postpones this part. Workers then
+each take a range of receivers and replay the steps in order for them, reading
+every position as it was at that step. Each client gets the same packets in the
+same order as without a run. The run completes before any packet that is not
+movement, before a player's second step, and before a step that enters another
+chunk, touches a block, lands, needs a correction or can call a plugin. Such a
+step sends its own updates directly. With one worker there are no runs.
 
 Play packets sent during a frame wait in the recipient's FIFO tail
 until the frame ends, so each connection normally gets one socket write per

@@ -40964,3 +40964,60 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   health, food or the zero-saturation flag changes. `TestDragonFightParity`
   compared whether the first egg survives a second fight, which varied between
   vanilla runs.
+
+## Slice — Movement runs (2026-12-30)
+
+- **Measured** — Source class: profiles of `TestCapacityFrames`. Of the time to
+  handle a move, 96% went to entity visibility (39%) and locator markers (55%).
+  The step itself takes about 0.5 µs. Handlers ran one after another, so the
+  time for all moves did not change with the number of cores. No wire behavior
+  changes.
+- **Implemented** — Consecutive ordinary steps form a run. Workers replay the
+  run for separate ranges of receivers, so every client gets the packets of the
+  one-by-one path in the same order. Both players of a pair share one settled
+  marker limit. The earlier plan for a group's marker candidates never applied
+  in the benchmark and is removed.
+- **Pinned** — `TestMovementRunMatchesSingleSteps` sends the same random moves,
+  turns, jumps, chunk crossings and swings to two servers, one without runs, and
+  compares about two million messages for each player in order. It covers four
+  layouts, with and without the locator bar, and also passes under the race
+  detector. Two one-by-one servers served as the control. Only orders that the
+  one-by-one path itself takes from a map are sorted first. The 63 movement,
+  tracking and locator blackbox tests pass (`TestAttackKnockbackObserverParity`
+  on a rerun, after a missed spawn under load), except two that also fail on
+  `c46acc5c`: `TestClientTickEndBodyParity` and
+  `TestNegativeFractionalChunkWindowParity`.
+- **Performance** — 12-core arm64 Mac, "before" is `c46acc5c`.
+  `TestCapacityFrames` now sends its moves through the packet queue. It ran 60
+  frames at spacing 16; medians of three runs, in ms:
+
+  | Players | Build | Moves at 1 / 2 / 4 / 12 cores | Frame p95 at 12 cores |
+  | --- | --- | ---: | ---: |
+  | 1,000 | before | 11.7 / 11.5 / 11.6 / 11.7 | 26.8 |
+  | 1,000 | after | 12.0 / 8.6 / 6.5 / 5.6 | 13.2 |
+  | 2,000 | before | 35.3 / 35.2 / 34.9 / 34.7 | 92.0 |
+  | 2,000 | after | 35.8 / 24.6 / 16.3 / 13.5 | 37.0 |
+
+  `TestCapacityTCP`, view 4, spacing 16, 10 seconds, one run each, server and
+  load in one process:
+
+  | Players / cores | Build | TPS | Actions | Action p50/p99, ms |
+  | --- | --- | ---: | ---: | ---: |
+  | 1,000 / 1 | before | 19.9 | 9,936 | 338/835 |
+  | 1,000 / 1 | after | 19.8 | 9,944 | 346/756 |
+  | 1,000 / 12 | before | 19.9 | 10,002 | 37/126 |
+  | 1,000 / 12 | after | 20.0 | 10,001 | 37/118 |
+  | 2,000 / 4 | before | 19.7 | 11,984 | 1,180/1,502 |
+  | 2,000 / 4 | after | 19.7 | 14,002 | 982/1,375 |
+  | 2,000 / 12 | before | 19.6 | 12,002 | 1,247/1,613 |
+  | 2,000 / 12 | after | 19.6 | 15,993 | 810/1,230 |
+
+- **Limits** — 2,000 players over sockets still exceed the movement budget, and
+  that run gains less than the frame benchmark. Steps into another chunk, onto
+  blocks and out of falls are still handled one by one. The remaining 481
+  blackbox tests that send gameplay packets have now run on `c46acc5c`. Besides
+  the two above, 16 failed again in a rerun there. `TestJoinProfileOrderParity`
+  and `TestMenuClickParity` passed before the packet queue.
+  `TestNetherPortalDelayParity` passes on `8bb9c2c6` and on this slice. The other
+  13 also fail on `8bb9c2c6`: some on vanilla itself or for missing local
+  inputs, the rest on mc-go.

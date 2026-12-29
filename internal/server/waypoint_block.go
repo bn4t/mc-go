@@ -49,3 +49,19 @@ func (u *wpBlockUpdate) send(s *Server, r *Session, c *wpConn, src *wpSource, be
 	}
 	return true
 }
+
+// sendEncoded shares bytes prepared before several receivers run at once.
+func (u *wpBlockUpdate) sendEncoded(s *Server, r *Session, c *wpConn, src *wpSource, before [3]int32) bool {
+	if c == nil || c.kind != wpKindVec3i || c.uuid != src.uuid || c.lastPos != before {
+		return false
+	}
+	c.lastPos = src.blockPos
+	icon := wpMarker{style: c.style, hasColor: c.hasColor, color: c.color}
+	if u.body != nil && u.icon == icon && r.ver.Protocol == ProtocolVersion && r.ids().PlayWaypoint == u.pkt.id &&
+		(r.profile == nil || r.profile.version.Protocol == ProtocolVersion) {
+		_ = r.enqueue(u.pkt)
+	} else {
+		s.wpSend(r, wpEncodeOp(2, c))
+	}
+	return true
+}

@@ -27,7 +27,7 @@ func TestWaypointMovementBits(t *testing.T) {
 					with = append(with, j)
 				}
 			}
-			if !slices.Equal(any, b.appendTo(nil, false)) || !slices.Equal(with, b.appendTo(nil, true)) || b.position != len(any) || b.block != len(with)-len(any) {
+			if !slices.Equal(any, b.appendTo(nil, false)) || !slices.Equal(with, b.appendTo(nil, true)) || int(b.position) != len(any) || int(b.block) != len(with)-len(any) {
 				t.Fatalf("n=%d step=%d incorrect candidate set", n, step)
 			}
 		}

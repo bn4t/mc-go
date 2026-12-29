@@ -1,13 +1,16 @@
 package server
 
-import "math/bits"
+import (
+	"math/bits"
+	"sync/atomic"
+)
 
 // A marker that follows a chunk cannot move within it. A block marker
 // is unchanged until the source crosses a block face. Bearings and
 // unusual links still use the existing exact relative-position checks.
 type wpMovementBits struct {
 	words           []wpMovementWord
-	position, block int
+	position, block int64
 }
 
 type wpMovementWord struct{ position, block uint64 }
@@ -62,6 +65,25 @@ func (b *wpMovementBits) set(j int, kind uint8) {
 	}
 }
 
+// setShared is set for workers that change different pairs of one row.
+func (b *wpMovementBits) setShared(j int, kind uint8) {
+	word, bit := &b.words[j>>6], uint64(1)<<uint(j&63)
+	change := func(field *uint64, count *int64, on bool) {
+		if on == (atomic.LoadUint64(field)&bit != 0) {
+			return
+		}
+		if on {
+			atomic.OrUint64(field, bit)
+			atomic.AddInt64(count, 1)
+		} else {
+			atomic.AndUint64(field, ^bit)
+			atomic.AddInt64(count, -1)
+		}
+	}
+	change(&word.position, &b.position, kind != wpOnChunk && kind != wpOnBlock)
+	change(&word.block, &b.block, kind == wpOnBlock)
+}
+
 // Broad rows stay on the contiguous scan or worker plan. A sparse
 // row can be cheaper to enumerate at commit, including for one mover.
 func (a *wpMotionPeer) sparseMovement(block bool) bool {
@@ -69,9 +91,9 @@ func (a *wpMotionPeer) sparseMovement(block bool) bool {
 	if len(b.words) == 0 {
 		return false
 	}
-	count := b.position
+	count := int(b.position)
 	if block {
-		count += b.block
+		count += int(b.block)
 	}
 	return count <= len(a.limits)/3
 }

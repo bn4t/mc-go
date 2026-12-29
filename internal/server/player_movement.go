@@ -83,6 +83,9 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 	}
 	from, at := p.position(), time.Now()
 	passenger := p.java != nil && p.java.riding.Load() != 0
+	if passenger || s.hooks.HasMoveHooks() {
+		s.completeMovementRunOwned()
+	}
 	decision, d, entity, half, height := s.validatePlayerMovementWithContextOwned(ctx, p, from, move, passenger)
 	// A synchronous hook may block while its request or attachment is canceled,
 	// or close its own connection. Neither a pose nor a correction may be
@@ -92,6 +95,7 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 	}
 	if !decision.allowed {
 		if decision.correct {
+			s.completeMovementRunOwned()
 			s.correctPlayerOwned(p, from)
 		}
 		return false

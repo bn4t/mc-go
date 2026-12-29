@@ -15,11 +15,7 @@ func (s *Server) simulationRanges(rows, grain int, work func(first, last int)) {
 	if rows == 0 {
 		return
 	}
-	lanes := runtime.GOMAXPROCS(0)
-	if s.SimulationWorkers > 0 {
-		lanes = min(lanes, s.SimulationWorkers)
-	}
-	lanes = min(lanes, rows/max(grain, 1))
+	lanes := min(s.simulationLanes(), rows/max(grain, 1))
 	if lanes <= 1 {
 		work(0, rows)
 		return
@@ -118,4 +114,13 @@ func (w *simulationWorkers) run(rows, lanes int, work func(first, last int)) boo
 	// A pending invitation must not keep a world snapshot alive.
 	p.work = nil
 	return true
+}
+
+// simulationLanes is the most workers a phase can use.
+func (s *Server) simulationLanes() int {
+	lanes := runtime.GOMAXPROCS(0)
+	if s.SimulationWorkers > 0 {
+		lanes = min(lanes, s.SimulationWorkers)
+	}
+	return lanes
 }

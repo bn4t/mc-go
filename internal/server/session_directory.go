@@ -344,8 +344,8 @@ type trackingNeighbor struct {
 	seesMover, seenByMover bool
 }
 
-func (q *Session) trackingDistance2(x, z float64) float64 {
-	dx, dz := q.trackingPos[0]-x, q.trackingPos[2]-z
+func distance2D(pos [3]float64, x, z float64) float64 {
+	dx, dz := pos[0]-x, pos[2]-z
 	return float64(dx*dx) + float64(dz*dz)
 }
 
@@ -354,6 +354,12 @@ func (q *Session) trackingDistance2(x, z float64) float64 {
 // paired bodies the mover must recheck after a teleport. Lock order is
 // the same as setTracked. No delivery or entity work under either lock.
 func (d *sessionDirectory) trackingNeighbors(mover *Session, x, z, span float64, id int32, near []trackingNeighbor, old []int32) ([]trackingNeighbor, []int32) {
+	return d.trackingNeighborsAt(nil, 0, mover, x, z, span, id, near, old)
+}
+
+// trackingNeighborsAt reads the positions at one step of a movement run. A run
+// keeps every player inside its cell. Without a run they are the live ones.
+func (d *sessionDirectory) trackingNeighborsAt(run *movementRun, step int, mover *Session, x, z, span float64, id int32, near []trackingNeighbor, old []int32) ([]trackingNeighbor, []int32) {
 	lo, hi := trackingCell(x-span, z-span), trackingCell(x+span, z+span)
 	limit := span * span
 	mover.trackMu.Lock()
@@ -367,7 +373,13 @@ func (d *sessionDirectory) trackingNeighbors(mover *Session, x, z, span float64,
 		slot = mover.pairHints.slot
 	}
 	direct := slot != 0 && mover.trackedBodyID == id && mover.pairHints.bound
-	add := func(q *Session, distance2 float64, watching bool) {
+	position := func(q *Session) [3]float64 {
+		if run != nil {
+			return run.at(q, step)
+		}
+		return q.trackingPos
+	}
+	add := func(q *Session, pos [3]float64, distance2 float64, watching bool) {
 		paired, known := q.pairHints.test(slot)
 		if !known {
 			_, paired = mover.trackedEnts[q.trackedBodyID]
@@ -380,13 +392,17 @@ func (d *sessionDirectory) trackingNeighbors(mover *Session, x, z, span float64,
 		if paired && q.pairHints.bound && distance2 <= limit {
 			missingBodies--
 		}
-		near = append(near, trackingNeighbor{q: q, pos: q.trackingPos, distance2: distance2, body: q.trackedBodyID, seesMover: watching, seenByMover: paired})
+		near = append(near, trackingNeighbor{q: q, pos: pos, distance2: distance2, body: q.trackedBodyID, seesMover: watching, seenByMover: paired})
 	}
 	for cx := lo[0]; cx <= hi[0]; cx++ {
 		for cz := lo[1]; cz <= hi[1]; cz++ {
 			for _, entry := range d.cells[[2]int{cx, cz}] {
 				q := entry.player
-				dx, dz := entry.x-x, entry.z-z
+				pos := [3]float64{entry.x, q.trackingPos[1], entry.z}
+				if run != nil && int(q.moveStep) > step+1 {
+					pos = run.at(q, step)
+				}
+				dx, dz := pos[0]-x, pos[2]-z
 				if d2 := float64(dx*dx) + float64(dz*dz); q != mover && d2 <= limit {
 					watching, known := false, false
 					if direct {
@@ -395,7 +411,7 @@ func (d *sessionDirectory) trackingNeighbors(mover *Session, x, z, span float64,
 					if !known {
 						_, watching = watchers[q]
 					}
-					add(q, d2, watching)
+					add(q, pos, d2, watching)
 				}
 			}
 		}
@@ -408,14 +424,15 @@ func (d *sessionDirectory) trackingNeighbors(mover *Session, x, z, span float64,
 			if q == mover {
 				continue
 			}
-			if d2 := q.trackingDistance2(x, z); d2 > limit {
-				add(q, d2, true)
+			pos := position(q)
+			if d2 := distance2D(pos, x, z); d2 > limit {
+				add(q, pos, d2, true)
 			}
 		}
 	}
 	if missingBodies != 0 {
 		for seen := range mover.trackedEnts {
-			if owner := d.bodies[seen]; owner == nil || owner.trackingDistance2(x, z) > limit {
+			if owner := d.bodies[seen]; owner == nil || distance2D(position(owner), x, z) > limit {
 				old = append(old, seen)
 			}
 		}

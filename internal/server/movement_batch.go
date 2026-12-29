@@ -266,6 +266,7 @@ func (s *Server) syncPlayerChunkWindowAfterMoveOwned(sess *Session, d *dimension
 				if noPending && sameCenter {
 					return
 				}
+				s.completeMovementRunOwned()
 				if !noPending {
 					_ = s.pumpChunks(sess)
 				}
@@ -276,6 +277,7 @@ func (s *Server) syncPlayerChunkWindowAfterMoveOwned(sess *Session, d *dimension
 			}
 		}
 	}
+	s.completeMovementRunOwned()
 	_ = s.sendWindow(sess, cx, cz)
 	s.sendCenterChunk(sess, cx, cz)
 }
@@ -293,6 +295,11 @@ func (s *Server) commitPlayerMoveEffectsOwned(p *playerRecord, from, pose fronte
 		}
 	}
 	deferGround := continueDescent || trackBody && p.java != nil && p.java.pendingTeleportAt(pose)
+	if p.java == nil || correct {
+		s.completeMovementRunOwned()
+	} else {
+		s.beginMovementStepOwned(p.java, [3]float64{from.X, from.Y, from.Z}, [3]float64{pose.X, pose.Y, pose.Z})
+	}
 	p.setPosition(pose)
 	if correct {
 		s.correctPlayerOwned(p, pose)
@@ -323,6 +330,7 @@ func (s *Server) commitPlayerMoveEffectsOwned(p *playerRecord, from, pose fronte
 		if tracked && (takeoff.impulse[1] > 0 || continuedTakeoff) {
 			p.java.supportMotionPending = supportMotionOnTakeoff
 		} else if !tracked || (!deferGround && e.wasOnGround != pose.OnGround) {
+			s.completeMovementRunOwned()
 			var motion [3]float64
 			if trackBody {
 				motion, _ = s.entities.playerTravelMotion(eid)

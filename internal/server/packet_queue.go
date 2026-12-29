@@ -113,6 +113,11 @@ func (q *packetQueue) take(group *[packetGroupSize]queuedPacket, closing bool) [
 func (s *Server) drainPlayPacketsOwned(limit time.Duration) {
 	var scratch [packetGroupSize]queuedPacket
 	start := time.Now()
+	s.moveRun.open = s.simulationLanes() > 1
+	defer func() {
+		s.completeMovementRunOwned()
+		s.moveRun.open = false
+	}()
 	for {
 		group := s.simulation.packets.take(&scratch, false)
 		if group == nil {
@@ -134,10 +139,8 @@ func (s *Server) packetDrainLimit() time.Duration {
 
 func (s *Server) handleQueuedPacketsOwned(group []queuedPacket) {
 	s.prepareMovementGroup(group)
-	planned := s.planMovementMarkers(group)
 	for seq := range group {
 		r := &group[seq]
-		planned = s.selectMovementMarkers(planned, seq)
 		// Vanilla skips a packet whose connection closed or left the Play
 		// stage after it was queued.
 		if r.epoch == r.session.inputEpoch.Load() && !r.session.gone() {
@@ -145,13 +148,11 @@ func (s *Server) handleQueuedPacketsOwned(group []queuedPacket) {
 			if movementPacket(r.packet.ID) {
 				mover = r.session
 			}
-			s.simulationStepPacketOwned(mover, r.session, r.packet, r.handle)
-		}
-		if planned != nil {
-			planned.group.current = nil
-			if planned.recheck {
-				planned = nil
+			// Only movement may join or pass the steps before it.
+			if mover == nil || r.session.moveStep != 0 && r.packet.ID != IDPlayClientTickEndSB {
+				s.completeMovementRunOwned()
 			}
+			s.simulationStepPacketOwned(mover, r.session, r.packet, r.handle)
 		}
 	}
 }
