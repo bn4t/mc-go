@@ -1660,7 +1660,7 @@ func (s *Server) sendBlockParticles(dim *dimension, state world.Block, pos [3]fl
 func (s *Server) applyFallDamage(sess *Session) {
 	// Landing block effects precede Player.causeFallDamage's mayfly gate;
 	// adventure players share survival damage (26.2, JDK 25 javap).
-	if sess.dead {
+	if sess.dead || sess.fallDistance <= 0 {
 		sess.fallDistance = 0
 		return
 	}

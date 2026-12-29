@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sort"
 	"sync"
+	"sync/atomic"
 
 	"mc-go/api/player"
 )
@@ -115,9 +116,11 @@ type Hooks struct {
 	mu          sync.Mutex
 	next        uint64
 	moves       []moveHook
+	moveCount   atomic.Int32
 	admissions  []admissionHook
 	blockEdits  []blockEditHook
 	closed      bool
+	closedFlag  atomic.Bool
 	running     sync.WaitGroup
 }
 
@@ -151,6 +154,7 @@ func (h *Hooks) onMove(lifetime hookLifetime, priority int, fn MoveHandler, owne
 	id := h.next
 	h.moves = append(h.moves, moveHook{id: id, priority: priority, lifetime: lifetime, fn: fn, plugin: owner})
 	sort.SliceStable(h.moves, func(i, j int) bool { return h.moves[i].priority < h.moves[j].priority })
+	h.moveCount.Store(int32(len(h.moves)))
 	h.mu.Unlock()
 	remove := func() {
 		h.mu.Lock()
@@ -158,12 +162,22 @@ func (h *Hooks) onMove(lifetime hookLifetime, priority int, fn MoveHandler, owne
 		for i, entry := range h.moves {
 			if entry.id == id {
 				h.moves = append(h.moves[:i], h.moves[i+1:]...)
+				h.moveCount.Store(int32(len(h.moves)))
 				break
 			}
 		}
 	}
 	stop := context.AfterFunc(lifetime.ctx, remove)
 	return func() { stop(); remove() }
+}
+
+// HasMoveHooks reports whether any movement hooks are registered or the
+// hook set is closed (requiring BeforeMoveE to report ErrHooksClosed).
+func (h *Hooks) HasMoveHooks() bool {
+	if h.root != nil {
+		return h.scope.Err() != nil || h.root.HasMoveHooks()
+	}
+	return h.moveCount.Load() > 0 || h.closedFlag.Load()
 }
 
 // BeforeMove is called by the host before committing canonical movement.
@@ -175,13 +189,23 @@ func (h *Hooks) BeforeMove(ctx context.Context, proposal Move) (result Move, acc
 
 // BeforeMoveE additionally identifies cancellation and contained callback panics.
 // A false result with no error is an intentional policy veto.
-func (h *Hooks) BeforeMoveE(ctx context.Context, proposal Move) (result Move, accepted bool, err error) {
+func (h *Hooks) BeforeMoveE(ctx context.Context, proposal Move) (Move, bool, error) {
 	if h.root != nil {
-		if h.scope.Err() != nil {
-			return proposal, false, h.scope.Err()
+		if err := h.scope.Err(); err != nil {
+			return proposal, false, err
 		}
 		return h.root.BeforeMoveE(ctx, proposal)
 	}
+	if h.moveCount.Load() == 0 && !h.closedFlag.Load() {
+		if err := ctx.Err(); err != nil {
+			return proposal, false, err
+		}
+		return proposal, true, nil
+	}
+	return h.beforeMoveSlow(ctx, proposal)
+}
+
+func (h *Hooks) beforeMoveSlow(ctx context.Context, proposal Move) (result Move, accepted bool, err error) {
 	h.mu.Lock()
 	closed := h.closed
 	if closed || ctx.Err() != nil {
@@ -222,7 +246,9 @@ func (h *Hooks) Close() {
 	}
 	h.mu.Lock()
 	h.closed = true
+	h.closedFlag.Store(true)
 	h.moves = nil
+	h.moveCount.Store(0)
 	h.admissions = nil
 	h.blockEdits = nil
 	h.mu.Unlock()

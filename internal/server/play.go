@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -113,11 +114,7 @@ func (s *Server) playPacketAction(sess *Session, p protocol.Packet, h playHandle
 		s.simulation.movement.submit(s, mover, p, h)
 		return
 	}
-	s.simulationStep(mover, func() {
-		if sess.state.Load() == StatePlay {
-			h(s, sess, p)
-		}
-	})
+	s.simulationStepPacket(mover, sess, p, h)
 }
 
 // joinPlayOwned initializes and publishes a player atomically with respect to
@@ -378,14 +375,14 @@ func (s *Server) handleMove(sess *Session, p protocol.Packet) {
 	ids := sess.ids()
 	hasPosition := p.ID == ids.PlayMovePosSB || p.ID == ids.PlayMovePosRotSB
 	hasRotation := p.ID == ids.PlayMoveRotSB || p.ID == ids.PlayMovePosRotSB
+	size := 1
+	if hasPosition {
+		size += 3 * 8
+	}
+	if hasRotation {
+		size += 2 * 4
+	}
 	if sess.ver.Protocol == ProtocolVersion {
-		size := 1
-		if hasPosition {
-			size += 3 * 8
-		}
-		if hasRotation {
-			size += 2 * 4
-		}
 		if extra := len(p.Data) - size; extra != 0 {
 			class := "StatusOnly"
 			switch {
@@ -399,33 +396,27 @@ func (s *Server) handleMove(sess *Session, p protocol.Packet) {
 			s.disconnectPlayDecodeError(sess, p.ID, class, extra)
 			return
 		}
-	}
-	r := protocol.NewPacketReader(p.Data)
-	x, y, z, yaw, pitch, _ := sess.Pos()
-	var err error
-	if hasPosition {
-		if x, err = r.Double(); err != nil {
-			return
-		}
-		if y, err = r.Double(); err != nil {
-			return
-		}
-		if z, err = r.Double(); err != nil {
-			return
-		}
-	}
-	if hasRotation {
-		if yaw, err = r.Float(); err != nil {
-			return
-		}
-		if pitch, err = r.Float(); err != nil {
-			return
-		}
-	}
-	flags, err := r.Byte()
-	if err != nil {
+	} else if len(p.Data) < size {
 		return
 	}
+	var x, y, z float64
+	var yaw, pitch float32
+	if !hasPosition || !hasRotation {
+		x, y, z, yaw, pitch, _ = sess.Pos()
+	}
+	off := 0
+	if hasPosition {
+		x = math.Float64frombits(binary.BigEndian.Uint64(p.Data[off : off+8]))
+		y = math.Float64frombits(binary.BigEndian.Uint64(p.Data[off+8 : off+16]))
+		z = math.Float64frombits(binary.BigEndian.Uint64(p.Data[off+16 : off+24]))
+		off += 24
+	}
+	if hasRotation {
+		yaw = math.Float32frombits(binary.BigEndian.Uint32(p.Data[off : off+4]))
+		pitch = math.Float32frombits(binary.BigEndian.Uint32(p.Data[off+4 : off+8]))
+		off += 8
+	}
+	flags := p.Data[off]
 	if invalidPlayerPacketNumbers(hasPosition, hasRotation, x, y, z, yaw, pitch) {
 		s.disconnectWithComponent(sess, translatable("multiplayer.disconnect.invalid_player_movement"))
 		return
@@ -458,6 +449,11 @@ func (s *Server) applyPlayerMoveOwned(sess *Session, move frontend.Movement) boo
 // finishJavaPlayerMoveOwned retains Java's existing survival/statistics behavior.
 // Neutral presence avatars deliberately participate only in movement/visibility.
 func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Movement, at time.Time) {
+	entity, half, height := s.playerEntityAndDims(&sess.playerRecord)
+	s.finishJavaPlayerMoveFastOwned(sess, from, move, at, sess.dimension(), entity, half, height)
+}
+
+func (s *Server) finishJavaPlayerMoveFastOwned(sess *Session, from, move frontend.Movement, at time.Time, d *dimension, entity *Entity, half, height float64) {
 	ox, oy, oz, og := from.X, from.Y, from.Z, from.OnGround
 	x, y, z, onGround := move.X, move.Y, move.Z, move.OnGround
 	// handleMovePlayer's player.move applies the inside-block scan on
@@ -466,19 +462,31 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// the ignite and the four-damage hit).
 	start, end := [3]float64{ox, oy, oz}, [3]float64{x, y, z}
 	movement := [3]float64{x - ox, y - oy, z - oz}
-	stuck, tracked := s.playerMoveStuckContact(sess, start, end, movement)
-	if sess.fallDistance != 0 && playerFallResetRayHits(sess.dimension(), start, end) {
+	airSweepAll := d != nil && sess.terrain.airBits != 0 &&
+		sess.terrain.airSweep(d.w, start, end, max(half, 0.3), max(height, 1.8))
+	stuck, tracked := s.playerMoveStuckContactWithAir(sess, start, end, movement, airSweepAll)
+	if sess.fallDistance != 0 && !airSweepAll && playerFallResetRayHits(d, start, end) {
 		s.resetPlayerFallDistance(sess, oy)
 	}
-	s.playerInsideBlocksAlong(sess, start, end)
+	if airSweepAll {
+		if sess.state.Load() == StatePlay && !sess.dead && sess.spawned.Load() {
+			if entity != nil {
+				entity.IsInPowderSnow = false
+			}
+			beforeFire := sess.fireTicks
+			sess.fireTicks = settledPlayerFire(beforeFire, beforeFire)
+		}
+	} else {
+		s.playerInsideBlocksAlong(sess, start, end)
+	}
 	// Remember a portal crossed in one movement, even if neither the
 	// old nor the new standing box overlaps the block at the next tick.
-	if start != end && !sess.dead && sess.mode() != GameModeSpectator && sess.riding.Load() == 0 && !sess.portalCharge.crossed {
+	if !airSweepAll && start != end && !sess.dead && sess.mode() != GameModeSpectator && sess.riding.Load() == 0 && !sess.portalCharge.crossed {
 		sess.portalCharge.crossing, sess.portalCharge.crossed = s.playerNetherPortalContact(sess, start, end)
 	}
 	// ChunkMap.updatePlayerPos re-evaluates the entity map on accepted
 	// movement, including rotation alone after a late death return.
-	s.refreshMovementTracking(sess)
+	s.refreshMovementTrackingWithEntity(sess, entity)
 	// An echo can refine the receiving player's markers after the
 	// new center arrives. Only a real step updates the source position
 	// and triggers location changes such as Frost Walker.
@@ -518,8 +526,10 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 	// A dry player can enter water before this move's fall damage check.
 	// A wet player keeps the cached contact until the next living tick.
 	if !sess.inWater && !sess.dead {
-		if d := sess.dimension(); d != nil {
-			s.refreshPlayerFallWater(sess, d.w, s.playerFluidBox(sess, x, y, z), y)
+		if !(airSweepAll && d != nil && sess.terrain.stamp.Current(d.w)) {
+			if dm := sess.dimension(); dm != nil {
+				s.refreshPlayerFallWater(sess, dm.w, insetPlayerFluidBox(cellBox{x - half, y, z - half, x + half, y + height, z + half}), y)
+			}
 		}
 	}
 	if y < oy && !sess.inWater {
@@ -530,16 +540,15 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 		if sess.fallDistance > 0 {
 			// Ground vibrations use the distance including the landing
 			// move. The listener handles damping for a sneaking player.
-			s.emitGameEvent(sess.dimension(), "hit_ground", x, y, z, sess, "")
-		}
+			dm := sess.dimension()
+			s.emitGameEvent(dm, "hit_ground", x, y, z, sess, "")
 
-		// checkFallDamage hands the support block to fallOn before
-		// causeFallDamage — on farmland the trample roll (rand <
-		// fallDist-0.5, bbW²·bbH > 0.512) turns it to dirt first; a
-		// player always passes the mobGriefing gate. Pose sets the
-		// box height (sneak 1.5, else stand 1.8).
-		if sess.fallDistance > 0 {
-			if dm := s.dims[sess.dimName()]; dm != nil {
+			// checkFallDamage hands the support block to fallOn before
+			// causeFallDamage — on farmland the trample roll (rand <
+			// fallDist-0.5, bbW²·bbH > 0.512) turns it to dirt first; a
+			// player always passes the mobGriefing gate. Pose sets the
+			// box height (sneak 1.5, else stand 1.8).
+			if dm != nil {
 				sup := world.Pos{
 					X: int(math.Floor(x)),
 					Y: int(math.Floor(y - 1e-5)),
@@ -560,9 +569,11 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 					s.turtleEggDestroy(dm, sup, nil, sess, 3)
 				}
 			}
+			s.applyFallDamage(sess)
 		}
-		s.applyFallDamage(sess)
-		s.resetPlayerFallDistance(sess, y)
+		if sess.fallStart || sess.fallDistance != 0 {
+			s.resetPlayerFallDistance(sess, y)
+		}
 		if sess.impulseGraceTicks == 0 {
 			sess.impulseImpact = nil
 		}
@@ -570,9 +581,11 @@ func (s *Server) finishJavaPlayerMoveOwned(sess *Session, from, move frontend.Mo
 		sess.fallDistance = 0
 		sess.fallStart = false
 	}
-	s.recordPlayerStuckContact(sess, stuck, y, tracked, movement)
-	if stuck.honey && !onGround {
-		s.applyPlayerHoneySlide(sess, y)
+	if !airSweepAll {
+		s.recordPlayerStuckContact(sess, stuck, y, tracked, movement)
+		if stuck.honey && !onGround {
+			s.applyPlayerHoneySlide(sess, y)
+		}
 	}
 }
 

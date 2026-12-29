@@ -27,6 +27,10 @@ func (s *Server) recordStationaryPlayerStuckContact(sess *Session, at [3]float64
 }
 
 func (s *Server) playerMoveStuckContact(sess *Session, from, to, movement [3]float64) (contact playerStuckContact, tracked bool) {
+	return s.playerMoveStuckContactWithAir(sess, from, to, movement, false)
+}
+
+func (s *Server) playerMoveStuckContactWithAir(sess *Session, from, to, movement [3]float64, airProven bool) (contact playerStuckContact, tracked bool) {
 	if sess.dead || !sess.spawned.Load() {
 		return contact, false
 	}
@@ -36,7 +40,7 @@ func (s *Server) playerMoveStuckContact(sess *Session, from, to, movement [3]flo
 		s.entities.resetPlayerTravelVelocity(id)
 		sess.travelMotion.stuckSlowdown = 0
 	}
-	if tracked || playerHasFallToReset(sess) || movement[1] < 0 || berryBushCanHurt(movement) {
+	if !airProven && (tracked || playerHasFallToReset(sess) || movement[1] < 0 || berryBushCanHurt(movement)) {
 		contact = s.playerStuckBlocks(sess, from, to)
 		contact.powder = playerFeetInPowder(sess, to[0], to[1], to[2])
 	}

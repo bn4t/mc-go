@@ -23,43 +23,51 @@ type playerMovementDecision struct {
 // the same proposal and all frontends revalidate their result before any pose,
 // entity record or observer is changed. Passenger handling is Java-only today.
 func (s *Server) validatePlayerMovementOwned(ctx context.Context, p *playerRecord, from, move frontend.Movement, w *world.World, passenger bool) playerMovementDecision {
-	proposal := plugin.Move{
-		ID: p.ID(), Player: p.profile().Name,
-		From: plugin.Position{X: from.X, Y: from.Y, Z: from.Z, Yaw: from.Yaw, Pitch: from.Pitch, OnGround: from.OnGround},
-		To:   plugin.Position{X: move.X, Y: move.Y, Z: move.Z, Yaw: move.Yaw, Pitch: move.Pitch, OnGround: move.OnGround},
+	decision, _, _, _, _ := s.validatePlayerMovementWithContextOwned(ctx, p, from, move, passenger)
+	return decision
+}
+
+func (s *Server) validatePlayerMovementWithContextOwned(ctx context.Context, p *playerRecord, from, move frontend.Movement, passenger bool) (playerMovementDecision, *dimension, *Entity, float64, float64) {
+	modified := false
+	if s.hooks.HasMoveHooks() || ctx.Err() != nil {
+		proposal := plugin.Move{
+			ID: p.ID(), Player: p.profile().Name,
+			From: plugin.Position{X: from.X, Y: from.Y, Z: from.Z, Yaw: from.Yaw, Pitch: from.Pitch, OnGround: from.OnGround},
+			To:   plugin.Position{X: move.X, Y: move.Y, Z: move.Z, Yaw: move.Yaw, Pitch: move.Pitch, OnGround: move.OnGround},
+		}
+		original := proposal.To
+		proposal, allowed, hookErr := s.hooks.BeforeMoveE(ctx, proposal)
+		var callbackErr *plugin.CallbackError
+		if errors.As(hookErr, &callbackErr) {
+			log.Printf("plugin movement hook: %v", callbackErr)
+		}
+		if !allowed {
+			return playerMovementDecision{move: from, correct: true}, nil, nil, 0, 0
+		}
+		target := proposal.To
+		modified = target != original
+		move = frontend.Movement{X: target.X, Y: target.Y, Z: target.Z, Yaw: target.Yaw, Pitch: target.Pitch, OnGround: target.OnGround}
 	}
-	original := proposal.To
-	proposal, allowed, hookErr := s.hooks.BeforeMoveE(ctx, proposal)
-	var callbackErr *plugin.CallbackError
-	if errors.As(hookErr, &callbackErr) {
-		log.Printf("plugin movement hook: %v", callbackErr)
-	}
-	if !allowed {
-		return playerMovementDecision{move: from, correct: true}
-	}
-	target := proposal.To
-	modified := target != original
-	move = frontend.Movement{X: target.X, Y: target.Y, Z: target.Z, Yaw: target.Yaw, Pitch: target.Pitch, OnGround: target.OnGround}
-	if badFloat(target.X) || badFloat(target.Y) || badFloat(target.Z) || badFloat(float64(target.Yaw)) || badFloat(float64(target.Pitch)) {
-		return playerMovementDecision{move: from, correct: modified}
+	if badFloat(move.X) || badFloat(move.Y) || badFloat(move.Z) || badFloat(float64(move.Yaw)) || badFloat(float64(move.Pitch)) {
+		return playerMovementDecision{move: from, correct: modified}, nil, nil, 0, 0
 	}
 	const border = 29999984.0
-	if target.X < -border || target.X > border || target.Z < -border || target.Z > border || target.Y < -2048 || target.Y > 2048 {
-		return playerMovementDecision{move: from, correct: modified}
+	if move.X < -border || move.X > border || move.Z < -border || move.Z > border || move.Y < -2048 || move.Y > 2048 {
+		return playerMovementDecision{move: from, correct: modified}, nil, nil, 0, 0
 	}
 	if passenger {
 		move.X, move.Y, move.Z = from.X, from.Y, from.Z
-		return playerMovementDecision{move: move, allowed: true}
+		return playerMovementDecision{move: move, allowed: true}, nil, nil, 0, 0
 	}
-	half, height := s.playerCollisionDims(p)
-	if p.mode() != GameModeSpectator && (target.X != from.X || target.Y != from.Y || target.Z != from.Z) {
-		d := p.dimension()
-		clear := p.java != nil && p.java.terrain.clear(d.w, movementContactBox(target.X, target.Y, target.Z, half, height))
-		if !clear && s.playerBoxCollidesInDimension(d, from.X, from.Y, from.Z, target.X, target.Y, target.Z, half, height) {
-			return playerMovementDecision{move: from, correct: true}
+	d := p.dimension()
+	entity, half, height := s.playerEntityAndDims(p)
+	if p.mode() != GameModeSpectator && (move.X != from.X || move.Y != from.Y || move.Z != from.Z) {
+		clear := p.java != nil && d != nil && p.java.terrain.clear(d.w, movementContactBox(move.X, move.Y, move.Z, half, height))
+		if !clear && s.playerBoxCollidesInDimension(d, from.X, from.Y, from.Z, move.X, move.Y, move.Z, half, height) {
+			return playerMovementDecision{move: from, correct: true}, d, entity, half, height
 		}
 	}
-	return playerMovementDecision{move: move, allowed: true, correct: modified}
+	return playerMovementDecision{move: move, allowed: true, correct: modified}, d, entity, half, height
 }
 
 // applyPlayerRecordMoveOwned is shared by real Java players and neutral avatars.
@@ -75,7 +83,7 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 	}
 	from, at := p.position(), time.Now()
 	passenger := p.java != nil && p.java.riding.Load() != 0
-	decision := s.validatePlayerMovementOwned(ctx, p, from, move, p.dimension().w, passenger)
+	decision, d, entity, half, height := s.validatePlayerMovementWithContextOwned(ctx, p, from, move, passenger)
 	// A synchronous hook may block while its request or attachment is canceled,
 	// or close its own connection. Neither a pose nor a correction may be
 	// published after that terminal condition becomes observable.
@@ -108,18 +116,11 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 		trackBody, settleSupport = s.trackJavaPlayerMotionOwned(p.java, from, move, takeoff)
 		retainTeleportTravel = !settleSupport && takeoff.impulse[1] == 0 && p.java.pendingTeleportAt(move)
 	}
-	s.commitPlayerPoseWithEffectsOwned(p, move, trackBody, settleSupport, takeoff, func() {
-		if decision.correct {
-			s.correctPlayerOwned(p, move)
-		}
-		if p.java != nil {
-			s.finishJavaPlayerMoveOwned(p.java, from, move, at)
-		}
-	})
+	s.commitPlayerMoveEffectsOwned(p, from, move, at, trackBody, settleSupport, decision.correct, takeoff, d, entity, half, height)
 	if retainTeleportTravel {
 		p.java.supportMotionPending = supportMotionAfterTeleport
 	}
-	if s.bus != nil {
+	if s.bus != nil && s.bus.HasSubscribers() {
 		latency := time.Duration(0)
 		if p.java != nil {
 			latency = p.java.latency()
@@ -132,9 +133,7 @@ func (s *Server) applyPlayerRecordMoveContextOwned(ctx context.Context, p *playe
 		})
 	}
 	if p.java != nil {
-		cx, cz := chunkCenterAt(move.X, move.Z)
-		_ = s.sendWindow(p.java, cx, cz)
-		s.sendCenterChunk(p.java, cx, cz)
+		s.syncPlayerChunkWindowAfterMoveOwned(p.java, p.java.dimension(), move.X, move.Z)
 	}
 	return true
 }
@@ -735,8 +734,7 @@ func (s *Server) commitPlayerPoseWithEffectsOwned(p *playerRecord, pose frontend
 	}
 	if eid := p.entityID.Load(); eid != 0 {
 		retainMotion := settleSupport || continueDescent || continuedTakeoff
-		s.entities.updatePlayerPose(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackBody, pose.OnGround, retainMotion, takeoff.impulse)
-		e, ok := s.entities.GetPtr(eid)
+		e, ok := s.entities.updatePlayerPosePtr(eid, pose.X, pose.Y, pose.Z, pose.Yaw, pose.Pitch, trackBody, pose.OnGround, retainMotion, takeoff.impulse)
 		if p.java == nil && ok {
 			// A neutral avatar has no client-side chunk window. Reevaluate
 			// each real viewer so range crossings pair/unpair immediately.

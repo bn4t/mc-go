@@ -41,12 +41,45 @@ func movementContactBox(x, y, z, half, height float64) aabb {
 }
 
 func entersBlockShape(w *world.World, old, next aabb, shapeAt func(world.Block, world.Pos) []cellBox) bool {
-	for x := int(math.Floor(next[0])) - 1; x <= int(math.Floor(next[3]))+1; x++ {
-		for y := int(math.Floor(next[1])) - 1; y <= int(math.Floor(next[4]))+1; y++ {
-			for z := int(math.Floor(next[2])) - 1; z <= int(math.Floor(next[5]))+1; z++ {
+	minX, maxX := int(math.Floor(next[0]))-1, int(math.Floor(next[3]))+1
+	minY, maxY := int(math.Floor(next[1]))-1, int(math.Floor(next[4]))+1
+	minZ, maxZ := int(math.Floor(next[2]))-1, int(math.Floor(next[5]))+1
+	ySpan := maxY - minY + 1
+	var colBuf [16]world.Block
+	var col []world.Block
+	if ySpan > 0 && ySpan <= len(colBuf) {
+		col = colBuf[:ySpan]
+	}
+	for x := minX; x <= maxX; x++ {
+		for z := minZ; z <= maxZ; z++ {
+			if col != nil {
+				w.ReadColumn(world.Pos{X: x, Y: minY, Z: z}, col)
+				for i, b := range col {
+					if b == world.Air {
+						continue
+					}
+					y := minY + i
+					position := world.Pos{X: x, Y: y, Z: z}
+					oldHit, nextHit := false, false
+					for _, shape := range shapeAt(b, position) {
+						bounds := aabb{float64(x) + shape[0], float64(y) + shape[1], float64(z) + shape[2], float64(x) + shape[3], float64(y) + shape[4], float64(z) + shape[5]}
+						oldHit = oldHit || bounds.intersects(old)
+						nextHit = nextHit || bounds.intersects(next)
+					}
+					if nextHit && !oldHit {
+						return true
+					}
+				}
+				continue
+			}
+			for y := minY; y <= maxY; y++ {
 				position := world.Pos{X: x, Y: y, Z: z}
+				b := w.GetBlock(position)
+				if b == world.Air {
+					continue
+				}
 				oldHit, nextHit := false, false
-				for _, shape := range shapeAt(w.GetBlock(position), position) {
+				for _, shape := range shapeAt(b, position) {
 					bounds := aabb{float64(x) + shape[0], float64(y) + shape[1], float64(z) + shape[2], float64(x) + shape[3], float64(y) + shape[4], float64(z) + shape[5]}
 					oldHit = oldHit || bounds.intersects(old)
 					nextHit = nextHit || bounds.intersects(next)

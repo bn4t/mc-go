@@ -40550,3 +40550,37 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   `BenchmarkRandomTickDimension` 0.97 ms/tick (0 B/op, 0 allocs),
   `BenchmarkPlayerFluidTickStep` 246 µs/tick (0 allocs),
   `BenchmarkEntityInsideStep` 172 µs/tick (1 alloc).
+
+## Slice — Movement batch terrain pre-work, zero-alloc decode, and serial hot-path cuts (2026-12-29)
+
+- **Measured** — In the 1,000-player 20 s `TestCapacityTCP` CPU profile
+  on `338c6e1` (4 cores, Go 1.27.1, GOMAXPROCS=4, GOMEMLIMIT=3500MiB),
+  `movementQueue.process` / `handleMove` spent 10.47 s of the 24.53 s
+  simulation-owner lock; beyond waypoints, pair tracking, and stats,
+  remaining serial owner CPU went to redundant `BeforeMoveE` / `event.Bus`
+  locks and heap boxing with zero listeners, per-packet closure and
+  `PacketReader` allocations, live `GetBlock`/`entities.Get` inside
+  `applyFallDamage` at `fallDistance == 0`, repeated entity/dimension
+  locks, and serial cold-terrain scans.
+- **Implemented** — Added lock-free `Hooks.HasMoveHooks()` / fast
+  `BeforeMoveE` (`api/plugin/hooks.go`) and `Bus.HasSubscribers()`
+  (`api/event/bus.go`). Added parallel read-only `prepareMovementGroup`
+  terrain pre-work across `s.simulationRanges`, zero-closure
+  `simulationStepPacketOwned` / `commitPlayerMoveEffectsOwned`, single-lock
+  `playerEntityAndDims` / `Manager.updatePlayerPosePtr` /
+  `syncPlayerChunkWindowAfterMoveOwned`, direct big-endian move decode in
+  `handleMove`, single `airSweepAll` short-circuiting stuck/powder/portal/
+  inside scans, zero-fall fast return in `applyFallDamage`, batched
+  `ReadColumn` in `entersBlockShape`, and zero-receiver fast paths in
+  `publishPlayerUpdateOwned` / `flushWorldUpdatesOwned`
+  (`movement_batch.go`, `movement_queue.go`, `play.go`,
+  `player_movement.go`, `survival.go`, `playerstuck.go`,
+  `playerpowdersnow.go`, `portal.go`, `playercollision.go`,
+  `player_lifecycle.go`, `world_changes.go`).
+- **Pinned** — `movement_batch_test.go` plus `api/...` and movement/
+  collision/terrain/fall/powder/vehicle/worldview regression suites pass
+  normally and under `-race`. Microbenchmarks: `BenchmarkHandleMoveSingle`
+  17,898 → 2,352–2,632 ns/op (~7.2× faster, 12 → 1 alloc/op),
+  `BenchmarkMovement1000BatchSteady` 58.0–67.7 → 8.12–8.28 ms/op
+  (7–8.3× faster, -84% allocs), and `BenchmarkMovement1000BatchUnprepared`
+  219.5 → 15.8 ms/op (1c) / 113.9 → 18.6–19.7 ms/op (4c).

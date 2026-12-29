@@ -302,6 +302,12 @@ func (s *Server) retirePlayerOwned(p *playerRecord, reason string) {
 // Finish the current fanout before retiring failed recipients. An iterative
 // worklist preserves revision order even when removal overflows another stream.
 func (s *Server) publishPlayerUpdateOwned(update player.Update, except *playerRecord) {
+	if len(s.avatarReceivers) == 0 {
+		if update.Revision == 0 {
+			s.playerRevision++
+		}
+		return
+	}
 	type publication struct {
 		update player.Update
 		except *playerRecord

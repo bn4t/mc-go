@@ -8,6 +8,7 @@ import (
 	"mc-go/api/registry"
 	"mc-go/api/worldview"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,6 +24,7 @@ type Bus struct {
 	scopeCancel context.CancelFunc
 	mu          sync.RWMutex
 	subs        map[string]map[chan Event]struct{}
+	subCount    atomic.Int32
 	closed      bool
 }
 
@@ -69,8 +71,16 @@ func (b *Bus) Subscribe(topic string, size int) (<-chan Event, func()) {
 		b.subs[topic] = make(map[chan Event]struct{})
 	}
 	b.subs[topic][ch] = struct{}{}
+	b.subCount.Add(1)
 	b.mu.Unlock()
-	return ch, func() { b.mu.Lock(); delete(b.subs[topic], ch); b.mu.Unlock() }
+	return ch, func() {
+		b.mu.Lock()
+		if _, ok := b.subs[topic][ch]; ok {
+			delete(b.subs[topic], ch)
+			b.subCount.Add(-1)
+		}
+		b.mu.Unlock()
+	}
 }
 
 // SubscribeContext releases the subscription on cancellation. Consumers should
@@ -81,11 +91,22 @@ func (b *Bus) SubscribeContext(ctx context.Context, topic string, size int) (<-c
 	return ch, func() { stop(); unsub() }
 }
 
+// HasSubscribers reports whether any active subscriber exists on this bus.
+func (b *Bus) HasSubscribers() bool {
+	if b.root != nil {
+		return b.scope.Err() == nil && b.root.HasSubscribers()
+	}
+	return b.subCount.Load() > 0
+}
+
 func (b *Bus) Publish(topic string, data any) {
 	if b.root != nil {
 		if b.scope.Err() == nil {
 			b.root.Publish(topic, data)
 		}
+		return
+	}
+	if b.subCount.Load() == 0 {
 		return
 	}
 	b.mu.RLock()
@@ -109,6 +130,7 @@ func (b *Bus) Close() {
 		return
 	}
 	b.closed = true
+	b.subCount.Store(0)
 	for _, subs := range b.subs {
 		for ch := range subs {
 			close(ch)

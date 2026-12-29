@@ -75,6 +75,12 @@ func (p *portalCharge) advance(cell world.Pos, inside bool, delay int) (world.Po
 // A portal occupies the whole cell for contact, including the section
 // outside the visible plane. Use the player's current pose and scale.
 func (s *Server) playerNetherPortalContact(sess *Session, from, to [3]float64) (world.Pos, bool) {
+	if sess.terrain.airBits != 0 {
+		half, height := s.playerCollisionDims(&sess.playerRecord)
+		if sess.terrain.airSweep(sess.world(), from, to, half, height) {
+			return world.Pos{}, false
+		}
+	}
 	var cell world.Pos
 	test := func(begin, end [3]float64) bool {
 		return s.visitPlayerMovementCells(sess, begin, end, netherPortalContactHeight, func(p world.Pos, _ world.Block) bool {

@@ -13,6 +13,9 @@ func playerFeetInPowder(sess *Session, x, y, z float64) bool {
 	if d == nil || sess.mode() == GameModeSpectator {
 		return false
 	}
+	if sess.terrain.airCell(d.w, x, y, z) {
+		return false
+	}
 	feet := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))}
 	name, _ := world.StateOwner(d.w.GetBlock(feet))
 	return name == "powder_snow"

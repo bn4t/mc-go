@@ -16,6 +16,7 @@ type movementQueue struct {
 	mu         sync.Mutex
 	head, tail *movementRequest
 	free       sync.Pool
+	prep       [movementGroupSize]movementTerrainPrep // simulation-owned scratch
 }
 
 type movementRequest struct {
@@ -73,15 +74,12 @@ func (q *movementQueue) process(s *Server) {
 		q.finish(group[:used])
 	}()
 	start := time.Now()
+	s.prepareMovementGroup(group[:n])
 	planned := s.planMovementMarkers(group[:n])
 	for seq, r := range group[:n] {
 		planned = s.selectMovementMarkers(planned, seq)
 		used++
-		s.simulationStepOwned(r.session, func() {
-			if r.session.state.Load() == StatePlay {
-				r.handle(s, r.session, r.packet)
-			}
-		})
+		s.simulationStepPacketOwned(r.session, r.session, r.packet, r.handle)
 		if planned != nil {
 			planned.group.current = nil
 			if planned.recheck {
@@ -114,11 +112,7 @@ func (s *Server) finishBufferedMovement(q *Session) bool {
 	if !registered || !q.pr.TakeBufferedEmpty(id) {
 		return false
 	}
-	s.simulationStepOwned(q, func() {
-		if q.state.Load() == StatePlay {
-			h(s, q, protocol.Packet{ID: id})
-		}
-	})
+	s.simulationStepPacketOwned(q, q, protocol.Packet{ID: id}, h)
 	return true
 }
 
