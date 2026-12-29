@@ -211,20 +211,25 @@ func (s *Server) awardRecipeAdvancement(sess *Session, adv *data.RecipeAdv) {
 // inventory. The 2×2 grid and its preview are separate menu containers.
 // Both kinds of advancement must see the same inventory change.
 func (s *Server) fireInventoryChanged(sess *Session) {
-	sess.invMu.RLock()
-	inv := append([]ItemStack(nil), sess.inv[slotArmorStart:]...)
-	sess.invMu.RUnlock()
-
 	occupied := 0
-	items := map[string]bool{}
-	for _, it := range inv {
+	var items map[string]bool
+	sess.invMu.RLock()
+	for i := slotArmorStart; i < len(sess.inv); i++ {
+		it := &sess.inv[i]
 		if it.Empty() {
 			continue
 		}
 		occupied++
 		if n, ok := world.ItemName(it.ID); ok {
+			if items == nil {
+				items = make(map[string]bool)
+			}
 			items[n] = true
 		}
+	}
+	sess.invMu.RUnlock()
+	if occupied == 0 {
+		return
 	}
 	for i := range data.RecipeAdvs {
 		adv := &data.RecipeAdvs[i]

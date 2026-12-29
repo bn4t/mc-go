@@ -21,6 +21,7 @@ type chunkSnapshot struct {
 	// per-chunk biomes; nil sends the single biome.
 	biomes         []int32
 	states         []world.Block
+	pooledStates   bool
 	terrain        []byte // immutable cached heightmaps and sections
 	publishTerrain *terrainResult
 	blockEntities  []chunkSnapshotBlockEntity
@@ -79,32 +80,37 @@ func captureProjectedChunkSnapshot(d *dimension, cx, cz int, blockEntities []cli
 	if snapshot.projectionErr != nil {
 		return snapshot
 	}
-	snapshot.blockEntities = make([]chunkSnapshotBlockEntity, len(blockEntities))
-	for i, be := range blockEntities {
-		wire, err := profile.projectBuiltinRegistryID("minecraft:block_entity_type", be.spec.id)
-		if err != nil {
-			snapshot.projectionErr = err
-			return snapshot
+	if len(blockEntities) > 0 {
+		snapshot.blockEntities = make([]chunkSnapshotBlockEntity, len(blockEntities))
+		for i, be := range blockEntities {
+			wire, err := profile.projectBuiltinRegistryID("minecraft:block_entity_type", be.spec.id)
+			if err != nil {
+				snapshot.projectionErr = err
+				return snapshot
+			}
+			var nbtCopy []byte
+			if len(be.nbt) > 0 {
+				nbtCopy = make([]byte, len(be.nbt))
+				copy(nbtCopy, be.nbt)
+			}
+			snapshot.blockEntities[i] = chunkSnapshotBlockEntity{
+				localXZ: byte(be.pos.X&15)<<4 | byte(be.pos.Z&15), y: int16(be.pos.Y),
+				typeID: wire, nbt: nbtCopy,
+			}
 		}
-		snapshot.blockEntities[i] = chunkSnapshotBlockEntity{
-			localXZ: byte(be.pos.X&15)<<4 | byte(be.pos.Z&15), y: int16(be.pos.Y),
-			typeID: wire, nbt: make([]byte, len(be.nbt)),
-		}
-		copy(snapshot.blockEntities[i].nbt, be.nbt)
 	}
 	if s != nil && profile.version.Protocol == ProtocolVersion {
 		s.prepareChunkTerrain(d.w, snapshot)
 	}
 	if snapshot.terrain == nil {
-		snapshot.states = make([]world.Block, 16*d.height*16)
+		snapshot.states, snapshot.pooledStates = acquireChunkStates(16 * d.height * 16)
 		d.w.FillBox(
 			world.Pos{X: cx * 16, Y: d.minY, Z: cz * 16},
 			world.Pos{X: cx*16 + 15, Y: d.minY + d.height - 1, Z: cz*16 + 15}, snapshot.states,
 		)
 	}
-	light := encodeLightDataFor(d, cx, cz)
-	snapshot.light = make([]byte, len(light))
-	copy(snapshot.light, light)
+	// encodeLightDataFor returns a freshly allocated, unshared byte slice.
+	snapshot.light = encodeLightDataFor(d, cx, cz)
 	return snapshot
 }
 
@@ -136,10 +142,16 @@ func encodeChunkSnapshot(snapshot *chunkSnapshot) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("chunk block mapping lacks an exact air state")
 	}
+	beBytes := 8
+	for _, be := range snapshot.blockEntities {
+		beBytes += 8 + len(be.nbt)
+	}
 	var b protocol.Buffer
 	if snapshot.terrain != nil {
+		b.Grow(len(snapshot.terrain) + beBytes + len(snapshot.light))
 		b.Raw(snapshot.terrain)
 	} else {
+		b.Grow(4096 + beBytes + len(snapshot.light))
 		if err := snapshot.writeTerrain(&b, air); err != nil {
 			return nil, err
 		}
@@ -183,15 +195,12 @@ func encodeChunkSnapshot(snapshot *chunkSnapshot) ([]byte, error) {
 func (snapshot *chunkSnapshot) writeTerrain(b *protocol.Buffer, air int32) error {
 	b.Int(int32(snapshot.cx))
 	b.Int(int32(snapshot.cz))
-	b.VarInt(int32(len(heightmapTypes)))
-	for _, hm := range heightmapValues(snapshot.states, snapshot.height) {
-		heightVals := packPadded(hm.vals, heightmapBits)
-		b.VarInt(hm.typ)
-		b.VarInt(int32(len(heightVals)))
-		writeLongs(b, heightVals)
-	}
-	var data protocol.Buffer
-	vals := make([]int32, 4096)
+	writeHeightmapsDirect(b, snapshot.states, snapshot.height)
+	data := acquireSectionDataBuf()
+	defer releaseSectionDataBuf(data)
+	valsBuf := acquireSectionVals()
+	defer releaseSectionVals(valsBuf)
+	vals := valsBuf[:]
 	for sy := 0; sy < snapshot.height/16; sy++ {
 		var blockCount, fluidCount int16
 		for i, block := range snapshot.states[sy*4096 : (sy+1)*4096] {
@@ -214,8 +223,8 @@ func (snapshot *chunkSnapshot) writeTerrain(b *protocol.Buffer, air int32) error
 		}
 		data.Short(blockCount)
 		data.Short(fluidCount)
-		encodePalettedContainer(&data, vals, 4096, 4)
-		writeChunkBiomeSection(&data, snapshot.biome, snapshot.biomes, sy)
+		encodePalettedContainer(data, vals, 4096, 4)
+		writeChunkBiomeSection(data, snapshot.biome, snapshot.biomes, sy)
 	}
 	b.VarInt(int32(data.Len()))
 	b.Raw(data.Bytes())

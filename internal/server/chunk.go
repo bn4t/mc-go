@@ -111,7 +111,9 @@ func encodeChunk(d *dimension, cx, cz int, blockEntities []clientBlockEntity) []
 	if !ok {
 		panic("missing built-in Java block mapping")
 	}
-	body, err := encodeChunkSnapshot(captureChunkSnapshot(d, cx, cz, blockEntities, mapping))
+	snapshot := captureChunkSnapshot(d, cx, cz, blockEntities, mapping)
+	defer snapshot.release()
+	body, err := encodeChunkSnapshot(snapshot)
 	if err != nil {
 		panic(err) // Built-in world states must exist in the built-in mapping.
 	}
@@ -123,61 +125,7 @@ func encodeChunk(d *dimension, cx, cz int, blockEntities []clientBlockEntity) []
 // entries is 4096 for blocks, 64 for biomes; minIndirectBits is the
 // smallest legal indirect BPE for that global palette.
 func encodePalettedContainer(b *protocol.Buffer, vals []int32, entries, minIndirectBits int) {
-	// Fast path: single-valued containers skip the index map. The
-	// encoding matches the general path's single-palette output.
-	single := len(vals) > 0
-	for _, v := range vals[1:] {
-		if v != vals[0] {
-			single = false
-			break
-		}
-	}
-	if single {
-		b.Byte(0)
-		b.VarInt(vals[0])
-		return
-	}
-	var palette []int32
-	index := map[int32]int{}
-	for _, v := range vals {
-		if _, ok := index[v]; !ok {
-			index[v] = len(palette)
-			palette = append(palette, v)
-		}
-	}
-	if len(palette) == 1 {
-		b.Byte(0)
-		b.VarInt(palette[0])
-		return
-	}
-	bpe := minIndirectBits
-	for (1 << bpe) < len(palette) {
-		bpe++
-	}
-	// PalettedContainer.Strategy: block states go linear up to 4 bits
-	// and hashed up to 8, biomes linear up to 3; past that both switch
-	// to the global palette.
-	maxIndirect := 8
-	if entries == 64 {
-		maxIndirect = 3
-	}
-	if bpe > maxIndirect {
-		// Direct: global ids, padded, no palette. Vanilla uses 15 for
-		// blocks and the registry-derived width for biomes.
-		bits := 15
-		if entries == 64 {
-			bits = 7
-		}
-		b.Byte(byte(bits))
-		writePackedLongs(b, vals, nil, bits)
-		return
-	}
-	b.Byte(byte(bpe))
-	b.VarInt(int32(len(palette)))
-	for _, p := range palette {
-		b.VarInt(p)
-	}
-	writePackedLongs(b, vals, index, bpe)
+	encodePalettedContainerFast(b, vals, entries, minIndirectBits)
 }
 
 // writePackedLongs writes vals as fixed-size padded longs, using index
@@ -249,141 +197,7 @@ func litBlockSections(d *dimension, cx, cz int) []int {
 // bit. Skylight-less dimensions (nether, end) mark every section
 // empty so the client relies on ambient light.
 func encodeLightDataFor(d *dimension, cx, cz int) []byte {
-	// The sectioned light model is shared with session-goroutine
-	// floods and the tick-end flush — serialize against them.
-	d.lightMu.Lock()
-	defer d.lightMu.Unlock()
-	if d.w.Provided() {
-		// A generated chunk is sent once its neighbours are lit too, so
-		// light spilling over its borders is in place.
-		for dz := -1; dz <= 1; dz++ {
-			for dx := -1; dx <= 1; dx++ {
-				ensureSkyChunk(d, cx+dx, cz+dz)
-				seedGenBlockLight(d, cx+dx, cz+dz)
-			}
-		}
-	}
-	var blockMask uint64
-	var blockArrays [][]byte
-	for _, sec := range litBlockSections(d, cx, cz) {
-		blockMask |= 1 << uint(sec+1)
-		blockArrays = append(blockArrays, blockSectionArray(d, cx, cz, sec))
-	}
-	var b protocol.Buffer
-	if d.skylight {
-		ensureSkyChunk(d, cx, cz)
-		ck := [2]int{cx, cz}
-		var skyMask, emptySky uint64
-		var skyArrays [][]byte
-		for sec := 0; sec < d.sections(); sec++ {
-			bit := uint64(1) << uint(sec+1)
-			if skyLayerNonZero(d, cx, cz, sec) {
-				skyMask |= bit
-				skyArrays = append(skyArrays, skySectionArray(d, cx, cz, sec))
-			} else if d.skyLayers[ck][sec] != nil {
-				emptySky |= bit
-			}
-		}
-		// The below-world slot: the flat capture always ships it empty;
-		// a generated column holds a layer there when the 3x3x3 box
-		// around it is non-empty and ships it lit or empty by content.
-		var belowArr []byte
-		if !d.w.Provided() {
-			emptySky |= 0x1
-		} else if belowArr = genBelowWorldSky(d, cx, cz); belowArr != nil {
-			if nonZero(belowArr) {
-				skyMask |= 0x1
-				skyArrays = append([][]byte{belowArr}, skyArrays...)
-			} else {
-				emptySky |= 0x1
-			}
-		}
-		if skyMask != 0 {
-			b.VarInt(1)
-			b.Long(int64(skyMask))
-		} else {
-			b.VarInt(0)
-		}
-		if blockMask != 0 {
-			b.VarInt(1)
-			b.Long(int64(blockMask))
-		} else {
-			b.VarInt(0)
-		}
-		writeBitSet(&b, emptySky)
-		emptyBlock := uint64(0)
-		for sec := 0; sec < d.sections(); sec++ {
-			bit := uint64(1) << uint(sec+1)
-			if blockMask&bit != 0 {
-				continue
-			}
-			if d.blkLayered[ck][sec] {
-				emptyBlock |= bit
-			}
-		}
-		if blockMask&1 == 0 && belowWorldLayered(d, cx, cz) {
-			emptyBlock |= 1 // the below-world slot, layered with the bottom
-		}
-		writeBitSet(&b, emptyBlock)
-		b.VarInt(int32(len(skyArrays)))
-		for _, arr := range skyArrays {
-			writeByteArray(&b, arr)
-		}
-	} else if d.w.Provided() {
-		// Measured on a 26.2 nether: no sky masks at all; the empty
-		// block mask lists every layered slot without a lit cell —
-		// sections plus the below-world slot the bottom section's
-		// neighbourhood layers.
-		b.VarInt(0) // sky light mask
-		if blockMask != 0 {
-			b.VarInt(1)
-			b.Long(int64(blockMask))
-		} else {
-			b.VarInt(0)
-		}
-		b.VarInt(0) // empty sky light mask
-		ck := [2]int{cx, cz}
-		var emptyBlock uint64
-		for sec := 0; sec < d.sections(); sec++ {
-			if d.blkLayered[ck][sec] {
-				emptyBlock |= 1 << uint(sec+1)
-			}
-		}
-		if belowWorldLayered(d, cx, cz) {
-			emptyBlock |= 1
-		}
-		if d.blkLayered[ck][d.sections()-1] {
-			emptyBlock |= 1 << uint(d.sections()+1)
-		}
-		emptyBlock &^= blockMask
-		if emptyBlock != 0 {
-			b.VarInt(1)
-			b.Long(int64(emptyBlock))
-		} else {
-			b.VarInt(0)
-		}
-		b.VarInt(0) // sky arrays
-	} else {
-		// sections+2 light slots, all flagged empty; no arrays follow.
-		bits := d.sections() + 2
-		b.VarInt(0) // sky light mask: no arrays
-		if blockMask != 0 {
-			b.VarInt(1)
-			b.Long(int64(blockMask))
-		} else {
-			b.VarInt(0)
-		}
-		b.VarInt(1) // empty sky light mask
-		b.Long(int64(uint64(1)<<uint(bits) - 1))
-		b.VarInt(1) // empty block light mask
-		b.Long(int64((uint64(1)<<uint(bits) - 1) &^ blockMask))
-		b.VarInt(0) // sky arrays
-	}
-	b.VarInt(int32(len(blockArrays)))
-	for _, arr := range blockArrays {
-		writeByteArray(&b, arr)
-	}
-	return b.Bytes()
+	return encodeLightDataFast(d, cx, cz)
 }
 
 // writeBitSet writes a one-long BitSet the way Java's toLongArray
@@ -638,12 +452,16 @@ func (s *Server) pumpChunks(sess *Session) error {
 		metadata := s.chunkClientBlockEntities(d, key[0], key[1])
 		snapshot := captureProjectedChunkSnapshot(d, key[0], key[1], metadata, profile.blocks, profile, s)
 		if async {
-			future := reservation.Submit(snapshot.retainedBytes(), func() ([]byte, error) { return encodeChunkSnapshot(snapshot) })
+			future := reservation.Submit(snapshot.retainedBytes(), func() ([]byte, error) {
+				defer snapshot.release()
+				return encodeChunkSnapshot(snapshot)
+			})
 			if err := sess.writeChunkFuture(sess.ids().PlayChunkData, future); err != nil {
 				return err
 			}
 		} else {
 			body, err := encodeChunkSnapshot(snapshot)
+			snapshot.release()
 			if err != nil {
 				sess.closeQueue()
 				return err
@@ -681,21 +499,29 @@ func (s *Server) evalChunkPairs(sess *Session, keys [][2]int) {
 	}
 	s.entities.mu.RUnlock()
 	for _, e := range ents {
-		ec := e
-		s.sessions.Range(func(_, v any) bool {
-			os := v.(*Session)
-			if os.entityID.Load() == e.ID {
-				x, y, z, _, _, _ := os.Pos()
-				ec = &Entity{}
-				*ec = *e
-				ec.X, ec.Y, ec.Z = x, y, z
+		ex, ey, ez := e.X, e.Y, e.Z
+		playerPos := false
+		if e.Type == EntityTypePlayer {
+			os := e.javaPlayer
+			if os == nil || os.entityID.Load() != e.ID {
+				os = s.sessionByEntityID(e.ID)
 			}
-			return true
-		})
-		k := [2]int{int(math.Floor(ec.X / 16)), int(math.Floor(ec.Z / 16))}
-		if set[k] {
-			s.evalPair(sess, ec)
+			if os != nil {
+				ex, ey, ez, _, _, _ = os.Pos()
+				playerPos = true
+			}
 		}
+		k := [2]int{int(math.Floor(ex / 16)), int(math.Floor(ez / 16))}
+		if !set[k] {
+			continue
+		}
+		ec := e
+		if playerPos {
+			ec = &Entity{}
+			*ec = *e
+			ec.X, ec.Y, ec.Z = ex, ey, ez
+		}
+		s.evalPair(sess, ec)
 	}
 }
 

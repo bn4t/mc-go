@@ -15,8 +15,8 @@ const compUseCooldown = 26
 // A positive duration, however short, can still produce a zero-tick packet.
 // An empty group means that the item's own identifier is the group key.
 type UseCooldownPatch struct {
-	Seconds float32 `json:"seconds,omitempty"`
 	Group   string  `json:"cooldown_group,omitempty"`
+	Seconds float32 `json:"seconds,omitempty"`
 	Removed bool    `json:"removed,omitempty"`
 }
 

@@ -40651,3 +40651,38 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   `SleepTickIdle` 189 µs → 9.1 ns, `BlockChangesFlushSparse` 570 → 162
   µs, `LightChangesFlushSparse` 785 → 331 µs, `MobEffectTickIdle` 485 →
   136 µs, and `EntityTrackCrossing` 6.18 → 2.19 ms.
+
+## Slice — Compact structs, nibble block light, bounded pools, and zero-alloc chunk/equipment encoding (2026-12-29)
+
+- **Measured** — Memory profiling of 1,000-player `TestCapacityFrames`
+  and 100/250-player `TestCapacityTCP` identified `ItemStack` alignment
+  padding (864 B, driving `Session` to 117,968 B), `[4096]uint8`
+  `blockLightSection` storage (4,104 B/section), unpooled 384 KiB chunk
+  snapshot buffers + direct-mapped `chunkTerrainCache` hash collisions +
+  un-presized chunk/light buffers (32.3% of 250p TCP `alloc_space`),
+  unpooled 12 KiB `outboundPage` churn (123.08 MB in 1,000p frames),
+  `fireInventoryChanged` 35.4 KiB slice copies (37.94 MB), and
+  `playerEquipment` heap slices (6.55 MB).
+- **Implemented** — Packed `ItemStack` (864 → 768 B) and
+  `UseCooldownPatch` (32 → 24 B) alignment (`inventory.go`,
+  `item_use_cooldown.go`), reducing `Session` by 12.6 KB, `Entity` by
+  1.06 KB, and `playerPersist` by 7.0 KB. Nibble-packed
+  `blockLightSection.cells` into wire-order `[2048]byte` (4,104 → 2,056
+  B, `lightgrid.go`). Added strictly bounded channel pools for
+  `outboundPage` (<= 3 MiB, `outbound_page.go`) and chunk state/section/
+  buffer scratch (`chunk_encode_opt.go`, `chunk_snapshot.go`, `chunk.go`),
+  exact-keyed FIFO `chunkTerrainCache` eliminating hash-collision
+  evictions (`chunk_terrain.go`), zero-alloc `writeHeightmapsDirect` /
+  `encodePalettedContainerFast` / `encodeLightDataFast`, stack
+  `[playerEquipmentCount]ItemStack` encoding (`equipment.go`), and
+  zero-copy `fireInventoryChanged` (`advancements.go`).
+- **Pinned** — 9 new parity + `-race` tests (`memory_alloc_test.go`)
+  plus chunk/terrain/snapshot/outbound/equipment/light suites pass
+  normally and under `-race`. In 1,000-player `TestCapacityFrames`
+  (`spacing=16, view=4`), `heapMB` dropped 442.64 → 428.79 MB and
+  `inuse_space` dropped 342.44 → 314.00 MB (-28.44 MB), with
+  `fireInventoryChanged` and `playerEquipment` `alloc_space` reduced to
+  0 MB. Microbenchmarks: `BenchmarkChunkSnapshotCaptureRelease` 424.8 →
+  22–25 KB/op (-94.8% B/op), `BenchmarkChunkEncodingPool/Automatic`
+  6.00 → 26.44 MB/s (4.4×), `BenchmarkOutboundPageCycle` 12.3 KB → 0 B/op,
+  and `BenchmarkFireInventoryChangedEmpty` 35.4 KB → 0 B/op.

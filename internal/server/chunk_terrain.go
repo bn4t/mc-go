@@ -10,13 +10,19 @@ import (
 	"mc-go/internal/world"
 )
 
+type chunkTerrainKey struct {
+	cx, cz int
+}
+
 // Reuse only the encoded heightmaps and sections. Lighting can spill
 // over from adjacent columns. Block entity data can change without a
 // block write. Both are captured afresh for every recipient.
 type chunkTerrainCache struct {
 	mu      sync.Mutex
 	slots   int64
-	entries map[int64]*chunkTerrainEntry
+	entries map[chunkTerrainKey]*chunkTerrainEntry
+	order   []chunkTerrainKey
+	head    int
 }
 
 // The slot budget allows for one revision table even across a bulk
@@ -69,6 +75,8 @@ func (r *terrainResult) publish(prefix []byte) {
 func (c *chunkTerrainCache) clear() {
 	c.mu.Lock()
 	c.entries = nil
+	c.order = nil
+	c.head = 0
 	c.mu.Unlock()
 }
 
@@ -83,6 +91,8 @@ func (s *Server) prepareChunkTerrain(w *world.World, snap *chunkSnapshot) {
 	if slots != c.slots {
 		c.slots = slots
 		c.entries = nil
+		c.order = nil
+		c.head = 0
 	}
 	if slots == 0 || s.shuttingDown.Load() || snap.bedType >= 0 {
 		return
@@ -92,9 +102,8 @@ func (s *Server) prepareChunkTerrain(w *world.World, snap *chunkSnapshot) {
 		return
 	}
 	x, z := snap.cx, snap.cz
-	hash := uint64(uint32(x))*0x9e3779b1 ^ uint64(uint32(z))*0x85ebca77
-	key := int64((hash ^ (hash >> 16)) % uint64(slots))
-	e := c.entries[key]
+	key := chunkTerrainKey{cx: x, cz: z}
+	e, exists := c.entries[key]
 	if e != nil && e.cx == x && e.cz == z && e.minY == snap.minY && e.height == snap.height && e.mapping == snap.mapping && e.biome == snap.biome && e.stamp.Current(w) && slices.Equal(e.biomes, snap.biomes) {
 		if p := e.output.data.Load(); p != nil {
 			snap.terrain = *p
@@ -104,7 +113,20 @@ func (s *Server) prepareChunkTerrain(w *world.World, snap *chunkSnapshot) {
 		return
 	}
 	if c.entries == nil {
-		c.entries = make(map[int64]*chunkTerrainEntry)
+		c.entries = make(map[chunkTerrainKey]*chunkTerrainEntry)
+	}
+	if !exists {
+		if int64(len(c.entries)) >= slots {
+			evict := c.order[c.head]
+			delete(c.entries, evict)
+			c.order[c.head] = key
+			c.head++
+			if c.head == len(c.order) {
+				c.head = 0
+			}
+		} else {
+			c.order = append(c.order, key)
+		}
 	}
 	result := &terrainResult{limit: limit}
 	c.entries[key] = &chunkTerrainEntry{

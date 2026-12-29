@@ -25,52 +25,32 @@ func errUnknownComponent(typ, id int32) error {
 // ItemStack is one inventory slot value. Count<=0 means empty. A plain
 // stack has an empty component patch. Modeled components can carry
 // additional values such as the stored items inside a shulker box.
-// ID is a catalog-local canonical item handle, initially in776 registration
+// ID is a catalog-local canonical item handle, initially in 776 registration
 // order for existing behavior tables. It must be projected at every wire boundary.
+// Fields are ordered by alignment to avoid padding across inline slot arrays.
 type ItemStack struct {
-	ID         int32
-	Count      int32
-	customWire string // optional order for custom_data compounds
-	stateWire  string // a property map with noncanonical key order
-	beeWire    string // optional typed records with noncanonical NBT tie order
-	patchOrder string // canonical component IDs for ordered additions and removals
-	// Damage and RepairCost are plain values so stacks stay comparable.
-	// Limits distinguishes inherited damage, explicit zero and removal.
-	Limits            ItemLimits       `json:"limits,omitzero"`
-	Damage            int32            `json:"damage,omitempty"`
-	RepairCost        int32            `json:"repair_cost,omitempty"`
-	RepairCostRemoved bool             `json:"repair_cost_removed,omitempty"`
-	ContainerRemoved  bool             `json:"container_removed,omitempty"`
-	Glider            gliderPatch      `json:"glider,omitempty"`
-	Equippable        equipmentPatch   `json:"equippable,omitempty"`
-	Weapon            WeaponPatch      `json:"weapon,omitzero"`
-	UseCooldown       UseCooldownPatch `json:"use_cooldown,omitzero"`
-	// SwingSet and SwingRemoved distinguish a patch from the item prototype.
-	SwingType     int32 `json:"swing_type,omitempty"`
-	SwingDuration int32 `json:"swing_duration,omitempty"`
-	SwingSet      bool  `json:"swing_set,omitempty"`
-	SwingRemoved  bool  `json:"swing_removed,omitempty"`
+	customWire  string           // optional order for custom_data compounds
+	stateWire   string           // a property map with noncanonical key order
+	beeWire     string           // optional typed records with noncanonical NBT tie order
+	patchOrder  string           // canonical component IDs for ordered additions and removals
+	Equippable  equipmentPatch   `json:"equippable,omitempty"`
+	UseCooldown UseCooldownPatch `json:"use_cooldown,omitzero"`
 	// Name is the minecraft:custom_name component's literal text (the
 	// anvil's rename product), absent when empty: an empty rename field
 	// clears the component, so no custom_name is ever the empty string.
 	// A plain string keeps ItemStack comparable with ==.
-	NameComp        bool                `json:"name_comp,omitempty"`
 	Name            string              `json:"name,omitempty"`
 	BlockEntityData itemBlockEntityData `json:"block_entity_data,omitzero"`
 	CustomData      itemCustomData      `json:"custom_data,omitempty"`
 	// Item containers keep the first 27 slots inline in a separate array.
 	// The pointers keep ItemStack comparable and avoid allocating slots on
 	// every item. A nil pointer inherits the default unless removed.
-	Contents       *[shulkerSlots]ItemStack `json:"contents,omitempty"`
-	ExtraContents  *extraItemSlots          `json:"extra_contents,omitempty"`
-	ContainerWidth uint16                   `json:"container_width,omitempty"`
+	Contents      *[shulkerSlots]ItemStack `json:"contents,omitempty"`
+	ExtraContents *extraItemSlots          `json:"extra_contents,omitempty"`
 	// Bundle holds a canonical JSON list of nested stacks; selection is transient
 	// and absent from both the vanilla wire component and persistent NBT.
-	Bundle         string `json:"bundle,omitempty"`
-	BundleRemoved  bool   `json:"bundle_removed,omitempty"`
-	bundleWire     string
-	BundleSelected int32 `json:"-"`
-
+	Bundle     string `json:"bundle,omitempty"`
+	bundleWire string
 	// Ench is the minecraft:enchantments component as a canonical
 	// "name:level,name:level" string sorted by name, names stripped of
 	// the minecraft: prefix. A plain string keeps ItemStack comparable
@@ -82,11 +62,8 @@ type ItemStack struct {
 	// Trim is the minecraft:trim component: "<material>/<pattern>" with
 	// bare registry names (a lapis bolt trim reads "lapis/bolt"),
 	// absent when empty. One plain string keeps ItemStack comparable.
-	Trim string `json:"trim,omitempty"`
-	// Count-only stacks use the standard bee and its default timers.
-	Bees        int32          `json:"bees,omitempty"`
-	BeeData     itemCustomData `json:"bee_data,omitempty"`
-	BeesRemoved bool           `json:"bees_removed,omitempty"`
+	Trim    string         `json:"trim,omitempty"`
+	BeeData itemCustomData `json:"bee_data,omitempty"`
 	// BucketEntity is the minecraft:bucket_entity_data component as the
 	// canonical "Key=value" string bucketEntityDataString renders. A
 	// plain string keeps ItemStack comparable with ==.
@@ -103,50 +80,26 @@ type ItemStack struct {
 	TropicalBaseColor    string `json:"tropical_base_color,omitempty"`
 	TropicalPatternColor string `json:"tropical_pattern_color,omitempty"`
 	// BlockState is the comparable item property map. See blockStateString.
-	BlockState        string `json:"block_state,omitempty"`
-	BlockStateRemoved bool   `json:"block_state_removed,omitempty"`
+	BlockState string `json:"block_state,omitempty"`
 	// Potion is the minecraft:potion_contents component's potion id,
 	// minecraft: prefix stripped; empty means the holder is absent —
 	// a bare potion item ships the component EMPTY (the uncraftable
 	// potion), not water. Extra fields live in PotionExtra.
 	Potion string `json:"potion,omitempty"`
 	// PotionExtra preserves the optional color, custom effects and name.
-	PotionExtra    string  `json:"potion_extra,omitempty"`
-	PotionScaleSet bool    `json:"potion_scale_set,omitempty"`
-	PotionScale    float32 `json:"potion_scale,omitempty"`
+	PotionExtra string `json:"potion_extra,omitempty"`
 	// StewEffects is the minecraft:suspicious_stew_effects component:
 	// "name:dur,..." in list order. Empty means the component is absent.
 	StewEffects string `json:"stew_effects,omitempty"`
-	// Ominous marks the raid-captain ominous banner: a white_banner
-	// carrying getBannerComponentPatch — banner_patterns (8 layers),
-	// tooltip_display hiding them, item_name block.minecraft.ominous_banner,
-	// and rarity uncommon.
-	Ominous bool `json:"ominous,omitempty"`
 	// BannerPatterns is the minecraft:banner_patterns component's
 	// canonical "pattern:color,..." layer list in application order
 	// (the loom appends one layer per take) — absent when empty, which
 	// is also a fresh banner's default so only loomed banners carry it.
 	BannerPatterns string `json:"banner_patterns,omitempty"`
-	// BaseColor is the minecraft:base_color component's DyeColor
-	// ordinal +1 (0 absent): the shield-decorating recipe copies the
-	// banner's color onto the shield.
-	BaseColor int32 `json:"base_color,omitempty"`
-	// BottleAmpSet/BottleAmp carry minecraft:ominous_bottle_amplifier —
-	// set_ominous_bottle_amplifier rolls uniform 0-4 into the bottle a
-	// raid captain drops. Amplifier 0 is a legal value, so presence
-	// needs its own flag.
-	BottleAmpSet bool  `json:"bottle_amp_set,omitempty"`
-	BottleAmp    int32 `json:"bottle_amp,omitempty"`
 	// Instrument is the minecraft:instrument component's instrument
 	// name (ponder_goat_horn, ...) — empty means the component is
 	// absent; goat_horn's default component fills ponder_goat_horn.
-	// InstrumentRemoved marks an explicit !instrument patch, which is
-	// what makes use FAIL instead of falling back to the default.
-	Instrument        string `json:"instrument,omitempty"`
-	InstrumentRemoved bool   `json:"instrument_removed,omitempty"`
-	// Writable books usually inherit an empty page list. An explicit
-	// removal suppresses that default and disables editing.
-	BookWritableRemoved bool `json:"book_writable_removed,omitempty"`
+	Instrument string `json:"instrument,omitempty"`
 	// Profile holds normalized player identity, signed properties and
 	// optional appearance overrides. An empty profile is still present.
 	Profile itemCustomData `json:"profile,omitempty"`
@@ -162,16 +115,9 @@ type ItemStack struct {
 	// {pages:[...]} and {author,generation,pages,resolved,title}. A
 	// component patch applies to any item, so a stack may carry both;
 	// empty means there is no positive patch for that component.
-	BookWritable string `json:"book_writable,omitempty"`
-	BookWritten  string `json:"book_written,omitempty"`
-	// MapID is the minecraft:map_id component's MapId — stored as the
-	// map's data id +1 so the zero value means absent (vanilla's first
-	// map id is itself 0). MapPost is minecraft:map_post_processing
-	// stored likewise: 0 absent, mapPostLock / mapPostScale the
-	// internal encodings — the wire writes MapPost-1 (lock 0, scale 1).
-	MapID    int32        `json:"map_id,omitempty"`
-	MapPatch mapItemPatch `json:"map_patch,omitzero"`
-	MapPost  int32        `json:"map_post,omitempty"`
+	BookWritable string       `json:"book_writable,omitempty"`
+	BookWritten  string       `json:"book_written,omitempty"`
+	MapPatch     mapItemPatch `json:"map_patch,omitzero"`
 	// FireworkExp is the minecraft:firework_explosion component — the
 	// one explosion a firework_star carries. Canonical string
 	// "shape|c1,c2|f1,f2|trail|twinkle" (shape name, comma-separated
@@ -183,6 +129,42 @@ type ItemStack struct {
 	// flight_duration VarInt, then each explosion in the same
 	// canonical form as FireworkExp.
 	Fireworks string `json:"fireworks,omitempty"`
+	// PotDeco is the minecraft:pot_decorations component — the four
+	// side item names "back,left,right,front" (brick for a blank side).
+	// An empty string leaves the default unless explicitly removed.
+	PotDeco string `json:"pot_deco,omitempty"`
+
+	// 4-byte-aligned fields.
+	ID    int32
+	Count int32
+	// Damage and RepairCost are plain values so stacks stay comparable.
+	// Limits distinguishes inherited damage, explicit zero and removal.
+	Limits         ItemLimits  `json:"limits,omitzero"`
+	Weapon         WeaponPatch `json:"weapon,omitzero"`
+	Damage         int32       `json:"damage,omitempty"`
+	RepairCost     int32       `json:"repair_cost,omitempty"`
+	SwingType      int32       `json:"swing_type,omitempty"`
+	SwingDuration  int32       `json:"swing_duration,omitempty"`
+	BundleSelected int32       `json:"-"`
+	// Count-only stacks use the standard bee and its default timers.
+	Bees        int32   `json:"bees,omitempty"`
+	PotionScale float32 `json:"potion_scale,omitempty"`
+	// BaseColor is the minecraft:base_color component's DyeColor
+	// ordinal +1 (0 absent): the shield-decorating recipe copies the
+	// banner's color onto the shield.
+	BaseColor int32 `json:"base_color,omitempty"`
+	// BottleAmpSet/BottleAmp carry minecraft:ominous_bottle_amplifier —
+	// set_ominous_bottle_amplifier rolls uniform 0-4 into the bottle a
+	// raid captain drops. Amplifier 0 is a legal value, so presence
+	// needs its own flag.
+	BottleAmp int32 `json:"bottle_amp,omitempty"`
+	// MapID is the minecraft:map_id component's MapId — stored as the
+	// map's data id +1 so the zero value means absent (vanilla's first
+	// map id is itself 0). MapPost is minecraft:map_post_processing
+	// stored likewise: 0 absent, mapPostLock / mapPostScale the
+	// internal encodings — the wire writes MapPost-1 (lock 0, scale 1).
+	MapID   int32 `json:"map_id,omitempty"`
+	MapPost int32 `json:"map_post,omitempty"`
 	// Dye is the minecraft:dye component — a DyeColor ordinal stored
 	// +1 so 0 means absent (the DyeColor wire codec is its bare id).
 	// Every one of the sixteen dye items carries it by default, so a
@@ -192,13 +174,37 @@ type ItemStack struct {
 	// DyedColor is the minecraft:dyed_color component — the DyedItemColor
 	// record's single rgb int. Nonzero values imply presence;
 	// DyedColorZero preserves an explicitly present RGB zero.
-	DyedColor     int32 `json:"dyed_color,omitempty"`
-	DyedColorZero bool  `json:"dyed_color_zero,omitempty"`
-	// PotDeco is the minecraft:pot_decorations component — the four
-	// side item names "back,left,right,front" (brick for a blank side).
-	// An empty string leaves the default unless explicitly removed.
-	PotDeco        string `json:"pot_deco,omitempty"`
-	PotDecoRemoved bool   `json:"pot_deco_removed,omitempty"`
+	DyedColor int32 `json:"dyed_color,omitempty"`
+
+	// 2-byte-aligned fields.
+	ContainerWidth uint16 `json:"container_width,omitempty"`
+
+	// 1-byte-aligned fields.
+	Glider            gliderPatch `json:"glider,omitempty"`
+	RepairCostRemoved bool        `json:"repair_cost_removed,omitempty"`
+	ContainerRemoved  bool        `json:"container_removed,omitempty"`
+	// SwingSet and SwingRemoved distinguish a patch from the item prototype.
+	SwingSet          bool `json:"swing_set,omitempty"`
+	SwingRemoved      bool `json:"swing_removed,omitempty"`
+	NameComp          bool `json:"name_comp,omitempty"`
+	BundleRemoved     bool `json:"bundle_removed,omitempty"`
+	BeesRemoved       bool `json:"bees_removed,omitempty"`
+	BlockStateRemoved bool `json:"block_state_removed,omitempty"`
+	PotionScaleSet    bool `json:"potion_scale_set,omitempty"`
+	// Ominous marks the raid-captain ominous banner: a white_banner
+	// carrying getBannerComponentPatch — banner_patterns (8 layers),
+	// tooltip_display hiding them, item_name block.minecraft.ominous_banner,
+	// and rarity uncommon.
+	Ominous      bool `json:"ominous,omitempty"`
+	BottleAmpSet bool `json:"bottle_amp_set,omitempty"`
+	// InstrumentRemoved marks an explicit !instrument patch, which is
+	// what makes use FAIL instead of falling back to the default.
+	InstrumentRemoved bool `json:"instrument_removed,omitempty"`
+	// Writable books usually inherit an empty page list. An explicit
+	// removal suppresses that default and disables editing.
+	BookWritableRemoved bool `json:"book_writable_removed,omitempty"`
+	DyedColorZero       bool `json:"dyed_color_zero,omitempty"`
+	PotDecoRemoved      bool `json:"pot_deco_removed,omitempty"`
 }
 
 // setItemCustomName keeps literal strings distinct from structured component

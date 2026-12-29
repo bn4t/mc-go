@@ -203,25 +203,71 @@ func (sess *Session) equipmentSettledChecked(player *Entity) bool {
 	return settled
 }
 
+type equipmentSlotEntry struct {
+	slot  byte
+	stack ItemStack
+}
+
+// playerEquipmentArray snapshots a player's visible equipment without heap allocation.
+func playerEquipmentArray(sess *Session) (slots [playerEquipmentCount]ItemStack) {
+	sess.invMu.RLock()
+	defer sess.invMu.RUnlock()
+	for i, current := range sess.visibleEquipmentLocked() {
+		if current != nil {
+			slots[i] = *current
+		}
+	}
+	return slots
+}
+
 // playerEquipment snapshots a player's visible equipment: main hand,
 // off hand, the four armor slots and both command-only slots.
 func playerEquipment(sess *Session) []struct {
 	slot  byte
 	stack ItemStack
 } {
-	sess.invMu.RLock()
-	defer sess.invMu.RUnlock()
+	arr := playerEquipmentArray(sess)
 	slots := make([]struct {
 		slot  byte
 		stack ItemStack
 	}, playerEquipmentCount)
-	for i, current := range sess.visibleEquipmentLocked() {
+	for i := range arr {
 		slots[i].slot = byte(i)
-		if current != nil {
-			slots[i].stack = *current
-		}
+		slots[i].stack = arr[i]
 	}
 	return slots
+}
+
+// encodeEquipmentArray builds a Set Equipment body from all visible slots.
+func encodeEquipmentArray(eid int32, slots *[playerEquipmentCount]ItemStack) []byte {
+	var b protocol.Buffer
+	b.Grow(32)
+	b.VarInt(eid)
+	for i := range slots {
+		slot := byte(i)
+		if i < playerEquipmentCount-1 {
+			slot |= 0x80
+		}
+		b.Byte(slot)
+		writeSlot(&b, slots[i])
+	}
+	return b.Bytes()
+}
+
+// encodeEquipmentEntries builds a Set Equipment body from a subset of changed slots.
+func encodeEquipmentEntries(eid int32, entries []equipmentSlotEntry) []byte {
+	var b protocol.Buffer
+	b.Grow(16 + len(entries)*8)
+	b.VarInt(eid)
+	for i := range entries {
+		slot := entries[i].slot
+		if i < len(entries)-1 {
+			slot |= 0x80
+		}
+		b.Byte(slot)
+		writeSlot(&b, entries[i].stack)
+	}
+	return b.Bytes()
 }
 
 // encodeEquipment builds a Set Equipment body; the high bit of each
@@ -231,6 +277,7 @@ func encodeEquipment(eid int32, entries []struct {
 	stack ItemStack
 }) []byte {
 	var b protocol.Buffer
+	b.Grow(16 + len(entries)*8)
 	b.VarInt(eid)
 	for i, e := range entries {
 		slot := e.slot
@@ -314,10 +361,8 @@ func (s *Server) publishPlayerEquipment(sess *Session, admission bool) {
 	if eid == 0 {
 		return
 	}
-	cur := playerEquipment(sess)
-	for _, c := range cur {
-		sess.lastEquip[c.slot] = c.stack
-	}
+	cur := playerEquipmentArray(sess)
+	sess.lastEquip = cur
 	sess.equipInit = true
 	sess.equipSettledOK = false
 	dim := sess.dimName()
@@ -334,7 +379,7 @@ func (s *Server) publishPlayerEquipment(sess *Session, admission bool) {
 			continue
 		}
 		if body == nil {
-			body = encodeEquipment(eid, cur)
+			body = encodeEquipmentArray(eid, &cur)
 		}
 		_ = other.write(other.ids().PlaySetEquipment, body)
 	}
@@ -371,19 +416,17 @@ func (s *Server) detectEquipmentUpdates(sess *Session) {
 	if sess.equipInit && sess.visibleEquipmentUnchanged() {
 		return
 	}
-	cur := playerEquipment(sess)
+	cur := playerEquipmentArray(sess)
 	if !sess.equipInit {
-		for _, c := range cur {
-			sess.lastEquip[c.slot] = c.stack
-		}
+		sess.lastEquip = cur
 		sess.equipInit = true
 		return
 	}
 	var changed [playerEquipmentCount]bool
 	nchg := 0
-	for _, c := range cur {
-		if !equipMatch(sess.lastEquip[c.slot], c.stack) {
-			changed[c.slot] = true
+	for i := range cur {
+		if !equipMatch(sess.lastEquip[i], cur[i]) {
+			changed[i] = true
 			nchg++
 		}
 	}
@@ -393,32 +436,28 @@ func (s *Server) detectEquipmentUpdates(sess *Session) {
 	s.criteriaFeed(sess, "armor")
 	dim := sess.dimName()
 	if changed[equipMainHand] && changed[equipOffHand] &&
-		equipMatch(cur[0].stack, sess.lastEquip[equipOffHand]) &&
-		equipMatch(cur[1].stack, sess.lastEquip[equipMainHand]) {
+		equipMatch(cur[equipMainHand], sess.lastEquip[equipOffHand]) &&
+		equipMatch(cur[equipOffHand], sess.lastEquip[equipMainHand]) {
 		// The owner is excluded — sendToTrackingPlayers only.
 		s.broadcastEntityEventTo(sess, dim, eid, 55)
 		changed[equipMainHand], changed[equipOffHand] = false, false
-		sess.lastEquip[equipMainHand] = cur[0].stack
-		sess.lastEquip[equipOffHand] = cur[1].stack
+		sess.lastEquip[equipMainHand] = cur[equipMainHand]
+		sess.lastEquip[equipOffHand] = cur[equipOffHand]
 	}
-	var slots []struct {
-		slot  byte
-		stack ItemStack
-	}
-	for _, c := range cur {
-		if !changed[c.slot] {
+	var slotBuf [playerEquipmentCount]equipmentSlotEntry
+	nSlots := 0
+	for i := range cur {
+		if !changed[i] {
 			continue
 		}
-		slots = append(slots, struct {
-			slot  byte
-			stack ItemStack
-		}{c.slot, c.stack})
-		sess.lastEquip[c.slot] = c.stack
+		slotBuf[nSlots] = equipmentSlotEntry{slot: byte(i), stack: cur[i]}
+		nSlots++
+		sess.lastEquip[i] = cur[i]
 	}
-	if len(slots) == 0 {
+	if nSlots == 0 {
 		return
 	}
-	body := encodeEquipment(eid, slots)
+	body := encodeEquipmentEntries(eid, slotBuf[:nSlots])
 	s.sessions.Range(func(_, v any) bool {
 		other := v.(*Session)
 		if other == sess || other.state.Load() != StatePlay || !other.spawned.Load() {
@@ -449,7 +488,8 @@ func (s *Server) sendEquipmentTo(joiner *Session) error {
 		if eid == 0 {
 			return true
 		}
-		if err := joiner.write(joiner.ids().PlaySetEquipment, encodeEquipment(eid, playerEquipment(other))); err != nil && first == nil {
+		cur := playerEquipmentArray(other)
+		if err := joiner.write(joiner.ids().PlaySetEquipment, encodeEquipmentArray(eid, &cur)); err != nil && first == nil {
 			first = err
 		}
 		return true
