@@ -40391,8 +40391,8 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   (0 allocs), `ReadPacket/small_move_buffered` 648–718 → 97–173 ns/op (0
   allocs), `PacketReader_MovePosRot` 1,392–1,648 → 42.2–54.0 ns/op (0
   allocs), and `SetWriteDeadlineTCP` >99.9999% fewer deadline calls.
-  (Session `outbound.go:startWrite` wiring queued to land after
-  `tracker-fanout`.)
+  (Session `outbound.go:startWrite` wired via `sess.pw.RefreshWriteDeadline`
+  after `tracker-fanout` landed.)
 
 ## Slice — Parallel receiver-partitioned player tracker fan-out (2026-12-28)
 

@@ -400,8 +400,7 @@ func (sess *Session) startWrite() (time.Time, error) {
 	if timeout <= 0 {
 		timeout = defaultWriteTimeout
 	}
-	started := time.Now()
-	return started, sess.conn.SetWriteDeadline(started.Add(timeout))
+	return sess.pw.RefreshWriteDeadline(timeout)
 }
 
 // Closing the whole TCP connection with unread input can reset the stream.
