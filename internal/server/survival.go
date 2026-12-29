@@ -1840,6 +1840,58 @@ func (s *Server) tickHunger(sess *Session, regen bool) {
 	}
 }
 
+var playerTickCriteria = [...]string{"health", "food", "air", "armor", "xp", "level"}
+
+func terrainFluidFreeVerified(c *playerTerrain, box cellBox) bool {
+	if !c.dry {
+		return false
+	}
+	p := c.center
+	return box[0] >= float64(p.X-2) && box[1] >= float64(p.Y) && box[2] >= float64(p.Z-2) &&
+		box[3] <= float64(p.X+3) && box[4] <= float64(p.Y+4) && box[5] <= float64(p.Z+3)
+}
+
+func terrainAirBoxVerified(c *playerTerrain, x, y, z, half, height float64) bool {
+	if c.airBits == 0 {
+		return false
+	}
+	x0, x1 := x-half, x+half
+	z0, z1 := z-half, z+half
+	lowX, lowZ := c.center.X-2, c.center.Z-2
+	cy := float64(c.center.Y)
+	if !(half > 0 && height > 0 && y >= cy && y+height < cy+4 &&
+		x0 >= float64(lowX) && x1 < float64(lowX+5) && z0 >= float64(lowZ) && z1 < float64(lowZ+5)) {
+		return false
+	}
+	if c.airBits != allPlayerAir {
+		start, end := int(math.Floor(z0))-lowZ, int(math.Floor(z1))-lowZ
+		mask := uint32(1<<(end+1)-1) & (^uint32(0) << start)
+		for bx := int(math.Floor(x0)); bx <= int(math.Floor(x1)); bx++ {
+			if c.airBits>>(5*(bx-lowX))&mask != mask {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func terrainNonTurtleEggVerified(c *playerTerrain, onPos world.Pos) bool {
+	lowX, lowZ := c.center.X-2, c.center.Z-2
+	if onPos.X < lowX || onPos.X >= lowX+5 || onPos.Z < lowZ || onPos.Z >= lowZ+5 {
+		return false
+	}
+	bit := uint32(1) << (5*(onPos.X-lowX) + onPos.Z - lowZ)
+	if onPos.Y == c.center.Y-1 {
+		// floorBits is only set for full 1x1x1 top-face blocks; turtle_egg's
+		// collision box is strictly smaller (max Y <= 0.75).
+		return c.floorBits&bit != 0
+	}
+	if onPos.Y >= c.center.Y && onPos.Y < c.center.Y+4 {
+		return c.airBits&bit != 0
+	}
+	return false
+}
+
 // playerFluidTickStep runs the player's fluid half of the living tick
 // once per connection tick: LivingEntity.baseTick's water-air pass,
 // then Entity.checkInsideBlocks' fluid cells — lava ignites and hits
@@ -1865,8 +1917,20 @@ func (s *Server) playerFluidTickStep() {
 			return true
 		}
 		x, y, z, _, _, onGround := sess.Pos()
-		bodyBox := s.playerBodyBox(sess, x, y, z)
-		if sess.terrain.fluidFree(d.w, bodyBox) {
+		eid := sess.entityID.Load()
+		pe, hasPE := s.sessionBody(sess, eid)
+		pose := int32(0)
+		if hasPE {
+			pose = pe.Pose
+		}
+		scale := sess.collisionScale
+		if scale == 0 {
+			scale = 1
+		}
+		half, height := playerPoseDimsAtScale(pose, scale)
+		bodyBox := cellBox{x - half, y, z - half, x + half, y + height, z + half}
+		stampOK := sess.terrain.count >= 0 && sess.terrain.stamp.Current(d.w)
+		if stampOK && terrainFluidFreeVerified(&sess.terrain, bodyBox) {
 			sess.inWater, sess.inLava = false, false
 		} else {
 			fluidBox := insetPlayerFluidBox(bodyBox)
@@ -1875,6 +1939,7 @@ func (s *Server) playerFluidTickStep() {
 			if !sess.fallFlying {
 				s.playerFluidTravelStep(sess, d, bodyBox, fluidBox, x, y, z, onGround, sess.effectNow())
 			}
+			stampOK = false
 		}
 		// The player entity's tickCount — vanilla increments it in
 		// Entity.baseTick ahead of the living pass below.
@@ -1887,12 +1952,14 @@ func (s *Server) playerFluidTickStep() {
 		// LivingEntity.aiStep clears accumulated descent while either effect
 		// is active, before travel. Packet movement can accumulate again
 		// between ticks, so this is deliberately an entity-tick reset.
-		sess.effMu.Lock()
-		_, slow := sess.effects[effectSlowFalling]
-		_, levitating := sess.effects[effectLevitation]
-		sess.effMu.Unlock()
-		if slow || levitating {
-			sess.fallDistance = 0
+		if sess.fallDistance != 0 {
+			sess.effMu.Lock()
+			_, slow := sess.effects[effectSlowFalling]
+			_, levitating := sess.effects[effectLevitation]
+			sess.effMu.Unlock()
+			if slow || levitating {
+				sess.fallDistance = 0
+			}
 		}
 
 		// Entity.baseTick's onBelowWorld: one four-damage hit per
@@ -1901,6 +1968,7 @@ func (s *Server) playerFluidTickStep() {
 		if y < float64(d.minY-64) {
 			s.damageWith(sess, 4, translatable("death.attack.outOfWorld",
 				playerChatComponent(sess)), srcVoid)
+			stampOK = false
 		}
 		// LivingEntity.baseTick's air block: an eye-level water cell
 		// (a bubble column counts as out-of-water here) drains
@@ -1919,13 +1987,16 @@ func (s *Server) playerFluidTickStep() {
 		if sess.fallFlying {
 			eye = 0.4
 		}
-		epos := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y + eye)), Z: int(math.Floor(z))}
-		eb := d.w.GetBlock(epos)
-		kind, _, fluid := fluidOf(eb)
-		eyeWater := fluid && kind == fluidWater
-		eyeBubble := false
-		if bn, ok := world.StateOwner(eb); ok && strings.TrimPrefix(bn, "minecraft:") == "bubble_column" {
-			eyeBubble = true
+		airClean := stampOK && terrainAirBoxVerified(&sess.terrain, x, y, z, max(half, 0.3), max(height, 1.8))
+		var eyeWater, eyeBubble bool
+		if !airClean {
+			epos := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y + eye)), Z: int(math.Floor(z))}
+			eb := d.w.GetBlock(epos)
+			kind, _, fluid := fluidOf(eb)
+			eyeWater = fluid && kind == fluidWater
+			if bn, ok := world.StateOwner(eb); ok && strings.TrimPrefix(bn, "minecraft:") == "bubble_column" {
+				eyeBubble = true
+			}
 		}
 		// Entity.baseTick's fire pass: each multiple of twenty ticks
 		// deals a point of on_fire damage (armor + fire_protection
@@ -1937,6 +2008,7 @@ func (s *Server) playerFluidTickStep() {
 		if sess.fireTicks > 0 {
 			if sess.fireTicks%20 == 0 && !sess.inLava {
 				s.damageWith(sess, 1, translatable("death.attack.onFire", literal(sess.getName())), damageSource{typeName: "on_fire"})
+				stampOK, airClean = false, false
 				if sess.dead {
 					return true
 				}
@@ -1970,6 +2042,7 @@ func (s *Server) playerFluidTickStep() {
 					air = 0
 					s.broadcastEntityEvent(sess.entityID.Load(), 67)
 					s.damageWith(sess, 2, translatable("death.attack.drown", literal(sess.getName())), srcDrown)
+					stampOK, airClean = false, false
 				}
 			} else if air < defaultAirSupply && refill {
 				air = min(air+4, defaultAirSupply)
@@ -1979,7 +2052,10 @@ func (s *Server) playerFluidTickStep() {
 		}
 		if air != sess.airSupply {
 			sess.airSupply = air
-			if pe, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+			if !stampOK {
+				pe, hasPE = s.sessionBody(sess, sess.entityID.Load())
+			}
+			if hasPE {
 				pe.AirSupply = int16(air)
 			}
 			s.broadcastAirSupply(sess, air)
@@ -1987,20 +2063,29 @@ func (s *Server) playerFluidTickStep() {
 		// ServerPlayer.doTick tails with the read-only criteria poll:
 		// health/food/air/armor/xp/level each carry a last-recorded
 		// snapshot and write one score packet per objective on change.
-		s.criteriaFeed(sess, "health", "food", "air", "armor", "xp", "level")
+		if s.board.hasObjectives() {
+			s.criteriaFeed(sess, playerTickCriteria[:]...)
+		}
 		// Ability flight clears the fall during Player.aiStep, even
 		// when the connection accepted a descent since the last frame.
 		if sess.flying && sess.riding.Load() == 0 {
 			s.resetPlayerFallDistance(sess, y)
 		}
-		s.resetClimbablePlayerFall(sess, d.w, x, y, z)
-		// aiStep's travel->move chain feeds the inside-block scan every
-		// entity tick, not just on client packets — a player standing
-		// still in lava still burns (measured: ~4 hits per 30 ticks).
-		// The invulnerability window paces the hits; each accepted move
-		// packet scans once more on its own.
-		s.recordStationaryPlayerStuckContact(sess, [3]float64{x, y, z})
-		s.playerInsideBlocks(sess)
+		if !airClean {
+			s.resetClimbablePlayerFall(sess, d.w, x, y, z)
+			// aiStep's travel->move chain feeds the inside-block scan every
+			// entity tick, not just on client packets — a player standing
+			// still in lava still burns (measured: ~4 hits per 30 ticks).
+			// The invulnerability window paces the hits; each accepted move
+			// packet scans once more on its own.
+			s.recordStationaryPlayerStuckContact(sess, [3]float64{x, y, z})
+			s.playerInsideBlocks(sess)
+		} else {
+			if hasPE {
+				pe.IsInPowderSnow = false
+			}
+			sess.fireTicks = settledPlayerFire(sess.fireTicks, sess.fireTicks)
+		}
 		// applyEffectsFromBlocks' stepOn arm: the support block's
 		// stepOn runs every grounded tick on the getOnPosLegacy cell
 		// (0.2 below the feet) — TurtleEggBlock.stepOn rolls
@@ -2011,21 +2096,27 @@ func (s *Server) playerFluidTickStep() {
 				Y: int(math.Floor(y - 0.2)),
 				Z: int(math.Floor(z)),
 			}
-			if onName, _ := blockNameAt(d, onPos); onName == "turtle_egg" {
-				s.turtleEggDestroy(d, onPos, nil, sess, 100)
+			if !(stampOK && terrainNonTurtleEggVerified(&sess.terrain, onPos)) {
+				if onName, _ := blockNameAt(d, onPos); onName == "turtle_egg" {
+					s.turtleEggDestroy(d, onPos, nil, sess, 100)
+				}
 			}
 		}
 		// LivingEntity.baseTick's suffocation arm: isInWall scans the
 		// eye plane (a width*0.8 box one microblock tall, centered on
 		// the eye position) for a non-air block that isSuffocating —
 		// opaque full cubes only, slabs/leaves/glass don't count.
-		if s.playerInWall(sess, d, x, y, z, eye) {
+		if !airClean && s.playerInWall(sess, d, x, y, z, eye) {
 			s.damageWith(sess, 1, translatable("death.attack.inWall",
 				playerChatComponent(sess)), srcInWall)
+			stampOK = false
 		}
 		// Player freezing follows the admitted player frame, including while
 		// world age is frozen. The living pass follows the inside pass above.
-		if pe, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+		if !stampOK {
+			pe, hasPE = s.sessionBody(sess, sess.entityID.Load())
+		}
+		if hasPE {
 			s.playerPowderTick(sess, pe)
 			if pe.TicksFrozen >= 140 && playerCanFreeze(sess) && sess.entityTicks%40 == 0 {
 				s.damageWith(sess, 1, translatable("death.attack.frozen",
@@ -2035,12 +2126,14 @@ func (s *Server) playerFluidTickStep() {
 			// MOVEMENT_SPEED gains -0.05*percentFrozen while frozen on
 			// a non-air on-block; a change syncs to the client via
 			// update_attributes.
-			s.frostPass(pe, d.w)
-			pm := pe.AttrMods["movement_speed"]
-			mod, has := pm["minecraft:powder_snow"]
-			if has != sess.frostActive || (has && mod.value != sess.frostSent) {
-				_ = sess.writeAttributes776(updateAttributesSpeed(pe.ID, pm))
-				sess.frostActive, sess.frostSent = has, mod.value
+			if pe.TicksFrozen > 0 || sess.frostActive || len(pe.AttrMods) > 0 {
+				s.frostPass(pe, d.w)
+				pm := pe.AttrMods["movement_speed"]
+				mod, has := pm["minecraft:powder_snow"]
+				if has != sess.frostActive || (has && mod.value != sess.frostSent) {
+					_ = sess.writeAttributes776(updateAttributesSpeed(pe.ID, pm))
+					sess.frostActive, sess.frostSent = has, mod.value
+				}
 			}
 			// ServerEntity.sendChanges' hurtMarked tail on the player
 			// record: a landed hurt flushes the entity's delta
@@ -2127,7 +2220,7 @@ func (s *Server) playerInsideBlocksAlong(sess *Session, from, to [3]float64) {
 		// Powder and lava use live pose dimensions. Fire and cauldrons
 		// also inspect the unscaled standing footprint at the endpoint.
 		if sess.terrain.airSweep(d.w, from, to, max(half, 0.3), max(height, 1.8)) {
-			if e, ok := s.entities.GetPtr(sess.entityID.Load()); ok {
+			if e, ok := s.sessionBody(sess, sess.entityID.Load()); ok {
 				e.IsInPowderSnow = false
 			}
 			sess.fireTicks = settledPlayerFire(beforeFire, beforeFire)

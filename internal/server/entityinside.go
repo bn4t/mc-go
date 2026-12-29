@@ -4,9 +4,75 @@ import (
 	"math"
 	"math/rand"
 	"strings"
+	"sync"
 
 	"mc-go/internal/world"
 )
+
+const (
+	insideNone uint8 = iota
+	insideTripwire
+	insidePowderSnow
+	insideCactus
+	insideFire
+	insideSoulFire
+	insideFrogspawn
+	insideLava
+	insideLavaCauldron
+	insideWater
+	insideBubbleColumn
+	insideWaterCauldron
+	insidePowderSnowCauldron
+)
+
+var (
+	insideTableOnce sync.Once
+	insideTable     []uint8
+)
+
+func insideEffectTable() []uint8 {
+	insideTableOnce.Do(func() {
+		n := world.StateCount()
+		insideTable = make([]uint8, n)
+		for id := 0; id < n; id++ {
+			b := world.Block(id)
+			if b == world.Air {
+				continue
+			}
+			bn, ok := world.StateOwner(b)
+			if !ok {
+				continue
+			}
+			switch strings.TrimPrefix(bn, "minecraft:") {
+			case "tripwire":
+				insideTable[id] = insideTripwire
+			case "powder_snow":
+				insideTable[id] = insidePowderSnow
+			case "cactus":
+				insideTable[id] = insideCactus
+			case "fire":
+				insideTable[id] = insideFire
+			case "soul_fire":
+				insideTable[id] = insideSoulFire
+			case "frogspawn":
+				insideTable[id] = insideFrogspawn
+			case "lava":
+				insideTable[id] = insideLava
+			case "lava_cauldron":
+				insideTable[id] = insideLavaCauldron
+			case "water":
+				insideTable[id] = insideWater
+			case "bubble_column":
+				insideTable[id] = insideBubbleColumn
+			case "water_cauldron":
+				insideTable[id] = insideWaterCauldron
+			case "powder_snow_cauldron":
+				insideTable[id] = insidePowderSnowCauldron
+			}
+		}
+	})
+	return insideTable
+}
 
 // Entity.checkInsideBlocks runs once per entity per tick: every cell
 // the entity's box overlaps gets its block's inside effect. Tripwire
@@ -104,11 +170,14 @@ func entityBox(name string) (w, h float64) {
 // entityInsideStep is Entity.checkInsideBlocks over every loaded
 // entity plus each session's player entity.
 func (s *Server) entityInsideStep() {
-	spectator := map[int32]bool{}
+	var spectator map[int32]bool
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.gameMode == 3 {
 			if eid := sess.entityID.Load(); eid != 0 {
+				if spectator == nil {
+					spectator = map[int32]bool{}
+				}
 				spectator[eid] = true
 			}
 		}
@@ -120,13 +189,24 @@ func (s *Server) entityInsideStep() {
 		es = append(es, e)
 	}
 	s.entities.mu.RUnlock()
+	table := insideEffectTable()
+	armorStandType := mustEntityType("armor_stand")
+	var cols [4][8]world.Block
 	for _, e := range es {
-		if spectator[e.ID] || e.presenceOnly || armorStandIsMarker(e) {
+		if (spectator != nil && spectator[e.ID]) || e.presenceOnly || (e.Type == armorStandType && armorStandIsMarker(e)) {
 			continue
 		}
 		d := s.dims[e.Dim]
 		if d == nil {
 			continue
+		}
+		if e.Type == EntityTypePlayer {
+			if sess := e.javaPlayer; sess != nil && sess.dimension() == d {
+				at := [3]float64{e.X, e.Y, e.Z}
+				if sess.terrain.airSweep(d.w, at, at, 0.3, 1.8) {
+					continue
+				}
+			}
 		}
 		name, _ := EntityTypeName(e.Type)
 		if e.Dormant && name == "experience_orb" {
@@ -147,73 +227,94 @@ func (s *Server) entityInsideStep() {
 		// Vanilla's inside pass dedupes by effect applier: cells sharing
 		// a block state apply once per tick, so a two-cell box in powder
 		// snow still accrues +1 TicksFrozen, not +2.
-		applied := map[string]bool{}
-		for x := minX; x <= maxX; x++ {
-			for y := minY; y <= maxY; y++ {
-				for z := minZ; z <= maxZ; z++ {
-					pos := world.Pos{X: x, Y: y, Z: z}
-					b := d.w.GetBlock(pos)
-					bn, ok := world.StateOwner(b)
-					if !ok {
-						continue
+		var applied uint16
+		applyCell := func(pos world.Pos, b world.Block) {
+			if b == world.Air || int(b) >= len(table) {
+				return
+			}
+			kind := table[b]
+			if kind == insideNone {
+				return
+			}
+			bit := uint16(1) << kind
+			if applied&bit != 0 {
+				return
+			}
+			switch kind {
+			case insideTripwire:
+				// The inside shape only covers the column's
+				// low band — 0.15625 attached, 0.5 loose.
+				band := 0.5
+				if at, _ := world.StateProperty(b, "attached"); at == "true" {
+					band = 0.15625
+				}
+				if e.Y >= float64(pos.Y)+band || e.Y+float64(h) <= float64(pos.Y) {
+					return
+				}
+				s.tripwireInside(d, pos, b)
+			case insidePowderSnow:
+				// Shafts checked their whole flight in the projectile pass.
+				if !shaftType(e.Type) {
+					s.powderSnowInside(e, d, pos, name)
+				}
+			case insideCactus:
+				if name == "item" {
+					s.damageItemEntity(e, 1, "cactus", 0)
+				} else if name == "experience_orb" {
+					s.damageExperienceOrb(e, 1, "cactus", 0)
+				}
+			case insideFire:
+				if name != "player" {
+					s.fireBlockInside(e, name, 1)
+				}
+			case insideSoulFire:
+				if name != "player" {
+					s.fireBlockInside(e, name, 2)
+				}
+			case insideFrogspawn:
+				// FrogspawnBlock.entityInside: a falling
+				// block landing on the egg breaks it
+				// (destroyBlock → 2001 + drops).
+				if name == "falling_block" {
+					s.broadcastLevelEvent(d.name, 2001, pos, int32(b))
+					s.setNaturalBlock(d, pos, world.Air)
+				}
+			case insideLava, insideLavaCauldron:
+				// Player records: the session-side fluid pass
+				// in playerFluidTickStep owns ignite, damage and
+				// extinguish for players — a record-level ignite
+				// would broadcast its own index-0 beside it.
+				if name != "player" {
+					s.lavaInside(e, name)
+				}
+			case insideWater, insideBubbleColumn, insideWaterCauldron, insidePowderSnowCauldron:
+				if name != "player" {
+					s.extinguishInside(e)
+				}
+			}
+			applied |= bit
+		}
+		ny := maxY - minY + 1
+		nz := maxZ - minZ + 1
+		if ny > 0 && ny <= len(cols[0]) && nz > 0 && nz <= len(cols) {
+			for x := minX; x <= maxX; x++ {
+				for dz := 0; dz < nz; dz++ {
+					d.w.ReadColumn(world.Pos{X: x, Y: minY, Z: minZ + dz}, cols[dz][:ny])
+				}
+				for dy := 0; dy < ny; dy++ {
+					y := minY + dy
+					for dz := 0; dz < nz; dz++ {
+						applyCell(world.Pos{X: x, Y: y, Z: minZ + dz}, cols[dz][dy])
 					}
-					on := strings.TrimPrefix(bn, "minecraft:")
-					if applied[on] {
-						continue
+				}
+			}
+		} else {
+			for x := minX; x <= maxX; x++ {
+				for y := minY; y <= maxY; y++ {
+					for z := minZ; z <= maxZ; z++ {
+						pos := world.Pos{X: x, Y: y, Z: z}
+						applyCell(pos, d.w.GetBlock(pos))
 					}
-					switch on {
-					case "tripwire":
-						// The inside shape only covers the column's
-						// low band — 0.15625 attached, 0.5 loose.
-						band := 0.5
-						if at, _ := world.StateProperty(b, "attached"); at == "true" {
-							band = 0.15625
-						}
-						if e.Y >= float64(y)+band || e.Y+float64(h) <= float64(y) {
-							continue
-						}
-						s.tripwireInside(d, pos, b)
-					case "powder_snow":
-						// Shafts checked their whole flight in the projectile pass.
-						if !shaftType(e.Type) {
-							s.powderSnowInside(e, d, pos, name)
-						}
-					case "cactus":
-						if name == "item" {
-							s.damageItemEntity(e, 1, "cactus", 0)
-						} else if name == "experience_orb" {
-							s.damageExperienceOrb(e, 1, "cactus", 0)
-						}
-					case "fire":
-						if name != "player" {
-							s.fireBlockInside(e, name, 1)
-						}
-					case "soul_fire":
-						if name != "player" {
-							s.fireBlockInside(e, name, 2)
-						}
-					case "frogspawn":
-						// FrogspawnBlock.entityInside: a falling
-						// block landing on the egg breaks it
-						// (destroyBlock → 2001 + drops).
-						if name == "falling_block" {
-							s.broadcastLevelEvent(d.name, 2001, pos, int32(b))
-							s.setNaturalBlock(d, pos, world.Air)
-						}
-					case "lava", "lava_cauldron":
-						// Player records: the session-side fluid pass
-						// in playerFluidTickStep owns ignite, damage and
-						// extinguish for players — a record-level ignite
-						// would broadcast its own index-0 beside it.
-						if name != "player" {
-							s.lavaInside(e, name)
-						}
-					case "water", "bubble_column", "water_cauldron", "powder_snow_cauldron":
-						if name != "player" {
-							s.extinguishInside(e)
-						}
-					}
-					applied[on] = true
 				}
 			}
 		}

@@ -40510,3 +40510,43 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   `512_denseBlockStep` 604–705 → 223–232 µs/op (1 single 64 B alloc),
   `BenchmarkWaypointBlockUpdates/shared` 34.8–55.8 → 7.69–7.76 µs/op,
   and `BenchmarkWaypointRoster/check` 965 → 321.6–338.0 µs/op.
+
+## Slice — Fast-path pair tracking, random ticks, fluid ticks, and entity-inside scans (2026-12-29)
+
+- **Measured** — In the 1,000-player 20 s `TestCapacityTCP` CPU profile
+  on `338c6e1` (4 cores, Go 1.27.1, GOMAXPROCS=4, GOMEMLIMIT=3500MiB),
+  `refreshIndexedPairs` took 2.57 s (`trackingNeighbors` 1.01 s,
+  `canObserveBody` 0.53 s, `pairLivePlayer` 0.35 s, `Manager.GetPtr`
+  0.21 s), `randomTickDimension` took 1.42 s (`tickPrecipitation` 0.27 s
+  even when dry, `turfRule` 0.24 s, `randomTickTargets` 0.20 s,
+  `sectionFlags` 0.17 s), `playerFluidTickStep` took 0.74 s, and
+  `entityInsideStep` took 0.55 s (64% in `GetBlock`). In 1,000-player
+  `TestCapacityFrames`, `refreshIndexedPairs` was 24.45% of total CPU.
+- **Implemented** — Added lock-free `sessionBody` resolution via
+  `Entity.{boundMgr,boundOwner,boundLive}` + `Session.boundBody` +
+  `Manager.unboundCount`, copy-on-write `Session.deliveredSnap` for
+  lock-free column visibility (`deliveredFast`), and stack-buffered
+  0-alloc `refreshIndexedPairs` (`entity.go`, `session.go`,
+  `delivered_tile.go`, `chunk.go`, `track.go`,
+  `player_tracking_index.go`). Precomputed `sectionFlagsByState` and
+  `randRuleIdxByState` tables, single-pass `randomTickStep`, held
+  `randMu` across unchanged chunks/sections, exact RNG-preserving
+  `randState.skip(2)` / `tickPrecipitationUniform` fast paths, and
+  `ReadColumn`-based `cropLit` / pre-resolved `turfRule`
+  (`blocktick.go`, `precip.go`, `randtick.go`). Wired `playerTerrain`
+  verified air/fluid/floor fast paths in `playerFluidTickStep`
+  (`survival.go`) and precomputed `insideEffectTable()` + `uint16`
+  dedupe mask + `airSweep` / `ReadColumn` in `entityInsideStep`
+  (`entityinside.go`).
+- **Pinned** — `TestSectionFlagsAndInsideEffectTablesMatchOwners`,
+  `TestRandomTickPrecipitationAndRNGParity` (exact RNG seed and uniform
+  vs general precipitation across climates and `/fillbiome` overrides),
+  `TestPlayerFluidAndEntityInsideParity`,
+  `TestRefreshIndexedPairsRespawnTeleportAndReusedIDs`, and
+  `TestSessionBodyAndDeliveredSnapConcurrent` plus existing tracking,
+  random-tick, fluid, and inside suites pass normally and under `-race`.
+  1,000-player microbenchmarks: `BenchmarkRefreshIndexedPairs/DeliveredHints`
+  6.30 ms/tick (0 B/op, 0 allocs vs 2.76 MB / 864 allocs),
+  `BenchmarkRandomTickDimension` 0.97 ms/tick (0 B/op, 0 allocs),
+  `BenchmarkPlayerFluidTickStep` 246 µs/tick (0 allocs),
+  `BenchmarkEntityInsideStep` 172 µs/tick (1 alloc).

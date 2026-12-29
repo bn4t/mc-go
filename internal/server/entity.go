@@ -1248,6 +1248,12 @@ type Entity struct {
 	GlowUntil      int64
 	glowTag        bool // saved separately from the glowing effect
 	outlineApplied bool // this entity's modeled sources supplied bit 0x40
+	// boundMgr, boundOwner and boundLive are set once in Manager.register
+	// before publication so sessionBody can resolve a player's live entity
+	// without taking Manager.mu. Manager.Remove clears *boundLive atomically.
+	boundMgr   *Manager
+	boundOwner *Session
+	boundLive  *atomic.Bool
 }
 
 // Manager owns entity ids and the live set. All methods are safe for
@@ -1258,6 +1264,7 @@ type Manager struct {
 	// Bodies without a Java session at registration, including neutral
 	// avatars. Their positions are maintained by the simulation itself.
 	unbound          map[int32]*Entity
+	unboundCount     atomic.Int32
 	trackers         map[string]*trackerSlots
 	nextID           atomic.Int32
 	nextSectionEntry atomic.Uint64
@@ -1348,6 +1355,13 @@ func (m *Manager) register(e *Entity) *Entity {
 	e.sectionEntry = 0
 	m.noteMobSection(e)
 	e.firstTick = true
+	e.boundMgr = m
+	e.boundOwner = e.javaPlayer
+	if e.javaPlayer != nil {
+		live := new(atomic.Bool)
+		live.Store(true)
+		e.boundLive = live
+	}
 	m.mu.Lock()
 	m.byID[e.ID] = e
 	if e.javaPlayer == nil {
@@ -1355,6 +1369,9 @@ func (m *Manager) register(e *Entity) *Entity {
 			m.unbound = make(map[int32]*Entity)
 		}
 		m.unbound[e.ID] = e
+		m.unboundCount.Store(int32(len(m.unbound)))
+	} else {
+		e.javaPlayer.boundBody.Store(e)
 	}
 	e.trackerDim = ""
 	if !e.Dormant && !e.presenceOnly {
@@ -1982,12 +1999,22 @@ func mobSlotStack(e *Entity, slot byte) ItemStack {
 func (m *Manager) Remove(id int32) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.byID[id]; !ok {
+	e, ok := m.byID[id]
+	if !ok {
 		return false
 	}
-	m.dropTrackerLocked(m.byID[id])
+	if e.boundLive != nil {
+		e.boundLive.Store(false)
+	}
+	if e.boundOwner != nil {
+		e.boundOwner.boundBody.CompareAndSwap(e, nil)
+	}
+	m.dropTrackerLocked(e)
 	delete(m.byID, id)
-	delete(m.unbound, id)
+	if _, ok := m.unbound[id]; ok {
+		delete(m.unbound, id)
+		m.unboundCount.Store(int32(len(m.unbound)))
+	}
 	return true
 }
 

@@ -963,6 +963,7 @@ func (sess *Session) resetChunks() {
 	sess.queued = nil
 	sess.sent = nil
 	clear(sess.delivered[:])
+	sess.deliveredSnap.Store(nil)
 	sess.pending = nil
 	sess.arrivalBatch = 0
 	sess.sentMu.Unlock()

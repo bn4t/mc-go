@@ -17,8 +17,10 @@ func (q *Session) deliveryTile(k [2]int) (*deliveredTile, [2]int, uint64) {
 func (q *Session) setDeliveredLocked(k [2]int, sent bool) {
 	t, key, bit := q.deliveryTile(k)
 	if !sent {
-		if t.key == key {
+		if t.key == key && t.mask&bit != 0 {
 			t.mask &^= bit
+			snap := q.delivered
+			q.deliveredSnap.Store(&snap)
 		}
 		delete(q.sent, k)
 		return
@@ -27,10 +29,33 @@ func (q *Session) setDeliveredLocked(k [2]int, sent bool) {
 	if t.key != key {
 		*t = deliveredTile{key: key}
 	}
-	t.mask |= bit
+	if t.mask&bit == 0 {
+		t.mask |= bit
+		snap := q.delivered
+		q.deliveredSnap.Store(&snap)
+	} else if q.deliveredSnap.Load() == nil {
+		snap := q.delivered
+		q.deliveredSnap.Store(&snap)
+	}
 }
 
 func (q *Session) deliveredLocked(k [2]int) bool {
 	t, key, bit := q.deliveryTile(k)
 	return t.key == key && t.mask&bit != 0 || q.sent[k]
+}
+
+func deliveredInSnap(snap *[4]deliveredTile, k [2]int) bool {
+	tile, bit := columnTile(k)
+	t := &snap[(tile[0]&1)<<1|tile[1]&1]
+	return t.key == tile && t.mask&bit != 0
+}
+
+func (q *Session) deliveredFast(k [2]int) bool {
+	if snap := q.deliveredSnap.Load(); snap != nil && deliveredInSnap(snap, k) {
+		return true
+	}
+	q.sentMu.Lock()
+	ok := q.deliveredLocked(k)
+	q.sentMu.Unlock()
+	return ok
 }

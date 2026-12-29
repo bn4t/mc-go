@@ -54,6 +54,11 @@ func (r *randState) intn(n int) int {
 	return int(r.next() % uint64(n))
 }
 
+// skip advances the stream by n unused draws, preserving exact RNG state.
+func (r *randState) skip(n uint64) {
+	r.seed.Add(n * 0x9E3779B97F4A7C15)
+}
+
 // nextFloat samples the 24 bits used by a float-valued probability.
 func (r *randState) nextFloat() float32 {
 	return float32(r.next()>>40) * (1.0 / (1 << 24))
@@ -133,25 +138,19 @@ func (s *Server) sectionFlags(d *dimension, sec randSectionKey) uint8 {
 
 	min := world.Pos{X: sec.x * 16, Y: d.minY + sec.y*16, Z: sec.z * 16}
 	max := world.Pos{X: min.X + 15, Y: min.Y + 15, Z: min.Z + 15}
-	buf := make([]world.Block, 16*16*16)
-	d.w.FillBox(min, max, buf)
+	var buf [16 * 16 * 16]world.Block
+	d.w.FillBox(min, max, buf[:])
+	flagsTable := sectionFlagsTable()
 	var flags uint8
 	for _, b := range buf {
 		if b == world.Air {
 			continue
 		}
-		name, ok := world.StateOwner(b)
-		if !ok {
-			continue
-		}
-		if _, ok := randRules()[name]; ok {
-			flags |= secTickable
-		}
-		if !lightPassable[name] {
-			flags |= secOpaque
-		}
-		if flags == secTickable|secOpaque {
-			break
+		if int(b) < len(flagsTable) {
+			flags |= flagsTable[b]
+			if flags == secTickable|secOpaque {
+				break
+			}
 		}
 	}
 	s.cacheSectionFlags(d, sec, flags)
@@ -267,8 +266,30 @@ func (s *Server) randomTickStep() {
 		}
 		return
 	}
+	radius := s.currentSimulationDistance()
 	for _, d := range s.dims {
-		s.randomTickDimension(d, speed)
+		d.randomArea.begin(radius)
+	}
+	overworld := s.dims[dimOverworld]
+	s.sessions.Range(func(_, v any) bool {
+		q, ok := v.(*Session)
+		if !ok || q.state.Load() != StatePlay {
+			return true
+		}
+		d := q.dimension()
+		if d == nil || (d != overworld && s.dims[d.name] != d) {
+			return true
+		}
+		x, _, z, _, _, _ := q.Pos()
+		cx, cz := chunkCenterAt(x, z)
+		d.randomArea.visit([2]int{cx, cz})
+		return true
+	})
+	for _, d := range s.dims {
+		d.randomArea.finish()
+		if len(d.randomArea.chunks) > 0 {
+			s.randomTickDimensionWithTargets(d, speed, d.randomArea.chunks)
+		}
 	}
 }
 
@@ -279,6 +300,7 @@ func (s *Server) randomTickStep() {
 type randomTickArea struct {
 	radius                  int
 	mark                    bool
+	seen                    int
 	centers                 map[[2]int]bool
 	chunks                  map[[2]int]activeTickColumn
 	peakCenters, peakChunks int
@@ -290,6 +312,29 @@ type randomTickArea struct {
 type activeTickColumn struct {
 	centers uint16
 	flags   sectionRow
+}
+
+func (a *randomTickArea) begin(radius int) {
+	if a.radius != radius {
+		*a = randomTickArea{radius: radius}
+	}
+	a.mark = !a.mark
+	a.seen = 0
+}
+
+func (a *randomTickArea) visit(center [2]int) {
+	if a.centers == nil {
+		a.centers = make(map[[2]int]bool)
+		a.chunks = make(map[[2]int]activeTickColumn)
+	}
+	mark, exists := a.centers[center]
+	if !exists || mark != a.mark {
+		a.centers[center] = a.mark
+		a.seen++
+		if !exists {
+			a.change(center, true)
+		}
+	}
 }
 
 func (a *randomTickArea) change(center [2]int, add bool) {
@@ -316,10 +361,12 @@ func (a *randomTickArea) change(center [2]int, add bool) {
 func (a *randomTickArea) finish() {
 	a.peakChunks = max(a.peakChunks, len(a.chunks))
 	a.peakCenters = max(a.peakCenters, len(a.centers))
-	for k, mark := range a.centers {
-		if mark != a.mark {
-			a.change(k, false)
-			delete(a.centers, k)
+	if a.seen < len(a.centers) {
+		for k, mark := range a.centers {
+			if mark != a.mark {
+				a.change(k, false)
+				delete(a.centers, k)
+			}
 		}
 	}
 	if len(a.centers) == 0 {
@@ -349,11 +396,7 @@ func compactTickMap[T bool | activeTickColumn](old map[[2]int]T) map[[2]int]T {
 // of the player's view are separate from this simulation radius.
 func (s *Server) randomTickTargets(d *dimension) map[[2]int]activeTickColumn {
 	a := &d.randomArea
-	radius := s.currentSimulationDistance()
-	if a.radius != radius {
-		*a = randomTickArea{radius: radius}
-	}
-	a.mark = !a.mark
+	a.begin(s.currentSimulationDistance())
 	s.sessions.Range(func(_, v any) bool {
 		q, ok := v.(*Session)
 		if !ok || q.state.Load() != StatePlay || q.dimName() != d.name {
@@ -361,18 +404,7 @@ func (s *Server) randomTickTargets(d *dimension) map[[2]int]activeTickColumn {
 		}
 		x, _, z, _, _, _ := q.Pos()
 		cx, cz := chunkCenterAt(x, z)
-		center := [2]int{cx, cz}
-		if a.centers == nil {
-			a.centers = make(map[[2]int]bool)
-			a.chunks = make(map[[2]int]activeTickColumn)
-		}
-		mark, exists := a.centers[center]
-		if !exists || mark != a.mark {
-			a.centers[center] = a.mark
-			if !exists {
-				a.change(center, true)
-			}
-		}
+		a.visit([2]int{cx, cz})
 		return true
 	})
 	a.finish()
@@ -380,22 +412,71 @@ func (s *Server) randomTickTargets(d *dimension) map[[2]int]activeTickColumn {
 }
 
 func (s *Server) randomTickDimension(d *dimension, speed int) {
-	chunks := s.randomTickTargets(d)
+	s.randomTickDimensionWithTargets(d, speed, s.randomTickTargets(d))
+}
+
+func (s *Server) randomTickDimensionWithTargets(d *dimension, speed int, chunks map[[2]int]activeTickColumn) {
 	if len(chunks) == 0 {
 		return
 	}
 	sections := d.height / 16
 	scans := randScanBudget
+	raining := s.weatherRaining.Load()
+	d.biomesMu.RLock()
+	noBiomeEdits := len(d.biomes) == 0
+	baseBiome := d.biome
+	d.biomesMu.RUnlock()
+	baseClimate, hasBaseClimate := biomeClimates[baseBiome]
+	seaLevel := int(d.seaLevel)
+	// adjustedTemp is monotonically non-increasing in Y, so checking the
+	// highest possible Y proves whether a uniform dimension can ever freeze
+	// (surface <= minY+height-1) or snow (surface+1 <= minY+height).
+	dimCanFreeze := hasBaseClimate && baseClimate.precip && adjustedTemp(baseClimate.temp, d.minY+d.height-1, seaLevel) < 0.15
+	dimCanSnow := hasBaseClimate && baseClimate.precip && adjustedTemp(baseClimate.temp, d.minY+d.height, seaLevel) < 0.15
+	skipPrecip := noBiomeEdits && (!hasBaseClimate || !baseClimate.precip || (!raining && !dimCanFreeze))
+	uniformPrecip := noBiomeEdits && !skipPrecip
+	maxAcc := 0
+	if uniformPrecip && raining && dimCanSnow {
+		maxAcc = s.gameRuleInt("minecraft:max_snow_accumulation_height")
+	}
+
+	ruleIdx, rules := randRuleTables()
+	s.randMu.Lock()
+	locked := true
+	unlock := func() {
+		if locked {
+			s.randMu.Unlock()
+			locked = false
+		}
+	}
+	relock := func() {
+		if !locked {
+			s.randMu.Lock()
+			locked = true
+		}
+	}
+	defer unlock()
+
 	for ck, active := range chunks {
 		cx, cz := ck[0], ck[1]
 		// tickChunk's iceandsnow pass: one 1/48 roll per speed unit
 		// picks a random column for freeze/snow-accumulate.
 		for i := 0; i < speed; i++ {
 			if s.rng.intn(48) == 0 {
-				s.tickPrecipitation(d, cx, cz)
+				if skipPrecip {
+					// Preserve exact RNG draws (x, z) of tickPrecipitation.
+					s.rng.skip(2)
+				} else if uniformPrecip {
+					unlock()
+					s.tickPrecipitationUniform(d, cx, cz, baseClimate, raining, dimCanFreeze, dimCanSnow, maxAcc)
+					relock()
+				} else {
+					unlock()
+					s.tickPrecipitation(d, cx, cz)
+					relock()
+				}
 			}
 		}
-		s.randMu.Lock()
 		column := active.flags
 		if len(column)*64 < sections {
 			column = s.randColumnLocked(d, randColumnKey{dim: d.name, x: cx, z: cz}, scans > 0)
@@ -404,15 +485,19 @@ func (s *Server) randomTickDimension(d *dimension, speed int) {
 				chunks[ck] = active
 			}
 		}
-		// Consult the first mask under the same lock as the column.
-		// After each live callback, reload the masks under randMu.
+		// Keep randMu held across unchanged sections and chunks; release before
+		// cold section scans or live rule callbacks so invalidations and light
+		// queries remain visible to subsequent section lookups.
 		sec, warm := nextSectionWithFlag(column, 0, sections, secTickable, scans > 0)
-		s.randMu.Unlock()
-		for ; sec < sections; sec, warm = s.nextRandomTickSection(column, sec+1, sections, scans > 0) {
+		for sec < sections {
 			if !warm {
 				scans--
 				key := randSectionKey{dim: d.name, x: cx, y: sec, z: cz}
-				if s.sectionFlags(d, key)&secTickable == 0 {
+				unlock()
+				flags := s.sectionFlags(d, key)
+				relock()
+				if flags&secTickable == 0 {
+					sec, warm = nextSectionWithFlag(column, sec+1, sections, secTickable, scans > 0)
 					continue
 				}
 			}
@@ -430,16 +515,18 @@ func (s *Server) randomTickDimension(d *dimension, speed int) {
 					Z: min.Z + s.rng.intn(16),
 				}
 				blk := d.w.GetBlock(p)
-				name, ok := world.StateOwner(blk)
-				if !ok {
+				if blk == world.Air || int(blk) >= len(ruleIdx) {
 					continue
 				}
-				rule, ok := randRules()[name]
-				if !ok {
+				idx := ruleIdx[blk]
+				if idx == 0 {
 					continue
 				}
-				rule(s, d, p, blk)
+				unlock()
+				rules[idx](s, d, p, blk)
+				relock()
 			}
+			sec, warm = nextSectionWithFlag(column, sec+1, sections, secTickable, scans > 0)
 		}
 	}
 }
@@ -454,12 +541,14 @@ func (s *Server) rtBlock(d *dimension, p world.Pos) world.Block {
 // silently shift them.
 func (s *Server) randomTickBlock(d *dimension, pos world.Pos) {
 	blk := d.w.GetBlock(pos)
-	name, ok := world.StateOwner(blk)
-	if !ok {
+	if blk == world.Air {
 		return
 	}
-	if rule, ok := randRules()[name]; ok {
-		rule(s, d, pos, blk)
+	ruleIdx, rules := randRuleTables()
+	if int(blk) < len(ruleIdx) {
+		if idx := ruleIdx[blk]; idx != 0 {
+			rules[idx](s, d, pos, blk)
+		}
 	}
 }
 
@@ -469,11 +558,14 @@ func (s *Server) randomTickBlock(d *dimension, pos world.Pos) {
 // a package-level initializer would form an init cycle through the rule
 // closures back into sectionFlags, which reads this same map.
 var (
-	randRulesOnce sync.Once
-	randRulesMap  map[string]func(*Server, *dimension, world.Pos, world.Block)
+	randRulesOnce       sync.Once
+	randRulesMap        map[string]func(*Server, *dimension, world.Pos, world.Block)
+	sectionFlagsByState []uint8
+	randRuleIdxByState  []uint16
+	randRuleFuncs       []func(*Server, *dimension, world.Pos, world.Block)
 )
 
-func randRules() map[string]func(*Server, *dimension, world.Pos, world.Block) {
+func initRandRules() {
 	randRulesOnce.Do(func() {
 		randRulesMap = map[string]func(*Server, *dimension, world.Pos, world.Block){
 			"wheat":                   cropRule(7),
@@ -488,8 +580,8 @@ func randRules() map[string]func(*Server, *dimension, world.Pos, world.Block) {
 			"sweet_berry_bush":        berryRule,
 			"pitcher_crop":            pitcherRule,
 			"farmland":                farmlandRule,
-			"grass_block":             turfRule("dirt"),
-			"mycelium":                turfRule("dirt"),
+			"grass_block":             turfRule("grass_block", "dirt"),
+			"mycelium":                turfRule("mycelium", "dirt"),
 			"crimson_nylium":          nyliumRule,
 			"warped_nylium":           nyliumRule,
 			"sugar_cane":              sugarCaneRule,
@@ -540,8 +632,50 @@ func randRules() map[string]func(*Server, *dimension, world.Pos, world.Block) {
 				randRulesMap[n] = copperRule
 			}
 		}
+		randRuleFuncs = make([]func(*Server, *dimension, world.Pos, world.Block), 1, len(randRulesMap)+1)
+		nameToIdx := make(map[string]uint16, len(randRulesMap))
+		for name, fn := range randRulesMap {
+			nameToIdx[name] = uint16(len(randRuleFuncs))
+			randRuleFuncs = append(randRuleFuncs, fn)
+		}
+		stateCount := world.StateCount()
+		sectionFlagsByState = make([]uint8, stateCount)
+		randRuleIdxByState = make([]uint16, stateCount)
+		for id := 0; id < stateCount; id++ {
+			b := world.Block(id)
+			if b == world.Air {
+				continue
+			}
+			name, ok := world.StateOwner(b)
+			if !ok {
+				continue
+			}
+			var flags uint8
+			if idx := nameToIdx[name]; idx != 0 {
+				flags |= secTickable
+				randRuleIdxByState[id] = idx
+			}
+			if !lightPassable[name] {
+				flags |= secOpaque
+			}
+			sectionFlagsByState[id] = flags
+		}
 	})
+}
+
+func randRules() map[string]func(*Server, *dimension, world.Pos, world.Block) {
+	initRandRules()
 	return randRulesMap
+}
+
+func sectionFlagsTable() []uint8 {
+	initRandRules()
+	return sectionFlagsByState
+}
+
+func randRuleTables() ([]uint16, []func(*Server, *dimension, world.Pos, world.Block)) {
+	initRandRules()
+	return randRuleIdxByState, randRuleFuncs
 }
 
 // blockTick handles one scheduled (non-random) block tick. Redstone

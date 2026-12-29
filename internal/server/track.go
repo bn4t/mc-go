@@ -283,9 +283,7 @@ func (sess *Session) columnSeenFrom(pcx, pcz, dist, cx, cz int) bool {
 	if !chunkInTrackingView(pcx, pcz, dist, cx, cz) {
 		return false
 	}
-	sess.sentMu.Lock()
-	defer sess.sentMu.Unlock()
-	return sess.deliveredLocked([2]int{cx, cz})
+	return sess.deliveredFast([2]int{cx, cz})
 }
 
 func chunkInTrackingView(pcx, pcz, dist, cx, cz int) bool {

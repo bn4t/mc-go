@@ -360,6 +360,8 @@ func (s *Server) cropLit(d *dimension, pos world.Pos) bool {
 	top := d.minY + d.height
 	sectionLimit := floorDiv(d.height-1, 16) + 1
 	key := randSectionKey{dim: d.name, x: floorDiv(pos.X, 16), z: floorDiv(pos.Z, 16)}
+	flagsTable := sectionFlagsTable()
+	var col [16]world.Block
 	for y := pos.Y + 1; y < top; {
 		key.y = floorDiv(y-d.minY, 16)
 		section, warm := s.nextOpaqueSection(key, sectionLimit)
@@ -370,15 +372,16 @@ func (s *Server) cropLit(d *dimension, pos world.Pos) bool {
 		sectionY := d.minY + section*16
 		end := min(sectionY+16, top)
 		if warm || s.sectionFlags(d, key)&secOpaque != 0 {
-			for cellY := max(y, sectionY); cellY < end; cellY++ {
-				nb := s.rtBlock(d, world.Pos{X: pos.X, Y: cellY, Z: pos.Z})
+			startY := max(y, sectionY)
+			n := end - startY
+			d.w.ReadColumn(world.Pos{X: pos.X, Y: startY, Z: pos.Z}, col[:n])
+			for _, nb := range col[:n] {
 				if nb == world.Air {
 					continue
 				}
-				if name, _ := world.StateOwner(nb); lightPassable[name] {
-					continue
+				if int(nb) >= len(flagsTable) || flagsTable[nb]&secOpaque != 0 {
+					return false
 				}
-				return false
 			}
 		}
 		y = end
@@ -392,12 +395,16 @@ func (s *Server) cropLit(d *dimension, pos world.Pos) bool {
 // blocks that can propagate. Podzol is only a SnowyBlock — it neither
 // spreads nor dies — and nylium spreads only via bonemeal, so neither
 // gets this rule.
-func turfRule(base string) func(*Server, *dimension, world.Pos, world.Block) {
+func turfRule(selfName, base string) func(*Server, *dimension, world.Pos, world.Block) {
+	baseBlock, hasBase := world.BlockStateOf(base, nil)
+	singleBase := hasBase && base == "dirt"
+	selfNormal, hasNormal := world.BlockStateOf(selfName, map[string]string{"snowy": "false"})
+	selfSnowy, hasSnowy := world.BlockStateOf(selfName, map[string]string{"snowy": "true"})
 	return func(s *Server, d *dimension, pos world.Pos, b world.Block) {
 		above := posAbove(pos, 1)
 		cover := s.rtBlock(d, above)
 		if !spreadSurvives(cover) {
-			if baseBlock, ok := world.BlockStateOf(base, nil); ok {
+			if hasBase {
 				s.setNaturalBlock(d, pos, baseBlock)
 			}
 			return
@@ -406,20 +413,30 @@ func turfRule(base string) func(*Server, *dimension, world.Pos, world.Block) {
 		if cover != world.Air || !s.cropLit(d, above) {
 			return
 		}
-		selfName, _ := world.StateOwner(b)
+		var pair [2]world.Block
 		for i := 0; i < 4; i++ {
 			tp := world.Pos{
 				X: pos.X + s.rng.intn(3) - 1,
 				Y: pos.Y + s.rng.intn(5) - 3,
 				Z: pos.Z + s.rng.intn(3) - 1,
 			}
-			tname, _ := world.StateOwner(s.rtBlock(d, tp))
-			if tname != base {
-				continue
+			d.w.ReadColumn(tp, pair[:])
+			tb0 := pair[0]
+			if singleBase {
+				if tb0 != baseBlock {
+					continue
+				}
+			} else {
+				if tb0 == world.Air {
+					continue
+				}
+				if tname, _ := world.StateOwner(tb0); tname != base {
+					continue
+				}
 			}
 			// canPropagate: the target survives and its above cell isn't
 			// water.
-			targetCover := s.rtBlock(d, posAbove(tp, 1))
+			targetCover := pair[1]
 			if !spreadSurvives(targetCover) {
 				continue
 			}
@@ -427,9 +444,12 @@ func turfRule(base string) func(*Server, *dimension, world.Pos, world.Block) {
 				continue
 			}
 			coverName, _ := world.StateOwner(targetCover)
-			snowy := coverName == "snow"
-			if tb, ok := world.BlockStateOf(selfName, map[string]string{"snowy": strconv.FormatBool(snowy)}); ok {
-				s.setNaturalBlock(d, tp, tb)
+			if coverName == "snow" {
+				if hasSnowy {
+					s.setNaturalBlock(d, tp, selfSnowy)
+				}
+			} else if hasNormal {
+				s.setNaturalBlock(d, tp, selfNormal)
 			}
 		}
 	}

@@ -61,6 +61,80 @@ func (s *Server) tickPrecipitation(d *dimension, cx, cz int) {
 	s.cauldronPrecipitation(d, pos1)
 }
 
+// tickPrecipitationUniform is tickPrecipitation for a dimension with no
+// /fillbiome overrides and a precipitating base biome climate, avoiding
+// repeated biome mutex, climate map and game-rule lookups while preserving
+// exact RNG draws and freeze/snow/cauldron behavior.
+func (s *Server) tickPrecipitationUniform(d *dimension, cx, cz int, climate biomeClimate, raining, canFreeze, canSnow bool, maxAcc int) {
+	x := cx*16 + s.rng.intn(16)
+	z := cz*16 + s.rng.intn(16)
+	surface := d.w.TopMotionBlocking(x, z, d.minY, d.minY+d.height-1)
+	pos1 := world.Pos{X: x, Y: surface, Z: z}
+	seaLevel := int(d.seaLevel)
+	cold1 := canFreeze && adjustedTemp(climate.temp, pos1.Y, seaLevel) < 0.15
+	if cold1 {
+		cur := d.w.GetBlock(pos1)
+		name, _ := world.StateOwner(cur)
+		if lvl, _ := world.StateProperty(cur, "level"); name == "water" && lvl == "0" {
+			ice, _ := world.BlockStateOf("ice", nil)
+			s.setNaturalBlock(d, pos1, ice)
+		}
+	}
+	if !raining {
+		return
+	}
+	pos2 := posAbove(pos1, 1)
+	if maxAcc > 0 && canSnow && adjustedTemp(climate.temp, pos2.Y, seaLevel) < 0.15 {
+		cur := d.w.GetBlock(pos2)
+		if name, _ := world.StateOwner(cur); name == "snow" {
+			layers, _ := intProp(cur, "layers")
+			if layers < min(maxAcc, 8) {
+				if nb, ok := world.WithProperty(cur, "layers", strconv.Itoa(layers+1)); ok {
+					s.setNaturalBlock(d, pos2, nb)
+				}
+			}
+		} else {
+			snow, _ := world.BlockStateOf("snow", nil)
+			s.setNaturalBlock(d, pos2, snow)
+		}
+	}
+	prec := "rain"
+	chance := 0.05
+	if cold1 || (!canFreeze && adjustedTemp(climate.temp, pos1.Y, seaLevel) < 0.15) {
+		prec = "snow"
+		chance = 0.1
+	}
+	if s.rng.nextDouble() >= chance {
+		return
+	}
+	cur := d.w.GetBlock(pos1)
+	name, _ := world.StateOwner(cur)
+	switch name {
+	case "cauldron":
+		target := "water_cauldron"
+		if prec == "snow" {
+			target = "powder_snow_cauldron"
+		}
+		nb, _ := world.BlockStateOf(target, nil)
+		s.setNaturalBlock(d, pos1, nb)
+	case "water_cauldron", "powder_snow_cauldron":
+		want := "rain"
+		if name == "powder_snow_cauldron" {
+			want = "snow"
+		}
+		if prec != want {
+			return
+		}
+		level, _ := intProp(cur, "level")
+		if level >= 3 {
+			return
+		}
+		if nb, ok := world.WithProperty(cur, "level", strconv.Itoa(level+1)); ok {
+			s.setNaturalBlock(d, pos1, nb)
+		}
+	}
+}
+
 // cauldronPrecipitation is the handlePrecipitation dispatch on the
 // surface block: an empty cauldron turns into water (rain, 5% roll)
 // or powder_snow (snow, 10% roll); a layered one matching the
