@@ -19,7 +19,9 @@ type simulationExecutor struct {
 	mu           sync.Mutex
 	movement     movementQueue
 	workers      simulationWorkers
-	trackViewers []*Session // owner scratch for a single player's movement and head update
+	trackViewers []*Session         // owner scratch for a single player's movement and head update
+	playerTrack  trackedPlayerBatch // owner scratch for batched receiver-partitioned player tracker fan-out
+	playerFrame  []playerTickFrame  // owner scratch for Pass 1 -> Pass 2 in playerTickForFrameOwned
 
 	// Deferred mutations use a separate mutex so a synchronous gameplay hook can
 	// submit work without reentering the owner. A bounded batch runs after the

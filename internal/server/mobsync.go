@@ -116,6 +116,7 @@ func (s *Server) broadcastMobAttrs(e *Entity) {
 	}
 	// The dirty set is consumed by the broadcast.
 	e.AttrsDirty = nil
+	s.flushTrackedPlayerBatch()
 	s.broadcastAttributeBody(e, body)
 }
 
@@ -392,6 +393,7 @@ func (s *Server) mobSyncFlush(e *Entity) {
 		data := withEntityBaseMetadata(e.dataSync, e, true)
 		e.rocketAngleDirty = false
 		e.dataSync = nil
+		s.flushTrackedPlayerBatch()
 		s.broadcastEntityMetadata(e.ID, data)
 	} else if e.MetaDirty || baseDirty || shaftDirty {
 		familyDirty := e.MetaDirty
@@ -414,24 +416,28 @@ func (s *Server) mobSyncFlush(e *Entity) {
 		}
 		meta = withEntityBaseMetadata(meta, e, true)
 		if len(meta) > 0 {
+			s.flushTrackedPlayerBatch()
 			s.broadcastEntityMetadata(e.ID, meta)
 		}
 		e.refreshParticles = false
 		e.ParticlesSent = s.effectParticlesValue(e)
 	} else if p := s.effectParticlesValue(e); !bytesEq(p, e.ParticlesSent) {
 		e.ParticlesSent = p
+		s.flushTrackedPlayerBatch()
 		s.broadcastEntityMetadata(e.ID, encodeParticlesEntry(p))
 	}
 	if owner := e.javaPlayer; owner != nil && owner.respawnHealthDirty {
 		// First publish the zero movement against the new spawn, then
 		// health and the bare attribute instances. The next interval
 		// reports the head turn from the constructor angle.
+		s.flushTrackedPlayerBatch()
 		s.poseFlush(owner)
 		e.HeadYaw = e.Yaw
 	} else if owner != nil && owner.ver.Protocol == ProtocolVersion && owner.sharedFlagsDirty &&
 		(e.AttrsDirty["block_interaction_range"] || e.AttrsDirty["entity_interaction_range"]) {
 		// A mode change can queue both Spectator visibility and Creative
 		// reach. Emit the pending metadata before the range attributes.
+		s.flushTrackedPlayerBatch()
 		s.poseFlush(owner)
 	}
 	if e.dataSyncAttrs && s.gameTime() >= e.dataSyncTick {
@@ -454,6 +460,7 @@ func (s *Server) mobSyncFlush(e *Entity) {
 	if e.HurtMarked {
 		e.HurtMarked = false
 		e.SentMotionX, e.SentMotionY, e.SentMotionZ = e.MotionX, e.MotionY, e.MotionZ
+		s.flushTrackedPlayerBatch()
 		s.broadcastEntityMotion(e.Dim, e.ID, e.MotionX, e.MotionY, e.MotionZ)
 	}
 }
@@ -499,6 +506,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 	experimentalMinecart := s.MinecartImprovements && isMinecartName(typeName)
 	forcedTeleport := e.teleportDelay == 401
 	move := func(body []byte, id func(idSet) int32) {
+		s.flushTrackedPlayerBatch()
 		if experimentalMinecart {
 			s.forEachEntityTracker(e, func(sess *Session) {
 				if sess.ver.Protocol != ProtocolVersion {
@@ -538,6 +546,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 		if drift > 1e-7 || (drift > 0 && curLen == 0) {
 			motionChanged = true
 			e.SentMotionX, e.SentMotionY, e.SentMotionZ = e.MotionX, e.MotionY, e.MotionZ
+			s.flushTrackedPlayerBatch()
 			// ServerEntity wraps the motion emit in a bundle with
 			// projectile_power for AbstractHurtingProjectile; every
 			// other type ships the bare set_entity_motion.
@@ -609,6 +618,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 			} else if isArrow || typeName == "firework_rocket" || typeName == "tnt" || typeName == "item" || (e.Living && e.Type != EntityTypePlayer) {
 				motion = [3]float64{e.MotionX, e.MotionY, e.MotionZ}
 			}
+			s.flushTrackedPlayerBatch()
 			s.broadcastEntityPositionSync(nil, e.ID, e.X, e.Y, e.Z, e.Yaw, e.Pitch, e.Grounded, motion, false)
 		}
 		sentPos, sentRot = true, true
@@ -661,6 +671,7 @@ func (s *Server) mobMoveSync(e *Entity) {
 	// Occupancy, movement, pose and head rotation are visible in that
 	// order. A folded use and wake need no synthetic zero movement.
 	if p := e.javaPlayer; p != nil && p.pendingBed != nil {
+		s.flushTrackedPlayerBatch()
 		s.poseFlush(p)
 	}
 	yHeadB := angleByte(e.HeadYaw)
@@ -676,7 +687,11 @@ func (s *Server) mobMoveSync(e *Entity) {
 		}
 	}
 	if update.relative != nil || update.head != nil {
-		s.sendTrackedPlayerUpdate(e.ID, e.Dim, update)
+		if s.simulation.playerTrack.active {
+			s.queueTrackedPlayerUpdate(e.ID, e.Dim, update)
+		} else {
+			s.sendTrackedPlayerUpdate(e.ID, e.Dim, update)
+		}
 	}
 }
 

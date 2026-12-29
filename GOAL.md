@@ -40393,3 +40393,45 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   allocs), and `SetWriteDeadlineTCP` >99.9999% fewer deadline calls.
   (Session `outbound.go:startWrite` wiring queued to land after
   `tracker-fanout`.)
+
+## Slice — Parallel receiver-partitioned player tracker fan-out (2026-12-28)
+
+- **Measured** — In the 1,000-player 20 s `TestCapacityTCP` CPU profile
+  on `338c6e1` (4 cores, Go 1.27.1, GOMAXPROCS=4, GOMEMLIMIT=3500MiB),
+  `playerTickForFrameOwned` spent 8.01 s of serial owner CPU, with
+  `playerHeadTrackingAt` taking 3.69 s (46%), while `writeLoop` burned
+  25.12 s across 1,460,744 tiny writes (`1,437,505 <= 128 B`) because
+  each player's tracker update woke viewers individually. In
+  1,000-player `TestCapacityFrames` (`spacing=16, view=4`), the player
+  phase alternated ~7.7 ms on even frames and ~35 ms on odd frames with
+  no 1→4 core speedup.
+- **Implemented** — Added `Session.writeBatch` and `Session.enqueueBatch`
+  in `internal/server/outbound.go` to admit ordered Play packets under
+  one `outMu` acquisition while preserving `suppressContainerUpdates`,
+  `projectJavaOutbound`, packet/byte limits, terminal checks, and
+  `trackingWrites` semantics so `writeLoop` coalesces peer movements per
+  frame into `writeGroup` writes with zero timer latency. Split
+  `playerTickForFrameOwned` in `internal/server/tick.go` into Pass 1
+  (collecting ordinary `trackedPlayerUpdate`s across players, flushing
+  before any ordering-sensitive or cross-player side effect across
+  `tick.go`, `mobsync.go`, and `playerheadtracking.go`), one parallel
+  receiver-partitioned `sendTrackedPlayerBatch` fan-out in
+  `internal/server/player_update.go` (dense `byBody` lookup + sparse
+  fallback, disjoint receivers per worker, deterministic source order),
+  and Pass 2 (`finishSeatChange`, `poseFlush`, `dismountOnInput`,
+  `tickPlayerStatsAndHealth`/`play_time`, equipment, advancements).
+- **Pinned** — `TestBatchedPlayerTrackerWireParity` (dense, sparse,
+  small-batch, duplicate body, mixed 775/776, cross-dimension, workers
+  1/2/4/0), `TestBatchedPlayerTrackerBudgetAndDisconnectContainment`,
+  `TestBatchedPlayerTrackerWithTrackingWrites`,
+  `TestWriteBatchCoalescesWriteGroup`,
+  `TestWriteBatchSuppressionAnd775ProjectionErrors`,
+  `TestPlayerTickFrameOrderingParity`, and existing tracking/outbound/
+  movement/respawn/bed/glide/ride suites pass normally and under
+  `-race`. On 4 cores (`BenchmarkBatchedTrackedPlayerFanout1000`, 1,000
+  players, `spacing=16, view=4`, ~44k edges): `serial_per_player` median
+  26.02 ms/op → `batched_workers1` 13.51 ms/op (1.93×) →
+  `batched_workers4` 4.55 ms/op (5.7× faster than serial, 3.0× 1→4 core
+  speedup). In `TestCapacityFrames` (`n=1000, spacing=16, view=4`),
+  odd-even player frame delta dropped from ~27 ms to ~5 ms with exact
+  wire counts (`packets=55144, moves=20970, bytes=866115`).

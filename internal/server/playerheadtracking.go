@@ -42,6 +42,7 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 	if sess.respawnReachPending && e.SyncCount >= s.entitySyncInterval(e) {
 		sess.respawnReachPending = false
 		if sess.mode() == GameModeCreative {
+			s.flushTrackedPlayerBatch()
 			s.broadcastAttributeBody(e, updateRangeAttributes(e.ID, GameModeCreative, e.AttrBase))
 		}
 	}
@@ -51,6 +52,7 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 	if (sess.ver.Protocol == ProtocolVersion || sess.deferChunkPairing) && s.clock.isFrozen() {
 		x, y, z, _, _, _ := sess.Pos()
 		if section := sectOf(x, y, z); section != sess.lastTrackSect {
+			s.flushTrackedPlayerBatch()
 			if sess.ver.Protocol == ProtocolVersion {
 				e.lastSect = section
 			}
@@ -71,7 +73,11 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 				var body protocol.Buffer
 				body.VarInt(e.ID)
 				body.Byte(head)
-				s.broadcastToTrackers(e, body.Bytes(), func(ids idSet) int32 { return ids.PlayRotateHead })
+				if s.simulation.playerTrack.active {
+					s.queueTrackedPlayerUpdate(e.ID, e.Dim, trackedPlayerUpdate{head: body.Bytes()})
+				} else {
+					s.broadcastToTrackers(e, body.Bytes(), func(ids idSet) int32 { return ids.PlayRotateHead })
+				}
 			}
 		}
 		e.SyncCount++
@@ -122,6 +128,7 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 				sess.supportMotionPending = supportMotionOnDescent
 			}
 		}
+		s.flushTrackedPlayerBatch()
 		s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 		return
 	}
@@ -130,6 +137,7 @@ func (s *Server) playerHeadTrackingAt(sess *Session, effectFrame int64) {
 		sess.supportMotionPending = supportMotionNextFrame
 	}
 	if (!e.Grounded || sess.supportMotionPending != supportMotionNone || levitating || moving) && trackedBody {
+		s.flushTrackedPlayerBatch()
 		s.advanceJavaTravelMotionOwned(sess, e, effectFrame)
 	} else {
 		s.resetStationaryPlayerPowderFall(sess)

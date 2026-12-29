@@ -704,6 +704,13 @@ func (s *Server) playerTickOwned() {
 	s.finishPlayerGlideFrames(s.playerTickForFrameOwned(0))
 }
 
+type playerTickFrame struct {
+	sess        *Session
+	effectFrame int64
+	afterTravel bool
+	endedGlide  bool
+}
+
 func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFrame {
 	if s.shuttingDown.Load() {
 		return nil
@@ -737,11 +744,30 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 	// of the stack. Keep all effects of one player frame together.
 	players := s.playSessionsOrdered()
 	s.preparePlayerTerrain(players)
+	frame := s.simulation.playerFrame[:0]
+	defer func() {
+		clear(frame)
+		s.simulation.playerFrame = frame[:0]
+	}()
+	// Pass 1: run per-player pre-tracker steps and collect ordinary
+	// trackedPlayerUpdates across all players, flushing immediately before
+	// any non-ordinary/cross-player side effect (idle disconnect, held-use
+	// metadata, horn completion, spectator camera, bed occupancy, respawn
+	// attributes/health, frozen pair refresh, or non-relative movement).
+	// The end-of-pass flush fans out all collected updates in one parallel
+	// receiver-partitioned pass before Pass 2 runs poseFlush, dismount,
+	// block acks, and play_time scoreboard updates.
+	s.simulation.playerTrack.active = true
+	defer func() {
+		s.flushTrackedPlayerBatch()
+		s.simulation.playerTrack.active = false
+	}()
 	for _, sess := range players {
 		if !sess.gameplayTickReady() {
 			continue
 		}
 		if idleTimeoutMinutes > 0 && now.Sub(sess.lastPlayerAction)/time.Minute >= idleTimeoutMinutes {
+			s.flushTrackedPlayerBatch()
 			s.disconnectPlayOwned(sess, translatable("multiplayer.disconnect.idling"), "Idle timeout")
 			continue
 		}
@@ -752,11 +778,20 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		// Use metadata precedes the action receipt. A finish during this
 		// player frame clears the hand flag on the next tracker pass.
 		afterTravel := sess.deferGlideVitals()
-		s.heldUseTick(sess)
-		if sess.spawned.Load() {
+		if sess.bundleUseRemaining > 0 || sess.useFlags&useActive != 0 || sess.useDirty {
+			s.flushTrackedPlayerBatch()
+			s.heldUseTick(sess)
+		}
+		if sess.spawned.Load() && sess.hornUseRemaining > 0 {
+			if sess.hornUseRemaining == 1 {
+				s.flushTrackedPlayerBatch()
+			}
 			s.tickHorn(sess)
 		}
-		s.followSpectatorCameraOwned(sess)
+		if sess.cameraTarget != 0 {
+			s.flushTrackedPlayerBatch()
+			s.followSpectatorCameraOwned(sess)
+		}
 		effectFrame := sess.effectNow() + effectTickLead
 		// Invalid gear or an active effect ends flight before travel. The
 		// air step on this same frame uses the velocity handed off by glide.
@@ -767,9 +802,26 @@ func (s *Server) playerTickForFrameOwned(effectTickLead int64) []playerGlideFram
 		}
 		if u := sess.pendingBed; u != nil {
 			// Occupancy changes precede movement, metadata and the use acknowledgment.
+			s.flushTrackedPlayerBatch()
 			s.flushBlockChanges(u.dim, map[[2]int]bool{{u.head.X >> 4, u.head.Z >> 4}: true, {u.foot.X >> 4, u.foot.Z >> 4}: true})
 		}
 		s.playerHeadTrackingAt(sess, effectFrame)
+		frame = append(frame, playerTickFrame{
+			sess:        sess,
+			effectFrame: effectFrame,
+			afterTravel: afterTravel,
+			endedGlide:  endedGlide,
+		})
+	}
+	s.flushTrackedPlayerBatch()
+	s.simulation.playerTrack.active = false
+	// Pass 2: per-player pose flush, dismount, stats/play_time, health,
+	// inventory, pickups, equipment and advancements.
+	for _, f := range frame {
+		sess, effectFrame, afterTravel, endedGlide := f.sess, f.effectFrame, f.afterTravel, f.endedGlide
+		if !sess.gameplayTickReady() {
+			continue
+		}
 		s.finishSeatChange(sess)
 		if id := sess.riding.Load(); id != 0 && sess.ver.Protocol == ProtocolVersion {
 			if v, ok := s.entities.GetPtr(id); ok && len(v.Passengers) > 0 && v.Passengers[0] == sess.entityID.Load() {

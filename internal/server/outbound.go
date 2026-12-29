@@ -143,6 +143,103 @@ func (sess *Session) enqueue(pkt sendPkt) error {
 	return ErrOutboundLimit
 }
 
+// writeBatch projects and admits an ordered slice of packets under one queue
+// lock, preserving per-packet container suppression, Java outbound projection,
+// budget enforcement, terminal checks, and tracking-write semantics. It may
+// compact pkts in place.
+func (sess *Session) writeBatch(pkts []sendPkt) error {
+	if len(pkts) == 0 {
+		return nil
+	}
+	suppress := sess.suppressContainerUpdates.Load()
+	var ids ProtoIDs
+	if suppress {
+		ids = sess.ids()
+	}
+	out := pkts[:0]
+	for i := range pkts {
+		pkt := pkts[i]
+		if suppress {
+			switch pkt.id {
+			case ids.PlayContainerContent, ids.PlayContainerSlot, ids.PlaySetCarriedItem, ids.PlaySetCursorItem:
+				continue
+			}
+		}
+		projected, err := sess.projectJavaOutbound(pkt.id, pkt.data)
+		if err != nil {
+			if !errors.Is(err, ErrJavaUnsupportedCosmetic) {
+				if len(out) > 0 {
+					if eqErr := sess.enqueueBatch(out); eqErr != nil {
+						return eqErr
+					}
+				}
+				log.Printf("%s dropped: outbound packet 0x%02x: %v", sess.getName(), pkt.id, err)
+				sess.closeQueue()
+				return err
+			}
+			continue
+		}
+		pkt.data = projected
+		pkt.charge = int64(len(projected)) + int64(protocol.VarIntLen(pkt.id))
+		out = append(out, pkt)
+	}
+	return sess.enqueueBatch(out)
+}
+
+func (sess *Session) enqueueBatch(pkts []sendPkt) error {
+	if len(pkts) == 0 {
+		return nil
+	}
+	sess.outMu.Lock()
+	if sess.outTerminal {
+		sess.outMu.Unlock()
+		return net.ErrClosed
+	}
+	select {
+	case <-sess.done:
+		sess.outMu.Unlock()
+		return net.ErrClosed
+	default:
+	}
+	packetLimit, byteLimit := sess.outPacketLimit, sess.outByteLimit
+	if packetLimit <= 0 {
+		packetLimit = defaultOutboundPackets
+	}
+	if byteLimit <= 0 {
+		byteLimit = defaultOutboundBytes
+	}
+	for i := range pkts {
+		pkt := pkts[i]
+		if sess.outTerminal || pkt.playOnly && sess.state.Load() != StatePlay {
+			sess.outMu.Unlock()
+			return net.ErrClosed
+		}
+		if sess.outPackets < packetLimit && pkt.charge <= byteLimit-sess.outBytes && sess.admitOutboundLocked(pkt) {
+			sess.outPackets++
+			sess.outBytes += pkt.charge
+			if pkt.closeAfter {
+				sess.outTerminal = true
+				sess.state.Store(stateDisconnecting)
+				sess.closing.Store(true)
+			}
+			continue
+		}
+		// Seal admission before releasing the lock so no producer can queue a
+		// later packet after an earlier packet was rejected.
+		if !sess.closing.Load() {
+			log.Printf("%s dropped: %v (%d packets, %d bytes queued)", sess.getName(), ErrOutboundLimit, sess.outPackets, sess.outBytes)
+		}
+		sess.closeQueueLocked()
+		sess.outMu.Unlock()
+		if sess.conn != nil {
+			_ = sess.conn.Close()
+		}
+		return ErrOutboundLimit
+	}
+	sess.outMu.Unlock()
+	return nil
+}
+
 func (sess *Session) retireOutbound(pkt sendPkt) {
 	charge := pkt.charge
 	if f := pkt.future; f != nil {
