@@ -1,6 +1,6 @@
 # Effect attribute facts
 
-Official Minecraft Java26.2, JDK25.0.5+8. The Java probe calls public
+Official Minecraft Java 26.2, JDK 25.0.5+8. The Java probe calls public
 `MobEffect.createModifiers(0, BiConsumer)` for every built-in effect, recording
 attribute ID, modifier ID, amount, and operation. It does not access private
 fields or extract implementation structure.
@@ -8,7 +8,7 @@ fields or extract implementation structure.
 Bundle SHA1: `823e2250d24b3ddac457a60c92a6a941943fcd6a`.
 Runtime SHA1: `86765a5899bd9c96461036a628796b4245715058`.
 
-From repository root, with JDK25 and the bundled libraries:
+From repository root, with JDK 25 and the bundled libraries:
 
 ```sh
 TASK_CP="vanilla/versions/26.2/server-26.2.jar:$(rg --files vanilla/libraries -g '*.jar' | paste -sd: -)"

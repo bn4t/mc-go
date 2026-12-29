@@ -23,6 +23,8 @@ records narrower evidence, such as an unsolicited-packet rejection.
 `open` tracks packets awaiting an evidence review or fixture. The inventory
 test checks the official packet list and the referenced test declarations.
 
+## Usage and manifests
+
 ```sh
 go run ./cmd/mc-conformance -endpoint 127.0.0.1:25565
 go run ./cmd/mc-conformance -config conformance/endpoint.example.json -output report.json
@@ -44,20 +46,23 @@ capabilities explicitly in a JSON endpoint manifest:
 }
 ```
 
-`offline-login` checks the offline UUID algorithm, echoed player name, login
-properties and the profile-specific login tail: 775 has none, while 776 requires
-a 16-byte session UUID. `configuration` includes that login, negotiates zero known packs so registries are sent in full, answers
-configuration keepalives/pings, validates the brand string when present, and
-checks full registry entry/NBT, feature and tag packet structure and their
-negotiation order. It acknowledges Finish Configuration and decodes
-the complete first Play Login packet including dimension references. The online
-mode boolean exists in 776's Join Game and is absent in 775; using the wrong
-version's body fails the exact-length checks.
-Compression, including threshold zero, is supported in both directions.
-`malformed` requires immediate peer rejection of an invalid handshake state and
-an impossible frame length; a read timeout fails, and later probes check status
-availability. Run these probes only against an endpoint configured for testing.
-The runner does not change server settings or require operator privileges.
+- `offline-login` checks the offline UUID algorithm, echoed player name, login
+  properties and the profile-specific login tail: 775 has none, while 776 requires
+  a 16-byte session UUID.
+- `configuration` includes that login, negotiates zero known packs so registries
+  are sent in full, answers configuration keepalives/pings, validates the brand
+  string when present, and checks full registry entry/NBT, feature and tag packet
+  structure and their negotiation order. It acknowledges Finish Configuration and
+  decodes the complete first Play Login packet including dimension references. The
+  online mode boolean exists in 776's Join Game and is absent in 775; using the
+  wrong version's body fails the exact-length checks. Compression, including
+  threshold zero, is supported in both directions.
+- `malformed` requires immediate peer rejection of an invalid handshake state and
+  an impossible frame length; a read timeout fails, and later probes check status
+  availability. Run these probes only against an endpoint configured for testing.
+  The runner does not change server settings or require operator privileges.
+
+## Play chunk-window scenario (`play-chunks`)
 
 `play-chunks` opts into a separate initial-window fixture contract. The endpoint
 must admit a fresh, stationary offline player into the declared initial
@@ -67,9 +72,8 @@ numeric content.
 
 The [complete Play manifest](endpoint.play.example.json) enables all eight
 scenarios with the measured vanilla 26.2 overworld bounds and a 30-second
-per-scenario deadline. Set its
-endpoint to the implementation under test and use it only with the stated
-fixture contract. A minimal Play-only manifest is:
+per-scenario deadline. Set its endpoint to the implementation under test and use
+it only with the stated fixture contract. A minimal Play-only manifest is:
 
 ```json
 {
@@ -105,6 +109,8 @@ framing and structure; packed heightmap values, required heightmap presence,
 block-entity type registries and block-entity gameplay meaning are outside this
 scenario's assertions.
 
+## Statuses, exit codes, and transcripts
+
 Each scenario has one of four explicit statuses:
 
 - `pass`: all assertions in this smoke scenario passed.
@@ -113,9 +119,9 @@ Each scenario has one of four explicit statuses:
   declared protocol version. This never counts as a pass.
 - `infrastructure`: invalid manifest, TCP dial failure or caller cancellation.
 
-Exit codes are 0 for declared checks passing, 1 for protocol failures, and 2 for
+Exit codes are `0` for declared checks passing, `1` for protocol failures, and `2` for
 infrastructure/configuration failures. Declaring a scenario with an unsupported
-protocol profile, or executing no scenarios at all, also returns 2 with a report
+protocol profile, or executing no scenarios at all, also returns `2` with a report
 reason. Omitted capabilities may remain unsupported in an otherwise successful
 run. The `declared` result field distinguishes these cases. Any infrastructure
 failure takes precedence. JSON `mc-conformance/v1` reports contain the normalized target,
@@ -127,6 +133,8 @@ Transcript limits apply separately per scenario to bound memory; `truncated: tru
 partial capture being mistaken for a complete replay. For replay, concatenate
 serverbound `wire_hex` within a scenario, respecting clientbound transitions
 and compression negotiation. UUID/session values can vary on a fresh run.
+
+## Scope and limits
 
 This is a reusable **foundation and smoke profile**, not a claim of gameplay
 parity. It validates registry/NBT structure without asserting the game semantics
@@ -144,11 +152,16 @@ in-process mutation out of this package. To reuse outside this repository,
 import `mc-go/conformance` in a module replacement, copy this stdlib-only
 package, or build the CLI and point it at another implementation.
 
-`TestPortableConformanceProfile` runs the public package against the local Go
-server or `MCGO_TARGET`. `TestPortableConformanceVanilla` and
-`TestPortableConformanceVanilla775` run the same eight checks against independent
-vanilla 776/775 endpoints with the existing explicit `MCGO_BLACKBOX=1` gate. The 775
-jar defaults to `vanilla/server-26.1.jar`, overridable with
+## Go API and test integration
+
+`TestPortableConformanceProfile` runs the seven base scenarios (`status`, `ping`,
+`offline-login`, `configuration`, `malformed`) against the local Go server or
+`MCGO_TARGET`. `TestPortableConformanceVanilla` and
+`TestPortableConformanceVanilla775` run those same seven checks against
+independent vanilla 776/775 endpoints with the existing explicit
+`MCGO_BLACKBOX=1` gate (`play-chunks`, the eighth scenario, is covered separately
+by `tests/blackbox/play_chunk_window_test.go` and `conformance/endpoint.play.example.json`).
+The 775 jar defaults to `vanilla/server-26.1.jar`, overridable with
 `MCGO_VANILLA_775_JAR`; absent prerequisites skip explicitly without downloads.
 Set `MCGO_CONFORMANCE_REPORT=/path/report.json` to retain the 776 report and
 `/path/report.775.json` for 775. To probe any 775 implementation directly:
@@ -157,17 +170,16 @@ Set `MCGO_CONFORMANCE_REPORT=/path/report.json` to retain the 776 report and
 go run ./cmd/mc-conformance -endpoint 127.0.0.1:25565 -protocol 775 -version 26.1 -capabilities status,ping,offline-login,configuration,malformed
 ```
 
-`OpenPlay(ctx, Config)` opens a scripted offline session for either measured
-profile. It validates login/configuration/Join Game, services teleport,
-chunk-batch and keepalive replies, waits for initial player attributes and
-the opening chunk batch, and sends Player Loaded. The caller can inspect
-captured initial/configuration packets and exchange further bodies over real
-TCP. A read timeout closes the framed stream because it may have consumed
-part of a frame.
-`DecodeChunk` independently checks complete 775/776 chunk/light bodies against
-explicit dimension and registry bounds. These helpers support experiments and
-blackbox assertions; they do not implement rendering or complete gameplay.
-
-`DecodeMinecartMovement` decodes the complete 26.2 experimental minecart
-movement body, including the absolute position, velocity, packed rotations and
-interpolation weight for each step.
+- `OpenPlay(ctx, Config)` opens a scripted offline session for either measured
+  profile. It validates login/configuration/Join Game, services teleport,
+  chunk-batch and keepalive replies, waits for initial player attributes and
+  the opening chunk batch, and sends Player Loaded. The caller can inspect
+  captured initial/configuration packets and exchange further bodies over real
+  TCP. A read timeout closes the framed stream because it may have consumed
+  part of a frame.
+- `DecodeChunk` independently checks complete 775/776 chunk/light bodies against
+  explicit dimension and registry bounds. These helpers support experiments and
+  blackbox assertions; they do not implement rendering or complete gameplay.
+- `DecodeMinecartMovement` decodes the complete 26.2 experimental minecart
+  movement body, including the absolute position, velocity, packed rotations and
+  interpolation weight for each step.

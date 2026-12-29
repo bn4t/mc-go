@@ -8,7 +8,7 @@ observe collision search or mounting. The differential blackbox fixture
 
 Input: official server version jar SHA256
 `183c0499c5f855570ee487dd38e141a53f0121f83a0b07a3bac2d8b6698823e8`.
-Measured with Temurin25.0.5+8. Put the unpacked version jar and all bundler
+Measured with Temurin 25.0.5+8. Put the unpacked version jar and all bundler
 library jars on the Java classpath, then compile/run `ResizeGuardProbe.java`.
 The managed workspace uses the existing build slot A for javac, releases it,
 and runs the JVM under an available oracle lock (maximum two JVM invocations).
@@ -20,7 +20,7 @@ reapplication and counts the adjustment callback. Native implementation bodies
 are neither copied nor emitted. Unsafe warnings are expected for this deliberately
 limited method experiment.
 
-Expected callbacks: admitted growth1, firstTick growth0, noPhysics growth0,
-new width5 growth0, shrink0, width-only growth1. The native wire control uses a
+Expected callbacks: admitted growth 1, firstTick growth 0, noPhysics growth 0,
+new width 5 growth 0, shrink 0, width-only growth 1. The native wire control uses a
 real admitted NoAI vex: its noPhysics living-frame callback scales its box while
-preserving feet. A real admitted player separately retains its feet after scale2.
+preserving feet. A real admitted player separately retains its feet after scale 2.

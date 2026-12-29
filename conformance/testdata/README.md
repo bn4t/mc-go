@@ -27,7 +27,7 @@ into Go.
 Official `--reports` datagen outputs were generated separately for both jars
 and the three relevant report hashes are retained. They establish packet-ID
 and numeric-registry facts. Raw jar/datagen output stays in ignored `vanilla/`.
-The 775 report has 29,873 states and the776 report 32,366; all 775 state keys
+The 775 report has 29,873 states and the 776 report 32,366; all 775 state keys
 including complete properties occur in 776, but 5,186 common numeric IDs change.
 These facts require real adapter mappings; they do not enable 775 admission.
 

@@ -1,7 +1,7 @@
 This fixture is copied into a separate Go module by
 `server.TestExternalAvatarFrontend`, so Go enforces the internal-package import
 boundary. The adapter receives only `frontend.Core`; the host fixture supplies
-listeners and registers a public plugin. Java775/776 observers use real TCP via
+listeners and registers a public plugin. Java 775/776 observers use real TCP via
 the independent public conformance client. The race build forwards `-race` into
 the consumer module.
 
@@ -13,7 +13,7 @@ and explicit FIFO observation fences. No inventory, combat, chunk replication,
 authentication protocol or complete custom game protocol is claimed.
 
 Numeric Java facts reuse `conformance/testdata/mixed-profile-facts.json` and the
-existing official775/776 wire corpus. Negative observations end at explicit
+existing official 775/776 wire corpus. Negative observations end at explicit
 subsequent packets or typed updates, rather than socket-quiet intervals.
 
 Dimension-return movement assertions first wait for fresh avatar spawns: a
