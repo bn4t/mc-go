@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"math"
-	"sync"
 	"testing"
 
 	"mc-go/api/event"
@@ -447,36 +446,20 @@ func TestMovementBatchParallelPreworkAndStampInvalidation(t *testing.T) {
 		q.terrain = playerTerrain{}
 	}
 
-	// Hold simulation lock briefly so all 64 goroutines queue into one movement group!
-	s.simulation.mu.Lock()
-	var wg sync.WaitGroup
-	wg.Add(n)
+	// Queue all moves for one frame so they form a single group.
+	stop := s.openPacketQueue()
 	for i := range n {
-		i := i
-		go func() {
-			defer wg.Done()
-			tx := homes[i][0] + 0.85
-			if i == 5 {
-				tx = homes[i][0] + 1.1 // into wall
-			}
-			s.playPacketAction(players[i], makeMovePosRotPacket(tx, -60, homes[i][1], float32(i), 0, 1), (*Server).handleMove)
-		}()
-	}
-	// Wait briefly until at least half are queued in movementQueue, then release.
-	q := &s.simulation.movement
-	for range 10000 {
-		q.mu.Lock()
-		queued := 0
-		for r := q.head; r != nil; r = r.next {
-			queued++
+		tx := homes[i][0] + 0.85
+		if i == 5 {
+			tx = homes[i][0] + 1.1 // into wall
 		}
-		q.mu.Unlock()
-		if queued == n {
-			break
-		}
+		s.playPacketAction(players[i], makeMovePosRotPacket(tx, -60, homes[i][1], float32(i), 0, 1), (*Server).handleMove)
 	}
-	s.simulation.mu.Unlock()
-	wg.Wait()
+	if x, _, _, _, _, _ := players[0].Pos(); x != homes[0][0] {
+		t.Fatal("move ran before the frame")
+	}
+	drainQueued(s)
+	stop()
 
 	// Verify exact outcomes: player 5 rejected, player 10 reset fall, player 15 hurt, others moved.
 	if x, _, _, _, _, _ := players[5].Pos(); x != homes[5][0] {
@@ -513,10 +496,10 @@ func TestMovementBatchParallelPreworkAndStampInvalidation(t *testing.T) {
 	defer unhook()
 
 	// Submit player 19 then player 20 in one group (pre-work sees air at wallPos, then player 19 places stone!).
-	r1 := &movementRequest{session: players[19], packet: makeMovePosPacket(homes[19][0]+0.2, -60, homes[19][1], 1), handle: (*Server).handleMove}
-	r2 := &movementRequest{session: players[20], packet: makeMovePosPacket(homes[20][0]+1.1, -60, homes[20][1], 1), handle: (*Server).handleMove}
+	r1 := queuedPacket{session: players[19], packet: makeMovePosPacket(homes[19][0]+0.2, -60, homes[19][1], 1), handle: (*Server).handleMove}
+	r2 := queuedPacket{session: players[20], packet: makeMovePosPacket(homes[20][0]+1.1, -60, homes[20][1], 1), handle: (*Server).handleMove}
 	s.simulationAction(func() {
-		s.prepareMovementGroup([]*movementRequest{r1, r2})
+		s.prepareMovementGroup([]queuedPacket{r1, r2})
 		s.simulationStepPacketOwned(r1.session, r1.session, r1.packet, r1.handle)
 		s.simulationStepPacketOwned(r2.session, r2.session, r2.packet, r2.handle)
 	})
@@ -541,13 +524,13 @@ func TestMovementBatchColdChunkNeverSpeculates(t *testing.T) {
 	q.dim.Store(coldDim)
 	q.terrain = playerTerrain{}
 
-	req := &movementRequest{
+	req := queuedPacket{
 		session: q,
 		packet:  makeMovePosRotPacket(0.8, 100, 0.5, 0, 0, 1),
 		handle:  (*Server).handleMove,
 	}
 	s.simulationAction(func() {
-		s.prepareMovementGroup([]*movementRequest{req})
+		s.prepareMovementGroup([]queuedPacket{req})
 	})
 	if provider.calls.Load() != 0 {
 		t.Fatalf("prepareMovementGroup speculated into cold chunks: %d provider calls", provider.calls.Load())

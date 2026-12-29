@@ -87,6 +87,9 @@ type Session struct {
 	// vanilla's does) leaves the client's queued replies unread, so the
 	// keep-alive watchdog must not read that silence as a dead client.
 	busy atomic.Int32
+
+	queuedInput queuedInput
+	inputEpoch  atomic.Uint32 // advances when the Play stage is entered
 	// teleportNext issues Synchronize Player Position ids; the spawn
 	// teleport is 1, server-initiated teleports count up from there.
 	teleportNext atomic.Int32

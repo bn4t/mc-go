@@ -17,7 +17,7 @@ import (
 // while public tick methods acquire ownership for external callers.
 type simulationExecutor struct {
 	mu           sync.Mutex
-	movement     movementQueue
+	packets      packetQueue
 	workers      simulationWorkers
 	trackViewers []*Session         // owner scratch for a single player's movement and head update
 	playerTrack  trackedPlayerBatch // owner scratch for batched receiver-partitioned player tracker fan-out

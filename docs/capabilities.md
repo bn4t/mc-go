@@ -95,6 +95,11 @@ the client has a value. Embeddings can use `SetLoginCookieRequest` to register
 an optional cookie exchange before Login Success.
 `SetLoginCustomQueries` configures optional Login plugin transactions with
 an opaque response callback for each request.
+Protocol 776 gameplay packets take effect at the start of the next player tick,
+in arrival order across all connections. Ping requests are answered on arrival.
+Chat, commands, sign edits and book edits run between ticks and can overtake an
+earlier click. Disconnecting discards packets that still wait for their tick.
+
 `SendClientPing` queues a signed 32-bit Ping token in either phase for the
 client to echo in Pong.
 `SendClientReportDetails` sets the client's custom crash-report details in

@@ -13,7 +13,7 @@ import (
 // movement, create a packet or change the two players' connection history.
 type wpMovementGroup struct {
 	first   []uint8 // first request for each peer, one based
-	rows    [movementGroupSize]wpMovementRow
+	rows    [packetGroupSize]wpMovementRow
 	current *wpMovementRow
 }
 
@@ -40,7 +40,7 @@ func wpRequestedPosition(p protocol.Packet) ([3]float64, bool) {
 	return pos, true
 }
 
-func (s *Server) planMovementMarkers(group []*movementRequest) *wpMotionIndex {
+func (s *Server) planMovementMarkers(group []queuedPacket) *wpMotionIndex {
 	m := s.wpMotion
 	if m == nil || len(group) < 8 || len(group)*len(m.peers) < 4096 || m.centers != 0 {
 		return nil
@@ -55,7 +55,8 @@ func (s *Server) planMovementMarkers(group []*movementRequest) *wpMotionIndex {
 	g := m.group
 	clear(g.first)
 	count := 0
-	for seq, r := range group {
+	for seq := range group {
+		r := &group[seq]
 		row := &g.rows[seq]
 		row.slot = -1
 		i, ok := m.slot[r.session]

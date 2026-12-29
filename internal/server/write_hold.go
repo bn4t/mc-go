@@ -11,10 +11,8 @@ import (
 // per packet instead costs a socket write per packet, and the more cores are
 // idle the fewer packets each write carries.
 //
-// Vanilla also handles queued movement only once per tick, right before that
-// tick, so its locator updates leave at tick pace. Movement is accepted here as
-// soon as it arrives. While the game loop runs, the locator updates it causes
-// join the next frame's group instead of a write per mover and receiver.
+// Queued movement runs at the start of that frame, so its locator updates join
+// the group. Those from movement between frames wait for the next one.
 //
 // Held packets sit in the ordinary FIFO tail shared with the optional tracking
 // timer. They are charged from admission, and any packet that cannot be held

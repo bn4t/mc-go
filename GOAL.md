@@ -1697,6 +1697,9 @@ four moving players, and cold four-client joins with exact terrain readback.
 
 ### Server
 - [~] Multithreaded session/tick/world-shard model
+      (`TestPlayPacketTickBoundaryParity` checks which client packets wait for
+      the next tick; `TestPlayPacketDisconnectBeforeTickParity` checks that a
+      disconnect discards them. Packet handlers still run on one core.)
 - [~] Full command tree (Brigadier) parity: `/item replace` (with/from,
   block/entity) and `item modify` support fixed `set_damage` fractions,
   additive repairs and inline lists. `TestModifyDamageParity` checks 51
@@ -40885,3 +40888,55 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   code that recomputes a value must round it too; `TestWaypointAngleBound`
   compared a distance at the exact 332-block limit and was corrected. Decimal
   constants and library functions such as `math.Sin` are outside this slice.
+
+## Slice — Handle gameplay packets once per tick (2026-12-29)
+
+- **Measured** — Source class: wire observation and bytecode inspection of the
+  26.2 jar. `MinecraftServer.processPacketsAndTick` drains one server-wide
+  packet queue directly before each tick, in arrival order, and skips packets
+  whose connection closed or left Play. Keepalive, pong, ping request, custom
+  payload, cookie response, chat acknowledgment and configuration
+  acknowledgment run on arrival. Chat, commands, sign edits and book edits run
+  as server tasks between ticks. On the wire at 5 ticks/s, 100 suggestion
+  requests sent over one second came back in 7 to 9 groups, and a command sent
+  after a request was answered first in 12 of 12 rounds. mc-go answered in 100
+  groups and never put the command first.
+- **Implemented** — Protocol 776 readers submit gameplay packets to one queue,
+  which the owner drains at the start of each running, frozen or sprinting
+  frame. A drain may use the time the previous frame left over, and at least a
+  quarter of the tick. The rest keeps its order for the next frame. Without this
+  limit a 2,000-player run slowed to 0.8 ticks/s. One connection can queue 4,096
+  packets or 4 MiB before its reader waits. Groups of 128 share their terrain
+  and locator preparation. Larger plain packets such as light updates can now
+  join the frame's grouped writes.
+- **Pinned** — `TestPlayPacketTickBoundaryParity` and
+  `TestPlayPacketDisconnectBeforeTickParity` run against both servers.
+  `packet_queue_test.go` covers order, stale packets, backpressure and carried
+  packets. Tests that took a command reply as proof that an earlier packet was
+  handled now wait for a queued reply (`awaitPacketTick`); the recipe-book test
+  failed on vanilla itself for this reason. The public avatar viewer now reports
+  its state, because a 776 viewer first sees existing entities on its own
+  movement packet.
+- **Performance** — `TestCapacityTCP`, view 4, spacing 16, 10 seconds,
+  `GOMEMLIMIT=8GiB`, 12-core arm64 Mac, one run each, server and load in one
+  process. "Before" is `8bb9c2c6`. Outstanding counts inputs not yet applied at
+  the end of the window. Frame time now contains the handling of movement, which
+  previously ran between frames, so the two frame columns are not comparable.
+
+  | Players / cores | Build | TPS | Outstanding | Action p50/p99, ms | Frame p50/p99, ms |
+  | --- | --- | ---: | ---: | ---: | ---: |
+  | 1,000 / 1 | before | 20.0 | 5,524 | 472/1,019 | 10.2/27.4 |
+  | 1,000 / 1 | after | 20.0 | 3,982 | 391/807 | 20.1/104.0 |
+  | 1,000 / 4 | before | 20.0 | 13 | 28/113 | 9.6/16.2 |
+  | 1,000 / 4 | after | 20.0 | 693 | 39/119 | 23.9/53.0 |
+  | 1,000 / 12 | before | 20.0 | 31 | 37/101 | 12.0/19.5 |
+  | 1,000 / 12 | after | 20.0 | 366 | 37/115 | 23.0/53.0 |
+  | 2,000 / 12 | before | 20.0 | 61,740 | –/1,735 | – |
+  | 2,000 / 12 | after | 19.7 | 49,190 | –/1,386 | 49.8/71.0 |
+
+  The 2,000-player runs used 32 joiners and skipped 7,989 and 7,777 actions.
+- **Limits** — Handlers run one after another at about 13 µs per move, so the
+  frame does not get faster from 4 to 12 cores, and 2,000 moving players exceed
+  one core. When inputs do not fit, mc-go delays them where vanilla lowers its
+  tick rate. Of the 674 blackbox tests that send gameplay packets, 193 ran on
+  this change before the commit.

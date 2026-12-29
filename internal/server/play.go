@@ -100,19 +100,16 @@ func (s *Server) readPlayPackets(sess *Session) *playReconfiguration {
 	}
 }
 
-// Only adjacent player movement and tick-end packets can reuse the
-// previous movement's locator inputs without a fresh cohort check.
+// playPacketAction runs a packet now or leaves it to the next player frame.
 func (s *Server) playPacketAction(sess *Session, p protocol.Packet, h playHandler) {
 	var mover *Session
 	if sess.ver.Protocol == ProtocolVersion {
-		switch p.ID {
-		case IDPlayMovePosSB, IDPlayMovePosRotSB, IDPlayMoveRotSB, IDPlayMoveStatusSB, IDPlayClientTickEndSB:
+		if !handledBetweenTicks(p.ID) && s.simulation.packets.submit(sess, p, h) {
+			return
+		}
+		if movementPacket(p.ID) {
 			mover = sess
 		}
-	}
-	if mover != nil && s.OnlineCount() >= 32 {
-		s.simulation.movement.submit(s, mover, p, h)
-		return
 	}
 	s.simulationStepPacket(mover, sess, p, h)
 }
@@ -123,6 +120,8 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 	if s.ShuttingDown() {
 		return false
 	}
+	// Packets queued before a reconfiguration belong to the previous stage.
+	sess.inputEpoch.Add(1)
 	// Each admission begins a fresh terrain-load grace period.
 	sess.terrainGraceFrames = 0
 	sess.creativeDropThrottle = 0

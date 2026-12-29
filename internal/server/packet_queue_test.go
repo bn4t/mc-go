@@ -1,0 +1,227 @@
+package server
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	"mc-go/internal/protocol"
+)
+
+func queueTestSession() *Session {
+	sess := &Session{ver: LatestVersion(), done: make(chan struct{})}
+	sess.state.Store(StatePlay)
+	return sess
+}
+
+func drainQueued(s *Server) {
+	s.simulation.mu.Lock()
+	defer s.simulation.mu.Unlock()
+	s.drainPlayPacketsOwned(time.Minute)
+}
+
+// Every deferred packet runs in arrival order across connections, with its
+// hooks completed first. Only the drain runs them.
+func TestPacketQueueOrder(t *testing.T) {
+	s := simulationTestServer(t)
+	stop := s.openPacketQueue()
+	defer stop()
+	const count = 2*packetGroupSize + 5
+	sessions := []*Session{queueTestSession(), queueTestSession(), queueTestSession()}
+	ids := []int32{IDPlayMovePosRotSB, IDPlayClientTickEndSB, IDPlayUseItemOnSB, IDPlayClickContainerSB}
+	var got, want []int
+	for i := 1; i <= count; i++ {
+		sess, id := sessions[i%len(sessions)], ids[i%len(ids)]
+		s.playPacketAction(sess, protocol.Packet{ID: id, Data: []byte{byte(i)}}, func(owner *Server, who *Session, p protocol.Packet) {
+			if owner != s || who != sess || p.ID != id || len(p.Data) != 1 || p.Data[0] != byte(i) {
+				t.Error("request identity changed")
+			}
+			if moving := s.wpMover == sess; moving != movementPacket(id) {
+				t.Errorf("packet %#x movement scope %v", id, moving)
+			}
+			got = append(got, i)
+			if !s.queueSimulationAction(func() {
+				if s.wpMover != nil {
+					t.Error("hook inside movement")
+				}
+				got = append(got, -i)
+			}) {
+				t.Error("hook rejected")
+			}
+		})
+		want = append(want, i, -i)
+	}
+	if len(got) != 0 {
+		t.Fatal("packet ran before the frame")
+	}
+	drainQueued(s)
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+	for _, sess := range sessions {
+		if sess.queuedInput != (queuedInput{}) {
+			t.Fatal("retained charge", sess.queuedInput)
+		}
+	}
+}
+
+// A drain that runs out of time leaves the rest in order, still charged to its
+// connection, and the next one continues there.
+func TestPacketQueueCarriesRemainder(t *testing.T) {
+	s := simulationTestServer(t)
+	stop := s.openPacketQueue()
+	defer stop()
+	sess := queueTestSession()
+	const count = 40*packetGroupSize + 7
+	var got []int
+	for i := range count {
+		s.playPacketAction(sess, protocol.Packet{ID: IDPlaySwingArmSB, Data: []byte{1}}, func(*Server, *Session, protocol.Packet) {
+			got = append(got, i)
+		})
+		if i%200 == 199 {
+			s.simulation.mu.Lock()
+			s.drainPlayPacketsOwned(0)
+			s.simulation.mu.Unlock()
+			if want := i + 1 - len(got); len(got)%packetGroupSize != 0 || sess.queuedInput != (queuedInput{packets: want, bytes: want}) {
+				t.Fatalf("handled %d of %d, charge %+v", len(got), i+1, sess.queuedInput)
+			}
+		}
+	}
+	drainQueued(s)
+	for i, n := range got {
+		if n != i {
+			t.Fatalf("packet %d ran at %d", n, i)
+		}
+	}
+	if len(got) != count || sess.queuedInput != (queuedInput{}) {
+		t.Fatalf("handled %d of %d, charge %+v", len(got), count, sess.queuedInput)
+	}
+}
+
+// Packets that vanilla does not queue run on their reader, ahead of earlier
+// gameplay packets from the same connection.
+func TestPacketQueueBetweenTicks(t *testing.T) {
+	s := simulationTestServer(t)
+	stop := s.openPacketQueue()
+	defer stop()
+	sess := queueTestSession()
+	var got []int32
+	record := func(_ *Server, _ *Session, p protocol.Packet) { got = append(got, p.ID) }
+	for _, id := range []int32{IDPlayMovePosSB, IDPlayPingRequestSB, IDPlaySwingArmSB, IDPlayChatCommandSB} {
+		s.playPacketAction(sess, protocol.Packet{ID: id}, record)
+	}
+	drainQueued(s)
+	if want := []int32{IDPlayPingRequestSB, IDPlayChatCommandSB, IDPlayMovePosSB, IDPlaySwingArmSB}; !slices.Equal(got, want) {
+		t.Fatalf("got %#x want %#x", got, want)
+	}
+}
+
+func TestPacketQueueDropsStalePackets(t *testing.T) {
+	s := simulationTestServer(t)
+	stop := s.openPacketQueue()
+	defer stop()
+	for name, change := range map[string]func(*Session){
+		"stage":   func(q *Session) { q.state.Store(stateAwaitingReconfigurationAck) },
+		"closing": func(q *Session) { q.closing.Store(true) },
+		"closed":  func(q *Session) { close(q.done) },
+		"rejoin":  func(q *Session) { q.inputEpoch.Add(1) },
+	} {
+		sess := queueTestSession()
+		ran := 0
+		for range 2 {
+			s.playPacketAction(sess, protocol.Packet{ID: IDPlayMoveStatusSB}, func(*Server, *Session, protocol.Packet) {
+				ran++
+				change(sess)
+			})
+		}
+		drainQueued(s)
+		if ran != 1 {
+			t.Errorf("%s: %d packets ran, want 1", name, ran)
+		}
+	}
+}
+
+// One connection cannot grow the queue without limit. Its reader waits for the
+// next frame while other connections continue.
+func TestPacketQueueBackpressure(t *testing.T) {
+	for _, tc := range []struct{ name, release string }{{"drain", "drain"}, {"disconnect", "close"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := simulationTestServer(t)
+			stop := s.openPacketQueue()
+			defer stop()
+			sess, other := queueTestSession(), queueTestSession()
+			ran := 0
+			count := func(*Server, *Session, protocol.Packet) { ran++ }
+			for range maxQueuedPackets {
+				s.playPacketAction(sess, protocol.Packet{ID: IDPlaySwingArmSB}, count)
+			}
+			extra := make(chan struct{})
+			go func() {
+				defer close(extra)
+				s.playPacketAction(sess, protocol.Packet{ID: IDPlaySwingArmSB}, count)
+			}()
+			select {
+			case <-extra:
+				t.Fatal("reader passed the limit")
+			case <-time.After(20 * time.Millisecond):
+			}
+			s.playPacketAction(other, protocol.Packet{ID: IDPlaySwingArmSB}, count)
+			want := maxQueuedPackets + 2
+			if tc.release == "drain" {
+				drainQueued(s)
+			} else {
+				close(sess.done)
+				want = 1
+			}
+			select {
+			case <-extra:
+			case <-time.After(5 * time.Second):
+				t.Fatal("reader stayed blocked")
+			}
+			drainQueued(s)
+			if ran != want {
+				t.Fatalf("%d packets ran, want %d", ran, want)
+			}
+		})
+	}
+}
+
+// Concurrent readers keep their own order through open, frames and close.
+func TestPacketQueueConcurrentReaders(t *testing.T) {
+	s := simulationTestServer(t)
+	const readers, frames = 32, 400
+	last := make([]int, readers)
+	done := make(chan struct{}, readers)
+	stop := s.openPacketQueue()
+	for i := range readers {
+		sess := queueTestSession()
+		go func() {
+			for n := 1; n <= frames; n++ {
+				s.playPacketAction(sess, protocol.Packet{ID: IDPlayMoveStatusSB}, func(*Server, *Session, protocol.Packet) {
+					if last[i] != n-1 {
+						t.Errorf("reader %d ran %d after %d", i, n, last[i])
+					}
+					last[i] = n
+				})
+			}
+			done <- struct{}{}
+		}()
+	}
+	for range 20 {
+		drainQueued(s)
+	}
+	stop()
+	for range readers {
+		<-done
+	}
+	s.simulation.mu.Lock()
+	defer s.simulation.mu.Unlock()
+	for i, n := range last {
+		if n != frames {
+			t.Errorf("reader %d finished at %d", i, n)
+		}
+	}
+	if q := &s.simulation.packets; q.open || len(q.pending) != 0 || q.head != 0 {
+		t.Error("queue still holds packets")
+	}
+}

@@ -53,14 +53,15 @@ func (s *Server) simulationStepPacketOwned(mover, sess *Session, p protocol.Pack
 // sequential owner commit loop runs. Only static block neighborhoods are read;
 // no gameplay state, tracking, or plugin hooks are touched. Any later block
 // mutation in the group automatically invalidates the affected column stamp.
-func (s *Server) prepareMovementGroup(group []*movementRequest) {
+func (s *Server) prepareMovementGroup(group []queuedPacket) {
 	if len(group) == 0 {
 		return
 	}
-	var seen [movementGroupSize]*Session
-	prep := &s.simulation.movement.prep
+	var seen [packetGroupSize]*Session
+	prep := &s.simulation.packets.prep
 	seenCount, prepCount := 0, 0
-	for _, r := range group {
+	for i := range group {
+		r := &group[i]
 		q := r.session
 		if q == nil || q.ver.Protocol != ProtocolVersion || q.state.Load() != StatePlay ||
 			!q.spawned.Load() || q.dead || q.riding.Load() != 0 ||

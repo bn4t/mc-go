@@ -2,7 +2,6 @@ package server
 
 import (
 	"testing"
-	"time"
 )
 
 func heldPacket(t *testing.T, q *Session, id int32, n byte) {
@@ -55,7 +54,7 @@ func TestOutboundHoldPublishesAtFrameEnd(t *testing.T) {
 	drainHeld(t, q, 3, 4)
 }
 
-func TestOutboundHoldKeepsFIFOAcrossReceiptsAndLargePackets(t *testing.T) {
+func TestOutboundHoldKeepsFIFOAcrossReceiptsAndSizes(t *testing.T) {
 	s := simulationTestServer(t)
 	q, _ := outboundPipe(t, s, false)
 	id := q.ids().PlayBlockUpdateCB
@@ -75,8 +74,8 @@ func TestOutboundHoldKeepsFIFOAcrossReceiptsAndLargePackets(t *testing.T) {
 		if err := q.write(id, large); err != nil {
 			t.Fatal(err)
 		}
-		if len(q.sendCh) != 4 {
-			t.Fatal("a large packet overtook or joined the tail")
+		if len(q.sendCh) != 2 || len(q.trackingPending) != 2 {
+			t.Fatal("a large packet left before the frame ended")
 		}
 		heldPacket(t, q, id, 5)
 	})
@@ -110,34 +109,4 @@ func TestOutboundHoldDefersOnlyLocatorBetweenFrames(t *testing.T) {
 	drainHeld(t, q, 5)
 	heldPacket(t, q, ids.PlayWaypoint, 6)
 	drainHeld(t, q, 6)
-}
-
-// Unbuffered turns make finish progress only in its own wakeup order.
-func TestMovementQueueWakesNextLeaderLast(t *testing.T) {
-	q := &movementQueue{}
-	turns := make([]*movementRequest, movementGroupSize+1)
-	for i := range turns {
-		turns[i] = &movementRequest{turn: make(chan bool)}
-		if i > 0 {
-			turns[i-1].next = turns[i]
-		}
-	}
-	leader := turns[movementGroupSize]
-	q.head, q.tail = turns[0], leader
-	done := make(chan struct{})
-	go func() { q.finish(turns[:movementGroupSize]); close(done) }()
-	for i, r := range turns[1:] {
-		select {
-		case lead := <-r.turn:
-			if lead != (r == leader) {
-				t.Fatalf("reader %d lead=%v", i+1, lead)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatalf("reader %d waited behind a later wakeup", i+1)
-		}
-	}
-	<-done
-	if q.head != leader || q.tail != leader {
-		t.Fatal("queue lost its next leader")
-	}
 }

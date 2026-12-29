@@ -1,0 +1,203 @@
+package server
+
+import (
+	"sync"
+	"time"
+
+	"mc-go/internal/protocol"
+)
+
+// packetQueue holds gameplay packets until the next player frame. Vanilla 26.2
+// appends them to one server-wide queue and handles all of it, in arrival
+// order, directly before each tick. A connection reader therefore never waits
+// for gameplay, and one frame wakes no reader however many players moved.
+//
+// Vanilla does not bound the queue. Here a connection that gets more than
+// maxQueuedPackets or maxQueuedPacketBytes ahead waits for the next frame.
+//
+// Vanilla also drains without a time limit and ticks late under overload. Here
+// the drain ends when the frame's time is used up. The remaining packets keep
+// their order and go first in the next frame, so a crowd that sends more than
+// the server can handle sees input delay instead of a falling tick rate.
+type packetQueue struct {
+	mu       sync.Mutex
+	open     bool           // the game loop will complete further frames
+	pending  []queuedPacket // pending[:head] is already handled
+	head     int
+	tickWork time.Duration                        // last frame without its drain, simulation-owned
+	prep     [packetGroupSize]movementTerrainPrep // simulation-owned scratch
+}
+
+type queuedPacket struct {
+	session *Session
+	packet  protocol.Packet
+	handle  playHandler
+	epoch   uint32
+}
+
+// queuedInput is a session's share of the queue, guarded by packetQueue.mu.
+type queuedInput struct {
+	packets, bytes int
+	room           chan struct{} // set while the reader waits
+}
+
+const (
+	// One group plans its terrain and locator reads together.
+	packetGroupSize      = 128
+	maxQueuedPackets     = 4096
+	maxQueuedPacketBytes = 4 << 20
+)
+
+// submit reports whether the queue took the packet. Decoded packets own their
+// bytes, so the reader can continue at once.
+func (q *packetQueue) submit(sess *Session, p protocol.Packet, h playHandler) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	in := &sess.queuedInput
+	for q.open && in.packets > 0 && (in.packets >= maxQueuedPackets || in.bytes+len(p.Data) > maxQueuedPacketBytes) {
+		room := make(chan struct{})
+		in.room = room
+		q.mu.Unlock()
+		select {
+		case <-room:
+		case <-sess.done:
+		}
+		q.mu.Lock()
+		if sess.gone() {
+			return true
+		}
+	}
+	if !q.open {
+		return false
+	}
+	in.packets++
+	in.bytes += len(p.Data)
+	q.pending = append(q.pending, queuedPacket{sess, p, h, sess.inputEpoch.Load()})
+	return true
+}
+
+// take moves the oldest packets into group and releases their charge. With
+// closing set, an empty queue stops accepting packets and later ones run on
+// their reader.
+func (q *packetQueue) take(group *[packetGroupSize]queuedPacket, closing bool) []queuedPacket {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	n := copy(group[:], q.pending[q.head:])
+	if n == 0 {
+		q.open = q.open && !closing
+		return nil
+	}
+	clear(q.pending[q.head : q.head+n])
+	q.head += n
+	if q.head == len(q.pending) {
+		q.pending, q.head = q.pending[:0], 0
+	} else if q.head >= len(q.pending)-q.head && q.head >= 8*packetGroupSize {
+		left := copy(q.pending, q.pending[q.head:])
+		clear(q.pending[left:])
+		q.pending, q.head = q.pending[:left], 0
+	}
+	for i := range group[:n] {
+		in := &group[i].session.queuedInput
+		in.packets--
+		in.bytes -= len(group[i].packet.Data)
+		if in.room != nil {
+			close(in.room)
+			in.room = nil
+		}
+	}
+	return group[:n]
+}
+
+// drainPlayPacketsOwned handles queued packets, including those that arrive
+// meanwhile, until none are left or the time is used up.
+func (s *Server) drainPlayPacketsOwned(limit time.Duration) {
+	var scratch [packetGroupSize]queuedPacket
+	start := time.Now()
+	for {
+		group := s.simulation.packets.take(&scratch, false)
+		if group == nil {
+			return
+		}
+		s.handleQueuedPacketsOwned(group)
+		if time.Since(start) >= limit {
+			return
+		}
+	}
+}
+
+// packetDrainLimit leaves room for the work the last frame needed. A quarter of
+// the period always goes to input, so a slow world cannot starve it.
+func (s *Server) packetDrainLimit() time.Duration {
+	period := time.Duration(float64(time.Second) / s.clock.tickRate())
+	return max(period/4, period-s.simulation.packets.tickWork-period/20)
+}
+
+func (s *Server) handleQueuedPacketsOwned(group []queuedPacket) {
+	s.prepareMovementGroup(group)
+	planned := s.planMovementMarkers(group)
+	for seq := range group {
+		r := &group[seq]
+		planned = s.selectMovementMarkers(planned, seq)
+		// Vanilla skips a packet whose connection closed or left the Play
+		// stage after it was queued.
+		if r.epoch == r.session.inputEpoch.Load() && !r.session.gone() {
+			var mover *Session
+			if movementPacket(r.packet.ID) {
+				mover = r.session
+			}
+			s.simulationStepPacketOwned(mover, r.session, r.packet, r.handle)
+		}
+		if planned != nil {
+			planned.group.current = nil
+			if planned.recheck {
+				planned = nil
+			}
+		}
+	}
+}
+
+// openPacketQueue accepts packets until the returned function runs. The game
+// loop calls it so that nothing waits without a frame.
+func (s *Server) openPacketQueue() func() {
+	q := &s.simulation.packets
+	q.mu.Lock()
+	q.open = true
+	q.mu.Unlock()
+	return func() {
+		s.simulation.mu.Lock()
+		defer s.simulation.mu.Unlock()
+		var scratch [packetGroupSize]queuedPacket
+		for {
+			group := q.take(&scratch, true)
+			if group == nil {
+				return
+			}
+			if !s.ShuttingDown() {
+				s.handleQueuedPacketsOwned(group)
+			}
+		}
+	}
+}
+
+// movementPacket reports the protocol 776 packets that can reuse the previous
+// movement's locator inputs without a fresh cohort check.
+func movementPacket(id int32) bool {
+	switch id {
+	case IDPlayMovePosSB, IDPlayMovePosRotSB, IDPlayMoveRotSB, IDPlayMoveStatusSB, IDPlayClientTickEndSB:
+		return true
+	}
+	return false
+}
+
+// handledBetweenTicks reports the protocol 776 packets that vanilla does not
+// queue. It answers some on arrival and runs chat, commands, signs and books
+// as server tasks between two ticks.
+func handledBetweenTicks(id int32) bool {
+	switch id {
+	case IDPlayKeepAliveSB, IDPlayPongSB, IDPlayPingRequestSB, IDPlayCustomPayloadSB, IDPlayCookieResponseSB,
+		IDPlayChatMessageSB, IDPlayChatCommandSB, IDPlayChatCommandSignedSB, IDPlayChatAckSB,
+		IDPlayEditBookSB, IDPlayUpdateSignSB, IDPlayConfigurationAcknowledgedSB:
+		return true
+	}
+	return false
+}

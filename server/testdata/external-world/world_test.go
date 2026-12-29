@@ -225,15 +225,17 @@ func TestPublicWorldFixedVolume(t *testing.T) {
 	copyView.sub.Close()
 	fresh.sub.Close()
 	command(t, h.scope.core, "list")
+	// Clicks wait for the next tick and a command can overtake them, so the
+	// command marks the packet stream only after the change was observed.
 	for i, j := range []*javaPeer{j0, j1} {
 		p := worldview.Pos{X: int32(i - 1), Y: 70, Z: int32(i - 1)}
 		creativeBlock(t, j, p, int32(100+i))
-		javaBlockCommand(t, h, j, "list", java)
 		v.until(t, p, copperKey, nil)
+		javaBlockCommand(t, h, j, "list", java)
 		nativeImage(t, v, java)
 		creativeDig(t, j, p, int32(110+i))
-		javaBlockCommand(t, h, j, "list", java)
 		v.until(t, p, airKey, nil)
+		javaBlockCommand(t, h, j, "list", java)
 		nativeImage(t, v, java)
 	}
 	p := worldview.Pos{X: -2, Y: 70, Z: 0}

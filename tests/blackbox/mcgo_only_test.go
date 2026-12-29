@@ -810,6 +810,24 @@ func TestMcGoOnlyPlaceBlock(t *testing.T) {
 		}
 	}
 	give()
+	// Commands can overtake the slot edit, which waits for its tick.
+	if err := pwb.WritePacket(server.IDPlayCommandSuggestionSB, suggestionRequest(1)); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		p, err := prb.ReadPacket()
+		if err != nil {
+			t.Fatalf("waiting for the slot edit: %v", err)
+		}
+		if p.ID == server.IDPlayCommandSuggestionsCB {
+			break
+		}
+		if p.ID == server.IDPlayChunkBatchDone {
+			if err := ackChunkBatch(pwb); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	sendChatBlackbox(t, pwb, server.IDPlayChatCommandSB, `execute if items entity @s weapon.mainhand minecraft:stone run tellraw @s "holding-stone"`)
 	if got := readSystemChatBlackbox(t, prb, 10*time.Second); got != "holding-stone" {
 		t.Fatalf("creative slot receipt %q", got)

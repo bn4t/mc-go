@@ -56,6 +56,7 @@ func TestRecipeBookSettingsWireParity(t *testing.T) {
 				}
 				t.Fatalf("server did not confirm the player-data save, replies %q", replies)
 			}
+			awaitPacketTick(t, peer)
 			saveBookSettings(peer)
 			if err := peer.Close(); err != nil {
 				t.Fatal(err)
@@ -76,6 +77,7 @@ func TestRecipeBookSettingsWireParity(t *testing.T) {
 				t.Fatalf("rejoined book settings %x, want %x", got, want)
 			}
 			sendChatWirePacket(t, rejoined, server.IDPlayRecipeBookChangeSettingsSB, []byte{3, 1, 1})
+			awaitPacketTick(t, rejoined)
 			saveBookSettings(rejoined)
 			if err := rejoined.Command("reload"); err != nil {
 				t.Fatal(err)

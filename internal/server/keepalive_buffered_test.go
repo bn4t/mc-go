@@ -48,8 +48,8 @@ func TestKeepAliveBufferedArrival(t *testing.T) {
 	if sess.keepAlive.Load() != probe || sess.gone() || sess.rtt.Load() != 0 || !probe.buffered.Load() {
 		t.Fatal("probe changed before dispatch")
 	}
-	if !sess.pr.TakeBufferedEmpty(IDPlayClientTickEndSB) {
-		t.Fatal("intervening packet lost")
+	if p, err := sess.pr.ReadPacket(); err != nil || p.ID != IDPlayClientTickEndSB {
+		t.Fatal("intervening packet lost", err)
 	}
 	p, err := sess.pr.ReadPacket()
 	if err != nil || p.ID != IDPlayKeepAliveSB {

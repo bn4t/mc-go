@@ -25,6 +25,8 @@ type javaPeer struct {
 	kind    int32
 }
 
+const moveStatus776 = 0x21 // move_player_status_only
+
 func openJava(t *testing.T, ctx context.Context, addr string, n int32) *javaPeer {
 	t.Helper()
 	version := "26.1"
@@ -37,7 +39,20 @@ func openJava(t *testing.T, ctx context.Context, addr string, n int32) *javaPeer
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { c.Close() })
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		// A 26.2 viewer first sees nearby entities on its own next movement
+		// packet. The real client keeps reporting its state while standing.
+		for n == 776 && c.SendPacket(moveStatus776, []byte{0}) == nil {
+			select {
+			case <-stop:
+				return
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+	}()
+	t.Cleanup(func() { close(stop); c.Close(); <-stopped })
 	return &javaPeer{client: c, initial: c.InitialPackets(), kind: kind}
 }
 func vi(r *bytes.Reader) (int32, error) {

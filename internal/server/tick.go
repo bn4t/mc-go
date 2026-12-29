@@ -458,6 +458,7 @@ func (s *Server) sprintRunOwned() {
 		}
 		start := time.Now()
 		s.holdOutboundOwned()
+		s.drainPlayPacketsOwned(s.packetDrainLimit())
 		// The request tick and every sprint tick have one connection
 		// pass each. Keep travel and expiry on the upcoming world age,
 		// just as on a normally paced frame.
@@ -1002,6 +1003,7 @@ func (s *Server) flushPlayerEquipmentAndAdvancements(sess *Session) {
 func (s *Server) runGameLoop(stop chan struct{}) {
 	s.ticking.Store(true)
 	defer s.ticking.Store(false)
+	defer s.openPacketQueue()()
 	var since time.Duration
 	target := time.Now()
 	sampleStart := target
@@ -1049,7 +1051,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 		// command may have frozen the world or started a sprint while we waited.
 		if run && !s.clock.isFrozen() {
 			ranWorldFrame := false
-			var worldStart, frameStart time.Time
+			var worldStart, frameStart, tickStart time.Time
 			s.clock.runMu.Lock()
 			requested := time.Now()
 			s.simulationAction(func() {
@@ -1059,7 +1061,12 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 				}
 				ranWorldFrame = true
 				s.holdOutboundOwned()
-				defer s.releaseOutboundOwned()
+				defer func() {
+					s.releaseOutboundOwned()
+					s.simulation.packets.tickWork = time.Since(tickStart)
+				}()
+				s.drainPlayPacketsOwned(s.packetDrainLimit())
+				tickStart = time.Now()
 				// Player travel reads effects at the age this frame will consume.
 				gliding := tickPlayers(1)
 				if !emptyPaused {
@@ -1096,6 +1103,7 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 					s.holdOutboundOwned()
 					defer s.releaseOutboundOwned()
 					target = now
+					s.drainPlayPacketsOwned(s.packetDrainLimit())
 					gliding = tickPlayers(0)
 				}
 				workStart := time.Now()

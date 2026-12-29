@@ -36,8 +36,8 @@ func TestPlannedMarkerMoves(t *testing.T) {
 			for _, p := range players {
 				entityPackets(t, p)
 			}
-			group := make([]*movementRequest, movementGroupSize)
-			var target [movementGroupSize][3]float64
+			group := make([]queuedPacket, packetGroupSize)
+			var target [packetGroupSize][3]float64
 			for i := range group {
 				q := players[(step*17+i)%len(players)]
 				x, y, z, _, _, _ := q.Pos()
@@ -59,7 +59,7 @@ func TestPlannedMarkerMoves(t *testing.T) {
 				case 21:
 					packet.Data = packet.Data[:12]
 				}
-				group[i] = &movementRequest{session: q, packet: packet}
+				group[i] = queuedPacket{session: q, packet: packet}
 			}
 
 			func() {

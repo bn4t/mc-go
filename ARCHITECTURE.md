@@ -1054,16 +1054,33 @@ rejects compressed packets whose declared inflated length is below the
 threshold, and accepts raw frames with a zero data length marker. A negative
 threshold omits Set Compression and keeps both directions uncompressed.
 
-Small Play packets sent during a frame wait in the recipient's FIFO tail
+### Queued gameplay packets
+
+A protocol 776 connection reader hands gameplay packets to one server-wide
+queue and continues reading. The simulation owner handles the queue in arrival
+order at the start of each player frame, also while the world is frozen or
+sprinting. Vanilla 26.2 does the same directly before each tick. Keepalive,
+ping, cookie and plugin payload replies, chat, commands, signs and books do not
+wait, so a command can overtake an earlier click from the same client. A packet
+is dropped if its connection closed or left the Play stage before its turn.
+Protocol 775 packets and servers without a running game loop use the reader.
+
+A drain may use the part of the tick period that the previous frame's other
+work left over, and at least a quarter of it. Packets that do not fit keep
+their order for the next frame. Overload therefore delays input evenly across
+players, where vanilla lowers the tick rate. One connection can have 4,096
+packets or 4 MiB queued before its reader waits for the next frame. Groups of
+up to 128 packets share their parallel terrain and locator preparation. The
+handlers still run one after another.
+
+Play packets sent during a frame wait in the recipient's FIFO tail
 until the frame ends, so each connection normally gets one socket write per
 frame. Vanilla 26.2 likewise suspends flushing for all players before its
-levels tick and flushes each connection after chunk sending. Vanilla also
-handles queued movement once per tick, so while the game loop runs the
-locator updates caused by movement between frames join the next frame.
-Every other packet outside a frame is written at once and first releases
-the packets held ahead of it. A tail holds at most 64 packets, and receipts,
-packets above 512 bytes, chunks, compression changes and disconnects never
-wait. Held packets count against the outbound budget from admission. The
+levels tick and flushes each connection after chunk sending. Locator updates
+caused by movement between frames join the next frame. Every other packet
+outside a frame is written at once and first releases the packets held ahead
+of it. A tail holds at most 64 packets, and receipts, chunks, compression
+changes and disconnects never wait. Held packets count against the outbound budget from admission. The
 simulation workers publish the tails in parallel at the end of the frame.
 
 The optional `-tracking-write-interval` starts one timer for the server.
@@ -1322,6 +1339,11 @@ before the grouped write and includes delivery of the movement.
 The client writer also allocates a 64 KiB buffer on its first batch.
 Report `clientBatch` with these results. Both modes include the load
 generator in the CPU and memory figures.
+
+`MCGO_TCP_CPU` and `MCGO_TCP_TRACE` name new files for a CPU profile of the
+window and an execution trace of its third second. On macOS the CPU profile
+can undercount the simulation owner next to thousands of socket calls. Check
+its running time in the trace before drawing conclusions.
 
 Use `MCGO_TCP_TRACK_INTERVAL_US` in the range 0 through 20000 to
 test the optional server timer. Compare `trackingWriteInterval` with

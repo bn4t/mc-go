@@ -263,6 +263,17 @@ func TestSimulationNetworkMovementTeleportDropAndLeaveShareOwner(t *testing.T) {
 			t.Fatal("concurrent movement/drop/teleport stalled")
 		}
 	}
+	// Closing the connection discards packets that still wait for their tick.
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		count := int32(0)
+		s.simulationAction(func() { count = int32(sess.stackAt(invSlotForHotbar(0)).Count) })
+		if count == 16 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("remaining held items = %d, want 16 after wire drops", count)
+		}
+	}
 	_ = client.Close()
 	select {
 	case <-left:

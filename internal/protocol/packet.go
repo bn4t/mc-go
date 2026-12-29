@@ -510,30 +510,6 @@ func (pr *Reader) EnableReadAhead() {
 	}
 }
 
-// TakeBufferedEmpty consumes one complete, canonical empty frame for
-// a one-byte ID if it is already buffered. It never reads the socket.
-// An interrupted ReadPacket, an incomplete frame, a compressed body
-// or an unfamiliar encoding always stays with the normal decoder.
-func (pr *Reader) TakeBufferedEmpty(id int32) bool {
-	b := pr.buffered
-	if b == nil || pr.lengthN != 0 || pr.frame != nil || id < 0 || id >= 128 {
-		return false
-	}
-	n := 2
-	if pr.threshold >= 0 {
-		n++
-	}
-	if b.Buffered() < n {
-		return false
-	}
-	p, err := b.Peek(n)
-	if err != nil || p[0] != byte(n-1) || p[n-1] != byte(id) || n == 3 && p[1] != 0 {
-		return false
-	}
-	_, _ = b.Discard(n)
-	return true
-}
-
 // BufferedLong reports whether the first buffered packet with the
 // requested ID has exactly one matching Long. This is a read-only hint
 // for a reader waiting behind earlier handlers. Never fetch missing

@@ -73,11 +73,11 @@ func (w *trackingWriteSchedule) schedule(q *Session) bool {
 
 // A packet can wait in the tail only on a queue with overflow pages.
 func (q *Session) deferrable(p *sendPkt) bool {
-	return q.outPacketLimit > outboundPageSize && cap(q.sendCh) >= outboundPageSize && q.outByteLimit >= 128*1024 && !p.playOnly && q.smallPlayPacket(p)
+	return q.outPacketLimit > outboundPageSize && cap(q.sendCh) >= outboundPageSize && q.outByteLimit >= 128*1024 && !p.playOnly && q.plainPlayPacket(p)
 }
 
 func (q *Session) deferTracking(p *sendPkt) bool {
-	if !q.deferrable(p) {
+	if !q.deferrable(p) || len(p.data) > 512 {
 		return false
 	}
 	ids := &q.ver.IDs

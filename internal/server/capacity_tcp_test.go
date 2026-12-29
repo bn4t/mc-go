@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"runtime/pprof"
+	"runtime/trace"
 	"slices"
 	"strconv"
 	"sync"
@@ -988,6 +989,23 @@ func (run *capacityTCPRun) measure(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer pprof.StopCPUProfile()
+	}
+	// A trace grows quickly, so it covers one second after the load settles.
+	if file := os.Getenv("MCGO_TCP_TRACE"); file != "" {
+		f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		traced := time.AfterFunc(2*time.Second, func() {
+			if err := trace.Start(f); err != nil {
+				fail(err)
+				return
+			}
+			time.Sleep(time.Second)
+			trace.Stop()
+			_ = f.Close()
+		})
+		defer traced.Stop()
 	}
 
 	runtime.ReadMemStats(&w.first)

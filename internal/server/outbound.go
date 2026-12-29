@@ -359,7 +359,13 @@ func (sess *Session) writeLoop() {
 const maxPlayWriteGroup = 64
 
 func (sess *Session) smallPlayPacket(p *sendPkt) bool {
-	return len(p.data) <= 512 && !p.chunkStart && p.future == nil && p.setThreshold == nil &&
+	return len(p.data) <= 512 && sess.plainPlayPacket(p)
+}
+
+// plainPlayPacket reports a Play packet whose bytes are ready and whose write
+// nothing observes. It can wait in the tail for the end of a frame.
+func (sess *Session) plainPlayPacket(p *sendPkt) bool {
+	return !p.chunkStart && p.future == nil && p.setThreshold == nil &&
 		p.probe == nil && p.delivered == nil && p.writtenAt == nil && !p.closeAfter && !p.terminal &&
 		sess.state.Load() == StatePlay && p.id != sess.ver.IDs.PlayDisconnect &&
 		p.id != sess.ver.IDs.PlayChunkData && p.id != sess.ver.IDs.PlayChunkBatchDone
