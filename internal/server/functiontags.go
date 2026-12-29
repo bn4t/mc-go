@@ -23,17 +23,47 @@ func functionCommandReply(c component) reply {
 	return r
 }
 
+func functionCallReply(scheduled component, res functionCallResult) reply {
+	r := functionCommandReply(scheduled)
+	for _, sig := range res.signals {
+		r.extra = append(r.extra, translatable("commands.function.result", sig.fnID, int32(sig.value)))
+		r.extraEcho = append(r.extraEcho, true)
+	}
+	if res.errReply != nil {
+		r.extra = append(r.extra, res.errReply.comp)
+		r.extraEcho = append(r.extraEcho, false)
+		r.hasResult = true
+		r.result = 0
+		r.outcome = commandFailed
+		return r
+	}
+	if res.returned {
+		r.hasResult = true
+		r.result = res.value
+		if res.success {
+			r.outcome = commandSucceeded
+		} else {
+			r.outcome = commandFailed
+		}
+	}
+	return r
+}
+
 func (s *Server) runFunctionTag(player, id string) reply {
+	return s.runFunctionTagWithArgs(player, id, nil)
+}
+
+func (s *Server) runFunctionTagWithArgs(player, id string, fnArgs map[string]any) reply {
 	names := s.functionTags[id]
-	s.executeFunctionNames(player, names, true)
-	switch len(names) {
-	case 0:
+	if len(names) == 0 {
 		r := componentReply(commandError("commands.function.scheduled.no_functions", id))
 		r.hasResult = true
 		r.outcome = commandFailed
 		return r
-	case 1:
-		return functionCommandReply(translatable("commands.function.scheduled.single", names[0]))
+	}
+	res := s.executeFunctionCall(player, names, fnArgs, true)
+	if len(names) == 1 {
+		return functionCallReply(translatable("commands.function.scheduled.single", names[0]), res)
 	}
 	joined := component{text: ""}
 	for i, name := range names {
@@ -42,7 +72,7 @@ func (s *Server) runFunctionTag(player, id string) reply {
 		}
 		joined.extra = append(joined.extra, component{emptyKey: name})
 	}
-	return functionCommandReply(translatable("commands.function.scheduled.multiple", joined))
+	return functionCallReply(translatable("commands.function.scheduled.multiple", joined), res)
 }
 
 func (s *Server) runServerFunctionList(names []string) {

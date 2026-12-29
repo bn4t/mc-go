@@ -8,7 +8,7 @@ import (
 )
 
 // Startup folder functions execute at the default function permission level.
-// Macros, continuations and full argument-tree compilation remain unmodeled.
+// Line continuations and `$` macro templates follow vanilla 26.2 CommandFunction.
 const functionPermLevel = 2
 
 func (s *Server) loadFunctions() {
@@ -42,22 +42,9 @@ func (s *Server) loadFunctions() {
 			if err != nil {
 				return nil
 			}
-			var lines []string
-			continued := false
-			for _, line := range strings.Split(string(raw), "\n") {
-				line = strings.TrimSpace(line)
-				if line == "" || strings.HasPrefix(line, "#") {
-					continue
-				}
-				unmodeled := continued || strings.HasPrefix(line, "$")
-				continued = strings.HasSuffix(line, "\\")
-				if !unmodeled {
-					fields := splitCommandArgs(line)
-					if strings.HasPrefix(line, "/") || len(fields) == 0 || !known[fields[0]] || commandLevel(fields[0]) > functionPermLevel || len(fields) == 1 && commandNeedsArgs[fields[0]] {
-						return nil
-					}
-				}
-				lines = append(lines, line)
+			lines, ok := parseFunctionFileLines(string(raw), known)
+			if !ok {
+				return nil
 			}
 			s.functions[id] = lines
 			return nil

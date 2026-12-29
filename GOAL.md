@@ -1896,7 +1896,11 @@ four moving players, and cold four-client joins with exact terrain readback.
   and direct passenger forks for two players, a boat and a nested pig.
   `TestExecuteOwnerParity` covers 14 pet and horse-family owners, five
   negative controls, owner removal and reuse of a living entity UUID.
-  Unsupported grammar, macros, returns and full syntax remain open.
+  `/return` frame unwinding (`<int>`, `fail`, `run <cmd>`), `$macro`
+  substitution (`<compound>` / `with entity|block|storage`), and `\` line
+  continuations have live-oracle pins (`TestFunctionReturnValueParity`,
+  `TestFunctionMacroSubstitutionParity`, `TestFunctionLineContinuationParity`);
+  broader unsupported grammar and full syntax remain open.
 - [~] World save format: native-compatible region writes and selective updates
   have readback controls; the reader accepts every record version the real one
   does (zlib/gzip/none/LZ4, external .mcc stubs) with differential pins, unread
@@ -40724,3 +40728,41 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   (26.3×), `PreparePlayerTerrain1000_Walk` 18.76 ms → 900–947 µs (20.3×),
   `FrostWalkerStep1000` 2.25–3.32 ms → 143–288 µs (0 allocs), and
   `FireLocation1000` 12.88 ms → 220–260 µs (53.6×).
+
+## Slice — `/return` unwinding, function `$macro` substitution, and `\` line continuations (2026-12-29)
+
+- **Measured** — Bytecode inspection (`javap` on `ReturnCommand`,
+  `FunctionCommand`, `CommandFunction`, `FunctionBuilder`,
+  `MacroFunction`, `PlainTextFunction`, `StringTemplate`,
+  `ExecutionContext`, `Frame`, `CallFunction`, `FallthroughTask`,
+  `BuildContexts`, `StringTagVisitor`, `TagType` in
+  `vanilla/versions/26.2/server-26.2.jar`) plus JDK 25 `DecimalFormat` /
+  `TagParser` probes and live wire diffs against `vanilla/server-26.2.jar`:
+  `/return <int32>` / `fail` / `run <cmd>` unwinds the active frame via
+  `discardDepth`, propagates `execute store result|success`, handles
+  `return run function` + `FallthroughTask`, accumulates multi-function
+  tag results, and emits `commands.function.result` for non-silent
+  callers; `\` line continuations run before comment/empty/leading-`/`
+  checks (2,000,000 UTF-16 char cap, EOF trailing `\` fails compile);
+  `$` macro lines require `$(var)`, format primitives/floats/doubles
+  (`DecimalFormat("#", Locale.ROOT)`, 15 fraction digits) and SNBT
+  compounds/lists/arrays identically to `MacroFunction.stringify` /
+  `StringTagVisitor`, and validate missing/non-compound arguments with
+  exact translation keys and `TagType.getName()`.
+- **Implemented** — Added `internal/server/function_macro.go`
+  (`parseFunctionFileLines`, `parseMacroTemplate`, `instantiateFunction`,
+  `parseFunctionArguments`, `stringifyMacroTag`, `formatMacroDecimal`,
+  `writeMacroSNBT`, `nbtTagTypeName`), wired `loadFunctions()`
+  (`functions.go`), added frame depth/`discardDepth`/`onResult`/
+  `stopMarkers`/`FallthroughTask`/tag `Accumulator` (`functionexecution.go`),
+  added `functionCallReply` and `runFunctionTagWithArgs`
+  (`functiontags.go`), and implemented frame-unwinding `runReturn` and
+  macro-argument `runFunction` (`admintwo.go`).
+- **Pinned** — 4 new unit + `-race` suites (`function_return_macro_test.go`)
+  plus 15 existing function/return/execute tests pass normally and under
+  `-race` (`TestFunctionSequenceBudgetsMeasured` intact), and all 3 live
+  Vanilla 26.2 differential blackbox tests
+  (`tests/blackbox/function_return_macro_test.go`:
+  `TestFunctionReturnValueParity`, `TestFunctionMacroSubstitutionParity`,
+  `TestFunctionLineContinuationParity`) pass on both vanilla 26.2 and
+  mc-go.

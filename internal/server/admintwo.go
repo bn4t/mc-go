@@ -160,9 +160,9 @@ func (s *Server) runStopwatch(player string, args []string) reply {
 
 // ---- return ----
 
-// runReturn is /return: outside a function it replies nothing; `run`
-// forwards the inner command's reply, and a missing or unknown inner
-// command reports the vanilla unknown.argument at the inner name.
+// runReturn is /return: unwinds the current function frame (if any) and
+// delivers `return <int>`, `return fail`, or `return run <cmd>` to both the
+// caller's execute-store callback and the enclosing function frame.
 func (s *Server) runReturn(player string, args []string) reply {
 	if len(args) == 0 {
 		return errTokenEnd("command.unknown.command", 0)
@@ -172,22 +172,86 @@ func (s *Server) runReturn(player string, args []string) reply {
 			return errTokenEnd("command.unknown.command", 2)
 		}
 		inner := args[1:]
-		r, ok := s.runCommand(player, inner[0], inner[1:])
+		level := s.permissionLevel(player)
+		if frame := s.commandFrame(player); frame != nil {
+			level = frame.level
+		}
+		if level < commandLevel(inner[0]) || !s.commandExists(inner[0]) {
+			return errToken("command.unknown.argument", 2)
+		}
+		q := s.functionExecution
+		var createdQ bool
+		if q == nil {
+			q = &functionExecution{remaining: s.gameRuleInt("minecraft:max_command_sequence_length")}
+			s.functionExecution = q
+			createdQ = true
+			defer func() {
+				if createdQ {
+					s.functionExecution = nil
+				}
+			}()
+		}
+		frame := q.currentFrame
+		if frame != nil {
+			q.discardAtDepth(frame.discardDepth)
+		}
+		prevReturnRun := q.inReturnRun
+		q.inReturnRun = true
+		r, ok := s.runCommandAt(player, level, inner[0], inner[1:])
+		q.inReturnRun = prevReturnRun
 		if !ok {
 			return errToken("command.unknown.argument", 2)
+		}
+		if r.fail != nil {
+			return r
+		}
+		failure := r.outcome == commandFailed || r.comp.commandFailure
+		success := !failure && (r.outcome == commandSucceeded || r.hasResult)
+		if frame != nil && !frame.returned {
+			if success {
+				val := r.result
+				if !r.hasResult {
+					val = 1
+				}
+				frame.deliver(true, val)
+			} else {
+				frame.deliver(false, 0)
+			}
+		}
+		if success && !r.hasResult {
+			r.hasResult = true
+			r.result = 1
+		} else if failure {
+			r.hasResult = true
+			r.result = 0
+			r.outcome = commandFailed
 		}
 		return r
 	}
 	if args[0] == "fail" {
-		return reply{}
+		if len(args) > 1 {
+			return errToken("command.unknown.argument", 2)
+		}
+		if q := s.functionExecution; q != nil && q.currentFrame != nil {
+			frame := q.currentFrame
+			frame.deliver(false, 0)
+			q.discardAtDepth(frame.discardDepth)
+		}
+		return reply{hasResult: true, result: 0, outcome: commandFailed}
 	}
-	if _, err := strconv.Atoi(args[0]); err != nil {
+	v, err := strconv.ParseInt(args[0], 10, 32)
+	if err != nil {
 		return errToken("parsing.int.expected", 1)
 	}
 	if len(args) > 1 {
 		return errToken("command.unknown.argument", 2)
 	}
-	return reply{}
+	if q := s.functionExecution; q != nil && q.currentFrame != nil {
+		frame := q.currentFrame
+		frame.deliver(true, int(v))
+		q.discardAtDepth(frame.discardDepth)
+	}
+	return reply{hasResult: true, result: int(v), outcome: commandSucceeded}
 }
 
 // ---- schedule ----
@@ -211,26 +275,37 @@ func (s *Server) runFunction(player string, args []string) reply {
 		if !ok {
 			return errToken("argument.id.invalid", 1)
 		}
-	}
-	if len(args) > 1 {
-		rest := strings.Join(args[1:], " ")
-		// The tail is an NBT compound argument or the `with` form; a
-		// bare word fails the compound parse at the end of its token.
-		if !strings.HasPrefix(rest, "{") && args[1] != "with" {
-			return errTokenEnd("argument.nbt.expected.compound", 2)
+		if len(s.functionTags[fn]) == 0 {
+			// Still reject parse errors before runtime empty-tag errors.
+			if len(args) > 1 {
+				if _, bad := s.parseFunctionArguments(player, args[1:]); bad != nil && bad.fail != nil {
+					return *bad
+				}
+			}
+			return s.runFunctionTagWithArgs(player, fn, nil)
 		}
-		return componentReply(commandError("commands.function.instantiationFailure", fn, ""))
+	} else if _, ok := s.functions[fn]; !ok {
+		if len(args) > 1 {
+			if _, bad := s.parseFunctionArguments(player, args[1:]); bad != nil && bad.fail != nil {
+				return *bad
+			}
+		}
+		r := componentReply(commandError("arguments.function.unknown", fn))
+		r.hasResult = true
+		r.outcome = commandFailed
+		return r
+	}
+	fnArgs, bad := s.parseFunctionArguments(player, args[1:])
+	if bad != nil {
+		return *bad
 	}
 	if isTag {
-		return s.runFunctionTag(player, fn)
-	}
-	if _, ok := s.functions[fn]; !ok {
-		return componentReply(commandError("arguments.function.unknown", fn))
+		return s.runFunctionTagWithArgs(player, fn, fnArgs)
 	}
 	// Suppress body feedback and retain the invocation source. Runtime
 	// failures consume their action and allow following commands to run.
-	s.executeFunctionNames(player, []string{fn}, true)
-	return functionCommandReply(translatable("commands.function.scheduled.single", fn))
+	res := s.executeFunctionCall(player, []string{fn}, fnArgs, true)
+	return functionCallReply(translatable("commands.function.scheduled.single", fn), res)
 }
 
 // ---- fetchprofile ----
