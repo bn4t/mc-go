@@ -494,8 +494,10 @@ func TestDragonFightParity(t *testing.T) {
 		l.lines = append(l.lines, death...)
 		l.lines = append(l.lines, fmt.Sprintf("xp awards %d", len(awards)))
 		l.lines = append(l.lines, blockChecks(t, c, pr, pw, [][2]string{
-			{"91 75 29", "minecraft:end_gateway"}, {"91 77 29", "minecraft:bedrock"}, {"0 68 0", "minecraft:dragon_egg"},
+			{"91 75 29", "minecraft:end_gateway"}, {"91 77 29", "minecraft:bedrock"},
 		})...)
+		// The first egg can survive the second fight or not on either server,
+		// because the dragon's flight is random.
 		l.lines = append(l.lines, "saved "+saveAndRead(t, c, pr, pw, worldDir))
 		return sortTickRuns(l.lines)
 	}

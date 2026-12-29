@@ -27,7 +27,11 @@ func (s *Server) playerOwnsNativeBoat(rider *Session, boat *Entity) bool {
 		return false
 	}
 	kind, _ := EntityTypeName(boat.Type)
-	return isBoatEntityName(kind) && rider.admitted && rider.active.Load() && rider.state.Load() == StatePlay &&
+	// A disconnect packet leaves Play as soon as it is queued. The rider still
+	// owns the boat until the connection's cleanup has saved both.
+	state := rider.state.Load()
+	return isBoatEntityName(kind) && rider.admitted && rider.active.Load() &&
+		(state == StatePlay || state == stateDisconnecting) &&
 		rider.riding.Load() == boat.ID && rider.dimName() == boat.Dim
 }
 

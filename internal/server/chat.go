@@ -605,7 +605,7 @@ func (s *Server) broadcastDisguisedChat(msgType string, name component, content 
 	var nameBytes, contentBytes []byte
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
-		if sess.state.Load() != StatePlay {
+		if sess.state.Load() != StatePlay || !sess.acceptsChatMessages() {
 			return true
 		}
 		if contentBytes == nil {

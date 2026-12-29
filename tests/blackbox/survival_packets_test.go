@@ -1868,8 +1868,22 @@ func TestHungerSprintPackets(t *testing.T) {
 	c, pr, pw := joinPlayBlackbox(t, addr, "Sprinter")
 	defer c.Close()
 	drainToJoinBlackbox(t, "sprinter", pr)
-	drainToQuietBlackbox(t, c, pr, 400*time.Millisecond)
-	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	var x, y, z float64
+	observePlayReadyBB(t, "sprinter", c, pr, pw, func(p protocol.Packet) {
+		if p.ID != server.IDPlaySyncPos {
+			return
+		}
+		r := protocol.NewPacketReader(p.Data)
+		_, _ = r.VarInt()
+		x, _ = r.Double()
+		y, _ = r.Double()
+		z, _ = r.Double()
+	})
+	// Movement counts only after the client reports its terrain.
+	if err := pw.WritePacket(server.IDPlayPlayerLoadedSB, nil); err != nil {
+		t.Fatal(err)
+	}
+	_ = c.SetDeadline(time.Now().Add(15 * time.Second))
 
 	// Protocol 776 changes sprint state through Player Command action 1.
 	// The sprint key in Player Input alone does not start sprinting.
@@ -1880,13 +1894,21 @@ func TestHungerSprintPackets(t *testing.T) {
 	if err := pw.WritePacket(server.IDPlayPlayerCommandSB, in.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	// Sprint 45 blocks (0.1 exhaustion each = 4.5): enough to consume
-	// one saturation point.
-	for i := 1; i <= 45; i++ {
-		if err := sendMovePosRotPitch(pw, 8.5+float64(i), -60, 0.5, 0, 0); err != nil {
-			t.Fatal(err)
+	// Each sprinted block costs 0.1 exhaustion and every four spend one point
+	// of the five saturation. A drop is announced only once none is left.
+	go func() {
+		for i := 0; i < 215; i++ {
+			step := float64(i%20 + 1)
+			if i/20%2 == 1 {
+				step = 19 - float64(i%20)
+			}
+			if sendMovePosRotPitch(pw, x+step, y, z, 0, 0) != nil {
+				return
+			}
+			// More than ten blocks in one tick is refused as too fast.
+			time.Sleep(20 * time.Millisecond)
 		}
-	}
+	}()
 	for {
 		p, err := pr.ReadPacket()
 		if err != nil {
@@ -1908,10 +1930,10 @@ func TestHungerSprintPackets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Saturation drains before food; the first sync shows 4 left.
+		// Saturation drains before food.
 		if saturation < 5 {
-			if health != 20 || food != 20 || saturation != 4 {
-				t.Fatalf("hunger sync = health %v food %d sat %v, want 20/20/4", health, food, saturation)
+			if health != 20 || food != 20 || saturation != 0 {
+				t.Fatalf("hunger sync = health %v food %d sat %v, want 20/20/0", health, food, saturation)
 			}
 			return
 		}

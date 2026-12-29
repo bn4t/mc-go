@@ -40940,3 +40940,27 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   one core. When inputs do not fit, mc-go delays them where vanilla lowers its
   tick rate. Of the 674 blackbox tests that send gameplay packets, 193 ran on
   this change before the commit.
+
+## Slice — Hidden chat and boats at shutdown (2026-12-29)
+
+- **Measured** — Source class: bytecode inspection and wire observation.
+  `ServerPlayer.sendChatMessage` drops player and disguised chat unless the
+  receiver's chat visibility is full. On stop, vanilla saves a mounted boat in
+  its rider's `RootVehicle`. Both pins existed and failed on `8bb9c2c6`.
+  `03ee0516` introduced both faults: its shared body for `/say` and `/me`
+  skipped the visibility check, and its shutdown disconnects left Play before
+  the save looked for the rider's boat.
+- **Implemented** — Broadcast disguised chat checks each receiver's visibility.
+  A rider keeps its boat while its disconnect packet is pending, which also
+  covers kicks that close after their packet.
+- **Pinned** — `TestConfigurationChatVisibilityParity`,
+  `TestNativeBoatRiderLogoutParity`, `TestLegacyNativeBoatInlineRiderParity`,
+  `TestNativeBoatDuplicateRegionColdJoinParity`,
+  `TestNativeBoatMultipleRegionDuplicatesColdJoinParity` and
+  `TestNativeBoatSameColumnDuplicateRootsColdJoinParity` pass again.
+- **Fixtures** — `TestMountOwnerFormsParity` used a real account name, which
+  vanilla looks up online. `TestHungerSprintPackets` moved before its terrain
+  was ready and expected an update for saturation 4; vanilla sends one only when
+  health, food or the zero-saturation flag changes. `TestDragonFightParity`
+  compared whether the first egg survives a second fight, which varied between
+  vanilla runs.

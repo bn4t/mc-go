@@ -116,7 +116,9 @@ func TestMountOwnerFormsParity(t *testing.T) {
 			relReplies(t, d, "summon "+kind+" 5 -60 8 {NoAI:1b,NoGravity:1b}", "commands.summon.success")
 			for _, tc := range []struct{ raw, uuid string }{
 				{guest, guest}, {`"RelGuest"`, guest}, {`"relguest"`, guest},
-				{`"newName"`, relPlayerUUID("newname")},
+				// Vanilla asks the profile service about any valid name, even
+				// offline. A dot makes the name invalid and keeps this local.
+				{`"new.Name"`, relPlayerUUID("new.name")},
 				{`"b14583f414793bb6b88ca3f54354b9d3"`, ""},
 				{`"b14583f4-1479-3fb6-b88c-a9f5435449d3"`, "[I;-1320844300,343490486,-1198741003,1129597395]"},
 				{"[I;0,0,0,0]", "[I;0,0,0,0]"},
