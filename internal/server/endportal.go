@@ -32,9 +32,23 @@ import (
 // endSpawn is ServerLevel.END_SPAWN_POINT.
 var endSpawn = world.Pos{X: 100, Y: 50, Z: 0}
 
+var endPortalMin, endPortalMax world.Block
+
+func init() {
+	states := world.StatesOfBlock("end_portal")
+	if len(states) > 0 {
+		endPortalMin, endPortalMax = states[0], states[len(states)-1]
+	}
+}
+
 func isEndPortal(b world.Block) bool {
-	n, ok := world.StateOwner(b)
-	return ok && n == "end_portal"
+	if b == world.Air {
+		return false
+	}
+	if endPortalMin != 0 && b >= endPortalMin && b <= endPortalMax {
+		return true
+	}
+	return false
 }
 
 // useEnderEye is EnderEyeItem.useOn on an end portal frame.

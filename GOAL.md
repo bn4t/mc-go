@@ -40686,3 +40686,41 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   22–25 KB/op (-94.8% B/op), `BenchmarkChunkEncodingPool/Automatic`
   6.00 → 26.44 MB/s (4.4×), `BenchmarkOutboundPageCycle` 12.3 KB → 0 B/op,
   and `BenchmarkFireInventoryChangedEmpty` 35.4 KB → 0 B/op.
+
+## Slice — Per-player frame and post-move serial hot-path optimizations (2026-12-29)
+
+- **Measured** — In the 1,000-player 20 s `TestCapacityTCP` CPU profile
+  on `338c6e1` (4 cores, Go 1.27.1, GOMAXPROCS=4, GOMEMLIMIT=3500MiB),
+  per-player frame and post-move serial paths burned 2.45 s of owner
+  CPU (`tickPlayerStatsAndHealth` 0.62 s, `awardMoveStats` 0.44 s,
+  `portalTickStep` 0.42 s, `updatePlayerPose` 0.30 s,
+  `preparePlayerTerrain` 0.28 s, `frostWalkerStep` 0.23 s,
+  `fireLocation` 0.16 s).
+- **Implemented** — Added dense `[128]int32` custom stat counters and
+  bitsets on `statStore` preserving exact wire/save ordering, pre-resolved
+  hot custom stat IDs, lock-free `scoreboard` objective/criteria bitsets,
+  `healthDirty.Load()` pre-check, and `airColumnPair` fast path in
+  `awardMoveStats` (`stats.go`, `persist.go`, `scoreboard.go`,
+  `scoreboard_save.go`, `survival.go`, `play.go`). Cached exact portal
+  state ID ranges and added `playerTerrain.portalFree` / `portalFreeAt`
+  fast skip (`portal.go`, `endportal.go`, `player_terrain.go`). Added
+  zero-alloc `enchLevelInString` and direct boots-enchant read in
+  `frostWalkerStep` (`ice.go`, `inventory.go`). Added `hardCollidable`
+  entity tracking (`entity.go`), `effectiveScaleOf` fast return, and
+  monotone box fast path in `updatePlayerPose` (`playerpose.go`,
+  `playercollision.go`). Added precomputed `terrainBlockKinds` and
+  incremental 1-block horizontal shift in `playerTerrain.prepare`
+  (`player_terrain.go`), three-valued static pruning of never-true
+  location listeners into `events.liveContextual` and single-lock
+  `fireLocation` (`advancementpredicate.go`, `advancement_events.go`),
+  and single-lock `spawnBiomeAt` (`naturalspawn.go`).
+- **Pinned** — 7 new parity + `-race` tests (`player_frame_hot_test.go`)
+  plus 50+ existing stats/scoreboard/terrain/pose/advancement/sprint/
+  bed/menu/armorstand tests pass normally and under `-race`. 1,000-player
+  microbenchmarks: `TickPlayerStatsAndHealth1000` 5.22 ms → 225 µs
+  (23.2×; 12.77 ms → 225–313 µs with unrelated objective),
+  `AwardMoveStats1000` 2.15 ms → 234 µs (9.2×), `PortalTickStep1000`
+  1.94 ms → 169 µs (11.5×), `UpdatePlayerPose1000` 5.80 ms → 200–241 µs
+  (26.3×), `PreparePlayerTerrain1000_Walk` 18.76 ms → 900–947 µs (20.3×),
+  `FrostWalkerStep1000` 2.25–3.32 ms → 143–288 µs (0 allocs), and
+  `FireLocation1000` 12.88 ms → 220–260 µs (53.6×).

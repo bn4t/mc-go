@@ -19,12 +19,12 @@ func TestMenuUseSharedCounters(t *testing.T) {
 	}
 	want := map[string]int32{"interact_with_anvil": 6, "open_shulker_box": 6,
 		"inspect_dispenser": 2, "inspect_dropper": 2, "interact_with_brewingstand": 2}
-	if len(p.stats.counts) != len(want) {
-		t.Fatalf("unexpected counters %v", p.stats.counts)
+	if p.stats.totalCount() != len(want) {
+		t.Fatalf("unexpected counters %v", p.stats.snapshot())
 	}
 	for name, count := range want {
 		id, ok := CustomStatID(name)
-		if got := p.stats.counts[statKey{statCustom, id}]; !ok || got != count {
+		if got := p.stats.value(statKey{statCustom, id}); !ok || got != count {
 			t.Fatalf("%s got %d want %d", name, got, count)
 		}
 	}
@@ -54,7 +54,7 @@ func TestEnderChestMenuAccess(t *testing.T) {
 	if p.window.ender == nil || p.window.id != 1 {
 		t.Fatalf("first ender ID %v", p.window.id)
 	}
-	if got := p.stats.counts[statKey{statCustom, CustomStatIDs["open_enderchest"]}]; got != 1 {
+	if got := p.stats.value(statKey{statCustom, CustomStatIDs["open_enderchest"]}); got != 1 {
 		t.Fatalf("ender chest count = %d", got)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"mc-go/internal/nbt"
 	"mc-go/internal/protocol"
@@ -15,9 +16,12 @@ import (
 // scoreboard holds objectives (name -> def) and per-holder scores,
 // plus the sidebar display slot and the team table.
 type scoreboard struct {
-	mu         sync.Mutex
-	objectives map[string]*sbObjective // name -> objective
-	scores     map[string]map[string]*sbScore
+	mu                sync.Mutex
+	objectives        map[string]*sbObjective // name -> objective
+	objectiveCount    atomic.Int32
+	customStatWatched [customStatWords]atomic.Uint64
+	otherStatWatched  atomic.Bool
+	scores            map[string]map[string]*sbScore
 	// scoreOrder and holderOrder record insertion order: vanilla's
 	// per-holder score map and tracked-holder set iterate in
 	// insertion/JVM-hash order, and the wire-visible parts of that
@@ -585,6 +589,7 @@ func (s *Server) runScoreboardObjectives(player string, args []string) (out repl
 		}
 		o := &sbObjective{criteria: criteria, display: display}
 		s.board.objectives[name] = o
+		s.board.syncObjectiveIndexLocked()
 		commandResult = int32(len(s.board.objectives))
 		s.board.mu.Unlock()
 		if criteriaReadOnly(criteria) {
@@ -624,6 +629,7 @@ func (s *Server) runScoreboardObjectives(player string, args []string) (out repl
 		}
 		removedSlots := s.scoreboardSlotsLocked(name)
 		delete(s.board.objectives, name)
+		s.board.syncObjectiveIndexLocked()
 		commandResult = int32(len(s.board.objectives))
 		for _, holder := range s.board.holderOrder {
 			s.removeScoreLocked(holder, name)
@@ -1492,6 +1498,9 @@ func (s *Server) broadcastToPlay(packetID int32, body []byte) {
 // statCriteriaName builds the criterion name a (category, id) stat
 // feeds: minecraft.<type>:minecraft.<value>.
 func statCriteriaName(category, id int32) string {
+	if isFastCustomStat(category, id) {
+		return customStatCriteriaNames[id]
+	}
 	var vname string
 	var ok bool
 	switch category {
@@ -1510,13 +1519,46 @@ func statCriteriaName(category, id int32) string {
 	return "minecraft." + statTypeNames[category] + ":minecraft." + vname
 }
 
+func (b *scoreboard) syncObjectiveIndexLocked() {
+	var customMask [customStatWords]uint64
+	otherStat := false
+	for _, o := range b.objectives {
+		if o == nil {
+			continue
+		}
+		const customPrefix = "minecraft.custom:minecraft."
+		if strings.HasPrefix(o.criteria, customPrefix) {
+			vname := o.criteria[len(customPrefix):]
+			if id, ok := CustomStatIDs[vname]; ok && uint32(id) < customStatSlots {
+				customMask[uint(id)>>6] |= uint64(1) << (uint(id) & 63)
+				continue
+			}
+			otherStat = true
+			continue
+		}
+		if strings.HasPrefix(o.criteria, "minecraft.") {
+			otherStat = true
+		}
+	}
+	for i := range customStatWords {
+		b.customStatWatched[i].Store(customMask[i])
+	}
+	b.otherStatWatched.Store(otherStat)
+	b.objectiveCount.Store(int32(len(b.objectives)))
+}
+
 // Commands establish live baselines when adding an objective. With
 // an empty board there is no observer of a live value, stat award or
 // stat reset. Team membership and display slots are not substitutes.
 func (b *scoreboard) hasObjectives() bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return len(b.objectives) != 0
+	return b.objectiveCount.Load() != 0
+}
+
+func (b *scoreboard) watchesStat(category, id int32) bool {
+	if isFastCustomStat(category, id) {
+		return b.customStatWatched[uint(id)>>6].Load()&(uint64(1)<<(uint(id)&63)) != 0
+	}
+	return b.otherStatWatched.Load()
 }
 
 // feedStatCriteria is vanilla's awardStat scoreboard hook:
@@ -1528,7 +1570,7 @@ func (b *scoreboard) hasObjectives() bool {
 // (die's deathCount, awardKillScore's totalKillCount/
 // playerKillCount).
 func (s *Server) feedStatCriteria(sess *Session, category, id int32, delta int32) {
-	if !s.board.hasObjectives() {
+	if !s.board.watchesStat(category, id) {
 		return
 	}
 	criteria := statCriteriaName(category, id)
@@ -1542,7 +1584,7 @@ func (s *Server) feedStatCriteria(sess *Session, category, id int32, delta int32
 // forAllObjectives(stat, holder, access -> access.set(0)) — every
 // objective tracking the stat drops to zero.
 func (s *Server) resetStatCriteria(sess *Session, category, id int32) {
-	if !s.board.hasObjectives() {
+	if !s.board.watchesStat(category, id) {
 		return
 	}
 	criteria := statCriteriaName(category, id)

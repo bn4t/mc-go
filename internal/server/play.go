@@ -674,8 +674,17 @@ func (s *Server) awardMoveStats(sess *Session, ox, oy, oz, x, y, z float64, onGr
 		return
 	}
 	bx, bz := int(math.Floor(x)), int(math.Floor(z))
-	feetName, _ := world.StateOwner(sess.world().GetBlock(world.Pos{X: bx, Y: int(math.Floor(y)), Z: bz}))
-	eyeName, _ := world.StateOwner(sess.world().GetBlock(world.Pos{X: bx, Y: int(math.Floor(y + 1.62)), Z: bz}))
+	fy, ey := int(math.Floor(y)), int(math.Floor(y+1.62))
+	w := sess.world()
+	var feetName, eyeName string
+	if !sess.terrain.airColumnPair(w, bx, fy, ey, bz) {
+		if fb := w.GetBlock(world.Pos{X: bx, Y: fy, Z: bz}); fb != world.Air {
+			feetName, _ = world.StateOwner(fb)
+		}
+		if eb := w.GetBlock(world.Pos{X: bx, Y: ey, Z: bz}); eb != world.Air {
+			eyeName, _ = world.StateOwner(eb)
+		}
+	}
 	// Entity.updateSwimming: entering the swim flag needs sprint +
 	// eyes under water + water at the feet cell (a shallow sprint
 	// stays on the walk_on_water arm); staying in it only needs
@@ -690,40 +699,40 @@ func (s *Server) awardMoveStats(sess *Session, ox, oy, oz, x, y, z float64, onGr
 	exhaust := mode != GameModeCreative && mode != GameModeSpectator
 	switch {
 	case sess.swimming:
-		sess.addCustomStat("swim_one_cm", cm3)
+		sess.addStat(statCustom, customStatSwimOneCm, cm3)
 		if exhaust {
 			sess.addExhaustion(0.01 * float32(cm3) * 0.01)
 		}
 	case eyeName == "water":
-		sess.addCustomStat("walk_under_water_one_cm", cm3)
+		sess.addStat(statCustom, customStatWalkUnderWaterOneCm, cm3)
 		if exhaust {
 			sess.addExhaustion(0.01 * float32(cm3) * 0.01)
 		}
 	case feetName == "water":
-		sess.addCustomStat("walk_on_water_one_cm", cmXZ)
+		sess.addStat(statCustom, customStatWalkOnWaterOneCm, cmXZ)
 		if exhaust {
 			sess.addExhaustion(0.01 * float32(cmXZ) * 0.01)
 		}
-	case dy > 0 && blockInTag("climbable", feetName):
-		sess.addCustomStat("climb_one_cm", int32(math.Round(dy*100)))
+	case dy > 0 && feetName != "" && blockInTag("climbable", feetName):
+		sess.addStat(statCustom, customStatClimbOneCm, int32(math.Round(dy*100)))
 	case onGround:
 		switch {
 		case sess.sprinting:
-			sess.addCustomStat("sprint_one_cm", cmXZ)
+			sess.addStat(statCustom, customStatSprintOneCm, cmXZ)
 			if exhaust {
 				sess.addExhaustion(0.1 * float32(cmXZ) * 0.01)
 			}
 		case sess.sneaking:
-			sess.addCustomStat("crouch_one_cm", cmXZ)
+			sess.addStat(statCustom, customStatCrouchOneCm, cmXZ)
 		default:
-			sess.addCustomStat("walk_one_cm", cmXZ)
+			sess.addStat(statCustom, customStatWalkOneCm, cmXZ)
 		}
 	case sess.fallFlying:
-		sess.addCustomStat("aviate_one_cm", cm3)
+		sess.addStat(statCustom, customStatAviateOneCm, cm3)
 	case cmXZ > 25:
 		// The fly arm reads only the horizontal leg — a straight
 		// rise banks nothing (measured on vanilla).
-		sess.addCustomStat("fly_one_cm", cmXZ)
+		sess.addStat(statCustom, customStatFlyOneCm, cmXZ)
 	}
 }
 

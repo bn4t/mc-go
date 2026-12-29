@@ -505,7 +505,7 @@ func TestPlayerThrowCraftStateWrap(t *testing.T) {
 	}
 	dropID, _ := CustomStatID("drop")
 	for key, want := range map[statKey]int32{{statCustom, dropID}: 4, {statCrafted, planks.ID}: 13, {statDropped, planks.ID}: 16} {
-		if got := p.stats.counts[key]; got != want {
+		if got := p.stats.value(key); got != want {
 			t.Fatalf("%v = %d, want %d", key, got, want)
 		}
 	}

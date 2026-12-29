@@ -138,10 +138,7 @@ func TestKickCommand(t *testing.T) {
 				t.Fatalf("online after kick = %d", got)
 			}
 			sess.statMu.Lock()
-			before := make(map[statKey]int32)
-			for k, v := range sess.stats.counts {
-				before[k] = v
-			}
+			before := sess.stats.snapshot()
 			sess.statMu.Unlock()
 			savedBefore := s.savedPlayers["Warden"]
 			// The eventual socket teardown must not repeat retirement, saved state
@@ -152,11 +149,11 @@ func TestKickCommand(t *testing.T) {
 			}
 			sess.statMu.Lock()
 			defer sess.statMu.Unlock()
-			if len(before) != len(sess.stats.counts) {
+			if len(before) != sess.stats.totalCount() {
 				t.Fatal("deferred untrack added stats")
 			}
 			for k, v := range before {
-				if sess.stats.counts[k] != v {
+				if sess.stats.value(k) != v {
 					t.Fatalf("deferred untrack repeated stat %v", k)
 				}
 			}

@@ -76,7 +76,14 @@ func playerDesiredPose(sess *Session) int32 {
 func (s *Server) playerCanFit(sess *Session, pose int32) bool {
 	x, y, z, _, _, _ := sess.Pos()
 	d := sess.dimension()
-	half, h := s.playerRecordPoseDims(&sess.playerRecord, pose)
+	eid := sess.entityID.Load()
+	riding := sess.riding.Load()
+	scale := s.playerEffectiveScale(&sess.playerRecord)
+	return s.playerCanFitAt(sess, d, x, y, z, eid, riding, scale, pose)
+}
+
+func (s *Server) playerCanFitAt(sess *Session, d *dimension, x, y, z float64, eid, riding int32, scale float32, pose int32) bool {
+	half, h := playerPoseDimsAtScale(pose, scale)
 	// Player.canPlayerFitWithinBlocksAndEntitiesWhen deflates the pose
 	// box by 1e-7. Test the full shape, including its lower and lateral
 	// bounds: a top slab above the head is not a solid cell-height column.
@@ -85,39 +92,7 @@ func (s *Server) playerCanFit(sess *Session, pose int32) bool {
 	if !sess.terrain.clear(d.w, box) && playerPoseBlockCollision(sess, box) {
 		return false
 	}
-	eid := sess.entityID.Load()
-	riding := sess.riding.Load()
-	// Inspect the live set under the manager lock. Collision predicates
-	// only read entity fields, so no snapshot or retained pointer is needed.
-	entities := s.entities
-	entities.mu.RLock()
-	defer entities.mu.RUnlock()
-	// A Java player's body is never an entity collision shape.
-	for _, o := range entities.unbound {
-		if o.ID == eid || o.Dim != d.name {
-			continue
-		}
-		// getEntityCollisions counts only entities whose
-		// canBeCollidedWith is true: boats, shulkers and happy
-		// ghasts — every other entity (mobs, players, drops)
-		// answers false and the pose box slides through them.
-		name, ok := EntityTypeName(o.Type)
-		if !ok || !(isBoatEntityName(name) || name == "shulker" || name == "happy_ghast") {
-			continue
-		}
-		if o.Living && o.Health <= 0 {
-			continue
-		}
-		if o.ID == riding || o.Riding == eid {
-			continue
-		}
-		bd := entityBBDims(o)
-		oh := bd[0] / 2
-		if box.intersects(aabb{o.X - oh, o.Y, o.Z - oh, o.X + oh, o.Y + bd[1], o.Z + oh}) {
-			return false
-		}
-	}
-	return true
+	return !s.entities.hardEntityBlocksBox(d.name, eid, riding, box)
 }
 
 // updatePlayerPose is Player.updatePlayerPose: an every-player-tick
@@ -127,17 +102,50 @@ func (s *Server) playerCanFit(sess *Session, pose int32) bool {
 // and writes DATA_POSE on change — the change rides the entity-data
 // diff to the owning client and every tracker.
 func (s *Server) updatePlayerPose(sess *Session) {
-	if !s.playerCanFit(sess, 3) {
+	x, y, z, _, _, _ := sess.Pos()
+	d := sess.dimension()
+	eid := sess.entityID.Load()
+	riding := sess.riding.Load()
+	desired := playerDesiredPose(sess)
+	m := s.entities
+	m.mu.RLock()
+	entity := m.byID[eid]
+	scale := effectiveScaleOf(entity)
+	curPose := int32(-1)
+	if entity != nil {
+		curPose = entity.Pose
+	}
+	m.mu.RUnlock()
+
+	// Standing (0) and crouching (5) boxes strictly contain swimming (3)
+	// at every positive scale. When terrain.clear proves no static or
+	// context-dependent block intersects the larger box and no hard entity
+	// intersects it, both pose 3 and desired are guaranteed to fit.
+	if desired == 0 || desired == 5 {
+		half, h := playerPoseDimsAtScale(desired, scale)
+		const epsilon = 1e-7
+		box := aabb{x - half + epsilon, y + epsilon, z - half + epsilon, x + half - epsilon, y + h - epsilon, z + half - epsilon}
+		if sess.terrain.clear(d.w, box) && !m.hardEntityBlocksBox(d.name, eid, riding, box) {
+			if entity != nil && curPose != desired {
+				s.setPlayerPose(sess, desired)
+			}
+			return
+		}
+	}
+
+	if !s.playerCanFitAt(sess, d, x, y, z, eid, riding, scale, 3) {
 		return
 	}
-	desired := playerDesiredPose(sess)
 	var actual int32
-	if sess.mode() == GameModeSpectator || sess.riding.Load() != 0 || s.playerCanFit(sess, desired) {
+	if sess.mode() == GameModeSpectator || riding != 0 || desired == 3 || desired == 1 || s.playerCanFitAt(sess, d, x, y, z, eid, riding, scale, desired) {
 		actual = desired
-	} else if s.playerCanFit(sess, 5) {
+	} else if desired != 5 && s.playerCanFitAt(sess, d, x, y, z, eid, riding, scale, 5) {
 		actual = 5
 	} else {
 		actual = 3
+	}
+	if entity != nil && curPose == actual {
+		return
 	}
 	s.setPlayerPose(sess, actual)
 }

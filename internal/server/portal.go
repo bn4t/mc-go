@@ -121,6 +121,15 @@ func netherPortalContactHeight(_ *world.World, _ world.Pos, b world.Block) float
 	return 0
 }
 
+var netherPortalMin, netherPortalMax world.Block
+
+func init() {
+	states := world.StatesOfBlock("nether_portal")
+	if len(states) > 0 {
+		netherPortalMin, netherPortalMax = states[0], states[len(states)-1]
+	}
+}
+
 // portalTickStep handles contact and cooldown on the player frame.
 func (s *Server) portalTickStep() {
 	s.sessions.Range(func(_, v any) bool {
@@ -140,7 +149,35 @@ func (s *Server) portalTickStep() {
 		}
 		x, y, z, _, _, _ := sess.Pos()
 		d := sess.dimension()
-		insideEnd := endPortalTouch(d, x, y, z)
+		entry, contact := sess.portalCharge.crossing, sess.portalCharge.crossed
+		sess.portalCharge.crossing, sess.portalCharge.crossed = world.Pos{}, false
+		insideEnd := false
+		if !contact {
+			scale := sess.collisionScale
+			if scale == 0 {
+				scale = 1
+			}
+			maxHalf := max(0.1, float64(float32(.6)*scale/2))
+			maxHeight := max(0.2, float64(float32(1.8)*scale))
+			if sess.terrain.portalFreeAt(d.w, x, y, z, maxHalf, maxHeight) {
+				if sess.portalCooldownTicks > 0 && !sess.changingDimension {
+					sess.portalCooldownTicks--
+				}
+				if !sess.portalCharge.pending && sess.portalCharge.elapsed == 0 {
+					return true
+				}
+				if sess.portalCooldownTicks > 0 || !s.gameRuleBool("minecraft:allow_entering_nether_using_portals") {
+					sess.portalCharge.pending = false
+				}
+				if entry, ready := sess.portalCharge.advance(world.Pos{}, false, s.portalDelay(sess)); ready {
+					s.travelNetherPortal(sess, entry)
+				}
+				return true
+			}
+			insideEnd = endPortalTouch(d, x, y, z)
+		} else {
+			insideEnd = endPortalTouch(d, x, y, z)
+		}
 		// First credits bypass the travel gate. Other End trips have no
 		// dwell time once the cooldown clears.
 		firstCredits := d.name == dimEnd && !sess.seenCredits
@@ -148,8 +185,6 @@ func (s *Server) portalTickStep() {
 			s.travelEndPortal(sess)
 			return true
 		}
-		entry, contact := sess.portalCharge.crossing, sess.portalCharge.crossed
-		sess.portalCharge.crossing, sess.portalCharge.crossed = world.Pos{}, false
 		if !contact {
 			at := [3]float64{x, y, z}
 			entry, contact = s.playerNetherPortalContact(sess, at, at)
@@ -184,8 +219,10 @@ func (s *Server) portalTickStep() {
 }
 
 func isNetherPortal(b world.Block) bool {
-	name, ok := world.StateOwner(b)
-	return ok && name == "nether_portal"
+	if b == world.Air {
+		return false
+	}
+	return netherPortalMin != 0 && b >= netherPortalMin && b <= netherPortalMax
 }
 
 // portalCooldownStep is Entity.baseTick's handlePortal opener —

@@ -17,7 +17,7 @@ func TestSleepStatTransitions(t *testing.T) {
 	value := func(name string) int32 {
 		p.statMu.Lock()
 		defer p.statMu.Unlock()
-		return p.ensureStats().counts[statKey{statCustom, int32(CustomStatIDs[name])}]
+		return p.ensureStats().value(statKey{statCustom, int32(CustomStatIDs[name])})
 	}
 	check := func(rest, beds, play int32) {
 		t.Helper()

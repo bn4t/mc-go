@@ -3,6 +3,7 @@ package server
 import (
 	"maps"
 	"math"
+	"math/bits"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,7 +28,101 @@ const (
 	statKilledBy  = 7
 	statCustom    = 8
 	statCategoryN = 9
+
+	// customStatSlots covers all registered minecraft:custom statistic IDs
+	// in a dense array + bitset instead of per-increment map lookups.
+	customStatSlots = 128
+	customStatWords = customStatSlots / 64
 )
+
+var (
+	customStatPlayTime            int32 = -1
+	customStatTotalWorldTime      int32 = -1
+	customStatTimeSinceDeath      int32 = -1
+	customStatTimeSinceRest       int32 = -1
+	customStatSneakTime           int32 = -1
+	customStatWalkOneCm           int32 = -1
+	customStatSprintOneCm         int32 = -1
+	customStatCrouchOneCm         int32 = -1
+	customStatFlyOneCm            int32 = -1
+	customStatFallOneCm           int32 = -1
+	customStatSwimOneCm           int32 = -1
+	customStatWalkOnWaterOneCm    int32 = -1
+	customStatWalkUnderWaterOneCm int32 = -1
+	customStatClimbOneCm          int32 = -1
+	customStatAviateOneCm         int32 = -1
+	customStatJump                int32 = -1
+	customStatCriteriaNames       [customStatSlots]string
+)
+
+func init() {
+	resolve := func(name string) int32 {
+		if id, ok := CustomStatIDs[name]; ok {
+			return id
+		}
+		return -1
+	}
+	customStatPlayTime = resolve("play_time")
+	customStatTotalWorldTime = resolve("total_world_time")
+	customStatTimeSinceDeath = resolve("time_since_death")
+	customStatTimeSinceRest = resolve("time_since_rest")
+	customStatSneakTime = resolve("sneak_time")
+	customStatWalkOneCm = resolve("walk_one_cm")
+	customStatSprintOneCm = resolve("sprint_one_cm")
+	customStatCrouchOneCm = resolve("crouch_one_cm")
+	customStatFlyOneCm = resolve("fly_one_cm")
+	customStatFallOneCm = resolve("fall_one_cm")
+	customStatSwimOneCm = resolve("swim_one_cm")
+	customStatWalkOnWaterOneCm = resolve("walk_on_water_one_cm")
+	customStatWalkUnderWaterOneCm = resolve("walk_under_water_one_cm")
+	customStatClimbOneCm = resolve("climb_one_cm")
+	customStatAviateOneCm = resolve("aviate_one_cm")
+	customStatJump = resolve("jump")
+	for name, id := range CustomStatIDs {
+		if uint32(id) < customStatSlots {
+			customStatCriteriaNames[id] = "minecraft.custom:minecraft." + name
+		}
+	}
+}
+
+func customStatIDFast(name string) (int32, bool) {
+	switch name {
+	case "play_time":
+		return customStatPlayTime, customStatPlayTime >= 0
+	case "total_world_time":
+		return customStatTotalWorldTime, customStatTotalWorldTime >= 0
+	case "time_since_death":
+		return customStatTimeSinceDeath, customStatTimeSinceDeath >= 0
+	case "time_since_rest":
+		return customStatTimeSinceRest, customStatTimeSinceRest >= 0
+	case "sneak_time":
+		return customStatSneakTime, customStatSneakTime >= 0
+	case "walk_one_cm":
+		return customStatWalkOneCm, customStatWalkOneCm >= 0
+	case "sprint_one_cm":
+		return customStatSprintOneCm, customStatSprintOneCm >= 0
+	case "crouch_one_cm":
+		return customStatCrouchOneCm, customStatCrouchOneCm >= 0
+	case "fly_one_cm":
+		return customStatFlyOneCm, customStatFlyOneCm >= 0
+	case "fall_one_cm":
+		return customStatFallOneCm, customStatFallOneCm >= 0
+	case "swim_one_cm":
+		return customStatSwimOneCm, customStatSwimOneCm >= 0
+	case "walk_on_water_one_cm":
+		return customStatWalkOnWaterOneCm, customStatWalkOnWaterOneCm >= 0
+	case "walk_under_water_one_cm":
+		return customStatWalkUnderWaterOneCm, customStatWalkUnderWaterOneCm >= 0
+	case "climb_one_cm":
+		return customStatClimbOneCm, customStatClimbOneCm >= 0
+	case "aviate_one_cm":
+		return customStatAviateOneCm, customStatAviateOneCm >= 0
+	case "jump":
+		return customStatJump, customStatJump >= 0
+	default:
+		return CustomStatID(name)
+	}
+}
 
 // statTypeNames is the stat_type registry name for each category, used
 // to build a stat's hashable name.
@@ -50,7 +145,15 @@ type statKey struct {
 //     order of vanilla's Object2IntOpenHashMap stat table.
 //   - dirtyOrder is the order keys entered vanilla's dirty HashSet
 //     (award order, or markAllDirty's table iteration at join/respawn).
+//
+// Registered minecraft:custom counters (0 <= id < customStatSlots) live
+// in dense arrays and bitsets to avoid per-tick/per-move hash-map work;
+// all other categories (and any synthetic out-of-range custom ids) use
+// the sparse counts/dirty maps.
 type statStore struct {
+	customCounts  [customStatSlots]int32
+	customSeen    [customStatWords]uint64
+	customDirty   [customStatWords]uint64
 	counts        map[statKey]int32
 	insertOrder   []statKey
 	dirty         map[statKey]bool
@@ -58,13 +161,89 @@ type statStore struct {
 	dirtyCapacity int // retained when a statistics request clears the set
 }
 
+func isFastCustomStat(category, id int32) bool {
+	return category == statCustom && uint32(id) < customStatSlots
+}
+
+func (st *statStore) count(k statKey) (int32, bool) {
+	if isFastCustomStat(k.category, k.id) {
+		word := uint(k.id) >> 6
+		bit := uint64(1) << (uint(k.id) & 63)
+		if st.customSeen[word]&bit == 0 {
+			return 0, false
+		}
+		return st.customCounts[k.id], true
+	}
+	v, ok := st.counts[k]
+	return v, ok
+}
+
+func (st *statStore) value(k statKey) int32 {
+	v, _ := st.count(k)
+	return v
+}
+
+func (st *statStore) isDirty(k statKey) bool {
+	if isFastCustomStat(k.category, k.id) {
+		return st.customDirty[uint(k.id)>>6]&(uint64(1)<<(uint(k.id)&63)) != 0
+	}
+	return st.dirty[k]
+}
+
+func (st *statStore) clearDirty() {
+	st.customDirty = [customStatWords]uint64{}
+	if len(st.dirty) > 0 {
+		clear(st.dirty)
+	}
+	st.dirtyOrder = nil
+}
+
+func (st *statStore) hasAny() bool {
+	return st.customSeen[0] != 0 || st.customSeen[1] != 0 || len(st.counts) > 0
+}
+
+func (st *statStore) totalCount() int {
+	return len(st.counts) + bits.OnesCount64(st.customSeen[0]) + bits.OnesCount64(st.customSeen[1])
+}
+
+func (st *statStore) snapshot() map[statKey]int32 {
+	out := make(map[statKey]int32, st.totalCount())
+	for word := range customStatWords {
+		mask := st.customSeen[word]
+		for mask != 0 {
+			bit := bits.TrailingZeros64(mask)
+			id := int32(word*64 + bit)
+			out[statKey{statCustom, id}] = st.customCounts[id]
+			mask &= mask - 1
+		}
+	}
+	for k, v := range st.counts {
+		out[k] = v
+	}
+	return out
+}
+
+func (st *statStore) putLoaded(k statKey, value int32) bool {
+	if isFastCustomStat(k.category, k.id) {
+		word := uint(k.id) >> 6
+		bit := uint64(1) << (uint(k.id) & 63)
+		seen := st.customSeen[word]&bit != 0
+		st.customSeen[word] |= bit
+		st.customCounts[k.id] = value
+		return seen
+	}
+	if st.counts == nil {
+		st.counts = map[statKey]int32{}
+	}
+	_, seen := st.counts[k]
+	st.counts[k] = value
+	return seen
+}
+
 // ensureStats lazily builds the store.
 func (sess *Session) ensureStats() *statStore {
 	if sess.stats == nil {
-		sess.stats = &statStore{
-			counts: map[statKey]int32{},
-			dirty:  map[statKey]bool{},
-		}
+		sess.stats = &statStore{}
 	}
 	return sess.stats
 }
@@ -79,10 +258,10 @@ func (st *statStore) restoreSavedStats(p playerPersist) {
 			continue
 		}
 		value, saved := p.Stats[key]
-		if _, seen := st.counts[k]; saved && !seen {
+		seen := st.putLoaded(k, value)
+		if saved && !seen {
 			restored++
 		}
-		st.counts[k] = value
 		st.insertOrder = append(st.insertOrder, k)
 	}
 	if restored == len(p.Stats) {
@@ -91,11 +270,14 @@ func (st *statStore) restoreSavedStats(p playerPersist) {
 
 	for _, key := range slices.Sorted(maps.Keys(p.Stats)) {
 		k, ok := parseStatPersistKey(key)
-		if _, seen := st.counts[k]; !ok || seen {
+		if !ok {
+			continue
+		}
+		if _, seen := st.count(k); seen {
 			continue
 		}
 		if _, _, registered := statFileName(k); registered {
-			st.counts[k] = p.Stats[key]
+			st.putLoaded(k, p.Stats[key])
 			st.insertOrder = append(st.insertOrder, k)
 		}
 	}
@@ -116,8 +298,37 @@ func (sess *Session) awardStat(category, id, delta int32) {
 	if id < 0 {
 		return
 	}
+	if isFastCustomStat(category, id) {
+		sess.statMu.Lock()
+		st := sess.ensureStats()
+		word := uint(id) >> 6
+		bit := uint64(1) << (uint(id) & 63)
+		prev := st.customCounts[id]
+		sum := int64(prev) + int64(delta)
+		next := int32(min(sum, math.MaxInt32))
+		if st.customSeen[word]&bit == 0 {
+			st.customSeen[word] |= bit
+			st.insertOrder = append(st.insertOrder, statKey{statCustom, id})
+		}
+		st.customCounts[id] = next
+		if st.customDirty[word]&bit == 0 {
+			st.customDirty[word] |= bit
+			st.dirtyOrder = append(st.dirtyOrder, statKey{statCustom, id})
+		}
+		sess.statMu.Unlock()
+		// Vanilla's awardStat feeds the scoreboard the raw delta; the
+		// stat-store clamp does not carry into the score write.
+		sess.server.feedStatCriteria(sess, category, id, delta)
+		return
+	}
 	sess.statMu.Lock()
 	st := sess.ensureStats()
+	if st.counts == nil {
+		st.counts = map[statKey]int32{}
+	}
+	if st.dirty == nil {
+		st.dirty = map[statKey]bool{}
+	}
 	k := statKey{category, id}
 	previous, seen := st.counts[k]
 	sum := int64(previous) + int64(delta)
@@ -140,8 +351,34 @@ func (sess *Session) awardStat(category, id, delta int32) {
 // Vanilla's resetStat also zeroes every objective tracking the
 // stat — loads run pre-play where that hook stays silent.
 func (sess *Session) setStat(category, id, value int32) {
+	if isFastCustomStat(category, id) {
+		sess.statMu.Lock()
+		st := sess.ensureStats()
+		word := uint(id) >> 6
+		bit := uint64(1) << (uint(id) & 63)
+		if st.customSeen[word]&bit == 0 {
+			st.customSeen[word] |= bit
+			st.insertOrder = append(st.insertOrder, statKey{statCustom, id})
+		}
+		st.customCounts[id] = value
+		if st.customDirty[word]&bit == 0 {
+			st.customDirty[word] |= bit
+			st.dirtyOrder = append(st.dirtyOrder, statKey{statCustom, id})
+		}
+		sess.statMu.Unlock()
+		if value == 0 && sess.state.Load() == StatePlay {
+			sess.server.resetStatCriteria(sess, category, id)
+		}
+		return
+	}
 	sess.statMu.Lock()
 	st := sess.ensureStats()
+	if st.counts == nil {
+		st.counts = map[statKey]int32{}
+	}
+	if st.dirty == nil {
+		st.dirty = map[statKey]bool{}
+	}
 	k := statKey{category, id}
 	if _, seen := st.counts[k]; !seen {
 		st.insertOrder = append(st.insertOrder, k)
@@ -178,11 +415,14 @@ func (sess *Session) addItemStat(category int32, itemID int32, delta int32) {
 
 // addCustomStat records a custom statistic by short name.
 func (sess *Session) addCustomStat(name string, delta int32) {
-	id, ok := CustomStatID(name)
+	if delta == 0 {
+		return
+	}
+	id, ok := customStatIDFast(name)
 	if !ok {
 		return
 	}
-	sess.addStat(statCustom, id, delta)
+	sess.awardStat(statCustom, id, delta)
 }
 
 // markAllStatsDirty flags every existing counter dirty, the way
@@ -195,6 +435,18 @@ func (sess *Session) markAllStatsDirty() {
 	defer sess.statMu.Unlock()
 	st := sess.ensureStats()
 	for _, k := range fastutilIterDesc(st.insertOrder) {
+		if isFastCustomStat(k.category, k.id) {
+			word := uint(k.id) >> 6
+			bit := uint64(1) << (uint(k.id) & 63)
+			if st.customDirty[word]&bit == 0 {
+				st.customDirty[word] |= bit
+				st.dirtyOrder = append(st.dirtyOrder, k)
+			}
+			continue
+		}
+		if st.dirty == nil {
+			st.dirty = map[statKey]bool{}
+		}
 		if !st.dirty[k] {
 			st.dirty[k] = true
 			st.dirtyOrder = append(st.dirtyOrder, k)
@@ -239,10 +491,9 @@ func (s *Server) sendStatistics(sess *Session) error {
 	for _, k := range order {
 		b.VarInt(projected[k].category)
 		b.VarInt(projected[k].id)
-		b.VarInt(st.counts[k])
+		b.VarInt(st.value(k))
 	}
-	st.dirty = map[statKey]bool{}
-	st.dirtyOrder = nil
+	st.clearDirty()
 	sess.statMu.Unlock()
 	return sess.write(sess.ids().PlayAwardStats, b.Bytes())
 }

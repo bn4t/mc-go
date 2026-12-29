@@ -155,13 +155,16 @@ func (s *Server) frostedSkyLit(d *dimension, pos world.Pos) int {
 // itself. The disk test is distToCenterSqr < r^2 measured from the
 // entity position, not the containing block.
 func (s *Server) frostWalkerStep(sess *Session, x, y, z float64, onGround bool) {
-	if !onGround || sess.riding.Load() != 0 || sess.gameMode == 3 {
+	if !onGround || sess.riding.Load() != 0 || sess.mode() == GameModeSpectator {
 		return
 	}
 	sess.invMu.RLock()
-	boots := sess.inv[slotArmorStart+3]
+	bootsEnch := sess.inv[slotArmorStart+3].Ench
 	sess.invMu.RUnlock()
-	level := int(boots.enchLevel("frost_walker"))
+	if bootsEnch == "" {
+		return
+	}
+	level := int(enchLevelInString(bootsEnch, "frost_walker"))
 	if level <= 0 {
 		return
 	}

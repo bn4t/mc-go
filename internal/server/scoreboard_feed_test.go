@@ -15,7 +15,7 @@ func TestEmptyScoreboardFeeds(t *testing.T) {
 	key := statKey{statCustom, id}
 	s.criteriaFeed(q, "health", "air", "food", "armor")
 	q.awardStat(statCustom, id, 100)
-	if q.stats.counts[key] != 100 || !q.stats.dirty[key] || len(q.criteriaLast) != 0 {
+	if q.stats.value(key) != 100 || !q.stats.isDirty(key) || len(q.criteriaLast) != 0 {
 		t.Fatal("stat store or empty board")
 	}
 	command := func(args ...string) {
@@ -44,7 +44,7 @@ func TestEmptyScoreboardFeeds(t *testing.T) {
 	check("hp", 18, true)
 	q.awardStat(statCustom, id, 7)
 	check("clock", 7, true)
-	if q.stats.counts[key] != 107 {
+	if q.stats.value(key) != 107 {
 		t.Fatal("lost prior awards")
 	}
 	s.resetStatCriteria(q, statCustom, id)
@@ -54,7 +54,7 @@ func TestEmptyScoreboardFeeds(t *testing.T) {
 	q.health = 15
 	s.criteriaFeed(q, "health")
 	q.awardStat(statCustom, id, 13)
-	if q.stats.counts[key] != 120 || s.board.hasObjectives() {
+	if q.stats.value(key) != 120 || s.board.hasObjectives() {
 		t.Fatal("post-removal")
 	}
 	command("objectives", "add", "hp", "health")

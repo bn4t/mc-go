@@ -234,13 +234,14 @@ func (s *Server) playerEffectiveScale(player *playerRecord) float32 {
 }
 
 func effectiveScaleOf(entity *Entity) float32 {
-	scale := 1.0
-	if entity != nil {
-		if base, ok := entity.AttrBase["scale"]; ok {
-			scale = base
-		}
-		scale = attrValue(scale, entity.AttrMods["scale"])
+	if entity == nil || (len(entity.AttrBase) == 0 && len(entity.AttrMods) == 0) {
+		return 1
 	}
+	scale := 1.0
+	if base, ok := entity.AttrBase["scale"]; ok {
+		scale = base
+	}
+	scale = attrValue(scale, entity.AttrMods["scale"])
 	if math.IsNaN(scale) {
 		scale = .0625
 	}

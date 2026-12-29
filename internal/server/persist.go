@@ -263,15 +263,15 @@ func snapshotPlayer(sess *Session) playerPersist {
 	p.PrevGameMode = sess.prevGameMode
 	sess.modeMu.RUnlock()
 	sess.statMu.Lock()
-	if st := sess.stats; st != nil && len(st.counts) > 0 {
-		p.Stats = make(map[string]int32, len(st.counts))
+	if st := sess.stats; st != nil && st.hasAny() {
+		p.Stats = make(map[string]int32, st.totalCount())
 		// Vanilla's stats file iterates its map when writing, so the
 		// stored key order is the map's iteration order — the order
 		// the entries reload in.
 		order := fastutilIterDesc(st.insertOrder)
 		for _, k := range order {
 			key := statPersistKey(k)
-			p.Stats[key] = st.counts[k]
+			p.Stats[key] = st.value(k)
 			p.StatsOrder = append(p.StatsOrder, key)
 		}
 	}

@@ -25,10 +25,10 @@ func TestStandAttackWear(t *testing.T) {
 		t.Fatal("rejected hit wore the weapon")
 	}
 	if p.stats != nil {
-		if _, ok := p.stats.counts[used]; ok {
+		if _, ok := p.stats.count(used); ok {
 			t.Fatal("rejected hit used the weapon")
 		}
-		if _, ok := p.stats.counts[dealt]; ok {
+		if _, ok := p.stats.count(dealt); ok {
 			t.Fatal("rejected hit recorded damage")
 		}
 	}
@@ -37,10 +37,10 @@ func TestStandAttackWear(t *testing.T) {
 	p.invState.Store(32767)
 	for i := int32(1); i <= 2; i++ {
 		s.attackEntity(p, e.ID)
-		if p.stats == nil || p.stats.counts[used] != i || p.inv[slotHotbarStart].Damage != i {
+		if p.stats == nil || p.stats.value(used) != i || p.inv[slotHotbarStart].Damage != i {
 			t.Fatalf("strike %d sword %+v", i, p.inv[slotHotbarStart])
 		}
-		if v, ok := p.stats.counts[dealt]; !ok || v != 0 || !p.stats.dirty[dealt] {
+		if v, ok := p.stats.count(dealt); !ok || v != 0 || !p.stats.isDirty(dealt) {
 			t.Fatalf("damage %d exists %t", v, ok)
 		}
 		if e.Health != 20 || e.Dying || e.MotionX != 0 || e.MotionY != 0 || e.MotionZ != 0 {
@@ -64,11 +64,10 @@ func TestStandAttackDamageScore(t *testing.T) {
 	id, _ := CustomStatID("damage_dealt")
 	p.addCustomStat("damage_dealt", 17)
 	key := statKey{statCustom, id}
-	p.stats.dirty[key] = false
-	p.stats.dirtyOrder = nil
+	p.stats.clearDirty()
 	p.awardStat(statCustom, id, 0)
 	p.awardStat(statCustom, id, 0)
-	if p.stats.counts[key] != 17 || !p.stats.dirty[key] || len(p.stats.dirtyOrder) != 1 || len(p.stats.insertOrder) != 1 {
+	if p.stats.value(key) != 17 || !p.stats.isDirty(key) || len(p.stats.dirtyOrder) != 1 || len(p.stats.insertOrder) != 1 {
 		t.Fatal("explicit zero must retain total and mark it once")
 	}
 }

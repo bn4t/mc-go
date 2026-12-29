@@ -106,7 +106,7 @@ func TestMerchantOwnershipRelease(t *testing.T) {
 	if !ok {
 		t.Fatal("missing conversation statistic")
 	}
-	talks := func(p *Session) int32 { return p.ensureStats().counts[statKey{statCustom, id}] }
+	talks := func(p *Session) int32 { return p.ensureStats().value(statKey{statCustom, id}) }
 	s.tradeVillager(a, e.ID, 0)
 	first := a.window
 	if first == nil || first.merchant != e.trading || talks(a) != 1 {
@@ -228,7 +228,7 @@ func TestMerchantPurchaseRequiresCurrentPaymentAndStock(t *testing.T) {
 		t.Helper()
 		u := merchantMove{sess: sess, w: w}
 		got := u.purchase(s, e, 0, 0)
-		count := sess.ensureStats().counts[statKey{statCustom, id}]
+		count := sess.ensureStats().value(statKey{statCustom, id})
 		if got != want || e.Offers[0].uses != n || count != n || e.VillagerXP != 7*n {
 			t.Fatalf("purchase %t, uses %d, statistic %d, xp %d, want accepted=%t purchases=%d", got, e.Offers[0].uses, count, e.VillagerXP, want, n)
 		}

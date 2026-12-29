@@ -196,6 +196,7 @@ func (s *Server) loadNativeScoreboard() error {
 		}
 		b.objectives[name] = o
 	}
+	b.syncObjectiveIndexLocked()
 
 	b.scores, b.scoreOrder, b.holderOrder = nil, nil, nil
 	for _, row := range scores {

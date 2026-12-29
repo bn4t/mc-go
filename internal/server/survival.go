@@ -1154,6 +1154,9 @@ func (sess *Session) currentHealthDisplay() healthDisplay {
 }
 
 func (s *Server) flushHealth(sess *Session) {
+	if !sess.healthDirty.Load() {
+		return
+	}
 	if sess.healthDirty.Swap(false) && (sess.ver.Protocol != ProtocolVersion || sess.lastHealth != sess.currentHealthDisplay()) {
 		_ = s.sendHealth(sess)
 	}

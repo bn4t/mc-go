@@ -277,6 +277,20 @@ func (s *Server) quartBiome(d *dimension, qx, qy, qz int) string {
 // spawnBiomeAt is Level.getBiome — the zoomed BiomeManager lookup
 // getRandomSpawnMobAt and the biome-tag predicates read.
 func (s *Server) spawnBiomeAt(d *dimension, p world.Pos) string {
+	d.biomesMu.RLock()
+	hasOverrides := len(d.biomes) != 0
+	d.biomesMu.RUnlock()
+	if !hasOverrides && !d.w.Provided() {
+		return d.w.BiomeAt(p.X, p.Y, p.Z)
+	}
+	if !hasOverrides {
+		minQ := d.minY >> 2
+		maxQ := minQ + d.height/4 - 1
+		return worldgen.ZoomBiome(s.WorldSeed, int32(p.X), int32(p.Y), int32(p.Z), func(qx, qy, qz int32) string {
+			qyi := min(max(int(qy), minQ), maxQ)
+			return d.w.BiomeAt(int(qx)*4, qyi*4, int(qz)*4)
+		})
+	}
 	return worldgen.ZoomBiome(s.WorldSeed, int32(p.X), int32(p.Y), int32(p.Z), func(qx, qy, qz int32) string {
 		return s.quartBiome(d, int(qx), int(qy), int(qz))
 	})

@@ -1263,11 +1263,35 @@ type Manager struct {
 	byID map[int32]*Entity
 	// Bodies without a Java session at registration, including neutral
 	// avatars. Their positions are maintained by the simulation itself.
-	unbound          map[int32]*Entity
-	unboundCount     atomic.Int32
-	trackers         map[string]*trackerSlots
-	nextID           atomic.Int32
-	nextSectionEntry atomic.Uint64
+	unbound             map[int32]*Entity
+	unboundCount        atomic.Int32
+	hardCollidable      map[int32]*Entity
+	hardCollidableCount atomic.Int32
+	trackers            map[string]*trackerSlots
+	nextID              atomic.Int32
+	nextSectionEntry    atomic.Uint64
+}
+
+var hardCollidableEntityTypes []bool
+
+func init() {
+	maxID := int32(0)
+	for _, id := range entityTypes {
+		if id > maxID {
+			maxID = id
+		}
+	}
+	table := make([]bool, maxID+1)
+	for name, id := range entityTypes {
+		if isBoatEntityName(name) || name == "shulker" || name == "happy_ghast" {
+			table[id] = true
+		}
+	}
+	hardCollidableEntityTypes = table
+}
+
+func isHardCollidableEntityType(t int32) bool {
+	return int(t) >= 0 && int(t) < len(hardCollidableEntityTypes) && hardCollidableEntityTypes[t]
 }
 
 // NewManager starts ids at 1 — vanilla's global entity counter hands
@@ -1370,6 +1394,13 @@ func (m *Manager) register(e *Entity) *Entity {
 		}
 		m.unbound[e.ID] = e
 		m.unboundCount.Store(int32(len(m.unbound)))
+		if isHardCollidableEntityType(e.Type) {
+			if m.hardCollidable == nil {
+				m.hardCollidable = make(map[int32]*Entity)
+			}
+			m.hardCollidable[e.ID] = e
+			m.hardCollidableCount.Store(int32(len(m.hardCollidable)))
+		}
 	} else {
 		e.javaPlayer.boundBody.Store(e)
 	}
@@ -2015,7 +2046,36 @@ func (m *Manager) Remove(id int32) bool {
 		delete(m.unbound, id)
 		m.unboundCount.Store(int32(len(m.unbound)))
 	}
+	if _, ok := m.hardCollidable[id]; ok {
+		delete(m.hardCollidable, id)
+		m.hardCollidableCount.Store(int32(len(m.hardCollidable)))
+	}
 	return true
+}
+
+func (m *Manager) hardEntityBlocksBox(dim string, eid, riding int32, box aabb) bool {
+	if m.hardCollidableCount.Load() == 0 {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, o := range m.hardCollidable {
+		if o.ID == eid || o.Dim != dim {
+			continue
+		}
+		if o.Living && o.Health <= 0 {
+			continue
+		}
+		if o.ID == riding || o.Riding == eid {
+			continue
+		}
+		bd := entityBBDims(o)
+		oh := bd[0] / 2
+		if box.intersects(aabb{o.X - oh, o.Y, o.Z - oh, o.X + oh, o.Y + bd[1], o.Z + oh}) {
+			return true
+		}
+	}
+	return false
 }
 
 // Get returns a copy of an entity.

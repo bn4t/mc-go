@@ -291,11 +291,19 @@ func (it ItemStack) Stackable(other ItemStack) bool {
 // absent. Ench is stored canonical — "silk_touch:1" — so a scan is the
 // whole lookup and names match with or without the minecraft: prefix.
 func (it ItemStack) enchLevel(name string) int32 {
+	return enchLevelInString(it.Ench, name)
+}
+
+func enchLevelInString(ench, name string) int32 {
+	if ench == "" {
+		return 0
+	}
 	want := strings.TrimPrefix(name, "minecraft:")
-	for _, e := range strings.Split(it.Ench, ",") {
-		if n, lv, ok := strings.Cut(e, ":"); ok && n == want {
-			v, err := strconv.Atoi(lv)
-			if err == nil {
+	for ench != "" {
+		var entry string
+		entry, ench, _ = strings.Cut(ench, ",")
+		if n, lv, ok := strings.Cut(entry, ":"); ok && n == want {
+			if v, err := strconv.Atoi(lv); err == nil {
 				return int32(v)
 			}
 		}

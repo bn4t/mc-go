@@ -20,7 +20,7 @@ func TestSprintOwnsPlayerFrames(t *testing.T) {
 			stat := func(p *Session) int32 {
 				p.statMu.Lock()
 				defer p.statMu.Unlock()
-				return p.ensureStats().counts[statKey{statCustom, CustomStatIDs["play_time"]}]
+				return p.ensureStats().value(statKey{statCustom, CustomStatIDs["play_time"]})
 			}
 			start, play, hidden := s.TickCount(), stat(p), stat(guest)
 			p.attackTicker = 0

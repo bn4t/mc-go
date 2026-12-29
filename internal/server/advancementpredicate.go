@@ -25,6 +25,107 @@ const (
 
 type advancementPlayerPredicate func(*Server, *Session) advancementPredicateResult
 
+type predStaticState uint8
+
+const (
+	predDynamic predStaticState = iota
+	predImpure
+	predConstTrue
+	predConstFalse
+	predConstUnknown
+	predNeverTrue
+)
+
+type compiledAdvPredicate struct {
+	fn    advancementPlayerPredicate
+	state predStaticState
+}
+
+func (p compiledAdvPredicate) neverTrue() bool {
+	return p.state == predConstFalse || p.state == predConstUnknown || p.state == predNeverTrue
+}
+
+func compiledConstPred(value advancementPredicateResult) compiledAdvPredicate {
+	state := predConstUnknown
+	switch value {
+	case advancementPredicateTrue:
+		state = predConstTrue
+	case advancementPredicateFalse:
+		state = predConstFalse
+	}
+	return compiledAdvPredicate{fn: advancementPredicateConstant(value), state: state}
+}
+
+func compiledAllPred(parts []compiledAdvPredicate) compiledAdvPredicate {
+	fns := make([]advancementPlayerPredicate, len(parts))
+	impure, hasFalse, hasUnknown, hasNeverTrue, hasDynamic := false, false, false, false, false
+	for i, p := range parts {
+		fns[i] = p.fn
+		switch p.state {
+		case predImpure:
+			impure = true
+		case predConstFalse:
+			hasFalse = true
+		case predConstUnknown:
+			hasUnknown = true
+		case predNeverTrue:
+			hasNeverTrue = true
+		case predDynamic:
+			hasDynamic = true
+		}
+	}
+	state := predConstTrue
+	switch {
+	case impure:
+		state = predImpure
+	case hasFalse:
+		state = predConstFalse
+	case hasNeverTrue:
+		state = predNeverTrue
+	case hasUnknown && hasDynamic:
+		state = predNeverTrue
+	case hasUnknown:
+		state = predConstUnknown
+	case hasDynamic:
+		state = predDynamic
+	}
+	return compiledAdvPredicate{fn: advancementPredicateAll(fns), state: state}
+}
+
+func compiledAnyPred(parts []compiledAdvPredicate) compiledAdvPredicate {
+	fns := make([]advancementPlayerPredicate, len(parts))
+	impure, hasTrue, hasDynamic, hasNeverTrue, hasUnknown := false, false, false, false, false
+	for i, p := range parts {
+		fns[i] = p.fn
+		switch p.state {
+		case predImpure:
+			impure = true
+		case predConstTrue:
+			hasTrue = true
+		case predDynamic:
+			hasDynamic = true
+		case predNeverTrue:
+			hasNeverTrue = true
+		case predConstUnknown:
+			hasUnknown = true
+		}
+	}
+	state := predConstFalse
+	switch {
+	case impure:
+		state = predImpure
+	case hasTrue:
+		state = predConstTrue
+	case hasDynamic:
+		state = predDynamic
+	case hasNeverTrue:
+		state = predNeverTrue
+	case hasUnknown:
+		state = predConstUnknown
+	}
+	return compiledAdvPredicate{fn: advancementPredicateAny(fns), state: state}
+}
+
 func advancementPredicateConstant(value advancementPredicateResult) advancementPlayerPredicate {
 	return func(*Server, *Session) advancementPredicateResult { return value }
 }
@@ -83,143 +184,178 @@ var advancementEntityPredicateNames = advancementPredicateNames(`entity_type loc
 var advancementConditionNames = advancementPredicateNames(`inverted any_of all_of random_chance random_chance_with_enchanted_bonus entity_properties killed_by_player entity_scores block_state_property match_tool table_bonus survives_explosion damage_source_properties location_check weather_check reference time_check value_check enchantment_active_check environment_attribute_check`)
 
 func compileAdvancementTickPredicate(raw any) (advancementPlayerPredicate, error) {
+	compiled, err := compileAdvancementTickPredicateChecked(raw)
+	if err != nil {
+		return nil, err
+	}
+	return compiled.fn, nil
+}
+
+func compileAdvancementTickPredicateChecked(raw any) (compiledAdvPredicate, error) {
 	if unconditionalTickCriterion(raw) {
-		return advancementPredicateConstant(advancementPredicateTrue), nil
+		return compiledConstPred(advancementPredicateTrue), nil
 	}
 	conditions, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("tick conditions must be an object")
+		return compiledAdvPredicate{}, fmt.Errorf("tick conditions must be an object")
 	}
 	player := conditions["player"]
 	switch player := player.(type) {
 	case map[string]any:
 		return compileAdvancementEntityPredicate(player, 0)
 	case []any:
-		var parts []advancementPlayerPredicate
+		var parts []compiledAdvPredicate
 		for _, value := range player {
-			part, err := compileAdvancementContextCondition(value, 0)
+			part, err := compileAdvancementContextConditionChecked(value, 0)
 			if err != nil {
-				return nil, err
+				return compiledAdvPredicate{}, err
 			}
 			parts = append(parts, part)
 		}
-		return advancementPredicateAll(parts), nil
+		return compiledAllPred(parts), nil
 	}
-	return nil, fmt.Errorf("invalid tick player predicate")
+	return compiledAdvPredicate{}, fmt.Errorf("invalid tick player predicate")
 }
 
 func compileAdvancementContextCondition(raw any, depth int) (advancementPlayerPredicate, error) {
+	compiled, err := compileAdvancementContextConditionChecked(raw, depth)
+	if err != nil {
+		return nil, err
+	}
+	return compiled.fn, nil
+}
+
+func compileAdvancementContextConditionChecked(raw any, depth int) (compiledAdvPredicate, error) {
 	if depth > 64 {
-		return nil, fmt.Errorf("predicate nesting too deep")
+		return compiledAdvPredicate{}, fmt.Errorf("predicate nesting too deep")
 	}
 	object, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("condition must be an object")
+		return compiledAdvPredicate{}, fmt.Errorf("condition must be an object")
 	}
 	name, ok := object["condition"].(string)
 	if !ok || !advancementConditionNames[normalizeID(name)] {
-		return nil, fmt.Errorf("unknown advancement condition")
+		return compiledAdvPredicate{}, fmt.Errorf("unknown advancement condition")
 	}
 	switch normalizeID(name) {
 	case "minecraft:entity_properties":
 		actor, ok := object["entity"].(string)
 		if !ok {
-			return nil, fmt.Errorf("missing entity target")
+			return compiledAdvPredicate{}, fmt.Errorf("missing entity target")
 		}
 		switch actor {
 		case "this", "attacker", "direct_attacker", "attacking_player", "target_entity", "interacting_entity":
 		default:
-			return nil, fmt.Errorf("invalid entity target")
+			return compiledAdvPredicate{}, fmt.Errorf("invalid entity target")
 		}
 		if raw, exists := object["predicate"]; !exists || raw == nil {
 			// An omitted optional entity predicate succeeds even when the named
 			// context actor is absent; an explicit predicate still needs an actor.
-			return advancementPredicateConstant(advancementPredicateTrue), nil
+			return compiledConstPred(advancementPredicateTrue), nil
 		}
 		predicate := map[string]any{}
 		if raw, exists := object["predicate"]; exists && raw != nil {
 			var ok bool
 			predicate, ok = raw.(map[string]any)
 			if !ok {
-				return nil, fmt.Errorf("invalid entity predicate")
+				return compiledAdvPredicate{}, fmt.Errorf("invalid entity predicate")
 			}
 		}
 		part, err := compileAdvancementEntityPredicate(predicate, depth+1)
 		if err != nil {
-			return nil, err
+			return compiledAdvPredicate{}, err
 		}
 		if actor != "this" {
-			return advancementPredicateConstant(advancementPredicateFalse), nil
+			return compiledConstPred(advancementPredicateFalse), nil
 		}
 		return part, nil
 	case "minecraft:inverted":
-		part, err := compileAdvancementContextCondition(object["term"], depth+1)
+		part, err := compileAdvancementContextConditionChecked(object["term"], depth+1)
 		if err != nil {
-			return nil, err
+			return compiledAdvPredicate{}, err
 		}
-		return func(s *Server, p *Session) advancementPredicateResult {
-			value := part(s, p)
-			if value == advancementPredicateUnknown {
-				return value
-			}
-			return advancementPredicateBool(value == advancementPredicateFalse)
+		invState := predDynamic
+		switch part.state {
+		case predImpure:
+			invState = predImpure
+		case predConstTrue:
+			invState = predConstFalse
+		case predConstFalse:
+			invState = predConstTrue
+		case predConstUnknown:
+			invState = predConstUnknown
+		}
+		return compiledAdvPredicate{
+			fn: func(s *Server, p *Session) advancementPredicateResult {
+				value := part.fn(s, p)
+				if value == advancementPredicateUnknown {
+					return value
+				}
+				return advancementPredicateBool(value == advancementPredicateFalse)
+			},
+			state: invState,
 		}, nil
 	case "minecraft:any_of", "minecraft:all_of":
 		terms, ok := object["terms"].([]any)
 		if !ok {
-			return nil, fmt.Errorf("invalid condition terms")
+			return compiledAdvPredicate{}, fmt.Errorf("invalid condition terms")
 		}
-		var parts []advancementPlayerPredicate
+		var parts []compiledAdvPredicate
 		for _, term := range terms {
-			part, err := compileAdvancementContextCondition(term, depth+1)
+			part, err := compileAdvancementContextConditionChecked(term, depth+1)
 			if err != nil {
-				return nil, err
+				return compiledAdvPredicate{}, err
 			}
 			parts = append(parts, part)
 		}
 		if normalizeID(name) == "minecraft:any_of" {
-			return advancementPredicateAny(parts), nil
+			return compiledAnyPred(parts), nil
 		}
-		return advancementPredicateAll(parts), nil
+		return compiledAllPred(parts), nil
 	case "minecraft:random_chance":
 		chance, ok := advancementJSONFloat(object["chance"])
 		if !ok {
 			if _, isObject := object["chance"].(map[string]any); isObject {
-				return advancementPredicateConstant(advancementPredicateUnknown), nil
+				return compiledConstPred(advancementPredicateUnknown), nil
 			}
-			return nil, fmt.Errorf("invalid random chance provider")
+			return compiledAdvPredicate{}, fmt.Errorf("invalid random chance provider")
 		}
-		return func(*Server, *Session) advancementPredicateResult {
-			return advancementPredicateBool(rand.Float64() < chance)
+		return compiledAdvPredicate{
+			fn: func(*Server, *Session) advancementPredicateResult {
+				return advancementPredicateBool(rand.Float64() < chance)
+			},
+			state: predImpure,
 		}, nil
 	}
-	return advancementPredicateConstant(advancementPredicateUnknown), nil
+	return compiledConstPred(advancementPredicateUnknown), nil
 }
 
-func compileAdvancementEntityPredicate(object map[string]any, depth int) (advancementPlayerPredicate, error) {
+func compileAdvancementEntityPredicate(object map[string]any, depth int) (compiledAdvPredicate, error) {
 	if depth > 64 {
-		return nil, fmt.Errorf("predicate nesting too deep")
+		return compiledAdvPredicate{}, fmt.Errorf("predicate nesting too deep")
 	}
 	keys := make([]string, 0, len(object))
 	for key := range object {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	var parts []advancementPlayerPredicate
+	var parts []compiledAdvPredicate
 	for _, key := range keys {
 		name := normalizeID(key)
 		if !advancementEntityPredicateNames[name] {
-			return nil, fmt.Errorf("unknown entity predicate %s", key)
+			return compiledAdvPredicate{}, fmt.Errorf("unknown entity predicate %s", key)
 		}
-		var part advancementPlayerPredicate
+		var part compiledAdvPredicate
 		var err error
 		switch name {
 		case "minecraft:entity_type":
 			var matches func(string) bool
 			matches, err = compileAdvancementHolderSet(object[key], true)
-			part = func(*Server, *Session) advancementPredicateResult { return advancementPredicateBool(matches("player")) }
+			if err == nil {
+				part = compiledConstPred(advancementPredicateBool(matches("player")))
+			}
 		case "minecraft:type_specific/player":
-			part, err = compileAdvancementPlayerTypePredicate(object[key])
+			part, err = compileAdvancementPlayerTypePredicateChecked(object[key])
 		case "minecraft:flags":
 			part, err = compileAdvancementFlagsPredicate(object[key])
 		case "minecraft:location":
@@ -227,27 +363,30 @@ func compileAdvancementEntityPredicate(object map[string]any, depth int) (advanc
 		case "minecraft:nbt":
 			text, ok := object[key].(string)
 			if !ok {
-				return nil, fmt.Errorf("invalid entity NBT predicate")
+				return compiledAdvPredicate{}, fmt.Errorf("invalid entity NBT predicate")
 			}
 			tag, end, parseErr := parseSNBTTag(text, 0)
 			if parseErr != nil || tag == nil || end != len(text) || tag.kind != snbtCompound {
-				return nil, fmt.Errorf("invalid entity NBT predicate")
+				return compiledAdvPredicate{}, fmt.Errorf("invalid entity NBT predicate")
 			}
 			pattern := snbtToValue(tag).(map[string]any)
-			part = func(s *Server, p *Session) advancementPredicateResult {
-				return advancementPredicateBool((&dataEntity{sess: p}).nbtMatches(pattern, s.clock.count, s.entities))
+			part = compiledAdvPredicate{
+				fn: func(s *Server, p *Session) advancementPredicateResult {
+					return advancementPredicateBool((&dataEntity{sess: p}).nbtMatches(pattern, s.clock.count, s.entities))
+				},
+				state: predDynamic,
 			}
 		case "minecraft:equipment":
 			part, err = compileAdvancementEquipmentPredicate(object[key])
 		default:
-			part = advancementPredicateConstant(advancementPredicateUnknown)
+			part = compiledConstPred(advancementPredicateUnknown)
 		}
 		if err != nil {
-			return nil, err
+			return compiledAdvPredicate{}, err
 		}
 		parts = append(parts, part)
 	}
-	return advancementPredicateAll(parts), nil
+	return compiledAllPred(parts), nil
 }
 
 func compileAdvancementHolderSet(raw any, entity bool) (func(string) bool, error) {
@@ -338,11 +477,19 @@ func compileAdvancementRange(raw any, integer bool) (func(float64) bool, error) 
 }
 
 func compileAdvancementPlayerTypePredicate(raw any) (advancementPlayerPredicate, error) {
+	compiled, err := compileAdvancementPlayerTypePredicateChecked(raw)
+	if err != nil {
+		return nil, err
+	}
+	return compiled.fn, nil
+}
+
+func compileAdvancementPlayerTypePredicateChecked(raw any) (compiledAdvPredicate, error) {
 	object, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("invalid player predicate")
+		return compiledAdvPredicate{}, fmt.Errorf("invalid player predicate")
 	}
-	var parts []advancementPlayerPredicate
+	var parts []compiledAdvPredicate
 	for key, value := range object {
 		if value == nil {
 			continue
@@ -351,44 +498,50 @@ func compileAdvancementPlayerTypePredicate(raw any) (advancementPlayerPredicate,
 		case "gamemode":
 			modes, ok := value.([]any)
 			if !ok {
-				return nil, fmt.Errorf("gamemode predicate must be a list")
+				return compiledAdvPredicate{}, fmt.Errorf("gamemode predicate must be a list")
 			}
 			allowed := map[string]bool{}
 			for _, raw := range modes {
 				mode, ok := raw.(string)
 				if !ok || !(mode == "survival" || mode == "creative" || mode == "adventure" || mode == "spectator") {
-					return nil, fmt.Errorf("invalid predicate gamemode")
+					return compiledAdvPredicate{}, fmt.Errorf("invalid predicate gamemode")
 				}
 				allowed[mode] = true
 			}
-			parts = append(parts, func(_ *Server, p *Session) advancementPredicateResult {
-				return advancementPredicateBool(allowed[gamemodeNameOf(p)])
+			parts = append(parts, compiledAdvPredicate{
+				fn: func(_ *Server, p *Session) advancementPredicateResult {
+					return advancementPredicateBool(allowed[gamemodeNameOf(p)])
+				},
+				state: predDynamic,
 			})
 		case "input":
 			part, err := compileAdvancementInputPredicate(value)
 			if err != nil {
-				return nil, err
+				return compiledAdvPredicate{}, err
 			}
-			parts = append(parts, part)
+			parts = append(parts, compiledAdvPredicate{fn: part, state: predDynamic})
 		case "advancements":
 			part, err := compileAdvancementProgressPredicate(value)
 			if err != nil {
-				return nil, err
+				return compiledAdvPredicate{}, err
 			}
-			parts = append(parts, part)
+			parts = append(parts, compiledAdvPredicate{fn: part, state: predDynamic})
 		case "level":
 			test, err := compileAdvancementRange(value, true)
 			if err != nil {
-				return nil, err
+				return compiledAdvPredicate{}, err
 			}
-			parts = append(parts, func(_ *Server, p *Session) advancementPredicateResult {
-				return advancementPredicateBool(test(float64(p.xpLevel)))
+			parts = append(parts, compiledAdvPredicate{
+				fn: func(_ *Server, p *Session) advancementPredicateResult {
+					return advancementPredicateBool(test(float64(p.xpLevel)))
+				},
+				state: predDynamic,
 			})
 		default:
-			parts = append(parts, advancementPredicateConstant(advancementPredicateUnknown))
+			parts = append(parts, compiledConstPred(advancementPredicateUnknown))
 		}
 	}
-	return advancementPredicateAll(parts), nil
+	return compiledAllPred(parts), nil
 }
 
 // The input predicate reads the last complete Player Input packet. The
@@ -473,62 +626,76 @@ func compileAdvancementProgressPredicate(raw any) (advancementPlayerPredicate, e
 	return advancementPredicateAll(parts), nil
 }
 
-func compileAdvancementFlagsPredicate(raw any) (advancementPlayerPredicate, error) {
+func compileAdvancementFlagsPredicate(raw any) (compiledAdvPredicate, error) {
 	object, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("invalid flags predicate")
+		return compiledAdvPredicate{}, fmt.Errorf("invalid flags predicate")
 	}
-	var parts []advancementPlayerPredicate
+	var parts []compiledAdvPredicate
 	for key, value := range object {
 		if value == nil {
 			continue
 		}
 		want, ok := value.(bool)
 		if !ok {
-			return nil, fmt.Errorf("invalid predicate flag")
+			return compiledAdvPredicate{}, fmt.Errorf("invalid predicate flag")
 		}
 		flag := key
-		parts = append(parts, func(s *Server, p *Session) advancementPredicateResult {
-			var got bool
-			switch flag {
-			case "is_on_ground":
-				_, _, _, _, _, got = p.Pos()
-			case "is_on_fire":
-				got = p.fireTicks > 0
-			case "is_sneaking":
-				if s.entities == nil {
-					return advancementPredicateUnknown
-				}
-				entity, ok := s.entities.GetPtr(p.entityID.Load())
-				if !ok {
-					return advancementPredicateUnknown
-				}
-				got = entity.Pose == 5
-			case "is_sprinting":
-				got = p.sprinting
-			case "is_swimming":
-				got = p.swimming
-			case "is_flying":
-				got = p.flying || p.fallFlying
-			case "is_fall_flying":
-				got = p.fallFlying
-			case "is_baby":
-				got = false
-			default:
-				return advancementPredicateUnknown
+		state := predDynamic
+		switch flag {
+		case "is_on_ground", "is_on_fire", "is_sneaking", "is_sprinting", "is_swimming", "is_flying", "is_fall_flying":
+		case "is_baby":
+			state = predConstFalse
+			if !want {
+				state = predConstTrue
 			}
-			return advancementPredicateBool(got == want)
+		default:
+			state = predConstUnknown
+		}
+		parts = append(parts, compiledAdvPredicate{
+			fn: func(s *Server, p *Session) advancementPredicateResult {
+				var got bool
+				switch flag {
+				case "is_on_ground":
+					_, _, _, _, _, got = p.Pos()
+				case "is_on_fire":
+					got = p.fireTicks > 0
+				case "is_sneaking":
+					if s.entities == nil {
+						return advancementPredicateUnknown
+					}
+					entity, ok := s.entities.GetPtr(p.entityID.Load())
+					if !ok {
+						return advancementPredicateUnknown
+					}
+					got = entity.Pose == 5
+				case "is_sprinting":
+					got = p.sprinting
+				case "is_swimming":
+					got = p.swimming
+				case "is_flying":
+					got = p.flying || p.fallFlying
+				case "is_fall_flying":
+					got = p.fallFlying
+				case "is_baby":
+					got = false
+				default:
+					return advancementPredicateUnknown
+				}
+				return advancementPredicateBool(got == want)
+			},
+			state: state,
 		})
 	}
-	return advancementPredicateAll(parts), nil
+	return compiledAllPred(parts), nil
 }
 
-func compileAdvancementLocationPredicate(raw any) (advancementPlayerPredicate, error) {
+func compileAdvancementLocationPredicate(raw any) (compiledAdvPredicate, error) {
 	object, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("invalid location predicate")
+		return compiledAdvPredicate{}, fmt.Errorf("invalid location predicate")
 	}
-	var parts []advancementPlayerPredicate
+	var parts []compiledAdvPredicate
 	for key, value := range object {
 		if value == nil {
 			continue
@@ -537,11 +704,14 @@ func compileAdvancementLocationPredicate(raw any) (advancementPlayerPredicate, e
 		case "dimension":
 			name, ok := value.(string)
 			if !ok {
-				return nil, fmt.Errorf("invalid predicate dimension")
+				return compiledAdvPredicate{}, fmt.Errorf("invalid predicate dimension")
 			}
 			name = normalizeID(name)
-			parts = append(parts, func(_ *Server, p *Session) advancementPredicateResult {
-				return advancementPredicateBool(p.dimName() == name)
+			parts = append(parts, compiledAdvPredicate{
+				fn: func(_ *Server, p *Session) advancementPredicateResult {
+					return advancementPredicateBool(p.dimName() == name)
+				},
+				state: predDynamic,
 			})
 		case "biomes":
 			names := map[string]bool{}
@@ -561,38 +731,41 @@ func compileAdvancementLocationPredicate(raw any) (advancementPlayerPredicate, e
 			switch raw := value.(type) {
 			case string:
 				if !add(raw) {
-					return nil, fmt.Errorf("invalid predicate biome")
+					return compiledAdvPredicate{}, fmt.Errorf("invalid predicate biome")
 				}
 			case []any:
 				for _, name := range raw {
 					if !add(name) {
-						return nil, fmt.Errorf("invalid predicate biome")
+						return compiledAdvPredicate{}, fmt.Errorf("invalid predicate biome")
 					}
 				}
 			default:
-				return nil, fmt.Errorf("invalid predicate biome")
+				return compiledAdvPredicate{}, fmt.Errorf("invalid predicate biome")
 			}
-			parts = append(parts, func(s *Server, p *Session) advancementPredicateResult {
-				dimension := p.dimension()
-				if dimension == nil {
-					return advancementPredicateUnknown
-				}
-				x, y, z, _, _, _ := p.Pos()
-				biome := s.spawnBiomeAt(dimension, world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))})
-				if names[normalizeID(biome)] {
-					return advancementPredicateTrue
-				}
-				for _, tag := range tags {
-					if s.biomeHasTag(tag, biome) {
+			parts = append(parts, compiledAdvPredicate{
+				fn: func(s *Server, p *Session) advancementPredicateResult {
+					dimension := p.dimension()
+					if dimension == nil {
+						return advancementPredicateUnknown
+					}
+					x, y, z, _, _, _ := p.Pos()
+					biome := s.spawnBiomeAt(dimension, world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))})
+					if names[normalizeID(biome)] {
 						return advancementPredicateTrue
 					}
-				}
-				return advancementPredicateFalse
+					for _, tag := range tags {
+						if s.biomeHasTag(tag, biome) {
+							return advancementPredicateTrue
+						}
+					}
+					return advancementPredicateFalse
+				},
+				state: predDynamic,
 			})
 		case "position":
 			axes, ok := value.(map[string]any)
 			if !ok {
-				return nil, fmt.Errorf("invalid predicate position")
+				return compiledAdvPredicate{}, fmt.Errorf("invalid predicate position")
 			}
 			for axis, bounds := range axes {
 				if bounds == nil {
@@ -601,44 +774,47 @@ func compileAdvancementLocationPredicate(raw any) (advancementPlayerPredicate, e
 				index := map[string]int{"x": 0, "y": 1, "z": 2}
 				i, ok := index[axis]
 				if !ok {
-					parts = append(parts, advancementPredicateConstant(advancementPredicateUnknown))
+					parts = append(parts, compiledConstPred(advancementPredicateUnknown))
 					continue
 				}
 				test, err := compileAdvancementRange(bounds, false)
 				if err != nil {
-					return nil, err
+					return compiledAdvPredicate{}, err
 				}
-				parts = append(parts, func(_ *Server, p *Session) advancementPredicateResult {
-					x, y, z, _, _, _ := p.Pos()
-					return advancementPredicateBool(test([3]float64{x, y, z}[i]))
+				parts = append(parts, compiledAdvPredicate{
+					fn: func(_ *Server, p *Session) advancementPredicateResult {
+						x, y, z, _, _, _ := p.Pos()
+						return advancementPredicateBool(test([3]float64{x, y, z}[i]))
+					},
+					state: predDynamic,
 				})
 			}
 		default:
-			parts = append(parts, advancementPredicateConstant(advancementPredicateUnknown))
+			parts = append(parts, compiledConstPred(advancementPredicateUnknown))
 		}
 	}
-	return advancementPredicateAll(parts), nil
+	return compiledAllPred(parts), nil
 }
 
-func compileAdvancementEquipmentPredicate(raw any) (advancementPlayerPredicate, error) {
+func compileAdvancementEquipmentPredicate(raw any) (compiledAdvPredicate, error) {
 	object, ok := raw.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("invalid equipment predicate")
+		return compiledAdvPredicate{}, fmt.Errorf("invalid equipment predicate")
 	}
 	slots := map[string]int32{"mainhand": itemSlotMainhand, "offhand": itemSlotOffhand, "head": itemSlotHead, "chest": itemSlotChest, "legs": itemSlotLegs, "feet": itemSlotFeet, "body": itemSlotBody}
-	var parts []advancementPlayerPredicate
+	var parts []compiledAdvPredicate
 	for slot, raw := range object {
 		if raw == nil {
 			continue
 		}
 		id, ok := slots[slot]
 		if !ok {
-			parts = append(parts, advancementPredicateConstant(advancementPredicateUnknown))
+			parts = append(parts, compiledConstPred(advancementPredicateUnknown))
 			continue
 		}
 		predicate, ok := raw.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("invalid equipment item predicate")
+			return compiledAdvPredicate{}, fmt.Errorf("invalid equipment item predicate")
 		}
 		var matchID func(string) bool
 		var count func(float64) bool
@@ -657,25 +833,32 @@ func compileAdvancementEquipmentPredicate(raw any) (advancementPlayerPredicate, 
 				unsupported = true
 			}
 			if err != nil {
-				return nil, err
+				return compiledAdvPredicate{}, err
 			}
 		}
-		parts = append(parts, func(_ *Server, p *Session) advancementPredicateResult {
-			stack, ok := readEntitySlot(p, id)
-			if !ok || !itemPredicateMatch(itemPredicate{}, stack) {
-				return advancementPredicateFalse
-			}
-			name, _ := world.ItemName(stack.ID)
-			if matchID != nil && !matchID(name) || count != nil && !count(float64(stack.Count)) {
-				return advancementPredicateFalse
-			}
-			if unsupported {
-				return advancementPredicateUnknown
-			}
-			return advancementPredicateTrue
+		state := predDynamic
+		if unsupported {
+			state = predNeverTrue
+		}
+		parts = append(parts, compiledAdvPredicate{
+			fn: func(_ *Server, p *Session) advancementPredicateResult {
+				stack, ok := readEntitySlot(p, id)
+				if !ok || !itemPredicateMatch(itemPredicate{}, stack) {
+					return advancementPredicateFalse
+				}
+				name, _ := world.ItemName(stack.ID)
+				if matchID != nil && !matchID(name) || count != nil && !count(float64(stack.Count)) {
+					return advancementPredicateFalse
+				}
+				if unsupported {
+					return advancementPredicateUnknown
+				}
+				return advancementPredicateTrue
+			},
+			state: state,
 		})
 	}
-	return advancementPredicateAll(parts), nil
+	return compiledAllPred(parts), nil
 }
 
 func prepareAdvancementTickPredicates(registry *advancementRegistry) {
