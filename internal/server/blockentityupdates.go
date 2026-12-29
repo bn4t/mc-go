@@ -19,7 +19,10 @@ var blockEntityPacketTypes = map[string]bool{
 }
 
 func (s *Server) blockEntityUpdateAt(d *dimension, pos world.Pos) (blockEntitySpec, []byte, bool) {
-	state := d.w.GetBlock(pos)
+	return s.blockEntityUpdateAtState(d, pos, d.w.GetBlock(pos))
+}
+
+func (s *Server) blockEntityUpdateAtState(d *dimension, pos world.Pos, state world.Block) (blockEntitySpec, []byte, bool) {
 	spec, ok := blockEntityOf(state)
 	if !ok {
 		return blockEntitySpec{}, nil, false

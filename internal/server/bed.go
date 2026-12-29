@@ -113,6 +113,7 @@ func (s *Server) useBed(sess *Session, clicked world.Pos) {
 	}
 	sess.sleeping.Store(true)
 	sess.sleepTicks.Store(0)
+	s.markSleepActive(sess)
 	sess.sleepingPos.Store(head)
 	sess.setStat(statCustom, int32(CustomStatIDs["time_since_rest"]), 0)
 	sess.addCustomStat("sleep_in_bed", 1)
@@ -272,6 +273,7 @@ func (s *Server) stopSleeping(sess *Session, reason wakeReason) {
 		sess.sleepTicks.Store(0)
 	} else {
 		sess.sleepTicks.Store(100)
+		s.markSleepActive(sess)
 	}
 	h, _ := sess.sleepingPos.Load().(world.Pos)
 	sess.sleepingPos.Store(world.Pos{})
@@ -783,26 +785,59 @@ func (sess *Session) sleepingPositionNBT() []int32 {
 	return nil
 }
 
-func (s *Server) advancePlayerSleepTimers() {
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
+func (s *Server) advancePlayerSleepTimers() bool {
+	m := s.sessions.snapshot()
+	entSeq := s.entities.nextID.Load()
+	if m != s.flushHot.sleepMembers {
+		s.flushHot.sleepMembers = m
+		s.flushHot.sleepEntitySeq = entSeq
+		if m != nil {
+			for _, entry := range m.entries {
+				sess := entry.player
+				if sess.sleeping.Load() || sess.sleepTicks.Load() > 0 {
+					s.markSleepActive(sess)
+				}
+			}
+		}
+	} else if prevSeq := s.flushHot.sleepEntitySeq; entSeq != prevSeq {
+		s.flushHot.sleepEntitySeq = entSeq
+		if prevSeq < 1 {
+			prevSeq = 1
+		}
+		for id := prevSeq; id < entSeq; id++ {
+			if ep, ok := s.entities.GetPtr(id); ok && ep.javaPlayer != nil {
+				sess := ep.javaPlayer
+				if sess.sleeping.Load() || sess.sleepTicks.Load() > 0 {
+					s.markSleepActive(sess)
+				}
+			}
+		}
+	}
+	if len(s.flushHot.sleepActive) == 0 {
+		return false
+	}
+	hasRested := false
+	for sess := range s.flushHot.sleepActive {
+		if cur, ok := s.sessions.Load(sess.id); !ok || cur != sess {
+			delete(s.flushHot.sleepActive, sess)
+			continue
+		}
 		if !sess.gameplayTickReady() || !sess.spawned.Load() {
-			return true
+			if !sess.sleeping.Load() && sess.sleepTicks.Load() == 0 {
+				delete(s.flushHot.sleepActive, sess)
+			}
+			continue
 		}
 		if sess.sleeping.Load() {
 			head, _ := sess.sleepingPos.Load().(world.Pos)
 			if sess.mode() == GameModeSpectator || !isBedBlock(sess.dimension().w.GetBlock(head)) {
 				s.stopSleeping(sess, wakeInterrupted)
-				return true
-			}
-			// Daylight wakes an individual even when the roster cannot
-			// skip the night. This check also runs on frozen player frames.
-			if !s.bedSkyAllowsSleep(sess.dimension()) {
+			} else if !s.bedSkyAllowsSleep(sess.dimension()) {
+				// Daylight wakes an individual even when the roster cannot
+				// skip the night. This check also runs on frozen player frames.
 				s.stopSleeping(sess, wakeNormal)
-				return true
-			}
-			// Player.tick: sleepCounter++ capped at 100 while asleep.
-			if sess.sleepTicks.Load() < 100 {
+			} else if sess.sleepTicks.Load() < 100 {
+				// Player.tick: sleepCounter++ capped at 100 while asleep.
 				sess.sleepTicks.Add(1)
 			}
 		} else if t := sess.sleepTicks.Load(); t > 0 {
@@ -813,8 +848,15 @@ func (s *Server) advancePlayerSleepTimers() {
 				sess.sleepTicks.Add(1)
 			}
 		}
-		return true
-	})
+		if sess.sleeping.Load() {
+			if sess.mode() != GameModeSpectator && sess.sleepTicks.Load() >= 100 {
+				hasRested = true
+			}
+		} else if sess.sleepTicks.Load() == 0 {
+			delete(s.flushHot.sleepActive, sess)
+		}
+	}
+	return hasRested
 }
 
 type sleepCount struct{ eligible, sleeping, rested int64 }
@@ -876,7 +918,9 @@ func (s *Server) announceSleepChange(player *Session) {
 // Player frames can complete a night while the world is frozen.
 // On a running world, evaluate after the normal weather update.
 func (s *Server) sleepTickStep() {
-	s.advancePlayerSleepTimers()
+	if !s.advancePlayerSleepTimers() {
+		return
+	}
 	percentage := int64(s.gameRuleInt("minecraft:players_sleeping_percentage"))
 	counts := make(map[string]sleepCount)
 	s.countSleepers(counts)

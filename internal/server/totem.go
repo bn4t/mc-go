@@ -603,21 +603,44 @@ func (e mobEffectInst) wireRemaining(now int64) int32 {
 // it instead of clearing (MobEffectInstance.downgradeToHiddenEffect),
 // which surfaces as an Update Mob Effect with the lower amplifier.
 func (s *Server) playerEffectTickStep() {
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
+	m := s.sessions.snapshot()
+	if m == nil {
+		return
+	}
+	for _, entry := range m.entries {
+		sess := entry.player
 		if !sess.gameplayTickReady() {
-			return true
+			continue
 		}
 		// Per-tick applyEffectTick hooks run before the expiry sweep —
 		// MobEffectInstance.tick applies the effect while it still has
 		// duration, so a conversion at remaining>0 preempts removal.
 		sess.effMu.Lock()
+		if len(sess.effects) == 0 {
+			age := s.playerEffectEntityAge(sess)
+			sess.infiniteEffectAge, sess.infiniteEffectAgeSet = age, true
+			if len(sess.effectDisplay.particles) != 0 || sess.effectDisplay.ambient || sess.effectDisplay.refresh || sess.refreshEffectParticles {
+				sess.effectDisplay = playerEffectDisplay{}
+				sess.refreshEffectParticles = false
+			}
+			sess.effMu.Unlock()
+			var flags byte
+			if sess.mode() == GameModeSpectator {
+				flags = 0x20
+			}
+			if sess.effectSharedFlags != flags {
+				sess.effectSharedFlags = flags
+				sess.queueSharedFlags()
+			}
+			continue
+		}
 		badOmen, hasBadOmen := sess.effects[effectBadOmen]
 		raidOmen, hasRaidOmen := sess.effects[effectRaidOmen]
 		raidOmenDue := hasRaidOmen && raidOmen.expiry >= 0 && raidOmen.expiry-sess.effectNow() == 1
-		sess.effMu.Unlock()
 		if hasBadOmen {
+			sess.effMu.Unlock()
 			s.badOmenTick(sess, badOmen)
+			sess.effMu.Lock()
 		}
 		// Periodic applyEffectTick hooks on the session arm —
 		// MobEffect.shouldApplyEffectTickThisTick rates: poison fires
@@ -625,12 +648,14 @@ func (s *Server) playerEffectTickStep() {
 		// health>1), wither every 40>>amplifier, regeneration every
 		// 50>>amplifier (heal 1.0 below max), hunger every tick
 		// (0.005*(amplifier+1) exhaustion, player-only).
-		sess.effMu.Lock()
 		entityTick := s.consumeInfinitePlayerTick(sess)
-		active := make([]mobEffectInst, 0, len(sess.effects))
-		ids := make([]int32, 0, len(sess.effects))
+		var activeBuf [8]mobEffectInst
+		var idBuf [8]int32
+		active := activeBuf[:0]
+		ids := idBuf[:0]
+		now := sess.effectNow()
 		for id, inst := range sess.effects {
-			remaining := inst.expiry - sess.effectNow()
+			remaining := inst.expiry - now
 			// The deferred final finite argument is 1 at expiry. It needs
 			// an actual entity tick, just like the infinite argument path.
 			if (inst.expiry < 0 && entityTick) || (inst.expiry >= 0 && (remaining > 0 || (remaining == 0 && entityTick))) {
@@ -638,21 +663,25 @@ func (s *Server) playerEffectTickStep() {
 				active = append(active, inst)
 			}
 		}
-		sess.effMu.Unlock()
-		for i, id := range ids {
-			s.applyEffectTickSession(sess, id, active[i])
+		runRaidOmen := raidOmenDue && sess.raidOmenPos != nil
+		if len(ids) > 0 || runRaidOmen {
+			sess.effMu.Unlock()
+			for i, id := range ids {
+				s.applyEffectTickSession(sess, id, active[i])
+			}
+			if runRaidOmen && sess.raidOmenPos != nil {
+				// RaidOmenMobEffect fires exactly once, on the last live
+				// tick of the 600-tick instance.
+				pos := *sess.raidOmenPos
+				sess.raidOmenPos = nil
+				s.createOrExtendRaid(sess, sess.dimension(), pos)
+			}
+			sess.effMu.Lock()
+			now = sess.effectNow()
 		}
-		if raidOmenDue && sess.raidOmenPos != nil {
-			// RaidOmenMobEffect fires exactly once, on the last live
-			// tick of the 600-tick instance.
-			pos := *sess.raidOmenPos
-			sess.raidOmenPos = nil
-			s.createOrExtendRaid(sess, sess.dimension(), pos)
-		}
-		sess.effMu.Lock()
 		var expired, downgraded []int32
 		for id, e := range sess.effects {
-			if e.expiry >= 0 && sess.effectNow() >= e.expiry {
+			if e.expiry >= 0 && now >= e.expiry {
 				if e.hidden != nil {
 					resumed := *e.hidden
 					resumed.flags = potionStoredFlags(resumed) &^ 8
@@ -672,7 +701,7 @@ func (s *Server) playerEffectTickStep() {
 		if _, invisible := sess.effects[effectInvisibility]; invisible || sess.mode() == GameModeSpectator {
 			flags |= 0x20
 		}
-		particles := effectParticleList(sess.effects, sess.effectNow())
+		particles := effectParticleList(sess.effects, now)
 		sess.effectDisplay = playerEffectDisplay{
 			particles: particles,
 			ambient:   effectsAmbient(sess.effects),
@@ -695,8 +724,7 @@ func (s *Server) playerEffectTickStep() {
 			sess.effectSharedFlags = flags
 			sess.queueSharedFlags()
 		}
-		return true
-	})
+	}
 }
 
 func (s *Server) mobEffectTickStep() {
@@ -707,8 +735,16 @@ func (s *Server) mobEffectTickStep() {
 	// Other trackers receive the resulting metadata and attributes.
 	// applyEffectTick hooks run first — the same periodic rates as
 	// the session arm (poison 25, wither 40, regen 50 >>amplifier).
+	// Java player bodies store their effects on Session.effects above, so
+	// only non-Java-player entities (m.unbound) can carry world-entity effects.
+	s.entities.mu.RLock()
+	hasUnbound := len(s.entities.unbound) != 0
+	s.entities.mu.RUnlock()
+	if !hasUnbound {
+		return
+	}
 	cloudType, cloudOK := EntityTypeID("area_effect_cloud")
-	affected := s.entities.tickMembers(func(e *Entity) bool {
+	affected := s.entities.unboundTickMembers(func(e *Entity) bool {
 		// A cloud carries a dose. Only active effects tick here.
 		return !e.awaitingColumn && !e.Dying && len(e.Effects) != 0 && (!cloudOK || e.Type != cloudType)
 	})

@@ -103,71 +103,104 @@ func (s *Server) blockChangesFlushStep() {
 // flushBlockChanges publishes the selected chunk-holder batches. A nil
 // dimension drains all columns at the normal tick boundary.
 func (s *Server) flushBlockChanges(dim *dimension, columns map[[2]int]bool) {
-	changed := map[dirtyBEKey]bool{}
 	s.dirtyMu.Lock()
-	dirty := s.dirtyBlocks
-	if dim == nil {
-		s.dirtyBlocks = map[blockSectionKey]*sectionChanges{}
-	} else {
-		dirty = map[blockSectionKey]*sectionChanges{}
-		for key, set := range s.dirtyBlocks {
-			if key.dim == dim.name && columns[[2]int{key.x, key.z}] {
-				dirty[key] = set
-				delete(s.dirtyBlocks, key)
+	if len(s.dirtyBlocks) == 0 && len(s.dirtyBEs) == 0 {
+		s.dirtyMu.Unlock()
+		return
+	}
+	var dirty map[blockSectionKey]*sectionChanges
+	if len(s.dirtyBlocks) > 0 {
+		if dim == nil {
+			dirty = s.dirtyBlocks
+			if s.flushHot.dirtyBlocksScratch != nil {
+				s.dirtyBlocks = s.flushHot.dirtyBlocksScratch
+				s.flushHot.dirtyBlocksScratch = nil
+			} else {
+				s.dirtyBlocks = map[blockSectionKey]*sectionChanges{}
+			}
+		} else {
+			for key, set := range s.dirtyBlocks {
+				if key.dim == dim.name && columns[[2]int{key.x, key.z}] {
+					if dirty == nil {
+						dirty = map[blockSectionKey]*sectionChanges{}
+					}
+					dirty[key] = set
+					delete(s.dirtyBlocks, key)
+				}
 			}
 		}
 	}
 	s.dirtyMu.Unlock()
 
-	// Publish each column from its lowest changed section up, including
-	// singleton sections. Columns themselves can arrive in either order.
-	keys := make([]blockSectionKey, 0, len(dirty))
-	for key := range dirty {
-		keys = append(keys, key)
-	}
-	if len(keys) > 1 {
-		sort.Slice(keys, func(i, j int) bool {
-			a, b := keys[i], keys[j]
-			if a.dim != b.dim {
-				return a.dim < b.dim
-			}
-			if a.x != b.x {
-				return a.x < b.x
-			}
-			if a.z != b.z {
-				return a.z < b.z
-			}
-			return a.y < b.y
-		})
-	}
-	for _, key := range keys {
-		set := dirty[key]
-		d := s.dims[key.dim]
-		if d == nil {
-			continue
+	var changedBuf [8]dirtyBEKey
+	changedList := changedBuf[:0]
+	if len(dirty) > 0 {
+		// Publish each column from its lowest changed section up, including
+		// singleton sections. Columns themselves can arrive in either order.
+		var keyBuf [8]blockSectionKey
+		var keys []blockSectionKey
+		if len(dirty) <= len(keyBuf) {
+			keys = keyBuf[:0]
+		} else {
+			keys = make([]blockSectionKey, 0, len(dirty))
 		}
-		locals := set.positions()
-		cx, cz := key.x, key.z
-		if len(locals) == 1 {
-			lp := locals[0]
-			pos := world.Pos{X: cx*16 + int(lp>>8&15), Y: key.y*16 + int(lp&15), Z: cz*16 + int(lp>>4&15)}
-			s.broadcastBlockStateNow(d, pos, d.w.GetBlock(pos))
-			s.piggybackBlockEntity(d, pos)
-			changed[dirtyBEKey{dim: d.name, pos: pos}] = true
-			continue
+		for key := range dirty {
+			keys = append(keys, key)
 		}
-		states := make([]javaSectionBlock, 0, len(locals))
-		for _, lp := range locals {
-			pos := world.Pos{X: cx*16 + int(lp>>8&15), Y: key.y*16 + int(lp&15), Z: cz*16 + int(lp>>4&15)}
-			states = append(states, javaSectionBlock{Local: lp, State: d.w.GetBlock(pos)})
+		if len(keys) > 1 {
+			sort.Slice(keys, func(i, j int) bool {
+				a, b := keys[i], keys[j]
+				if a.dim != b.dim {
+					return a.dim < b.dim
+				}
+				if a.x != b.x {
+					return a.x < b.x
+				}
+				if a.z != b.z {
+					return a.z < b.z
+				}
+				return a.y < b.y
+			})
 		}
-		s.broadcastProjectedBlocks(d, cx, cz, true, func(profile *javaProfile) ([]byte, error) {
-			return profile.encodeSectionBlocks(key.x, key.y, key.z, states)
-		})
-		for _, lp := range locals {
-			pos := world.Pos{X: cx*16 + int(lp>>8&15), Y: key.y*16 + int(lp&15), Z: cz*16 + int(lp>>4&15)}
-			s.piggybackBlockEntity(d, pos)
-			changed[dirtyBEKey{dim: d.name, pos: pos}] = true
+		for _, key := range keys {
+			set := dirty[key]
+			d := s.dims[key.dim]
+			if d == nil {
+				continue
+			}
+			locals := set.positions()
+			cx, cz := key.x, key.z
+			if len(locals) == 1 {
+				lp := locals[0]
+				pos := world.Pos{X: cx*16 + int(lp>>8&15), Y: key.y*16 + int(lp&15), Z: cz*16 + int(lp>>4&15)}
+				blk := d.w.GetBlock(pos)
+				s.broadcastBlockStateNow(d, pos, blk)
+				s.piggybackBlockEntityState(d, pos, blk)
+				changedList = append(changedList, dirtyBEKey{dim: d.name, pos: pos})
+				continue
+			}
+			states := make([]javaSectionBlock, 0, len(locals))
+			for _, lp := range locals {
+				pos := world.Pos{X: cx*16 + int(lp>>8&15), Y: key.y*16 + int(lp&15), Z: cz*16 + int(lp>>4&15)}
+				states = append(states, javaSectionBlock{Local: lp, State: d.w.GetBlock(pos)})
+			}
+			s.broadcastProjectedBlocks(d, cx, cz, true, func(profile *javaProfile) ([]byte, error) {
+				return profile.encodeSectionBlocks(key.x, key.y, key.z, states)
+			})
+			for _, sb := range states {
+				lp := sb.Local
+				pos := world.Pos{X: cx*16 + int(lp>>8&15), Y: key.y*16 + int(lp&15), Z: cz*16 + int(lp>>4&15)}
+				s.piggybackBlockEntityState(d, pos, sb.State)
+				changedList = append(changedList, dirtyBEKey{dim: d.name, pos: pos})
+			}
+		}
+		if dim == nil && len(dirty) <= 64 {
+			clear(dirty)
+			s.dirtyMu.Lock()
+			if s.flushHot.dirtyBlocksScratch == nil {
+				s.flushHot.dirtyBlocksScratch = dirty
+			}
+			s.dirtyMu.Unlock()
 		}
 	}
 
@@ -176,15 +209,23 @@ func (s *Server) flushBlockChanges(dim *dimension, columns map[[2]int]bool) {
 	// the chunk dirty for ChunkHolder.broadcastChanges. They land after
 	// the command's chat reply, which already went out.
 	s.dirtyMu.Lock()
-	dirtyBEs, order := s.dirtyBEs, s.dirtyBEOrder
+	if len(s.dirtyBEs) == 0 {
+		s.dirtyMu.Unlock()
+		return
+	}
+	var dirtyBEs map[dirtyBEKey]bool
+	var order []dirtyBEKey
 	if dim == nil {
+		dirtyBEs, order = s.dirtyBEs, s.dirtyBEOrder
 		s.dirtyBEs = map[dirtyBEKey]bool{}
 		s.dirtyBEOrder = nil
 	} else {
-		dirtyBEs, order = map[dirtyBEKey]bool{}, nil
 		keep := s.dirtyBEOrder[:0]
 		for _, key := range s.dirtyBEOrder {
 			if key.dim == dim.name && columns[[2]int{key.pos.X >> 4, key.pos.Z >> 4}] {
+				if dirtyBEs == nil {
+					dirtyBEs = map[dirtyBEKey]bool{}
+				}
 				dirtyBEs[key] = s.dirtyBEs[key]
 				order = append(order, key)
 				delete(s.dirtyBEs, key)
@@ -195,6 +236,16 @@ func (s *Server) flushBlockChanges(dim *dimension, columns map[[2]int]bool) {
 		s.dirtyBEOrder = keep
 	}
 	s.dirtyMu.Unlock()
+	if len(order) == 0 {
+		return
+	}
+	var changed map[dirtyBEKey]bool
+	if len(changedList) > 0 {
+		changed = make(map[dirtyBEKey]bool, len(changedList))
+		for _, key := range changedList {
+			changed[key] = true
+		}
+	}
 	for _, key := range order {
 		if !dirtyBEs[key] || changed[key] {
 			continue
@@ -234,8 +285,12 @@ func (s *Server) queueBlockEntityDirty(d *dimension, pos world.Pos) {
 // piggybackBlockEntity follows ChunkHolder.broadcastChanges: only block
 // entities whose type supplies a non-null update packet ride changed states.
 func (s *Server) piggybackBlockEntity(d *dimension, pos world.Pos) {
-	s.broadcastLegacyBedData(d, pos, d.w.GetBlock(pos))
-	if spec, payload, ok := s.blockEntityUpdateAt(d, pos); ok {
+	s.piggybackBlockEntityState(d, pos, d.w.GetBlock(pos))
+}
+
+func (s *Server) piggybackBlockEntityState(d *dimension, pos world.Pos, state world.Block) {
+	s.broadcastLegacyBedData(d, pos, state)
+	if spec, payload, ok := s.blockEntityUpdateAtState(d, pos, state); ok {
 		s.broadcastBlockEntityData(d, pos, spec.id, payload)
 		// A live power edit reaches block trackers first. Viewers
 		// then receive just the menu properties that changed.
@@ -680,9 +735,9 @@ func (s *Server) handleDig(sess *Session, p protocol.Packet) {
 // terminal for that viewer; silently emitting a different state's ID would
 // corrupt its world view. Authoritative blocks are never replaced by fallback.
 func (s *Server) broadcastProjectedBlocks(d *dimension, cx, cz int, section bool, encode func(*javaProfile) ([]byte, error)) {
-	local := map[*javaProfile]columnBlockPacket{}
+	var local columnBlockCache
 	crowd := s.sessions.routeColumn(cx, cz, func(q *Session) {
-		publishColumnBlock(q, d, cx, cz, section, local, encode)
+		publishColumnBlock(q, d, cx, cz, section, &local, encode)
 	})
 	if len(crowd) > 0 {
 		s.publishBlockCrowd(crowd, d, cx, cz, section, encode)

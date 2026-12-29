@@ -997,6 +997,7 @@ func (s *Server) handleChunkBatchReceived(sess *Session, p protocol.Packet) {
 		}
 		// The next connection tick accrues the new rate before sending.
 		sess.cool = 1
+		s.markChunkTickActive(sess)
 		sess.sentMu.Unlock()
 		return
 	}
@@ -1004,6 +1005,7 @@ func (s *Server) handleChunkBatchReceived(sess *Session, p protocol.Packet) {
 	sess.rate = chunkRate(rate)
 	sess.interval = chunkInterval(rate)
 	sess.cool = 0
+	s.markChunkTickActive(sess)
 	sess.sentMu.Unlock()
 	_ = s.pumpChunks(sess)
 }

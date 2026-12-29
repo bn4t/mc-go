@@ -6,10 +6,20 @@ import "sync"
 // of queued columns. Store a single entry per occupied tile and only
 // visit tiles that can contain recipients. Coordinates use floor
 // division for negative positions, just like chunk keys.
+type tileOccupant struct {
+	q    *Session
+	mask uint64
+}
+
+type columnTileBucket struct {
+	items []tileOccupant
+	index map[*Session]int
+}
+
 type columnAudience struct {
 	mu          sync.RWMutex
 	members     int
-	tiles       map[[2]int]map[*Session]uint64
+	tiles       map[[2]int]*columnTileBucket
 	unpublished map[*Session]struct{}
 }
 
@@ -45,15 +55,20 @@ func (a *columnAudience) attach(q *Session, on bool) {
 
 func (a *columnAudience) addLocked(q *Session, k [2]int) {
 	tile, bit := columnTile(k)
-	occupants := a.tiles[tile]
-	if occupants == nil {
+	bucket := a.tiles[tile]
+	if bucket == nil {
 		if a.tiles == nil {
-			a.tiles = make(map[[2]int]map[*Session]uint64)
+			a.tiles = make(map[[2]int]*columnTileBucket)
 		}
-		occupants = make(map[*Session]uint64)
-		a.tiles[tile] = occupants
+		bucket = &columnTileBucket{index: make(map[*Session]int)}
+		a.tiles[tile] = bucket
 	}
-	occupants[q] |= bit
+	if idx, ok := bucket.index[q]; ok {
+		bucket.items[idx].mask |= bit
+		return
+	}
+	bucket.index[q] = len(bucket.items)
+	bucket.items = append(bucket.items, tileOccupant{q: q, mask: bit})
 }
 
 // Called under sentMu after adding every new key. A delivered column
@@ -87,14 +102,33 @@ func (q *Session) publishColumnsLocked(fresh [][2]int) {
 
 func (a *columnAudience) removeLocked(q *Session, k [2]int) {
 	tile, bit := columnTile(k)
-	occupants := a.tiles[tile]
-	if rest := occupants[q] &^ bit; rest != 0 {
-		occupants[q] = rest
+	bucket := a.tiles[tile]
+	if bucket == nil {
 		return
 	}
-	delete(occupants, q)
-	if len(occupants) == 0 {
+	idx, ok := bucket.index[q]
+	if !ok {
+		return
+	}
+	if rest := bucket.items[idx].mask &^ bit; rest != 0 {
+		bucket.items[idx].mask = rest
+		return
+	}
+	last := len(bucket.items) - 1
+	if idx != last {
+		moved := bucket.items[last]
+		bucket.items[idx] = moved
+		bucket.index[moved.q] = idx
+	}
+	bucket.items[last] = tileOccupant{}
+	bucket.items = bucket.items[:last]
+	delete(bucket.index, q)
+	if len(bucket.items) == 0 {
 		delete(a.tiles, tile)
+		return
+	}
+	if cap(bucket.items) > 256 && len(bucket.items) < cap(bucket.items)/4 {
+		bucket.items = append([]tileOccupant(nil), bucket.items...)
 	}
 }
 
@@ -129,16 +163,21 @@ func (a *columnAudience) candidates(cx, cz int, dst []*Session) ([]*Session, boo
 	tile, bit := columnTile([2]int{cx, cz})
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	nearby := a.tiles[tile]
+	bucket := a.tiles[tile]
+	possible := len(a.unpublished)
+	if bucket != nil {
+		possible += len(bucket.items)
+	}
 	// A crowd can occupy the same column. At high density iterating the
 	// existing directory avoids copying most sessions into a new slice.
-	possible := len(nearby) + len(a.unpublished)
 	if possible > 64 && possible >= a.members/2 {
 		return dst, false
 	}
-	for q, mask := range nearby {
-		if mask&bit != 0 {
-			dst = append(dst, q)
+	if bucket != nil {
+		for _, o := range bucket.items {
+			if o.mask&bit != 0 {
+				dst = append(dst, o.q)
+			}
 		}
 	}
 	for q := range a.unpublished {
@@ -154,7 +193,7 @@ func (a *columnAudience) candidates(cx, cz int, dst []*Session) ([]*Session, boo
 const columnLaneSize = 128
 
 func (d *sessionDirectory) routeColumn(cx, cz int, send func(*Session)) []*Session {
-	var local [64]*Session
+	var local [256]*Session
 	viewers, indexed := d.columns.candidates(cx, cz, local[:0])
 	if !indexed {
 		all := d.connectionsInOrder()

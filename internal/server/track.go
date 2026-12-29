@@ -449,17 +449,157 @@ func (s *Server) untrackAll(sess *Session) {
 // section changed re-evaluate against potential viewers, then sessions
 // whose own section changed re-evaluate against every entity.
 func (s *Server) entityTrackStep() {
+	sessions := s.sessions.connectionsInOrder()
+	var localUnbound [32]*Entity
+	unbound, indexed := s.entities.unboundTracking(localUnbound[:0])
+	if !indexed {
+		s.entityTrackStepGeneral(sessions)
+		return
+	}
+	bodies := s.flushHot.trackBodies[:0]
+	if cap(bodies) < len(sessions) {
+		bodies = make([]*Entity, len(sessions))
+	} else {
+		bodies = bodies[:len(sessions)]
+	}
+	matched := 0
+	s.entities.mu.RLock()
+	totalEnts := len(s.entities.byID)
+	for i, sess := range sessions {
+		var body *Entity
+		if id := sess.entityID.Load(); id != 0 {
+			if e := s.entities.byID[id]; e != nil && e.javaPlayer == sess {
+				body = e
+				matched++
+			}
+		}
+		bodies[i] = body
+	}
+	s.entities.mu.RUnlock()
+	if matched+len(unbound) != totalEnts {
+		clear(bodies)
+		s.flushHot.trackBodies = bodies[:0]
+		s.entityTrackStepGeneral(sessions)
+		return
+	}
+
+	movedBodies := s.flushHot.trackMovedBodies[:0]
+	movedViewers := s.flushHot.trackMovedViewers[:0]
+	for i, sess := range sessions {
+		body := bodies[i]
+		playReady := sess.state.Load() == StatePlay && sess.spawned.Load()
+		if body == nil && !playReady {
+			continue
+		}
+		x, y, z, _, _, _ := sess.Pos()
+		sec := sectOf(x, y, z)
+		if body != nil && sec != body.lastSect {
+			movedBodies = append(movedBodies, movedBodyEntry{e: body, x: x, y: y, z: z, sec: sec})
+		}
+		if playReady && sec != sess.lastTrackSect {
+			movedViewers = append(movedViewers, movedViewerEntry{sess: sess, x: x, y: y, z: z, sec: sec})
+		}
+	}
+	clear(bodies)
+	s.flushHot.trackBodies = bodies[:0]
+
+	span := float64(16 * s.currentViewDistance())
+	var scratch [64]*Session
+	for _, e := range unbound {
+		sec := sectOf(e.X, e.Y, e.Z)
+		if sec == e.lastSect {
+			continue
+		}
+		e.lastSect = sec
+		viewers := sessions
+		if len(sessions) > len(scratch) && span > 0 {
+			// Include every former viewer even on a cross-world jump.
+			viewers = s.sessions.nearby(e.X, e.Z, span, e.ID, scratch[:0])
+		}
+		for _, viewer := range viewers {
+			s.evalPair(viewer, e)
+		}
+	}
+	for _, mv := range movedBodies {
+		mv.e.lastSect = mv.sec
+		viewers := sessions
+		if len(sessions) > len(scratch) && span > 0 {
+			// Include every former viewer even on a cross-world jump.
+			viewers = s.sessions.nearby(mv.x, mv.z, span, mv.e.ID, scratch[:0])
+		}
+		for _, viewer := range viewers {
+			s.evalLivePair(viewer, mv.e, mv.x, mv.y, mv.z)
+		}
+	}
+	for _, mv := range movedViewers {
+		sess := mv.sess
+		sess.lastTrackSect = mv.sec
+		if len(sessions) > len(scratch) && span > 0 {
+			for _, id := range sess.trackedPairs() {
+				e, ok := s.entities.GetPtr(id)
+				if !ok {
+					continue
+				}
+				if p := e.javaPlayer; p != nil && p.entityID.Load() == id {
+					ex, ey, ez, _, _, _ := p.Pos()
+					s.evalLivePair(sess, e, ex, ey, ez)
+				} else {
+					s.evalPair(sess, e)
+				}
+			}
+			near := s.sessions.nearby(mv.x, mv.z, span, 0, scratch[:0])
+			for _, peer := range near {
+				if peer == sess {
+					continue
+				}
+				id := peer.entityID.Load()
+				if id == 0 {
+					continue
+				}
+				e, ok := s.entities.GetPtr(id)
+				if !ok || e.javaPlayer != peer {
+					continue
+				}
+				ex, ey, ez, _, _, _ := peer.Pos()
+				s.evalLivePair(sess, e, ex, ey, ez)
+			}
+			for _, e := range unbound {
+				s.evalPair(sess, e)
+			}
+			continue
+		}
+		for _, peer := range sessions {
+			if peer == sess {
+				continue
+			}
+			id := peer.entityID.Load()
+			if id == 0 {
+				continue
+			}
+			e, ok := s.entities.GetPtr(id)
+			if !ok || e.javaPlayer != peer {
+				continue
+			}
+			ex, ey, ez, _, _, _ := peer.Pos()
+			s.evalLivePair(sess, e, ex, ey, ez)
+		}
+		for _, e := range unbound {
+			s.evalPair(sess, e)
+		}
+	}
+	clear(movedBodies)
+	s.flushHot.trackMovedBodies = movedBodies[:0]
+	clear(movedViewers)
+	s.flushHot.trackMovedViewers = movedViewers[:0]
+}
+
+func (s *Server) entityTrackStepGeneral(sessions []*Session) {
 	s.entities.mu.RLock()
 	ents := make([]*Entity, 0, len(s.entities.byID))
 	for _, e := range s.entities.byID {
 		ents = append(ents, e)
 	}
 	s.entities.mu.RUnlock()
-	var sessions []*Session
-	s.sessions.Range(func(_, v any) bool {
-		sessions = append(sessions, v.(*Session))
-		return true
-	})
 	// Live player positions: a player entity's stored coordinates
 	// trail the session's, so eval them with the session's own Pos.
 	livePos := make(map[int32]*Session, len(sessions))

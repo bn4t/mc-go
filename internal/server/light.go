@@ -1265,35 +1265,56 @@ func (s *Server) emitLightUpdateFor(d *dimension, columns map[[2]int]bool) {
 	if len(d.lightDirty) == 0 && len(d.skyDirty) == 0 {
 		return
 	}
-	if columns == nil {
-		columns = map[[2]int]bool{}
-		for ck := range d.lightDirty {
-			columns[ck] = true
-		}
-		for ck := range d.skyDirty {
-			columns[ck] = true
-		}
-	}
-	for ck := range columns {
-		skyDirty, blockDirty := d.skyDirty[ck], d.lightDirty[ck]
+	var skyBuf, blkBuf [32]int
+	flushColumn := func(ck [2]int, skyDirty, blockDirty map[int]bool) {
 		if len(skyDirty) == 0 && len(blockDirty) == 0 {
-			continue
+			return
 		}
-		delete(d.skyDirty, ck)
-		delete(d.lightDirty, ck)
-		sky := []int(nil)
-		if d.skylight {
+		var sky []int
+		if d.skylight && len(skyDirty) > 0 {
+			sky = skyBuf[:0]
 			for sec := range skyDirty {
 				sky = append(sky, sec)
 			}
-			sort.Ints(sky)
+			if len(sky) > 1 {
+				sort.Ints(sky)
+			}
 		}
-		blk := make([]int, 0, len(blockDirty))
-		for sec := range blockDirty {
-			blk = append(blk, sec)
+		var blk []int
+		if len(blockDirty) > 0 {
+			blk = blkBuf[:0]
+			for sec := range blockDirty {
+				blk = append(blk, sec)
+			}
+			if len(blk) > 1 {
+				sort.Ints(blk)
+			}
 		}
-		sort.Ints(blk)
 		s.sendLightUpdate(d, ck[0], ck[1], sky, blk)
+	}
+	if columns == nil {
+		for ck, skyDirty := range d.skyDirty {
+			blockDirty := d.lightDirty[ck]
+			delete(d.skyDirty, ck)
+			if blockDirty != nil {
+				delete(d.lightDirty, ck)
+			}
+			flushColumn(ck, skyDirty, blockDirty)
+		}
+		for ck, blockDirty := range d.lightDirty {
+			delete(d.lightDirty, ck)
+			flushColumn(ck, nil, blockDirty)
+		}
+	} else {
+		for ck := range columns {
+			skyDirty, blockDirty := d.skyDirty[ck], d.lightDirty[ck]
+			if len(skyDirty) == 0 && len(blockDirty) == 0 {
+				continue
+			}
+			delete(d.skyDirty, ck)
+			delete(d.lightDirty, ck)
+			flushColumn(ck, skyDirty, blockDirty)
+		}
 	}
 	if len(d.skyDirty) == 0 {
 		d.skyDirty = nil
@@ -1408,40 +1429,51 @@ func blkSectionNonZero(d *dimension, cx, cz, sec int) bool {
 // arrays even when every nibble is zero (the section object survives
 // a removal).
 func lightUpdateBody(d *dimension, cx, cz int, skySecs, blkSecs []int) []byte {
-	var skyMask, blockMask, emptySky, emptyBlock []uint64
+	var skyMaskBuf, blockMaskBuf, emptySkyBuf, emptyBlockBuf [2]uint64
+	skyMask := skyMaskBuf[:0]
+	blockMask := blockMaskBuf[:0]
+	emptySky := emptySkyBuf[:0]
+	emptyBlock := emptyBlockBuf[:0]
 	var skyArrays, blockArrays [][]byte
-	for _, sec := range skySecs {
-		if sec < 0 || sec >= d.sections() {
-			continue
-		}
-		// prepareSectionData: unlayered marks are dropped silently;
-		// a never-written layer lands on the empty mask; anything
-		// with allocated data ships its array — even all-zero.
-		ck := [2]int{cx, cz}
-		bit := sec + 1 // light masks reserve bit 0 for below the world
-		if d.skyLayers[ck][sec] == nil {
-			continue
-		}
-		if d.skyWritten[ck][sec] {
-			setLongBit(&skyMask, bit)
-			skyArrays = append(skyArrays, skySectionArray(d, cx, cz, sec))
-		} else {
-			setLongBit(&emptySky, bit)
+	ck := [2]int{cx, cz}
+	if len(skySecs) > 0 {
+		skyCol := d.skyLayers[ck]
+		skyWrittenCol := d.skyWritten[ck]
+		for _, sec := range skySecs {
+			if sec < 0 || sec >= d.sections() {
+				continue
+			}
+			// prepareSectionData: unlayered marks are dropped silently;
+			// a never-written layer lands on the empty mask; anything
+			// with allocated data ships its array — even all-zero.
+			bit := sec + 1 // light masks reserve bit 0 for below the world
+			if skyCol[sec] == nil {
+				continue
+			}
+			if skyWrittenCol[sec] {
+				setLongBit(&skyMask, bit)
+				skyArrays = append(skyArrays, skySectionArray(d, cx, cz, sec))
+			} else {
+				setLongBit(&emptySky, bit)
+			}
 		}
 	}
-	for _, sec := range blkSecs {
-		if sec < 0 || sec >= d.sections() {
-			continue
-		}
-		ck := [2]int{cx, cz}
-		if !d.blkLayered[ck][sec] {
-			continue
-		}
-		if d.blkWritten[ck][sec] {
-			setLongBit(&blockMask, sec+1)
-			blockArrays = append(blockArrays, blockSectionArray(d, cx, cz, sec))
-		} else {
-			setLongBit(&emptyBlock, sec+1)
+	if len(blkSecs) > 0 {
+		blkLayeredCol := d.blkLayered[ck]
+		blkWrittenCol := d.blkWritten[ck]
+		for _, sec := range blkSecs {
+			if sec < 0 || sec >= d.sections() {
+				continue
+			}
+			if !blkLayeredCol[sec] {
+				continue
+			}
+			if blkWrittenCol[sec] {
+				setLongBit(&blockMask, sec+1)
+				blockArrays = append(blockArrays, blockSectionArray(d, cx, cz, sec))
+			} else {
+				setLongBit(&emptyBlock, sec+1)
+			}
 		}
 	}
 	var b protocol.Buffer
@@ -1474,10 +1506,7 @@ func (s *Server) sendLightUpdate(d *dimension, cx, cz int, skySecs, blkSecs []in
 	// Many interior changes have no recipients. Pack the arrays once,
 	// on the first eligible viewer, and share the immutable body.
 	var packet []byte
-	send := func(q *Session) {
-		if !receivesColumnLight(q, d, cx, cz) {
-			return
-		}
+	encode := func() []byte {
 		if packet == nil {
 			var b protocol.Buffer
 			b.VarInt(int32(cx))
@@ -1485,16 +1514,33 @@ func (s *Server) sendLightUpdate(d *dimension, cx, cz int, skySecs, blkSecs []in
 			b.Raw(lightUpdateBody(d, cx, cz, skySecs, blkSecs))
 			packet = b.Bytes()
 		}
-		_ = q.write(q.ids().PlayUpdateLight, packet)
+		return packet
 	}
-	crowd := s.sessions.routeColumn(cx, cz, send)
-	// Only the owner can perform the first light read.
-	for i, q := range crowd {
-		send(q)
-		if packet != nil {
-			s.publishLightCrowd(crowd[i+1:], d, cx, cz, packet)
+	send := func(q *Session) {
+		if !receivesColumnLight(q, d, cx, cz) {
 			return
 		}
+		_ = q.write(q.ids().PlayUpdateLight, encode())
+	}
+	crowd := s.sessions.routeColumn(cx, cz, send)
+	if len(crowd) == 0 {
+		return
+	}
+	eligible := s.collectLightCrowdEligible(crowd, d, cx, cz)
+	if len(eligible) == 0 {
+		return
+	}
+	body := encode()
+	if len(eligible) >= 2*columnLaneSize {
+		s.simulationRanges(len(eligible), columnLaneSize, func(first, last int) {
+			for _, q := range eligible[first:last] {
+				_ = q.write(q.ids().PlayUpdateLight, body)
+			}
+		})
+		return
+	}
+	for _, q := range eligible {
+		_ = q.write(q.ids().PlayUpdateLight, body)
 	}
 }
 
@@ -1508,22 +1554,41 @@ func (q *Session) observesLightEdge(cx, cz int) bool {
 	if !chunkInTrackingView(pcx, pcz, radius, cx, cz) {
 		return false
 	}
+	// Check view-boundary geometry before locking sentMu: on the geometric
+	// edge we only need to verify that (cx, cz) itself was delivered.
+	geometricEdge := false
+	for dx := -1; dx <= 1 && !geometricEdge; dx++ {
+		for dz := -1; dz <= 1; dz++ {
+			if dx == 0 && dz == 0 {
+				continue
+			}
+			if !chunkInTrackingView(pcx, pcz, radius, cx+dx, cz+dz) {
+				geometricEdge = true
+				break
+			}
+		}
+	}
 	q.sentMu.Lock()
-	defer q.sentMu.Unlock()
-	if !q.sent[[2]int{cx, cz}] {
+	if !q.deliveredLocked([2]int{cx, cz}) {
+		q.sentMu.Unlock()
 		return false
+	}
+	if geometricEdge {
+		q.sentMu.Unlock()
+		return true
 	}
 	for dx := -1; dx <= 1; dx++ {
 		for dz := -1; dz <= 1; dz++ {
 			if dx == 0 && dz == 0 {
 				continue
 			}
-			nx, nz := cx+dx, cz+dz
-			if !chunkInTrackingView(pcx, pcz, radius, nx, nz) || !q.sent[[2]int{nx, nz}] {
+			if !q.deliveredLocked([2]int{cx + dx, cz + dz}) {
+				q.sentMu.Unlock()
 				return true
 			}
 		}
 	}
+	q.sentMu.Unlock()
 	return false
 }
 

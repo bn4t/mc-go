@@ -1137,7 +1137,53 @@ func (s *Server) boatControlTick(e *Entity) {
 }
 
 func (s *Server) vehicleTickStep() {
-	for _, e := range s.entities.tickMembers(nil) {
+	// Flush any Java player bodies whose base metadata (e.g. NoGravity on
+	// join/respawn) became dirty without scanning all player bodies every tick.
+	m := s.sessions.snapshot()
+	entSeq := s.entities.nextID.Load()
+	if m != s.flushHot.lastVehicleMembers {
+		s.flushHot.lastVehicleMembers = m
+		s.flushHot.lastVehicleEntitySeq = entSeq
+		if m != nil {
+			for _, entry := range m.entries {
+				if id := entry.player.entityID.Load(); id != 0 {
+					if ep, ok := s.entities.GetPtr(id); ok && !ep.presenceOnly && ep.hasBaseMetadataChange() {
+						s.broadcastEntityMetadata(ep.ID, withEntityBaseMetadata(nil, ep, true))
+					}
+				}
+			}
+		}
+	} else if prevSeq := s.flushHot.lastVehicleEntitySeq; entSeq != prevSeq {
+		s.flushHot.lastVehicleEntitySeq = entSeq
+		// Only newly spawned Java player bodies need checking (unbound
+		// entities are already walked below).
+		if prevSeq < 1 {
+			prevSeq = 1
+		}
+		for id := prevSeq; id < entSeq; id++ {
+			if ep, ok := s.entities.GetPtr(id); ok && ep.javaPlayer != nil && !ep.presenceOnly && ep.hasBaseMetadataChange() {
+				s.broadcastEntityMetadata(ep.ID, withEntityBaseMetadata(nil, ep, true))
+			}
+		}
+	}
+	s.flushHot.baseMetaMu.Lock()
+	var dirtyPlayers []int32
+	if len(s.flushHot.dirtyPlayerBase) > 0 {
+		dirtyPlayers = make([]int32, 0, len(s.flushHot.dirtyPlayerBase))
+		for id := range s.flushHot.dirtyPlayerBase {
+			dirtyPlayers = append(dirtyPlayers, id)
+		}
+		clear(s.flushHot.dirtyPlayerBase)
+	}
+	s.flushHot.baseMetaMu.Unlock()
+	for _, id := range dirtyPlayers {
+		if ep, ok := s.entities.GetPtr(id); ok && !ep.presenceOnly && ep.hasBaseMetadataChange() {
+			s.broadcastEntityMetadata(ep.ID, withEntityBaseMetadata(nil, ep, true))
+		}
+	}
+
+	// All vehicles, minecarts, boats, and non-player entities live in m.unbound.
+	for _, e := range s.entities.unboundTickMembers(nil) {
 		ep, ok := s.entities.GetPtr(e.ID)
 		if !ok {
 			continue

@@ -20,6 +20,9 @@ func (e *Entity) setNoGravity(value bool) {
 	if e.NoGravity != value {
 		e.NoGravity = value
 		e.noGravityDirty = true
+		if e.javaPlayer != nil && e.javaPlayer.server != nil {
+			e.javaPlayer.server.markPlayerBaseMetaDirty(e.ID)
+		}
 	}
 }
 

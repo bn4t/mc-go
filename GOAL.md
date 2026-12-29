@@ -40618,3 +40618,36 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   µs/op (-99.6% B/op), `BenchmarkBroadcastSystemChat1000` 5.70–6.46 ms →
   562–566 µs/op (-99.9% B/op), `BenchmarkSendPlayerInfo1000` 1.45–1.49
   ms → 635–731 µs/op.
+
+## Slice — Per-tick flush and idle-step O(N) elimination in gameTickOwned (2026-12-29)
+
+- **Measured** — In the 1,000-player 20 s `TestCapacityTCP` CPU profile
+  on `338c6e1` (4 cores, Go 1.27.1, GOMAXPROCS=4, GOMEMLIMIT=3500MiB),
+  seven `gameTickOwned` steps consumed 1.97 s of serial owner CPU even
+  when most chunks and players were idle (`blockChangesFlushStep` 0.41 s,
+  `lightChangesFlushStep` 0.41 s, `mobEffectTickStep` 0.40 s,
+  `entityTrackStep` 0.27 s, `vehicleTickStep` 0.20 s, `chunkTickStep`
+  0.14 s, `sleepTickStep` 0.14 s).
+- **Implemented** — Added `flushHotState` active-set caches and reusable
+  owner scratch buffers (`flush_hot_state.go`, `server.go`), dense
+  swap-remove `columnTileBucket` + single-profile inline
+  `columnBlockCache` + parallel `collectLightCrowdEligible`
+  (`column_audience.go`, `column_publication.go`), O(1) empty flush /
+  reused scratch / single-read block-entity piggyback (`dig.go`,
+  `blockentityupdates.go`), direct `skyDirty`/`lightDirty` drain and
+  geometric-edge short-circuit (`light.go`), single-lock zero-effect fast
+  path + `unboundTickMembers` (`totem.go`), indexed spatial
+  `entityTrackStep` (`track.go`), `dirtyPlayerBase` + `nextID` spawn
+  tracking + `unboundTickMembers` in `vehicleTickStep` (`ride.go`,
+  `entitygravitymetadata.go`), and active sets for `tickChunkConnections`
+  (`chunk.go`, `interact.go`, `forced_terrain.go`) and
+  `advancePlayerSleepTimers`/`sleepTickStep` (`bed.go`).
+- **Pinned** — 7 new parity + `-race` tests (`flush_hot_test.go`) plus
+  35 existing regression tests pass normally and under `-race`.
+  1,000-player microbenchmarks (`view=4, spacing=16`): combined 7-step
+  sparse tick dropped from 2,979 → 784 µs/tick (3.80× faster) and idle
+  tick dropped from 1,626 → 291 µs/tick (5.59× faster, 0 allocs), with
+  `VehicleTickIdle` 318 µs → 48.8 ns, `ChunkTickIdle` 157 µs → 40.4 ns,
+  `SleepTickIdle` 189 µs → 9.1 ns, `BlockChangesFlushSparse` 570 → 162
+  µs, `LightChangesFlushSparse` 785 → 331 µs, `MobEffectTickIdle` 485 →
+  136 µs, and `EntityTrackCrossing` 6.18 → 2.19 ms.

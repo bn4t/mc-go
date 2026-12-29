@@ -533,6 +533,7 @@ type Server struct {
 	storage   map[string]map[string]any
 	// Written namespaces still have a native file after their last entry is removed.
 	storageNamespaces map[string]struct{}
+	flushHot          flushHotState
 }
 
 // New builds a server with its world, bus, and command registry.

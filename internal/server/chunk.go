@@ -627,6 +627,9 @@ func (s *Server) pumpChunks(sess *Session) error {
 		sess.burst--
 		sess.cool = sess.interval
 	}
+	if sessionNeedsChunkTickLocked(sess) {
+		s.markChunkTickActive(sess)
+	}
 	sess.sentMu.Unlock()
 	if err := sess.writePacket(sendPkt{id: sess.ids().PlayChunkBatchStart, chunkStart: sess.ver.Protocol == ProtocolVersion}); err != nil {
 		return err
@@ -696,6 +699,16 @@ func (s *Server) evalChunkPairs(sess *Session, keys [][2]int) {
 	}
 }
 
+func sessionNeedsChunkTickLocked(sess *Session) bool {
+	if len(sess.pending) > 0 || sess.cool > 0 {
+		return true
+	}
+	if rate := sess.desiredChunkRate; rate > 0 && sess.burst > 0 && sess.chunkQuota != max(1, rate) {
+		return true
+	}
+	return false
+}
+
 // chunkTickStep streams at most one batch per tick to every player whose
 // window still has columns waiting. This is the pacing the real server
 // uses, so a client that never acknowledges its chunk batches is left
@@ -707,10 +720,40 @@ func (s *Server) chunkTickStep() {
 }
 
 func (s *Server) tickChunkConnections(frozen bool) {
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
+	if m := s.sessions.snapshot(); m != s.flushHot.chunkTickMembers {
+		s.flushHot.chunkTickMembers = m
+		if m != nil {
+			for _, entry := range m.entries {
+				sess := entry.player
+				sess.sentMu.Lock()
+				if sessionNeedsChunkTickLocked(sess) {
+					s.markChunkTickActive(sess)
+				}
+				sess.sentMu.Unlock()
+			}
+		}
+	}
+	var local [64]*Session
+	active := local[:0]
+	s.flushHot.chunkMu.Lock()
+	if len(s.flushHot.chunkTickActive) == 0 {
+		s.flushHot.chunkMu.Unlock()
+		return
+	}
+	for sess := range s.flushHot.chunkTickActive {
+		active = append(active, sess)
+	}
+	s.flushHot.chunkMu.Unlock()
+
+	for _, sess := range active {
+		if cur, ok := s.sessions.Load(sess.id); !ok || cur != sess {
+			s.flushHot.chunkMu.Lock()
+			delete(s.flushHot.chunkTickActive, sess)
+			s.flushHot.chunkMu.Unlock()
+			continue
+		}
 		if sess.state.Load() != StatePlay || (frozen && sess.ver.Protocol != ProtocolVersion) {
-			return true
+			continue
 		}
 		sess.sentMu.Lock()
 		if rate := sess.desiredChunkRate; rate > 0 && sess.burst > 0 {
@@ -719,10 +762,25 @@ func (s *Server) tickChunkConnections(frozen bool) {
 		if sess.cool > 0 {
 			sess.cool--
 		}
+		hasPending := len(sess.pending) > 0
+		if !hasPending && !sessionNeedsChunkTickLocked(sess) {
+			s.flushHot.chunkMu.Lock()
+			delete(s.flushHot.chunkTickActive, sess)
+			s.flushHot.chunkMu.Unlock()
+		}
 		sess.sentMu.Unlock()
+		if !hasPending {
+			continue
+		}
 		_ = s.pumpChunks(sess)
-		return true
-	})
+		sess.sentMu.Lock()
+		if !sessionNeedsChunkTickLocked(sess) {
+			s.flushHot.chunkMu.Lock()
+			delete(s.flushHot.chunkTickActive, sess)
+			s.flushHot.chunkMu.Unlock()
+		}
+		sess.sentMu.Unlock()
+	}
 }
 
 func chunkCenterAt(x, z float64) (int, int) {
@@ -859,6 +917,9 @@ func (sess *Session) queuePreparedColumnsLocked(fresh [][2]int) {
 	}
 	sess.publishColumnsLocked(fresh)
 	sess.pending = append(sess.pending, fresh...)
+	if len(fresh) > 0 && sess.server != nil {
+		sess.server.markChunkTickActive(sess)
+	}
 }
 
 // Only the viewer's current pairings can be removed. Group them once

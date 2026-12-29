@@ -113,6 +113,7 @@ func (s *Server) queueForcedArrivalOwned(sess *Session, d *dimension, cx, cz int
 	// Even if the rest finishes immediately, preserve the first tick's
 	// batch boundary and the connection's existing pacing constraints.
 	sess.cool = max(sess.cool, 1)
+	s.markChunkTickActive(sess)
 	sess.sentMu.Unlock()
 }
 
