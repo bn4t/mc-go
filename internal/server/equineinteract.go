@@ -194,7 +194,7 @@ func (s *Server) equineFeed(sess *Session, e *Entity, name, iname string, hslot 
 			snd = "entity.baby_horse.eat"
 		}
 		if id, ok2 := SoundEventID(snd); ok2 {
-			pitch := 1.0 + (rand.Float32()-rand.Float32())*0.2
+			pitch := 1.0 + float32((rand.Float32()-rand.Float32())*0.2)
 			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, id, mobVoiceOf(e).src(), 1.0, pitch, nil)
 		}
 	}
@@ -227,7 +227,7 @@ func (s *Server) equineMakeMad(e *Entity, name string) {
 		if id, ok2 := SoundEventID(snd); ok2 {
 			// makeSound plays at getSoundVolume() (0.8 for the
 			// equine family) and the random getVoicePitch band.
-			pitch := 1.0 + (rand.Float32()-rand.Float32())*0.2
+			pitch := 1.0 + float32((rand.Float32()-rand.Float32())*0.2)
 			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, id, mobVoiceOf(e).src(), 0.8, pitch, nil)
 		}
 	}
@@ -400,7 +400,7 @@ func (s *Server) camelFeed(sess *Session, e *Entity, name string, hslot int16) {
 		snd = "entity.camel_husk.eat"
 	}
 	if id, ok := SoundEventID(snd); ok {
-		pitch := 1.0 + (rand.Float32()-rand.Float32())*0.2
+		pitch := 1.0 + float32((rand.Float32()-rand.Float32())*0.2)
 		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, id, mobVoiceOf(e).src(), 1.0, pitch, nil)
 	}
 	if d := s.dims[e.Dim]; d != nil {

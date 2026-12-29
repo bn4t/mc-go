@@ -55,11 +55,11 @@ func (s *Server) bundleUseTick(sess *Session) {
 			s.throwPlayerStack(sess, dropped)
 			sess.addItemStat(statUsed, st.ID, 1)
 			x, y, z, _, _, _ := sess.Pos()
-			pitch := float32(0.8) + float32(s.rng.next()>>40)*(1.0/16777216.0)*0.4
+			pitch := float32(0.8) + float32(float32(s.rng.next()>>40)*(1.0/16777216.0)*0.4)
 			if id, ok := SoundEventID("item.bundle.remove_one"); ok {
 				s.playSoundSrc(sess.dimName(), x, y, z, id, 7, 0.8, pitch, sess)
 			}
-			pitch = float32(0.8) + float32(s.rng.next()>>40)*(1.0/16777216.0)*0.4
+			pitch = float32(0.8) + float32(float32(s.rng.next()>>40)*(1.0/16777216.0)*0.4)
 			if id, ok := SoundEventID("item.bundle.drop_contents"); ok {
 				s.playSoundSrc(sess.dimName(), math.Floor(x)+0.5, math.Floor(y)+0.5, math.Floor(z)+0.5, id, 7, 0.8, pitch, nil)
 			}

@@ -55,7 +55,7 @@ func (s *Server) spawnMobLoot(e *Entity, killer *Session) {
 		}
 		if f <= 1 {
 			if looting > 0 {
-				f += 0.01 * float64(looting)
+				f += float64(0.01 * float64(looting))
 			}
 			if rand.Float64() >= f {
 				return false
@@ -412,7 +412,7 @@ func (s *Server) mobPushStep(e *Entity) {
 			// length² gate, the cart takes the full 0.05 repel, the
 			// mob a quarter of it.
 			dx, dz := e.X-o.X, e.Z-o.Z
-			d6 := dx*dx + dz*dz
+			d6 := float64(dx*dx) + float64(dz*dz)
 			if d6 < 1e-4 {
 				continue
 			}
@@ -422,7 +422,7 @@ func (s *Server) mobPushStep(e *Entity) {
 			if inv > 1 {
 				inv = 1
 			}
-			px, pz := dx*inv*0.05, dz*inv*0.05
+			px, pz := float64(dx*inv*0.05), float64(dz*inv*0.05)
 			if op, ok := s.entities.GetPtr(o.ID); ok {
 				op.MotionX -= px
 				op.MotionZ -= pz
@@ -447,7 +447,7 @@ func (s *Server) mobPushStep(e *Entity) {
 			inv = 1
 		}
 		const impulse = float64(float32(.05))
-		dx, dz = dx*inv*impulse, dz*inv*impulse
+		dx, dz = float64(dx*inv*impulse), float64(dz*inv*impulse)
 		// push(DDD) lands on deltaMovement only — the position moves
 		// when travel's move() integrates it, which NoAI mobs never
 		// run: overlapping NoAI entities sit forever while their
@@ -1895,9 +1895,9 @@ func (s *Server) chickenLayEgg(e *Entity) {
 		X:           e.X,
 		Y:           e.Y + entityBBDims(e)[1]*0.5,
 		Z:           e.Z,
-		MotionX:     rand.Float64()*0.2 - 0.1,
+		MotionX:     float64(rand.Float64()*0.2) - 0.1,
 		MotionY:     0.2,
-		MotionZ:     rand.Float64()*0.2 - 0.1,
+		MotionZ:     float64(rand.Float64()*0.2) - 0.1,
 		Item:        ItemStack{ID: egg, Count: 1},
 		PickupDelay: 40,
 	})
@@ -4766,7 +4766,7 @@ func (s *Server) mobTickWithItems(pending []*Entity) {
 					if sess.uuid == e.AngryAt && sess.state.Load() == StatePlay && sess.dimName() == e.Dim {
 						px, py, pz, _, _, _ := sess.Pos()
 						dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-						roll = dx*dx+dy*dy+dz*dz < 4.0
+						roll = float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 4.0
 						return false
 					}
 					return true
@@ -5473,8 +5473,8 @@ func (s *Server) mobMoveStep(e *Entity, w *world.World) {
 	mobTurnToward(e, tx, tz, 90)
 	// The head tracks the walk heading via the look lerp, not a jump.
 	e.LookYaw = e.Yaw
-	nx := e.X + tx/dist*step
-	nz := e.Z + tz/dist*step
+	nx := e.X + float64(tx/dist*step)
+	nz := e.Z + float64(tz/dist*step)
 	// RestrictSunGoal: the AbstractSkeleton family latches avoidSun
 	// while daylight is bright and the head slot is bare, and
 	// GroundPathNavigation.trimPath then cuts every path at the first
@@ -5619,15 +5619,15 @@ func (s *Server) mobTravelInput(e *Entity, w *world.World, speed, zIn, xIn float
 			falling := e.MotionY <= 0
 			y0 := e.Y
 			yr := float64(e.Yaw) * math.Pi / 180
-			e.MotionX += 0.02 * (xx*math.Cos(yr) - zx*math.Sin(yr))
-			e.MotionZ += 0.02 * (xx*math.Sin(yr) + zx*math.Cos(yr))
+			e.MotionX += float64(0.02 * (float64(xx*math.Cos(yr)) - float64(zx*math.Sin(yr))))
+			e.MotionZ += float64(0.02 * (float64(xx*math.Sin(yr)) + float64(zx*math.Cos(yr))))
 			if e.NoGravity {
 				gravity = 0
 			}
 			s.entityMove(e, w, bounds[0]/2, bounds[1], e.MotionX, e.MotionY, e.MotionZ, gravity, 1.0, true)
 			e.MotionX *= 0.8
 			e.MotionZ *= 0.8
-			e.MotionY *= 0.8
+			e.MotionY = float64(e.MotionY * 0.8)
 			dy := e.MotionY - gravity/16
 			// getFluidFallingAdjustedMovement's near-terminal snap.
 			if falling && math.Abs(e.MotionY-0.005) < 0.003 && math.Abs(e.MotionY-gravity/16) < 0.003 {
@@ -5665,8 +5665,8 @@ func (s *Server) mobTravelInput(e *Entity, w *world.World, speed, zIn, xIn float
 			falling := e.MotionY <= 0
 			y0 := e.Y
 			yr := float64(e.Yaw) * math.Pi / 180
-			e.MotionX += 0.02 * (xx*math.Cos(yr) - zx*math.Sin(yr))
-			e.MotionZ += 0.02 * (xx*math.Sin(yr) + zx*math.Cos(yr))
+			e.MotionX += float64(0.02 * (float64(xx*math.Cos(yr)) - float64(zx*math.Sin(yr))))
+			e.MotionZ += float64(0.02 * (float64(xx*math.Sin(yr)) + float64(zx*math.Cos(yr))))
 			if e.NoGravity {
 				gravity = 0
 			}
@@ -5674,7 +5674,7 @@ func (s *Server) mobTravelInput(e *Entity, w *world.World, speed, zIn, xIn float
 			thresh := floatJumpThreshold(e, bounds)
 			if lDepth <= thresh {
 				e.MotionX *= 0.5
-				e.MotionY *= 0.8
+				e.MotionY = float64(e.MotionY * 0.8)
 				e.MotionZ *= 0.5
 				dy := e.MotionY - gravity/16
 				if falling && math.Abs(e.MotionY-0.005) < 0.003 && math.Abs(e.MotionY-gravity/16) < 0.003 {
@@ -5729,12 +5729,12 @@ func (s *Server) mobTravelInput(e *Entity, w *world.World, speed, zIn, xIn float
 		yr := float64(e.Yaw * float32(math.Pi/180))
 		sn, cs := float64(mthSin(yr)), float64(mthCos(yr))
 		f = float64(float32(f))
-		e.MotionX += f * (xx*cs - zx*sn)
-		e.MotionZ += f * (xx*sn + zx*cs)
+		e.MotionX += float64(f * (float64(xx*cs) - float64(zx*sn)))
+		e.MotionZ += float64(f * (float64(xx*sn) + float64(zx*cs)))
 	} else {
 		yr := float64(e.Yaw) * math.Pi / 180
-		e.MotionX += f * (xx*math.Cos(yr) - zx*math.Sin(yr))
-		e.MotionZ += f * (xx*math.Sin(yr) + zx*math.Cos(yr))
+		e.MotionX += float64(f * (float64(xx*math.Cos(yr)) - float64(zx*math.Sin(yr))))
+		e.MotionZ += float64(f * (float64(xx*math.Sin(yr)) + float64(zx*math.Cos(yr))))
 	}
 	s.mobAirTravel(e, w, name, bounds, f3)
 }
@@ -5943,7 +5943,7 @@ func (s *Server) puffSting(e *Entity) {
 		scale = puffDimScale[e.PuffState]
 	}
 	halfW := b[0]*scale/2 + 0.3
-	top := e.Y + b[1]*scale + 0.3
+	top := e.Y + float64(b[1]*scale) + 0.3
 	bot := e.Y - 0.3
 	for _, o := range s.entities.All() {
 		if o.ID == e.ID || !o.Living || o.Dim != e.Dim || o.Health <= 0 {
@@ -5990,7 +5990,7 @@ func (s *Server) puffPlayerTouch(e *Entity) {
 		scale = puffDimScale[e.PuffState]
 	}
 	halfW := b[0] * scale / 2
-	top := e.Y + b[1]*scale
+	top := e.Y + float64(b[1]*scale)
 	dmg := float32(1 + e.PuffState)
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
@@ -6066,7 +6066,7 @@ func (s *Server) fishSwimStep(e *Entity, w *world.World, name string, inWater bo
 		for i := int64(0); i < 10; i++ {
 			tx := e.X + strollOffset(e.ID, e.WanderTicks+i*3)
 			tz := e.Z + strollOffset(e.ID, e.WanderTicks+i*3+7)
-			ty := e.Y + strollOffset(e.ID, e.WanderTicks+i*3+13)*0.7
+			ty := e.Y + float64(strollOffset(e.ID, e.WanderTicks+i*3+13)*0.7)
 			p := world.Pos{
 				X: int(math.Floor(tx)),
 				Y: int(math.Floor(ty)),
@@ -6103,8 +6103,8 @@ func (s *Server) fishSwimStep(e *Entity, w *world.World, name string, inWater bo
 	}
 	mobTurnToward(e, tx, tz, 90)
 	e.LookYaw = e.Yaw
-	nx := e.X + tx/dist*step
-	nz := e.Z + tz/dist*step
+	nx := e.X + float64(tx/dist*step)
+	nz := e.Z + float64(tz/dist*step)
 	nextSpace := world.Pos{
 		X: int(math.Floor(nx)),
 		Y: int(math.Floor(e.Y)),
@@ -6153,8 +6153,8 @@ func (s *Server) equineFleeStep(e *Entity, w *world.World, name string) {
 	}
 	mobTurnToward(e, tx, tz, 90)
 	e.LookYaw = e.Yaw
-	nx := e.X + tx/dist*step
-	nz := e.Z + tz/dist*step
+	nx := e.X + float64(tx/dist*step)
+	nz := e.Z + float64(tz/dist*step)
 	nextBelow := world.Pos{
 		X: int(math.Floor(nx)),
 		Y: int(math.Floor(e.Y)) - 1,
@@ -6233,7 +6233,7 @@ func (s *Server) nearestPlayer(dim string, x, z, maxDist float64) (float64, floa
 		}
 		px, _, pz, _, _, _ := other.Pos()
 		dx, dz := px-x, pz-z
-		if d := dx*dx + dz*dz; d < best {
+		if d := float64(dx*dx) + float64(dz*dz); d < best {
 			bx, bz, best, found = px, pz, d, true
 		}
 		return true
@@ -6515,7 +6515,7 @@ func (s *Server) nearestMobTarget(e *Entity, kn string) *Session {
 		}
 		px, py, pz, _, _, _ := sess.Pos()
 		dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-		if d2 := dx*dx + dz*dz + dy*dy*0.25; d2 < best {
+		if d2 := float64(dx*dx) + float64(dz*dz) + dy*dy*0.25; d2 < best {
 			best = d2
 			target = sess
 		}
@@ -6556,16 +6556,16 @@ func (s *Server) mobMeleeStep(e *Entity) bool {
 		// Bee Brain's attack move: fly straight at the target — a
 		// full-3D approach at ~flying_speed pace (attribute 0.6).
 		dy := py - e.Y
-		d3 := math.Sqrt(dx*dx + dy*dy + dz*dz)
+		d3 := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 		if d3 > reach {
 			step := 0.5
-			if step > d3-reach*0.8 {
-				step = d3 - reach*0.8
+			if step > d3-float64(reach*0.8) {
+				step = d3 - float64(reach*0.8)
 			}
 			if step > 0 {
-				e.X += dx / d3 * step
-				e.Y += dy / d3 * step
-				e.Z += dz / d3 * step
+				e.X += float64(dx / d3 * step)
+				e.Y += float64(dy / d3 * step)
+				e.Z += float64(dz / d3 * step)
 			}
 		}
 	} else if dist > reach {
@@ -6854,7 +6854,7 @@ func (s *Server) mobPanicStep(e *Entity, name string) bool {
 			p.dimName() == e.Dim && p.mode() != GameModeSpectator {
 			px, py, pz, _, _, _ := p.Pos()
 			dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-			if dx*dx+dy*dy+dz*dz >= 144.0 {
+			if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) >= 144.0 {
 				s.followOwnerTeleport(e, p, px, py, pz)
 			}
 		}
@@ -6996,7 +6996,7 @@ func wolfHoldsBeg(p *Session) bool {
 
 func wolfBegDist2(e *Entity, p *Session) float64 {
 	px, py, pz, _, _, _ := p.Pos()
-	return (px-e.X)*(px-e.X) + (py-e.Y)*(py-e.Y) + (pz-e.Z)*(pz-e.Z)
+	return float64((px-e.X)*(px-e.X)) + float64((py-e.Y)*(py-e.Y)) + float64((pz-e.Z)*(pz-e.Z))
 }
 
 // mobTemptStep is TemptGoal (goal priority 3-4, canScare=false):
@@ -7028,7 +7028,7 @@ func (s *Server) mobTemptStep(e *Entity, name string) bool {
 			return true
 		}
 		px, py, pz, _, _, _ := p.Pos()
-		d := (px-e.X)*(px-e.X) + (py-e.Y)*(py-e.Y) + (pz-e.Z)*(pz-e.Z)
+		d := float64((px-e.X)*(px-e.X)) + float64((py-e.Y)*(py-e.Y)) + float64((pz-e.Z)*(pz-e.Z))
 		if d < best {
 			best = d
 			target = p
@@ -7104,7 +7104,7 @@ func (s *Server) mobFollowParentStep(e *Entity, name string) bool {
 		if math.Abs(o.Y-e.Y) > 4.5 || math.Abs(o.X-e.X) > 8.5 || math.Abs(o.Z-e.Z) > 8.5 {
 			continue
 		}
-		d := (o.X-e.X)*(o.X-e.X) + (o.Y-e.Y)*(o.Y-e.Y) + (o.Z-e.Z)*(o.Z-e.Z)
+		d := float64((o.X-e.X)*(o.X-e.X)) + float64((o.Y-e.Y)*(o.Y-e.Y)) + float64((o.Z-e.Z)*(o.Z-e.Z))
 		if d < best {
 			best = d
 			px, pz = o.X, o.Z
@@ -7176,7 +7176,7 @@ func (s *Server) mobBreedStep(e *Entity, name string) bool {
 		if math.Abs(o.X-e.X) > 8.5 || math.Abs(o.Y-e.Y) > 8.5 || math.Abs(o.Z-e.Z) > 8.5 {
 			continue
 		}
-		d := (o.X-e.X)*(o.X-e.X) + (o.Y-e.Y)*(o.Y-e.Y) + (o.Z-e.Z)*(o.Z-e.Z)
+		d := float64((o.X-e.X)*(o.X-e.X)) + float64((o.Y-e.Y)*(o.Y-e.Y)) + float64((o.Z-e.Z)*(o.Z-e.Z))
 		if d < best {
 			best = d
 			mateID = o.ID
@@ -7261,7 +7261,7 @@ func (s *Server) mobFleeStep(e *Entity, kn string) bool {
 		}
 		if threat {
 			dx, dy, dz := txp-e.X, typ-e.Y, tzp-e.Z
-			if dx*dx+dy*dy+dz*dz < 49 {
+			if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 49 {
 				mod = e.AvoidSprint
 			}
 		}
@@ -7294,7 +7294,7 @@ func (s *Server) mobFleeStep(e *Entity, kn string) bool {
 					return true
 				}
 				px, py, pz, _, _, _ := p.Pos()
-				dd := (px-e.X)*(px-e.X) + (py-e.Y)*(py-e.Y) + (pz-e.Z)*(pz-e.Z)
+				dd := float64((px-e.X)*(px-e.X)) + float64((py-e.Y)*(py-e.Y)) + float64((pz-e.Z)*(pz-e.Z))
 				if dd < d2 && (best < 0 || dd < best) {
 					best = dd
 					fx, fy, fz = px, py, pz
@@ -7322,7 +7322,7 @@ func (s *Server) mobFleeStep(e *Entity, kn string) bool {
 				if r.untamedOnly && o.tamed {
 					continue
 				}
-				dd := (o.X-e.X)*(o.X-e.X) + (o.Y-e.Y)*(o.Y-e.Y) + (o.Z-e.Z)*(o.Z-e.Z)
+				dd := float64((o.X-e.X)*(o.X-e.X)) + float64((o.Y-e.Y)*(o.Y-e.Y)) + float64((o.Z-e.Z)*(o.Z-e.Z))
 				if dd < d2 && (best < 0 || dd < best) {
 					best = dd
 					fx, fy, fz = o.X, o.Y, o.Z
@@ -7350,7 +7350,7 @@ func (s *Server) mobFleeStep(e *Entity, kn string) bool {
 	mod := fleeWalk
 	{
 		dx, dy, dz := fx-e.X, fy-e.Y, fz-e.Z
-		if dx*dx+dy*dy+dz*dz < 49 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 49 {
 			mod = fleeSprint
 		}
 	}
@@ -7387,8 +7387,8 @@ func (s *Server) avoidRollTarget(e *Entity, w *world.World, fx, fy, fz float64) 
 		u3 := float64(h%100000) / 100000
 		yRadians := yRCenter + (2*u1-1)*math.Pi/2
 		dist := math.Sqrt(u2) * 16 * math.Sqrt2
-		xt := -dist * math.Sin(yRadians)
-		zt := dist * math.Cos(yRadians)
+		xt := float64(-dist * math.Sin(yRadians))
+		zt := float64(dist * math.Cos(yRadians))
 		if math.Abs(xt) > 16 || math.Abs(zt) > 16 {
 			continue
 		}
@@ -7421,8 +7421,8 @@ func (s *Server) avoidRollTarget(e *Entity, w *world.World, fx, fy, fz float64) 
 	// canUse's closer-than-now check: distanceToSqr is full 3D — the
 	// y leg matters when the threat stands above/below the mob.
 	px, py, pz := float64(tx)+0.5, float64(ty), float64(tz)+0.5
-	ddNew := (px-fx)*(px-fx) + (py-fy)*(py-fy) + (pz-fz)*(pz-fz)
-	ddNow := (e.X-fx)*(e.X-fx) + (e.Y-fy)*(e.Y-fy) + (e.Z-fz)*(e.Z-fz)
+	ddNew := float64((px-fx)*(px-fx)) + float64((py-fy)*(py-fy)) + float64((pz-fz)*(pz-fz))
+	ddNow := float64((e.X-fx)*(e.X-fx)) + float64((e.Y-fy)*(e.Y-fy)) + float64((e.Z-fz)*(e.Z-fz))
 	if ddNew < ddNow {
 		return false
 	}
@@ -7579,7 +7579,7 @@ func (s *Server) witchDrinkStep(e *Entity, d *dimension) {
 	s.broadcastWitchUsing(e, true)
 	if !e.Silent {
 		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, 1777, mobVoiceOf(e).src(), 1,
-			float32(0.8+rand.Float64()*0.4), nil)
+			float32(0.8+float64(rand.Float64()*0.4)), nil)
 	}
 	s.mobAttrModAddTransient(e, "movement_speed", "minecraft:drinking", -0.25, 0)
 }
@@ -7627,7 +7627,7 @@ func (s *Server) witchFarTarget(e *Entity) bool {
 	}
 	px, py, pz, _, _, _ := t.Pos()
 	dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-	return dx*dx+dy*dy+dz*dz > 121
+	return float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > 121
 }
 
 // mobWitchAttackStep runs the witch's RangedAttackGoal(1.0, 60, 10):
@@ -7710,7 +7710,7 @@ func (s *Server) witchHealTarget(e *Entity) *Entity {
 			continue
 		}
 		dx, dy, dz := m.X-e.X, m.Y-e.Y, m.Z-e.Z
-		if d := dx*dx + dy*dy + dz*dz; d < bestD {
+		if d := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); d < bestD {
 			best, bestD = m, d
 		}
 	}
@@ -7745,7 +7745,7 @@ func (s *Server) witchRaiderStep(e, rt *Entity) bool {
 				potion = "healing"
 			}
 			bb := entityBBDims(rt)
-			s.witchThrowAt(e, rt.X, rt.Y+bb[1]*0.85, rt.Z, dist, potion)
+			s.witchThrowAt(e, rt.X, rt.Y+float64(bb[1]*0.85), rt.Z, dist, potion)
 			e.witchHealTgt = 0
 		}
 		e.rangedAttack = 60
@@ -7785,19 +7785,19 @@ func (s *Server) witchThrowAt(e *Entity, tx, eyeTy, tz, dist float64, potion str
 	eyeY := e.Y + 1.55 // getEyeHeight - 0.1 like spawnProjectileUsingShoot
 	dx, dz := tx-e.X, tz-e.Z
 	dy := eyeTy - 1.1 - eyeY
-	aimY := dy + dist*0.2
+	aimY := dy + float64(dist*0.2)
 	vel := 0.75
 	if dist <= 2 {
 		vel = 0.45
 	}
-	mag := math.Sqrt(dx*dx + aimY*aimY + dz*dz)
+	mag := math.Sqrt(float64(dx*dx) + float64(aimY*aimY) + float64(dz*dz))
 	if mag < 1e-6 {
 		return
 	}
 	// RandomSource.triangle(0, 0.0172275*8) per axis, added AFTER the
 	// normalize like Projectile.shoot, then scaled by the velocity.
 	const jitter = 0.0172275 * 8
-	tri := func() float64 { return jitter * (rand.Float64() - rand.Float64()) }
+	tri := func() float64 { return float64(jitter * (rand.Float64() - rand.Float64())) }
 	ux, uy, uz := dx/mag+tri(), aimY/mag+tri(), dz/mag+tri()
 	vx, vy, vz := ux*vel, uy*vel, uz*vel
 	pe := s.entities.Spawn(&Entity{
@@ -7817,7 +7817,7 @@ func (s *Server) witchThrowAt(e *Entity, tx, eyeTy, tz, dist float64, potion str
 	}
 	if !e.Silent {
 		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, 1779, mobVoiceOf(e).src(), 1,
-			float32(0.8+rand.Float64()*0.4), nil)
+			float32(0.8+float64(rand.Float64()*0.4)), nil)
 	}
 }
 
@@ -7837,7 +7837,7 @@ func (s *Server) mobEyeInWater(e *Entity, d *dimension) bool {
 	bounds := entityBBDims(e)
 	eye := world.Pos{
 		X: int(math.Floor(e.X)),
-		Y: int(math.Floor(e.Y + bounds[1]*0.85)),
+		Y: int(math.Floor(e.Y + float64(bounds[1]*0.85))),
 		Z: int(math.Floor(e.Z)),
 	}
 	k, _, ok := fluidOf(d.w.GetBlock(eye))
@@ -7855,8 +7855,8 @@ func (s *Server) mobInWall(e *Entity, w *world.World) bool {
 		return false
 	}
 	bounds := entityBBDims(e)
-	half := bounds[0] * 0.4
-	ey := int(math.Floor(e.Y + bounds[1]*0.85))
+	half := float64(bounds[0] * 0.4)
+	ey := int(math.Floor(e.Y + float64(bounds[1]*0.85)))
 	for bx := int(math.Floor(e.X - half)); bx <= int(math.Floor(e.X+half)); bx++ {
 		for bz := int(math.Floor(e.Z - half)); bz <= int(math.Floor(e.Z+half)); bz++ {
 			b := w.GetBlock(world.Pos{X: bx, Y: ey, Z: bz})
@@ -7888,7 +7888,7 @@ func (s *Server) mobEyeInBubbleColumn(e *Entity, d *dimension) bool {
 	bounds := entityBBDims(e)
 	eye := world.Pos{
 		X: int(math.Floor(e.X)),
-		Y: int(math.Floor(e.Y + bounds[1]*0.85)),
+		Y: int(math.Floor(e.Y + float64(bounds[1]*0.85))),
 		Z: int(math.Floor(e.Z)),
 	}
 	n, _ := world.StateOwner(d.w.GetBlock(eye))
@@ -8401,7 +8401,7 @@ func (s *Server) cloudTickStep() {
 				return true
 			}
 			dx, dz := mobOrSess.X-ep.X, mobOrSess.Z-ep.Z
-			if dx*dx+dz*dz > float64(ep.CloudRadius)*float64(ep.CloudRadius) {
+			if float64(dx*dx)+float64(dz*dz) > float64(ep.CloudRadius)*float64(ep.CloudRadius) {
 				return true
 			}
 			ep.CloudVictims[mobOrSess.ID] = ep.CloudAge + 20
@@ -8455,7 +8455,7 @@ func (s *Server) cloudTickStep() {
 				return true
 			}
 			dx, dz := px-ep.X, pz-ep.Z
-			if dx*dx+dz*dz > float64(ep.CloudRadius)*float64(ep.CloudRadius) {
+			if float64(dx*dx)+float64(dz*dz) > float64(ep.CloudRadius)*float64(ep.CloudRadius) {
 				return true
 			}
 			ep.CloudVictims[eid] = ep.CloudAge + 20
@@ -8683,7 +8683,7 @@ func (s *Server) mobFinalizeAttributes(e *Entity) {
 			s.mobAttrModAdd(e, "spawn_reinforcements", "minecraft:leader_zombie_bonus",
 				rand.Float64()*0.25+0.5, 0)
 			s.mobAttrModAdd(e, "max_health", "minecraft:leader_zombie_bonus",
-				rand.Float64()*3+1, 2)
+				float64(rand.Float64()*3)+1, 2)
 			e.Health = float32(attrValue(mobAttrBase(e, "max_health"), e.AttrMods["max_health"]))
 		}
 	}
@@ -8862,7 +8862,7 @@ func (s *Server) mobRangedStep(e *Entity) bool {
 	}
 	px, py, pz, _, _, _ := target.Pos()
 	dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-	d2 := dx*dx + dy*dy + dz*dz
+	d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 	// hasLineOfSight on the flat harness world is always clear.
 	los := true
 	if los != (e.rangedSee > 0) {
@@ -8920,8 +8920,8 @@ func (s *Server) mobRangedStep(e *Entity) bool {
 		zIn := fwd * speed / m
 		xIn := lat * speed / m
 		yr := float64(e.Yaw) * math.Pi / 180
-		wx := zIn*math.Cos(yr) - xIn*math.Sin(yr)
-		wz := xIn*math.Cos(yr) + zIn*math.Sin(yr)
+		wx := float64(zIn*math.Cos(yr)) - float64(xIn*math.Sin(yr))
+		wz := float64(xIn*math.Cos(yr)) + float64(zIn*math.Sin(yr))
 		if !s.strafeWalkable(s.dimWorld(e.Dim), e, wx, wz) {
 			zIn, xIn = 1, 0
 		}
@@ -9027,8 +9027,8 @@ func (s *Server) mobShootArrow(e *Entity, tx, ty, tz float64) {
 	}
 	dx, dz := tx-e.X, tz-e.Z
 	dy := ty + 0.6 - eyeY
-	vy := dy + math.Hypot(dx, dz)*0.2
-	mag := math.Sqrt(dx*dx + vy*vy + dz*dz)
+	vy := dy + float64(math.Hypot(dx, dz)*0.2)
+	mag := math.Sqrt(float64(dx*dx) + float64(vy*vy) + float64(dz*dz))
 	if mag < 1e-6 {
 		return
 	}
@@ -9037,7 +9037,7 @@ func (s *Server) mobShootArrow(e *Entity, tx, ty, tz float64) {
 	// 14 − difficulty·4 (14/10/6/2 peaceful..hard), so a normal-mode
 	// skeleton still occasionally misses at range.
 	inacc := 0.0172275 * (14 - float64(s.difficulty)*4)
-	tri := func() float64 { return inacc * (rand.Float64() + rand.Float64() - 1) }
+	tri := func() float64 { return float64(inacc * (rand.Float64() + rand.Float64() - 1)) }
 	const spd = 1.6
 	vx := (dx/mag + tri()) * spd
 	vyN := (vy/mag + tri()) * spd
@@ -9116,19 +9116,19 @@ func (s *Server) llamaSpitLaunch(e *Entity, px, py, pz, targetH float64) {
 	if horiz < 1e-6 {
 		return
 	}
-	sx := e.X + half*(dx/horiz)
+	sx := e.X + float64(half*(dx/horiz))
 	sy := e.Y + float64(float32(dims[1])*.95) - float64(float32(.1))
-	sz := e.Z + half*(dz/horiz)
+	sz := e.Z + float64(half*(dz/horiz))
 	dy := (py + targetH/3) - sy // target.getY(1/3) of its box
-	dy += horiz * 0.2
-	mag := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	dy += float64(horiz * 0.2)
+	mag := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	if mag < 1e-6 {
 		return
 	}
 	// Projectile.shoot: normalize, perturb each axis by
 	// triangle(0, 0.0172275·divergence), scale by power.
 	inacc := 0.0172275 * 10
-	tri := func() float64 { return inacc * (rand.Float64() + rand.Float64() - 1) }
+	tri := func() float64 { return float64(inacc * (rand.Float64() + rand.Float64() - 1)) }
 	const spd = 1.5
 	vx := (dx/mag + tri()) * spd
 	vy := (dy/mag + tri()) * spd
@@ -9140,7 +9140,7 @@ func (s *Server) llamaSpitLaunch(e *Entity, px, py, pz, targetH float64) {
 		Y:       sy,
 		Z:       sz,
 		Yaw:     float32(math.Atan2(-vx, vz) * 180 / math.Pi),
-		Pitch:   float32(math.Asin(-vy/math.Sqrt(vx*vx+vy*vy+vz*vz)) * 180 / math.Pi),
+		Pitch:   float32(math.Asin(-vy/math.Sqrt(float64(vx*vx)+float64(vy*vy)+float64(vz*vz))) * 180 / math.Pi),
 		MotionX: vx, MotionY: vy, MotionZ: vz,
 		Data: e.ID,
 	})
@@ -9148,7 +9148,7 @@ func (s *Server) llamaSpitLaunch(e *Entity, px, py, pz, targetH float64) {
 	sp.ProjOwner, sp.HasProjOwner = e.UUID, true
 	sp.deferSpitFlight = true
 	s.broadcastEntitySpawn(nil, *sp)
-	s.mobPositionedSound(e, sndLlamaSpit, srcNeutral, 1, 1+(rand.Float32()-rand.Float32())*.2)
+	s.mobPositionedSound(e, sndLlamaSpit, srcNeutral, 1, 1+float32((rand.Float32()-rand.Float32())*.2))
 }
 
 // arrowEffectColor is PotionContents.getColor — with a single custom
@@ -9705,13 +9705,13 @@ func (s *Server) mobInWater(e *Entity) bool {
 
 // voicePitch is LivingEntity.getVoicePitch: (rng - rng) * 0.2 + 1.
 func voicePitch() float32 {
-	return (rand.Float32()-rand.Float32())*0.2 + 1
+	return float32((rand.Float32()-rand.Float32())*0.2) + 1
 }
 
 // voicePitchE is getVoicePitch for an entity: babies center at 1.5.
 func voicePitchE(e *Entity) float32 {
 	if e != nil && e.Baby {
-		return (rand.Float32()-rand.Float32())*0.2 + 1.5
+		return float32((rand.Float32()-rand.Float32())*0.2) + 1.5
 	}
 	return voicePitch()
 }
@@ -9759,7 +9759,7 @@ func (s *Server) piglinTarget(e *Entity) *Session {
 		}
 		px, py, pz, _, _, _ := sess.Pos()
 		dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-		if d2 := dx*dx + dz*dz + dy*dy*0.25; d2 < best {
+		if d2 := float64(dx*dx) + float64(dz*dz) + dy*dy*0.25; d2 < best {
 			best, target = d2, sess
 		}
 		return true
@@ -9806,7 +9806,7 @@ func (s *Server) mobCrossbowStep(e *Entity, kn string) bool {
 	}
 	px, py, pz, _, _, _ := target.Pos()
 	dx, dz := px-e.X, pz-e.Z
-	d2 := dx*dx + dz*dz
+	d2 := float64(dx*dx) + float64(dz*dz)
 	dist := math.Hypot(dx, dz)
 	// Flat harness world — hasLineOfSight is always clear.
 	los := true
@@ -9833,8 +9833,8 @@ func (s *Server) mobCrossbowStep(e *Entity, kn string) bool {
 		if step > dist*0.8 {
 			step = dist * 0.8
 		}
-		e.X += dx / dist * step
-		e.Z += dz / dist * step
+		e.X += float64(dx / dist * step)
+		e.Z += float64(dz / dist * step)
 	}
 	switch e.cbState {
 	case cbUncharged:
@@ -9904,7 +9904,7 @@ func (s *Server) elderCurseStep(e *Entity) {
 		}
 		px, py, pz, _, _, _ := sess.Pos()
 		dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-		if dx*dx+dy*dy+dz*dz >= 2500 { // closerThan(50) is strict
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) >= 2500 { // closerThan(50) is strict
 			return true
 		}
 		if cur, live := sessEffect(sess, id, sess.effectNow()); live &&
@@ -9962,9 +9962,9 @@ func (s *Server) guardianFlopStep(e *Entity, w *world.World) {
 	if !e.Grounded {
 		return
 	}
-	e.MotionX += (rand.Float64()*2 - 1) * 0.4
+	e.MotionX += float64((rand.Float64()*2 - 1) * 0.4)
 	e.MotionY += 0.5
-	e.MotionZ += (rand.Float64()*2 - 1) * 0.4
+	e.MotionZ += float64((rand.Float64()*2 - 1) * 0.4)
 	e.Yaw = rand.Float32() * 360
 	e.Grounded = false
 	e.NeedsSync = true
@@ -9990,12 +9990,12 @@ func (s *Server) guardianTravelWater(e *Entity, w *world.World) {
 	bounds := entityBBDims(e)
 	yr := float64(e.Yaw) * math.Pi / 180
 	if e.WalkSpeed > 0 {
-		e.MotionX += -0.1 * math.Sin(yr)
-		e.MotionZ += 0.1 * math.Cos(yr)
+		e.MotionX += float64(-0.1 * math.Sin(yr))
+		e.MotionZ += float64(0.1 * math.Cos(yr))
 	}
 	s.entityMove(e, w, bounds[0]/2, bounds[1], e.MotionX, e.MotionY, e.MotionZ, 0, 1.0, true)
 	e.MotionX *= 0.9
-	e.MotionY *= 0.9
+	e.MotionY = float64(e.MotionY * 0.9)
 	e.MotionZ *= 0.9
 	if !e.Moving && e.beamTarget == 0 {
 		e.MotionY -= 0.005
@@ -10021,7 +10021,7 @@ func (s *Server) guardianSwimDrive(e *Entity, w *world.World) {
 	dx := e.StrollTX - e.X
 	dy := e.StrollTY - e.Y
 	dz := e.StrollTZ - e.Z
-	d := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	d := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	if d < 0.4 || e.StrollSteps > 160 {
 		e.Strolling = false
 		e.WanderTicks = 0
@@ -10041,9 +10041,9 @@ func (s *Server) guardianSwimDrive(e *Entity, w *world.World) {
 	yr := float64(e.Yaw) * math.Pi / 180
 	cy, sy := math.Cos(yr), math.Sin(yr)
 	bob := math.Sin(tc*0.75) * 0.05
-	e.MotionX += wob * cy
-	e.MotionY += bob*(sy+cy)*0.25 + e.WalkSpeed*(dy/d)*0.1
-	e.MotionZ += wob * sy
+	e.MotionX += float64(wob * cy)
+	e.MotionY += bob*(sy+cy)*0.25 + float64(e.WalkSpeed*(dy/d)*0.1)
+	e.MotionZ += float64(wob * sy)
 	s.guardianSetMoving(e, true)
 	s.guardianTravelWater(e, w)
 }
@@ -10077,7 +10077,7 @@ func (s *Server) guardianMoveStep(e *Entity, w *world.World) {
 		// vanilla pathfinding probe.
 		tx := e.X + strollOffset(e.ID, e.WanderTicks)
 		tz := e.Z + strollOffset(e.ID, e.WanderTicks+7)
-		ty := e.Y + strollOffset(e.ID, e.WanderTicks+13)*0.7
+		ty := e.Y + float64(strollOffset(e.ID, e.WanderTicks+13)*0.7)
 		k, _, ok := fluidOf(w.GetBlock(world.Pos{
 			X: int(math.Floor(tx)), Y: int(math.Floor(ty)), Z: int(math.Floor(tz)),
 		}))
@@ -10138,7 +10138,7 @@ func (s *Server) mobGuardianStep(e *Entity, kn string) bool {
 		if t := s.nearestMobTarget(e, kn); t != nil {
 			px, py, pz, _, _, _ := t.Pos()
 			dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-			if dx*dx+dy*dy+dz*dz > 9.0 {
+			if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > 9.0 {
 				e.beamTarget = t.entityID.Load()
 				e.beamTime = -10 // start()
 			}
@@ -10149,7 +10149,7 @@ func (s *Server) mobGuardianStep(e *Entity, kn string) bool {
 				continue
 			}
 			dx, dy, dz := m.X-e.X, m.Y-e.Y, m.Z-e.Z
-			if d2 := dx*dx + dy*dy + dz*dz; d2 > 9.0 && d2 < best {
+			if d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); d2 > 9.0 && d2 < best {
 				best = d2
 				mobTarget = m
 			}
@@ -10159,7 +10159,7 @@ func (s *Server) mobGuardianStep(e *Entity, kn string) bool {
 			if target != nil {
 				px, py, pz, _, _, _ := target.Pos()
 				dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-				if dx*dx+dy*dy+dz*dz <= best {
+				if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) <= best {
 					mobTarget = nil
 				}
 			}
@@ -10177,7 +10177,7 @@ func (s *Server) mobGuardianStep(e *Entity, kn string) bool {
 		tx, ty, tz = mobTarget.X, mobTarget.Y, mobTarget.Z
 	}
 	dx, dy, dz := tx-e.X, ty-e.Y, tz-e.Z
-	if !elder && dx*dx+dy*dy+dz*dz <= 9.0 {
+	if !elder && float64(dx*dx)+float64(dy*dy)+float64(dz*dz) <= 9.0 {
 		e.beamTarget = 0
 		e.beamTime = 0
 		if e.beamMeta {

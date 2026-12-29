@@ -128,7 +128,7 @@ func (s *Server) tryHiveRelease(d *dimension, pos world.Pos, state world.Block, 
 		dist = 0
 	}
 	x, y, z := float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5
-	e, ok := s.summonMobRaw(d, "bee", x+dist*float64(step[0]), y-height/2, z+dist*float64(step[1]), false, false)
+	e, ok := s.summonMobRaw(d, "bee", x+float64(dist*float64(step[0])), y-height/2, z+float64(dist*float64(step[1])), false, false)
 	if !ok {
 		return nil
 	}

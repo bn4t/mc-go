@@ -144,13 +144,13 @@ func horseAttrRoll(e *Entity, name, attr string) {
 		e.AttrBase[attr] = 0.5 + (rand.Float64()+rand.Float64()+rand.Float64())/15
 	case attr == "jump_strength":
 		// generateJumpStrength: 0.4 + 3·rand·0.2.
-		e.AttrBase[attr] = 0.4 + 0.2*(rand.Float64()+rand.Float64()+rand.Float64())
+		e.AttrBase[attr] = 0.4 + float64(0.2*(rand.Float64()+rand.Float64()+rand.Float64()))
 	case attr == "movement_speed" && name == "zombie_horse":
 		// generateZombieHorseSpeed: (9 + 3·rand)/42.16.
 		e.AttrBase[attr] = (9 + rand.Float64() + rand.Float64() + rand.Float64()) / 42.16
 	default: // movement_speed
 		// generateSpeed: (0.45 + 3·rand·0.3)·0.25.
-		e.AttrBase[attr] = (0.45 + 0.3*(rand.Float64()+rand.Float64()+rand.Float64())) * 0.25
+		e.AttrBase[attr] = (0.45 + float64(0.3*(rand.Float64()+rand.Float64()+rand.Float64()))) * 0.25
 	}
 }
 

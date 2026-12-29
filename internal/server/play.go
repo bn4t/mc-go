@@ -668,8 +668,8 @@ func (s *Server) awardMoveStats(sess *Session, ox, oy, oz, x, y, z float64, onGr
 		return
 	}
 	dx, dy, dz := x-ox, y-oy, z-oz
-	cmXZ := int32(math.Round(math.Sqrt(dx*dx+dz*dz) * 100))
-	cm3 := int32(math.Round(math.Sqrt(dx*dx+dy*dy+dz*dz) * 100))
+	cmXZ := int32(math.Round(math.Sqrt(float64(dx*dx)+float64(dz*dz)) * 100))
+	cm3 := int32(math.Round(math.Sqrt(float64(dx*dx)+float64(dy*dy)+float64(dz*dz)) * 100))
 	if cmXZ == 0 && cm3 == 0 {
 		return
 	}

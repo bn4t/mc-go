@@ -11,13 +11,13 @@ import "math"
 // cubic arcsine expansion suffices. Use one reciprocal square root
 // refinement with the measured seed, preserving its small length error.
 func mthAtan2(y, x float64) float64 {
-	r2 := x*x + y*y
+	r2 := float64(x*x) + float64(y*y)
 	if r2 == 0 {
 		return 0
 	}
 	const seed = 6910469410427058090
 	estimate := math.Float64frombits(seed - (math.Float64bits(r2) >> 1))
-	scale := estimate * (1.5 - .5*r2*estimate*estimate)
+	scale := estimate * (1.5 - float64(.5*r2*estimate*estimate))
 	small, large := math.Abs(y), math.Abs(x)
 	steep := small > large
 	if steep {
@@ -25,8 +25,8 @@ func mthAtan2(y, x float64) float64 {
 	}
 	sine := math.RoundToEven(small*scale*256) / 256
 	base := math.Asin(sine)
-	residual := (small*scale)*math.Cos(base) - (large*scale)*sine
-	angle := base + (6+residual*residual)*residual/6
+	residual := float64((small*scale)*math.Cos(base)) - float64((large*scale)*sine)
+	angle := base + (6+float64(residual*residual))*residual/6
 	if steep {
 		angle = math.Pi/2 - angle
 	}
@@ -48,22 +48,22 @@ func easeFlightAngle(prev, aim float32) float32 {
 	// Interpolate from the equivalent previous heading nearest the aim.
 	// For opposite directions use the negative turn.
 	if d := aim - prev; d >= 180 || d < -180 {
-		prev += 360 * float32(math.Floor((float64(d)+180)/360))
+		prev += float32(360 * float32(math.Floor((float64(d)+180)/360)))
 	}
-	return prev + .2*(aim-prev)
+	return prev + float32(.2*(aim-prev))
 }
 
 func (e *Entity) faceFlight(dx, dy, dz float64) {
 	e.Yaw = easeFlightAngle(e.Yaw, flightAngle(dx, dz))
-	e.Pitch = easeFlightAngle(e.Pitch, flightAngle(dy, math.Sqrt(dx*dx+dz*dz)))
+	e.Pitch = easeFlightAngle(e.Pitch, flightAngle(dy, math.Sqrt(float64(dx*dx)+float64(dz*dz))))
 }
 
 const flightAirDrag = float64(float32(.99))
 
 func (e *Entity) dragFlight(drag float64) {
-	e.MotionX *= drag
-	e.MotionY *= drag
-	e.MotionZ *= drag
+	e.MotionX = float64(e.MotionX * drag)
+	e.MotionY = float64(e.MotionY * drag)
+	e.MotionZ = float64(e.MotionZ * drag)
 }
 
 // Thrown items accelerate before the sweep. The fluid state describes

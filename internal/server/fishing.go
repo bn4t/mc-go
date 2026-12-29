@@ -77,7 +77,7 @@ func (s *Server) useFishingRod(sess *Session, rod ItemStack, slot int16, yaw, pi
 		s.retrieveBobber(sess, slot)
 	} else {
 		x, y, z, _, _, _ := sess.Pos()
-		s.playSoundAt(sess.dimName(), x, y, z, sndBobberThrow, .5, .4/(rand.Float32()*.4+.8))
+		s.playSoundAt(sess.dimName(), x, y, z, sndBobberThrow, .5, .4/(float32(rand.Float32()*.4)+.8))
 		s.castBobber(sess, rod, x, y, z, yaw, pitch)
 		sess.addItemStat(statUsed, fishingRodItemID, 1)
 	}
@@ -97,7 +97,7 @@ func (s *Server) castBobber(sess *Session, rod ItemStack, x, y, z float64, yaw, 
 	mx := -math.Sin(yawR)
 	my := math.Max(-5, math.Min(5, -math.Tan(pitchR)))
 	mz := math.Cos(yawR)
-	dist := math.Sqrt(mx*mx + my*my + mz*mz)
+	dist := math.Sqrt(float64(mx*mx) + float64(my*my) + float64(mz*mz))
 	vx := mx * (fishCastSpeed/dist + randTriangle(0.5, 0.0103365))
 	vy := my * (fishCastSpeed/dist + randTriangle(0.5, 0.0103365))
 	vz := mz * (fishCastSpeed/dist + randTriangle(0.5, 0.0103365))
@@ -112,11 +112,11 @@ func (s *Server) castBobber(sess *Session, rod ItemStack, x, y, z float64, yaw, 
 	e := s.entities.Spawn(&Entity{
 		Type:    etype,
 		Dim:     sess.dimName(),
-		X:       x - math.Sin(yawR)*0.3,
+		X:       x - float64(math.Sin(yawR)*0.3),
 		Y:       ey,
-		Z:       z - math.Cos(yawR)*0.3,
+		Z:       z - float64(math.Cos(yawR)*0.3),
 		Yaw:     float32(math.Atan2(vx, vz) * 180 / math.Pi),
-		Pitch:   float32(math.Atan2(vy, math.Sqrt(vx*vx+vz*vz)) * 180 / math.Pi),
+		Pitch:   float32(math.Atan2(vy, math.Sqrt(float64(vx*vx)+float64(vz*vz))) * 180 / math.Pi),
 		MotionX: vx, MotionY: vy, MotionZ: vz,
 		Data: sess.entityID.Load(), // spawn packet owner field
 	})
@@ -134,7 +134,7 @@ func (s *Server) castBobber(sess *Session, rod ItemStack, x, y, z float64, yaw, 
 // randTriangle draws from vanilla RandomSource.triangle(center, spread):
 // sum of two uniform(-spread, spread) deviates around center.
 func randTriangle(center, spread float64) float64 {
-	return center + spread*(rand.Float64()-rand.Float64())
+	return center + float64(spread*(rand.Float64()-rand.Float64()))
 }
 
 // Vanilla emits each synched field as its own packet —
@@ -232,7 +232,7 @@ func (s *Server) broadcastPositionedSound(dim string, x, y, z float64, vol float
 		}
 		px, py, pz, _, _, _ := other.Pos()
 		dx, dy, dz := x-px, y-py, z-pz
-		if dx*dx+dy*dy+dz*dz >= r2 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) >= r2 {
 			return
 		}
 		_ = other.write(other.ids().PlaySound, body)
@@ -283,7 +283,7 @@ func (s *Server) playSoundEntity(dim string, entityID int32, soundID, src int32,
 		}
 		px, py, pz, _, _, _ := other.Pos()
 		dx, dy, dz := x-px, y-py, z-pz
-		if dx*dx+dy*dy+dz*dz >= r2 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) >= r2 {
 			return true
 		}
 		_ = other.write(other.ids().PlaySoundEntity, body)
@@ -314,7 +314,7 @@ func (s *Server) fishTickStep() {
 			continue
 		}
 		ox, oy, oz, _, _, _ := owner.Pos()
-		if dx, dy, dz := e.X-ox, e.Y-oy, e.Z-oz; dx*dx+dy*dy+dz*dz > 32*32 {
+		if dx, dy, dz := e.X-ox, e.Y-oy, e.Z-oz; float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > 32*32 {
 			s.discardBobber(e)
 			continue
 		}
@@ -362,7 +362,7 @@ func (s *Server) fishHookedTick(e *Entity, fb *fishBobber) {
 	he, ok := s.entities.GetPtr(fb.hookedIn)
 	if ok && !he.Dying && he.Dim == e.Dim {
 		bb := entityBBDims(he)
-		e.X, e.Y, e.Z = he.X, he.Y+bb[1]*0.8, he.Z
+		e.X, e.Y, e.Z = he.X, he.Y+float64(bb[1]*0.8), he.Z
 		return
 	}
 	fb.hookedIn = 0
@@ -569,9 +569,9 @@ func (s *Server) fishBobTick(e *Entity, d *dimension, fb *fishBobber) {
 			fb.fishAngle += float32(randTriangle(0.0, 9.188))
 			angle := float64(fb.fishAngle) * math.Pi / 180
 			as, ac := math.Sin(angle), math.Cos(angle)
-			fishX := e.X + as*float64(fb.hooked)*0.1
+			fishX := e.X + float64(as*float64(fb.hooked)*0.1)
 			fishY := float64(math.Floor(e.Y)) + 1.0
-			fishZ := e.Z + ac*float64(fb.hooked)*0.1
+			fishZ := e.Z + float64(ac*float64(fb.hooked)*0.1)
 			bp := world.Pos{X: int(math.Floor(fishX)), Y: int(math.Floor(fishY - 1.0)), Z: int(math.Floor(fishZ))}
 			if k, lv, ok := fluidOf(d.w.GetBlock(bp)); ok && k == fluidWater && lv == 0 {
 				if rand.Float64() < 0.15 {
@@ -591,7 +591,7 @@ func (s *Server) fishBobTick(e *Entity, d *dimension, fb *fishBobber) {
 			y := e.Y + 0.5
 			cnt := int32(1 + 0.25*20)
 			s.playSoundAt(e.Dim, e.X, e.Y, e.Z, sndBobberSplash,
-				0.25, 1.0+0.4*float32(rand.Float64()-rand.Float64()))
+				0.25, 1.0+float32(0.4*float32(rand.Float64()-rand.Float64())))
 			s.sendLevelParticles(e.Dim, "bubble", e.X, y, e.Z,
 				0.25, 0, 0.25, 0.2, cnt)
 			s.sendLevelParticles(e.Dim, "fishing", e.X, y, e.Z,
@@ -607,18 +607,18 @@ func (s *Server) fishBobTick(e *Entity, d *dimension, fb *fishBobber) {
 		// only when the random splash point is actually water.
 		tc := 0.15
 		if fb.lured < 20 {
-			tc += float64(20-fb.lured) * 0.05
+			tc += float64(float64(20-fb.lured) * 0.05)
 		} else if fb.lured < 40 {
-			tc += float64(40-fb.lured) * 0.02
+			tc += float64(float64(40-fb.lured) * 0.02)
 		} else if fb.lured < 60 {
-			tc += float64(60-fb.lured) * 0.01
+			tc += float64(float64(60-fb.lured) * 0.01)
 		}
 		if rand.Float64() < tc {
 			angle := rand.Float64() * 360 * math.Pi / 180
-			dist := 25.0 + rand.Float64()*35.0 // nextFloat(25, 60)
-			fishX := e.X + math.Sin(angle)*dist*0.1
+			dist := 25.0 + float64(rand.Float64()*35.0) // nextFloat(25, 60)
+			fishX := e.X + float64(math.Sin(angle)*dist*0.1)
 			fishY := float64(math.Floor(e.Y)) + 1.0
-			fishZ := e.Z + math.Cos(angle)*dist*0.1
+			fishZ := e.Z + float64(math.Cos(angle)*dist*0.1)
 			bp := world.Pos{X: int(math.Floor(fishX)), Y: int(math.Floor(fishY - 1.0)), Z: int(math.Floor(fishZ))}
 			if k, lv, ok := fluidOf(d.w.GetBlock(bp)); ok && k == fluidWater && lv == 0 {
 				s.sendLevelParticles(e.Dim, "splash", fishX, fishY, fishZ,
@@ -710,7 +710,7 @@ func (s *Server) retrieveBobber(sess *Session, slot int16) {
 		s.wearSlot(sess, slot, int32(cost))
 	}
 	x, y, z, _, _, _ := sess.Pos()
-	s.playSoundAt(sess.dimName(), x, y, z, sndBobberRetrieve, 1, .4/(rand.Float32()*.4+.8))
+	s.playSoundAt(sess.dimName(), x, y, z, sndBobberRetrieve, 1, .4/(float32(rand.Float32()*.4)+.8))
 }
 
 // fishingCaughtFish is the fishing pool's share of ItemTags.FISHES —
@@ -724,9 +724,9 @@ var fishingCaughtFish = map[string]bool{
 // rides the next motion emit.
 func (s *Server) pullHookedEntity(sess *Session, bobber, he *Entity) {
 	ox, oy, oz, _, _, _ := sess.Pos()
-	he.MotionX += (ox - bobber.X) * 0.1
-	he.MotionY += (oy - bobber.Y) * 0.1
-	he.MotionZ += (oz - bobber.Z) * 0.1
+	he.MotionX += float64((ox - bobber.X) * 0.1)
+	he.MotionY += float64((oy - bobber.Y) * 0.1)
+	he.MotionZ += float64((oz - bobber.Z) * 0.1)
 	he.NeedsSync = true
 }
 
@@ -758,12 +758,12 @@ func (s *Server) spawnCaughtItem(dim string, bx, by, bz, px, py, pz float64, it 
 		return
 	}
 	dx, dy, dz := px-bx, py-by, pz-bz
-	dist := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	dist := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	e := s.entities.Spawn(&Entity{
 		Type: itemType,
 		Dim:  dim,
 		X:    bx, Y: by, Z: bz,
-		MotionX: dx * 0.1, MotionY: dy*0.1 + math.Sqrt(dist)*0.08, MotionZ: dz * 0.1,
+		MotionX: dx * 0.1, MotionY: float64(dy*0.1) + float64(math.Sqrt(dist)*0.08), MotionZ: dz * 0.1,
 		Item:        it,
 		PickupDelay: 0, // vanilla sets none; the owner picks up at contact
 	})

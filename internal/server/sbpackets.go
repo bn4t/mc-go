@@ -1125,8 +1125,8 @@ func (s *Server) handleMoveVehicle(sess *Session, p protocol.Packet) {
 	dx := x - ep.VehAnchor[0]
 	dy := y - ep.VehAnchor[1]
 	dz := z - ep.VehAnchor[2]
-	motion2 := ep.MotionX*ep.MotionX + ep.MotionY*ep.MotionY + ep.MotionZ*ep.MotionZ
-	if dx*dx+dy*dy+dz*dz-motion2 > 100 {
+	motion2 := float64(ep.MotionX*ep.MotionX) + float64(ep.MotionY*ep.MotionY) + float64(ep.MotionZ*ep.MotionZ)
+	if float64(dx*dx)+float64(dy*dy)+float64(dz*dz)-motion2 > 100 {
 		// "{} (vehicle of {}) moved too quickly!" — reject the move
 		// and rubber-band the driver with the server's position.
 		s.sendMoveVehicle(sess, ep)
@@ -1414,7 +1414,7 @@ func (sess *Session) withinReach(pos world.Pos) bool {
 	dy := y + 1.62 - (float64(pos.Y) + 0.5)
 	dz := z - (float64(pos.Z) + 0.5)
 	const reach = 6.0
-	return dx*dx+dy*dy+dz*dz <= reach*reach
+	return float64(dx*dx)+float64(dy*dy)+float64(dz*dz) <= reach*reach
 }
 
 func pickItemForEntity(entityType, protocolVersion int32) (int32, bool) {

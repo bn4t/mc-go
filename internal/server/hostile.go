@@ -253,7 +253,7 @@ func (s *Server) hostileCurrentTarget(e *Entity, name string) hostileTarget {
 		sess := s.sessionByUUID(h.tgtUUID)
 		if sessAttackable(sess, e.Dim) {
 			px, py, pz, _, _, _ := sess.Pos()
-			if dx, dy, dz := px-e.X, py-e.Y, pz-e.Z; dx*dx+dy*dy+dz*dz <= fr*fr {
+			if dx, dy, dz := px-e.X, py-e.Y, pz-e.Z; float64(dx*dx)+float64(dy*dy)+float64(dz*dz) <= fr*fr {
 				return hostileTarget{sess: sess}
 			}
 		}
@@ -261,7 +261,7 @@ func (s *Server) hostileCurrentTarget(e *Entity, name string) hostileTarget {
 	}
 	if h.tgtEnt != 0 {
 		if o, ok := s.entities.GetPtr(h.tgtEnt); ok && o.Living && !o.Dying && o.Dim == e.Dim && o.Health > 0 {
-			if dx, dy, dz := o.X-e.X, o.Y-e.Y, o.Z-e.Z; dx*dx+dy*dy+dz*dz <= fr*fr {
+			if dx, dy, dz := o.X-e.X, o.Y-e.Y, o.Z-e.Z; float64(dx*dx)+float64(dy*dy)+float64(dz*dz) <= fr*fr {
 				return hostileTarget{ent: o}
 			}
 		}
@@ -299,7 +299,7 @@ func (s *Server) nearestHostilePlayer(e *Entity, rng float64) *Session {
 		}
 		dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
 		// TargetingConditions keeps its line-of-sight check on.
-		if d2 := dx*dx + dy*dy + dz*dz; d2 <= bd && s.hostileLOS(e.Dim, e.X, hostileEye(e), e.Z, px, py+1.62, pz) {
+		if d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); d2 <= bd && s.hostileLOS(e.Dim, e.X, hostileEye(e), e.Z, px, py+1.62, pz) {
 			bd = d2
 			best = sess
 		}
@@ -330,7 +330,7 @@ func (s *Server) nearestHostileEntity(e *Entity, rng float64, names map[string]b
 			continue
 		}
 		dx, dy, dz := o.X-e.X, o.Y-e.Y, o.Z-e.Z
-		if d2 := dx*dx + dy*dy + dz*dz; d2 <= bd && s.hostileLOS(e.Dim, e.X, hostileEye(e), e.Z, o.X, hostileEye(o), o.Z) {
+		if d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); d2 <= bd && s.hostileLOS(e.Dim, e.X, hostileEye(e), e.Z, o.X, hostileEye(o), o.Z) {
 			bd = d2
 			best = o
 		}
@@ -421,7 +421,7 @@ func hostileEye(e *Entity) float64 {
 	if h, ok := hostileEyeHeights[n]; ok && !e.Baby {
 		return e.Y + h
 	}
-	return e.Y + entityBBDims(e)[1]*0.85
+	return e.Y + float64(entityBBDims(e)[1]*0.85)
 }
 
 // hostileLOS is Mob.hasLineOfSight's clip: an eye-to-eye segment
@@ -434,7 +434,7 @@ func (s *Server) hostileLOS(dim string, x0, y0, z0, x1, y1, z1 float64) bool {
 		return false
 	}
 	dx, dy, dz := x1-x0, y1-y0, z1-z0
-	l := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	l := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	if l > 128 {
 		return false
 	}
@@ -444,7 +444,7 @@ func (s *Server) hostileLOS(dim string, x0, y0, z0, x1, y1, z1 float64) bool {
 	solid := false
 	for i := 0; i <= n; i++ {
 		f := float64(i) / float64(n)
-		px, py, pz := x0+dx*f, y0+dy*f, z0+dz*f
+		px, py, pz := x0+float64(dx*f), y0+float64(dy*f), z0+float64(dz*f)
 		pos := world.Pos{X: int(math.Floor(px)), Y: int(math.Floor(py)), Z: int(math.Floor(pz))}
 		if pos != last {
 			last = pos

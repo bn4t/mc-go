@@ -183,7 +183,7 @@ func (s *Server) frostWalkerStep(sess *Session, x, y, z float64, onGround bool) 
 		for bz := base.Z - r; bz <= base.Z+r; bz++ {
 			dx := float64(bx) + 0.5 - x
 			dz := float64(bz) + 0.5 - z
-			if dx*dx+dz*dz >= r2 {
+			if float64(dx*dx)+float64(dz*dz) >= r2 {
 				continue
 			}
 			cell := world.Pos{X: bx, Y: base.Y, Z: bz}

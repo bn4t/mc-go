@@ -181,7 +181,7 @@ func (s *Server) jukeboxPopRecord(d *dimension, pos world.Pos) bool {
 	kind, ok := EntityTypeID("item")
 	if ok {
 		radius := float64(float32(.7))
-		e := s.entities.Spawn(&Entity{Type: kind, Dim: d.name, X: float64(pos.X) + .5 + (rand.Float64()*2-1)*radius, Y: float64(pos.Y) + 1.01, Z: float64(pos.Z) + .5 + (rand.Float64()*2-1)*radius, MotionX: rand.Float64()*.2 - .1, MotionY: .2, MotionZ: rand.Float64()*.2 - .1, Item: disc, PickupDelay: 10})
+		e := s.entities.Spawn(&Entity{Type: kind, Dim: d.name, X: float64(pos.X) + .5 + float64((rand.Float64()*2-1)*radius), Y: float64(pos.Y) + 1.01, Z: float64(pos.Z) + .5 + float64((rand.Float64()*2-1)*radius), MotionX: float64(rand.Float64()*.2) - .1, MotionY: .2, MotionZ: float64(rand.Float64()*.2) - .1, Item: disc, PickupDelay: 10})
 		s.broadcastEntitySpawn(nil, *e)
 		s.broadcastEntityMetadata(e.ID, encodeItemMetadata(disc))
 	}

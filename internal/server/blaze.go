@@ -77,7 +77,7 @@ func (s *Server) blazeStep(e *Entity) bool {
 	// customServerAiStep — after the goal ticks, before moveControl.
 	s.blazeHeightRoll(st)
 	if py+1.62 > e.Y+blazeEyeHeight+st.heightOffset {
-		e.MotionY += (0.3 - e.MotionY) * 0.3
+		e.MotionY += float64((0.3 - e.MotionY) * 0.3)
 		e.NeedsSync = true
 	}
 	e.NeedsSync = true
@@ -87,7 +87,7 @@ func (s *Server) blazeStep(e *Entity) bool {
 		// 90°/tick, drive movement_speed along it, and jump when the
 		// wanted spot sits above the step height straight overhead.
 		mobTurnToward(e, dx, dz, 90)
-		if py-e.Y > 0.6 && dx*dx+dz*dz < 1 && e.Grounded {
+		if py-e.Y > 0.6 && float64(dx*dx)+float64(dz*dz) < 1 && e.Grounded {
 			e.MotionY = 0.42
 		}
 		s.mobTravelStep(e, w, s.mobAttr(e, "blaze", "movement_speed", 0.23))
@@ -136,7 +136,7 @@ func (s *Server) blazeAttackTick(e *Entity, st *flyerState, t *Session, follow f
 		st.lastSeen++
 	}
 	dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-	d2 := dx*dx + dy*dy + dz*dz
+	d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 	switch {
 	case d2 < 4:
 		if !see {
@@ -195,7 +195,7 @@ func (s *Server) blazeAttackTick(e *Entity, st *flyerState, t *Session, follow f
 // moves it to the muzzle. addFreshEntity pairs it with the owner's id
 // riding add_entity's data field.
 func (s *Server) spawnMobFireball(owner *Entity, name string, x, y, z, ax, ay, az float64, power int8) *Entity {
-	l := math.Sqrt(ax*ax + ay*ay + az*az)
+	l := math.Sqrt(float64(ax*ax) + float64(ay*ay) + float64(az*az))
 	if l < 1e-4 {
 		// Vec3.normalize of a near-zero vector is ZERO.
 		ax, ay, az, l = 0, 0, 0, 1

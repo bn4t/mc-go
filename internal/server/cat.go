@@ -141,7 +141,7 @@ func (s *Server) catRelaxStep(e *Entity) bool {
 		}
 		ox, oy, oz, _, _, _ := owner.Pos()
 		dx, dy, dz := ox-e.X, oy-e.Y, oz-e.Z
-		if dx*dx+dy*dy+dz*dz < 2.5 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 2.5 {
 			e.CatOnBedTicks++
 			if e.CatOnBedTicks > 16 {
 				if !e.CatLying {
@@ -183,7 +183,7 @@ func (s *Server) catRelaxStep(e *Entity) bool {
 	}
 	ox, oy, oz, _, _, _ := owner.Pos()
 	dx, dy, dz := ox-e.X, oy-e.Y, oz-e.Z
-	if dx*dx+dy*dy+dz*dz >= 100 {
+	if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) >= 100 {
 		return false
 	}
 	goal, ok := s.catBedGoalPos(owner)

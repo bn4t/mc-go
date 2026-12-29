@@ -1415,14 +1415,14 @@ func turtleEggRule(s *Server, d *dimension, pos world.Pos, b world.Block) {
 	z := float64(pos.Z) + 0.5
 	if hatch < 2 {
 		s.playSoundSrc(d.name, x, y, z, sndTurtleEggCrack, 4, 0.7,
-			float32(0.9+0.2*s.rng.nextDouble()), nil)
+			float32(0.9+float64(0.2*s.rng.nextDouble())), nil)
 		if nb, ok := world.WithProperty(b, "hatch", strconv.Itoa(hatch+1)); ok {
 			s.setSilentBlock(d, pos, nb)
 		}
 		return
 	}
 	s.playSoundSrc(d.name, x, y, z, sndTurtleEggHatch, 4, 0.7,
-		float32(0.9+0.2*s.rng.nextDouble()), nil)
+		float32(0.9+float64(0.2*s.rng.nextDouble())), nil)
 	s.setNaturalBlock(d, pos, world.Air)
 	et, hasType := EntityTypeID("turtle")
 	for i := 0; i < eggs; i++ {
@@ -1433,7 +1433,7 @@ func turtleEggRule(s *Server, d *dimension, pos world.Pos, b world.Block) {
 		t := s.entities.Spawn(&Entity{
 			Type:       et,
 			Dim:        d.name,
-			X:          float64(pos.X) + 0.3 + float64(i)*0.2,
+			X:          float64(pos.X) + 0.3 + float64(float64(i)*0.2),
 			Y:          float64(pos.Y),
 			Z:          float64(pos.Z) + 0.3,
 			Living:     true,
@@ -1570,14 +1570,14 @@ func (s *Server) snifferEggTick(d *dimension, pos world.Pos) {
 	z := float64(pos.Z) + 0.5
 	if hatch < 2 {
 		s.playSoundSrc(d.name, x, y, z, sndSnifferEggCrack, 4, 0.7,
-			float32(0.9+0.2*s.rng.nextDouble()), nil)
+			float32(0.9+float64(0.2*s.rng.nextDouble())), nil)
 		if nb, ok := world.WithProperty(b, "hatch", strconv.Itoa(hatch+1)); ok {
 			s.setSilentBlock(d, pos, nb)
 		}
 		return
 	}
 	s.playSoundSrc(d.name, x, y, z, sndSnifferEggHatch, 4, 0.7,
-		float32(0.9+0.2*s.rng.nextDouble()), nil)
+		float32(0.9+float64(0.2*s.rng.nextDouble())), nil)
 	s.broadcastLevelEvent(d.name, 2001, pos, int32(b))
 	s.setNaturalBlock(d, pos, world.Air)
 	et, hasType := EntityTypeID("sniffer")

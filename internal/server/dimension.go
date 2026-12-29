@@ -409,7 +409,7 @@ func (s *Server) changeDimensionSync(sess *Session, dst *dimension, x, y, z floa
 	}
 	if old.name == dimNether && dst.name == dimOverworld && entry != nil {
 		dx, dz := x-entry[0], z-entry[2]
-		s.fireNetherTravel(sess, dx*dx+dz*dz)
+		s.fireNetherTravel(sess, float64(dx*dx)+float64(dz*dz))
 	}
 }
 

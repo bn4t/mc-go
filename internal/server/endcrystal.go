@@ -234,7 +234,7 @@ func (s *Server) explodeHurtEndCrystals(src explosionSource, x, y, z float64, ra
 		if e.Type != typ || e.crystal == nil || e.Dying || e.Dim != src.dim || e.ID == src.damage.cause {
 			continue
 		}
-		if math.Sqrt((e.X-x)*(e.X-x)+(e.Y-y)*(e.Y-y)+(e.Z-z)*(e.Z-z))/doubleR > 1 {
+		if math.Sqrt(float64((e.X-x)*(e.X-x))+float64((e.Y-y)*(e.Y-y))+float64((e.Z-z)*(e.Z-z)))/doubleR > 1 {
 			continue
 		}
 		hit = append(hit, e)

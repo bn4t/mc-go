@@ -218,7 +218,7 @@ func entityBoxDistanceSquared(px, py, pz, x, y, z, width, height float64) float6
 	dx := px - min(max(px, x-width/2), x+width/2)
 	dy := py - min(max(py, y), y+height)
 	dz := pz - min(max(pz, z-width/2), z+width/2)
-	return dx*dx + dy*dy + dz*dz
+	return float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 }
 
 func (s *Server) closeVehicleCargo(sess *Session, w *openWindow) {

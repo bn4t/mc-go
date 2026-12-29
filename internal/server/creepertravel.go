@@ -105,7 +105,7 @@ func (s *Server) creeperTarget(e *Entity, dim *dimension, decide bool) (creeperA
 	}
 	px, py, pz, _, _, _ := target.Pos()
 	dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-	distance := dx*dx + dy*dy + dz*dz
+	distance := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 	reach := s.mobAttr(e, "creeper", "follow_range", 16)
 	if distance > reach*reach {
 		return creeperAim{}, false
@@ -119,7 +119,7 @@ func (s *Server) creeperTarget(e *Entity, dim *dimension, decide bool) (creeperA
 	return creeperAim{
 		id: target.entityID.Load(), visible: visible, distanceSquared: distance,
 		goal:  world.Pos{X: int(math.Floor(px)), Y: int(math.Floor(py)), Z: int(math.Floor(pz))},
-		pitch: -float32(commandFacingRadians(player[1]-eyes[1], math.Sqrt(dx*dx+dz*dz)) * float64(commandDegreesPerRadian)),
+		pitch: -float32(commandFacingRadians(player[1]-eyes[1], math.Sqrt(float64(dx*dx)+float64(dz*dz))) * float64(commandDegreesPerRadian)),
 	}, true
 }
 

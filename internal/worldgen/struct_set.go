@@ -351,7 +351,7 @@ func (g *Generator) ringPositions(p *structPlacement) map[[2]int32]bool {
 		}
 		r := NewLegacy(0)
 		r.SetSeed(g.RS.Seed)
-		ang := r.NextDouble() * math.Pi * 2
+		ang := float64(r.NextDouble()*math.Pi) * 2
 		ring, inRing := int32(0), int32(0)
 		spread := p.spread
 		type job struct {
@@ -360,9 +360,9 @@ func (g *Generator) ringPositions(p *structPlacement) map[[2]int32]bool {
 		}
 		var jobs []job
 		for i := int32(0); i < p.count; i++ {
-			dist := float64(4*p.distance+p.distance*ring*6) + (r.NextDouble()-0.5)*(float64(p.distance)*2.5)
-			x := int32(javaRound(javaCos(ang) * dist))
-			z := int32(javaRound(javaSin(ang) * dist))
+			dist := float64(4*p.distance+p.distance*ring*6) + float64((r.NextDouble()-0.5)*(float64(p.distance)*2.5))
+			x := int32(javaRound(float64(javaCos(ang) * dist)))
+			z := int32(javaRound(float64(javaSin(ang) * dist)))
 			jobs = append(jobs, job{x, z, r.Fork()})
 			ang += 6.283185307179586 / float64(spread)
 			inRing++
@@ -371,7 +371,7 @@ func (g *Generator) ringPositions(p *structPlacement) map[[2]int32]bool {
 				inRing = 0
 				spread += 2 * spread / (ring + 1)
 				spread = min(spread, p.count-i)
-				ang += r.NextDouble() * math.Pi * 2
+				ang += float64(r.NextDouble()*math.Pi) * 2
 			}
 		}
 		out := make([][2]int32, len(jobs))

@@ -150,11 +150,11 @@ func (s *Server) useIgniterInHand(sess *Session, d *dimension, clicked world.Pos
 func (s *Server) igniterSound(d *dimension, pos world.Pos, charge bool) {
 	if charge {
 		s.playSoundSrc(d.name, float64(pos.X), float64(pos.Y), float64(pos.Z),
-			sndFireChargeUse, 4, 1, 1+float32(rand.Float64()-0.5)*0.2, nil)
+			sndFireChargeUse, 4, 1, 1+float32(float32(rand.Float64()-0.5)*0.2), nil)
 		return
 	}
 	s.playSoundSrc(d.name, float64(pos.X), float64(pos.Y), float64(pos.Z),
-		sndFlintSteelUse, 4, 1, float32(0.8+rand.Float64()*0.4), nil)
+		sndFlintSteelUse, 4, 1, float32(0.8+float64(rand.Float64()*0.4)), nil)
 }
 
 // igniterConsume applies the item cost: flint hurtAndBreak(1) —

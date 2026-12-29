@@ -70,7 +70,7 @@ func (s *Server) cubeHopStep(e *Entity, w *world.World, name string) {
 			e.MotionY += 0.04
 		case inLava && (!e.Grounded || lDepth > thresh):
 			if name == "magma_cube" {
-				e.MotionY = 0.22 + float64(cubeSizeOf(e))*0.05
+				e.MotionY = 0.22 + float64(float64(cubeSizeOf(e))*0.05)
 			} else {
 				e.MotionY += 0.04
 			}
@@ -80,7 +80,7 @@ func (s *Server) cubeHopStep(e *Entity, w *world.World, name string) {
 				jump = j
 			}
 			if name == "magma_cube" {
-				jump += float64(cubeSizeOf(e)) * 0.1
+				jump += float64(float64(cubeSizeOf(e)) * 0.1)
 			}
 			e.MotionY = jump
 			e.NoJumpDelay = 10
@@ -122,7 +122,7 @@ func (s *Server) cubeHopStep(e *Entity, w *world.World, name string) {
 	// heading 90°/tick; head and body follow.
 	mobTurnDeg(e, e.CubeHeading, 90)
 	e.HeadYaw = e.Yaw
-	ms := 0.2 + 0.1*float64(cubeSizeOf(e))
+	ms := 0.2 + float64(0.1*float64(cubeSizeOf(e)))
 	drive := speedMod * ms
 	if !goalFrame && !inFluid {
 		// A consumed MOVE_TO leaves the control in WAIT. It clears
@@ -147,7 +147,7 @@ func (s *Server) cubeHopStep(e *Entity, w *world.World, name string) {
 				vy = j
 			}
 			if name == "magma_cube" {
-				vy += float64(cubeSizeOf(e)) * 0.1
+				vy += float64(float64(cubeSizeOf(e)) * 0.1)
 			}
 			e.MotionY = vy
 			e.NeedsSync = true
@@ -212,7 +212,7 @@ func (s *Server) cubeTarget(e *Entity) (x, y, z float64, ok bool) {
 		}
 		px, py, pz, _, _, _ := sess.Pos()
 		dx, dz := px-e.X, pz-e.Z
-		if d2 := dx*dx + dz*dz; d2 < best && math.Abs(py-e.Y) <= 4.0 {
+		if d2 := float64(dx*dx) + float64(dz*dz); d2 < best && math.Abs(py-e.Y) <= 4.0 {
 			best = d2
 			x, y, z, ok = px, py, pz, true
 		}
@@ -233,7 +233,7 @@ func (s *Server) cubeTarget(e *Entity) (x, y, z float64, ok bool) {
 			continue
 		}
 		dx, dz := o.X-e.X, o.Z-e.Z
-		if d2 := dx*dx + dz*dz; d2 < best {
+		if d2 := float64(dx*dx) + float64(dz*dz); d2 < best {
 			best = d2
 			x, y, z, ok = o.X, o.Y, o.Z, true
 		}
@@ -272,7 +272,7 @@ func (s *Server) cubeSound(e *Entity, name, kind string) {
 	h := uint64(uint32(e.ID))*40503 ^ uint64(e.CubeJumpSeq+int64(len(kind)))*1099511628211
 	r1 := float64(h%1000) / 1000
 	r2 := float64((h>>20)%1000) / 1000
-	pitch := float32((r1-r2)*0.2 + 1.0)
+	pitch := float32(float64((r1-r2)*0.2) + 1.0)
 	if tiny {
 		pitch *= 1.4
 	} else {
@@ -300,8 +300,8 @@ func (s *Server) cubeLand(e *Entity, name string, bounds [2]float64) {
 			uint64(e.CubeJumpSeq+1)*1099511628211
 		dir := float64(h%6283) / 1000.0
 		d := 0.5 + float64((h>>20)%1000)/2000.0
-		xd := math.Sin(dir) * radius * d
-		zd := math.Cos(dir) * radius * d
+		xd := float64(math.Sin(dir) * radius * d)
+		zd := float64(math.Cos(dir) * radius * d)
 		s.sendLevelParticles(e.Dim, ptype, e.X+xd, e.Y, e.Z+zd, 0, 0, 0, 0, 1)
 	}
 	s.cubeSound(e, name, "squish")
@@ -414,9 +414,9 @@ func (s *Server) cubeMobSplit(e *Entity) {
 			Type:      e.Type,
 			Dim:       e.Dim,
 			Living:    e.Living,
-			X:         e.X + (float64(i%2)-0.5)*off,
+			X:         e.X + float64((float64(i%2)-0.5)*off),
 			Y:         e.Y + 0.5,
-			Z:         e.Z + (float64(i/2)-0.5)*off,
+			Z:         e.Z + float64((float64(i/2)-0.5)*off),
 			Yaw:       rand.Float32() * 360,
 			CubeSize:  half,
 			Health:    float32(half * half),

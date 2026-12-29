@@ -40,14 +40,14 @@ var projectileTickTypes = map[string]bool{
 // at 1.0 (it accelerates forever); a dangerous wither skull's
 // getInertia is 0.73.
 func (s *Server) applyHurtingInertia(e *Entity, name string) {
-	l := math.Sqrt(e.MotionX*e.MotionX + e.MotionY*e.MotionY + e.MotionZ*e.MotionZ)
+	l := math.Sqrt(float64(e.MotionX*e.MotionX) + float64(e.MotionY*e.MotionY) + float64(e.MotionZ*e.MotionZ))
 	// Vec3.normalize returns ZERO under 1e-4 — a hovering projectile
 	// gains no direction, just scales.
 	if l >= 1e-4 {
 		k := e.AccelPower / l
-		e.MotionX += e.MotionX * k
-		e.MotionY += e.MotionY * k
-		e.MotionZ += e.MotionZ * k
+		e.MotionX += float64(e.MotionX * k)
+		e.MotionY += float64(e.MotionY * k)
+		e.MotionZ += float64(e.MotionZ * k)
 	}
 	// Vanilla reads the isInWater flag Entity.tick latched at the
 	// PREVIOUS tick's tail — one tick behind the box position — not
@@ -151,10 +151,10 @@ func (s *Server) projectileTrace(d *dimension, from, to [3]float64) (blockHit, b
 // post-applyInertia vector like vanilla's getDeltaMovement() read)
 // and ShulkerBullet.tick (f=0.5, after hitTargetOrDeflectSelf).
 func rotateTowardsMovement(e *Entity, dx, dy, dz float64, f float32) {
-	if dx*dx+dy*dy+dz*dz == 0 {
+	if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) == 0 {
 		return
 	}
-	horiz := math.Sqrt(dx*dx + dz*dz)
+	horiz := math.Sqrt(float64(dx*dx) + float64(dz*dz))
 	ty := flightAngle(dz, dx) + 90
 	tp := flightAngle(horiz, dy) - 90
 	tp = float32(math.Mod(float64(tp), 360))
@@ -170,8 +170,8 @@ func rotateTowardsMovement(e *Entity, dx, dy, dz float64, f float32) {
 	for ty-e.Yaw >= 180 {
 		e.Yaw += 360
 	}
-	e.Pitch = float32(math.Mod(float64(e.Pitch+f*(tp-e.Pitch)), 360))
-	e.Yaw += f * (ty - e.Yaw)
+	e.Pitch = float32(math.Mod(float64(e.Pitch+float32(f*(tp-e.Pitch))), 360))
+	e.Yaw += float32(f * (ty - e.Yaw))
 }
 
 func projectileEntryMargin(ticks int32) float64 {
@@ -216,7 +216,7 @@ func shaftBoxEntry(from, to [3]float64, ticks int32, x, y, z, width, height floa
 	}
 	var contact [3]float64
 	for i := range contact {
-		contact[i] = from[i] + (to[i]-from[i])*t
+		contact[i] = from[i] + float64((to[i]-from[i])*t)
 	}
 	if margin > 0 {
 		r, h := float64(float32(width))*.5, float64(float32(height))*.5
@@ -293,7 +293,7 @@ func (s *Server) scanProjectileEntities(e *Entity, ox, oy, oz float64, pred func
 			t0, hit = projectileEntryFraction(from, to, e.TicksLived, t.X, t.Y, t.Z, bb[0], bb[1])
 			if hit {
 				for i := range point {
-					point[i] = from[i] + (to[i]-from[i])*t0
+					point[i] = from[i] + float64((to[i]-from[i])*t0)
 				}
 			}
 		}
@@ -347,7 +347,7 @@ func (s *Server) scanProjectileBodies(e *Entity, ox, oy, oz float64, includePlay
 				visit(projectileContact{player: p, at: a, point: q})
 			}
 		} else if a, hit := projectileTargetFraction(e, ox, oy, oz, x, y, z, 2*half, h); hit {
-			q := [3]float64{ox + (e.X-ox)*a, oy + (e.Y-oy)*a, oz + (e.Z-oz)*a}
+			q := [3]float64{ox + float64((e.X-ox)*a), oy + float64((e.Y-oy)*a), oz + float64((e.Z-oz)*a)}
 			visit(projectileContact{player: p, at: a, point: q})
 		}
 		return true
@@ -840,7 +840,7 @@ func (s *Server) arrowTickStep() {
 			if de != nil && (re == nil || dt0 <= rt0) && (dt0 <= lt0) {
 				e.X, e.Y, e.Z = deflectAt[0], deflectAt[1], deflectAt[2]
 				e.MotionX, e.MotionY, e.MotionZ = -0.5*e.MotionX, -0.5*e.MotionY, -0.5*e.MotionZ
-				e.Yaw += 170 + rand.Float32()*20
+				e.Yaw += 170 + float32(rand.Float32()*20)
 				e.LastDeflectedBy = de.ID
 				e.AccelPower *= 0.5
 				if dn, ok := EntityTypeName(de.Type); ok && dn == "breeze" {
@@ -948,7 +948,7 @@ func (s *Server) arrowTickStep() {
 			// The turn takes place at the end of this frame's travel.
 			// Reverse the incoming vector, then apply drag and gravity.
 			e.MotionX, e.MotionY, e.MotionZ = -.1*mvx, -.1*mvy, -.1*mvz
-			e.Yaw += 170 + rand.Float32()*20
+			e.Yaw += 170 + float32(rand.Float32()*20)
 			e.advanceShaft(name)
 			e.NeedsSync = true
 			continue
@@ -1020,9 +1020,9 @@ func (s *Server) arrowTickStep() {
 			// and the block becomes lastState for the un-stick
 			// check.
 			const inset = float64(float32(.05))
-			hx -= signumOf(mvx) * inset
-			hy -= signumOf(mvy) * inset
-			hz -= signumOf(mvz) * inset
+			hx -= float64(signumOf(mvx) * inset)
+			hy -= float64(signumOf(mvy) * inset)
+			hz -= float64(signumOf(mvz) * inset)
 			e.NeedsSync = true
 			e.X, e.Y, e.Z = hx, hy, hz
 			e.arrowShake = 7
@@ -1041,7 +1041,7 @@ func (s *Server) arrowTickStep() {
 				e.arrowStuck = true
 				e.arrowSound = "entity.arrow.hit"
 				// playSound(soundEvent, 1.0, 1.2/(rand·0.2+0.9)).
-				s.playSoundSrc(e.Dim, hx, hy, hz, 85, 6, 1.0, 1.2/(rand.Float32()*0.2+0.9), nil)
+				s.playSoundSrc(e.Dim, hx, hy, hz, 85, 6, 1.0, 1.2/(float32(rand.Float32()*0.2)+0.9), nil)
 			}
 			d := s.dimensionByName(e.Dim)
 			if name, ok := blockNameAt(d, world.Pos{X: bx, Y: by, Z: bz}); ok {
@@ -1237,7 +1237,7 @@ func (e *Entity) reverseShaft(kind string, scale float64) {
 		h = .01
 	}
 	e.MotionX, e.MotionY, e.MotionZ = -h*e.MotionX, -scale*e.MotionY, -h*e.MotionZ
-	e.Yaw += 170 + rand.Float32()*20
+	e.Yaw += 170 + float32(rand.Float32()*20)
 	e.NeedsSync = true
 }
 
@@ -1582,7 +1582,7 @@ func (s *Server) potionSplashWater(e *Entity, x, y, z float64) {
 			t.MetaDirty = true
 		}
 		dx, dy, dz := x-t.X, y-t.Y, z-t.Z
-		if dx*dx+dy*dy+dz*dz >= 16 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) >= 16 {
 			continue
 		}
 		// WATER_SENSITIVE_OR_ON_FIRE: the sensitive arm runs
@@ -1612,7 +1612,7 @@ func (s *Server) potionSplashWater(e *Entity, x, y, z float64) {
 			return true
 		}
 		dx, dy, dz := x-px, y-py, z-pz
-		if dx*dx+dy*dy+dz*dz < 16 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 16 {
 			sess.fireTicks = 0
 		}
 		return true
@@ -1790,7 +1790,7 @@ func (s *Server) fireballIgnites(e *Entity) bool {
 func (s *Server) launchWindCharge(dim string, at, v [3]float64, shooter *Session) *Entity {
 	e := s.entities.Spawn(&Entity{Type: mustEntityType("wind_charge"), Dim: dim,
 		X: at[0], Y: at[1], Z: at[2], MotionX: v[0], MotionY: v[1], MotionZ: v[2],
-		Yaw: flightAngle(v[0], v[2]), Pitch: flightAngle(v[1], math.Sqrt(v[0]*v[0]+v[2]*v[2])),
+		Yaw: flightAngle(v[0], v[2]), Pitch: flightAngle(v[1], math.Sqrt(float64(v[0]*v[0])+float64(v[2]*v[2]))),
 	})
 	e.AccelPower = 0
 	if shooter != nil {
@@ -1846,7 +1846,7 @@ func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name str
 		sndID, src = 1773, 6 // entity.wind_charge.throw, NEUTRAL
 		entName = "wind_charge"
 	}
-	s.playSoundSrc(sess.dimName(), px, py, pz, sndID, src, 0.5, 0.4/(rand.Float32()*0.4+0.8), nil)
+	s.playSoundSrc(sess.dimName(), px, py, pz, sndID, src, 0.5, 0.4/(float32(rand.Float32()*0.4)+0.8), nil)
 	et, ok := EntityTypeID(entName)
 	if !ok {
 		return
@@ -1856,7 +1856,7 @@ func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name str
 		const rad = float32(math.Pi / 180)
 		az, el := float64(yaw*rad), float64(pitch*rad)
 		dx, dy, dz := float64(-mthSin(az)*mthCos(el)), float64(-mthSin(el)), float64(mthCos(az)*mthCos(el))
-		length := math.Sqrt(dx*dx + dy*dy + dz*dz)
+		length := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 		v := [3]float64{dx / length, dy / length, dz / length}
 		for i, a := range v {
 			v[i] = randTriangle(a, .0172275) * power
@@ -1868,13 +1868,13 @@ func (s *Server) throwHandItem(sess *Session, hand int32, st ItemStack, name str
 		dx := -math.Sin(yawR) * math.Cos(pitchR)
 		dy := -math.Sin(float64(pitch+pitchOff) * math.Pi / 180)
 		dz := math.Cos(yawR) * math.Cos(pitchR)
-		l := math.Sqrt(dx*dx + dy*dy + dz*dz)
+		l := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 		// getMovementToShoot: unit look + independent triangle jitter,
 		// then scaled by the power (no re-normalize).
 		vx := (dx/l + randTriangle(0, 0.0172275)) * power
 		vy := (dy/l + randTriangle(0, 0.0172275)) * power
 		vz := (dz/l + randTriangle(0, 0.0172275)) * power
-		horiz := math.Sqrt(vx*vx + vz*vz)
+		horiz := math.Sqrt(float64(vx*vx) + float64(vz*vz))
 		e := s.entities.Spawn(&Entity{
 			Type: et,
 			Dim:  sess.dimName(),
@@ -1981,7 +1981,7 @@ func (s *Server) xpBottleImpact(e *Entity, dx, dy, dz float64) {
 	// The splash stays at the impact. The orbs start half an orb
 	// width away in the award direction, even at the world edge.
 	x, y, z := e.X, e.Y, e.Z
-	if length := math.Sqrt(dx*dx + dy*dy + dz*dz); length >= 1e-4 {
+	if length := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz)); length >= 1e-4 {
 		x += dx / length * .25
 		y += dy / length * .25
 		z += dz / length * .25
@@ -1990,10 +1990,10 @@ func (s *Server) xpBottleImpact(e *Entity, dx, dy, dz float64) {
 	for xp > 0 {
 		v := xpOrbDenomination(xp)
 		xp -= v
-		vx := (rand.Float64()*0.2 - 0.1) * 2
-		vy := rand.Float64() * 0.2 * 2
-		vz := (rand.Float64()*0.2 - 0.1) * 2
-		if dx*dx+dy*dy+dz*dz > 0 && vx*dx+vy*dy+vz*dz < 0 {
+		vx := (float64(rand.Float64()*0.2) - 0.1) * 2
+		vy := float64(rand.Float64()*0.2) * 2
+		vz := (float64(rand.Float64()*0.2) - 0.1) * 2
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > 0 && float64(vx*dx)+float64(vy*dy)+float64(vz*dz) < 0 {
 			vx, vy, vz = -vx, -vy, -vz
 		}
 		orb := s.entities.Spawn(&Entity{
@@ -2218,7 +2218,7 @@ func (s *Server) dragonFireballImpact(e *Entity) {
 			continue
 		}
 		dx, dy, dz := t.X-cx, t.Y-cy, t.Z-cz
-		ds := dx*dx + dy*dy + dz*dz
+		ds := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 		if ds < 16 && (near == nil || compareSectionEntries(t, near) < 0) {
 			near = t
 		}

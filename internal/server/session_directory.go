@@ -346,7 +346,7 @@ type trackingNeighbor struct {
 
 func (q *Session) trackingDistance2(x, z float64) float64 {
 	dx, dz := q.trackingPos[0]-x, q.trackingPos[2]-z
-	return dx*dx + dz*dz
+	return float64(dx*dx) + float64(dz*dz)
 }
 
 // Positions for both directions come from one directory read. Keep
@@ -387,7 +387,7 @@ func (d *sessionDirectory) trackingNeighbors(mover *Session, x, z, span float64,
 			for _, entry := range d.cells[[2]int{cx, cz}] {
 				q := entry.player
 				dx, dz := entry.x-x, entry.z-z
-				if d2 := dx*dx + dz*dz; q != mover && d2 <= limit {
+				if d2 := float64(dx*dx) + float64(dz*dz); q != mover && d2 <= limit {
 					watching, known := false, false
 					if direct {
 						watching, known = mover.pairHints.test(q.pairHints.slot)
@@ -453,7 +453,7 @@ func (d *sessionDirectory) nearbyWithin(x, z, span float64, dst []*Session) []*S
 		for cz := minCell[1]; cz <= maxCell[1]; cz++ {
 			for _, entry := range d.cells[[2]int{cx, cz}] {
 				dx, dz := entry.x-x, entry.z-z
-				if dx*dx+dz*dz <= limit {
+				if float64(dx*dx)+float64(dz*dz) <= limit {
 					dst = append(dst, entry.player)
 				}
 			}

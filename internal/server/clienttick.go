@@ -6,7 +6,7 @@ import "mc-go/internal/protocol"
 // movement until the next client frame boundary, independently of world ticks.
 func (sess *Session) setKnownMovement(delta [3]float64) {
 	sess.lastDelta = delta
-	sess.lastHorizSq = delta[0]*delta[0] + delta[2]*delta[2]
+	sess.lastHorizSq = float64(delta[0]*delta[0]) + float64(delta[2]*delta[2])
 	sess.receivedMovementThisTick = true
 }
 

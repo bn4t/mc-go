@@ -716,7 +716,7 @@ func (s *Server) rsToggleOpenable(d *dimension, pos world.Pos, name string) bool
 	if open == "true" {
 		snd = fam + ".close"
 	}
-	s.explodeBlockSound(d, pos, snd, 1, rand.Float32()*0.1+0.9)
+	s.explodeBlockSound(d, pos, snd, 1, float32(rand.Float32()*0.1)+0.9)
 	return true
 }
 

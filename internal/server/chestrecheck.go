@@ -75,7 +75,7 @@ func withinPlayerBlockInteractionRange(sess *Session, pos world.Pos, extra float
 	dy := bounds.eyeY - min(max(bounds.eyeY, float64(pos.Y)), float64(pos.Y+1))
 	dz := bounds.z - min(max(bounds.z, float64(pos.Z)), float64(pos.Z+1))
 	reach := playerBlockInteractionRange(sess) + extra
-	return dx*dx+dy*dy+dz*dz < reach*reach
+	return float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < reach*reach
 }
 
 func (s *Server) scheduleChestRecheck(d *dimension, pos world.Pos) {

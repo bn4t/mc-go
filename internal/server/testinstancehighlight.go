@@ -17,7 +17,7 @@ func (s *Server) highlightTestPosition(actor, variable string) reply {
 	x, y, z, yaw, pitch, _ := player.Pos()
 	from := [3]float64{x, y + s.commandSourceEyeHeight(source.executor), z}
 	v := viewVector(pitch, yaw)
-	to := [3]float64{from[0] + v[0]*10, from[1] + v[1]*10, from[2] + v[2]*10}
+	to := [3]float64{from[0] + float64(v[0]*10), from[1] + float64(v[1]*10), from[2] + float64(v[2]*10)}
 	hit := s.levelClip(player.dimension(), from, to, clipFluidNone).pos
 
 	origin, test, ok := s.containingTestInstance(source.dim, hit)

@@ -18,7 +18,7 @@ func unbreakingReduce(it ItemStack, name string, amount int32) int32 {
 	}
 	p := float64(l) / float64(l+1)
 	if armorPoints[name] > 0 {
-		p = 2 * float64(l) / (5*float64(l) + 5)
+		p = 2 * float64(l) / (float64(5*float64(l)) + 5)
 	}
 	kept := amount
 	for i := int32(0); i < amount; i++ {

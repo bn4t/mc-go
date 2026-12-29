@@ -273,7 +273,7 @@ func (d *dimension) raidAt(px, py, pz int) *raid {
 		dx := float64(px - r.center.X)
 		dy := float64(py - r.center.Y)
 		dz := float64(pz - r.center.Z)
-		dist := dx*dx + dy*dy + dz*dz
+		dist := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 		if dist < bestDist {
 			best, bestDist = r, dist
 		}
@@ -431,8 +431,8 @@ func (s *Server) raidWaveCount(r *raid, ord int, wave int32, bonus bool) int32 {
 // and entity ticking are always true on the flat test world.
 func (s *Server) raidValidSpawnPos(d *dimension, r *raid) (world.Pos, bool) {
 	i3 := r.cooldown / 20
-	f4 := 0.22*float64(i3) - 0.24
-	angle := rand.Float64() * 2 * math.Pi
+	f4 := float64(0.22*float64(i3)) - 0.24
+	angle := float64(rand.Float64() * 2 * math.Pi)
 	jitter := int32(math.Floor(f4))
 	for i := int32(0); i < 8; i++ {
 		a := angle + math.Pi*float64(i)/8
@@ -678,7 +678,7 @@ func (s *Server) raidPlayHorn(d *dimension, r *raid, pos world.Pos) {
 		x, y, z, _, _, _ := t.Pos()
 		dx := x - (float64(pos.X) + 0.5)
 		dz := z - (float64(pos.Z) + 0.5)
-		if dx*dx+dz*dz > raidHornDistanceSq {
+		if float64(dx*dx)+float64(dz*dz) > raidHornDistanceSq {
 			return true
 		}
 		var p protocol.Buffer
@@ -709,7 +709,7 @@ func (s *Server) raidUpdateRaiders(r *raid) {
 		}
 		dx := e.X - (float64(r.center.X) + 0.5)
 		dz := e.Z - (float64(r.center.Z) + 0.5)
-		if dx*dx+dz*dz >= raidDropRadiusSq {
+		if float64(dx*dx)+float64(dz*dz) >= raidDropRadiusSq {
 			dead = append(dead, eid)
 		}
 	}

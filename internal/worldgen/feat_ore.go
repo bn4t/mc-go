@@ -111,7 +111,7 @@ func doPlaceOre(rg *Region, r Random, oc *oreConfig, d, e, h, k, m, n float64, x
 		dy := lerp(float64(f), m, n)
 		dz := lerp(float64(f), h, k)
 		g := float64(r.NextDouble()*float64(size)) / 16
-		rad := float64(float64(float32(mthSin(float64(float32(3.1415927*f)))+1))*g+1) / 2
+		rad := float64(float64(float64(float32(mthSin(float64(float32(3.1415927*f)))+1))*g)+1) / 2
 		ds[t*4], ds[t*4+1], ds[t*4+2], ds[t*4+3] = dx, dy, dz, rad
 	}
 	for t := int32(0); t < size-1; t++ {
@@ -216,7 +216,7 @@ func scatterOffset(r Random, p BlockPos, spread int32) BlockPos {
 }
 
 func scatterDelta(r Random, spread int32) int32 {
-	return javaRoundF((r.NextFloat() - r.NextFloat()) * float32(spread))
+	return javaRoundF(float32((r.NextFloat() - r.NextFloat()) * float32(spread)))
 }
 
 // javaRoundF is Math.round(float): floor(f + 1/2) as an int.

@@ -592,7 +592,7 @@ func (s *Server) firePlayerKilledEntity(sess *Session, victimType string, vx, vz
 // attacker).
 func (s *Server) firePlayerKilledEntityDamage(sess *Session, victimType string, vx, vz, ax, az float64, proj bool, directType string, headOminous bool) {
 	dx, dz := vx-ax, vz-az
-	distSq := dx*dx + dz*dz
+	distSq := float64(dx*dx) + float64(dz*dz)
 	for _, meta := range s.gameAdvTable() {
 		for _, kc := range meta.kills {
 			if kc.impossible {
@@ -1309,7 +1309,7 @@ func (s *Server) fireGameInventoryChanged(sess *Session, items map[string]bool) 
 // (killerType is its entity name, (kx,kz) vs (vx,vz) the distance).
 func (s *Server) fireEntityKilledPlayer(sess *Session, killerType string, vx, vz, kx, kz float64) {
 	dx, dz := kx-vx, kz-vz
-	distSq := dx*dx + dz*dz
+	distSq := float64(dx*dx) + float64(dz*dz)
 	for _, meta := range s.gameAdvTable() {
 		for _, kc := range meta.deaths {
 			if kc.impossible || kc.needsProj || kc.direct != nil {
@@ -1705,7 +1705,7 @@ func (s *Server) sculkCatalystNear(x, y, z float64, dimName string) bool {
 		for dx := -8; dx <= 8; dx++ {
 			for dz := -8; dz <= 8; dz++ {
 				cx, cy, cz := float64(bx+dx)+0.5, float64(by+dy)+0.5, float64(bz+dz)+0.5
-				if (cx-x)*(cx-x)+(cy-y)*(cy-y)+(cz-z)*(cz-z) > 64 {
+				if float64((cx-x)*(cx-x))+float64((cy-y)*(cy-y))+float64((cz-z)*(cz-z)) > 64 {
 					continue
 				}
 				if name, ok := world.StateOwner(d.w.GetBlock(world.Pos{X: bx + dx, Y: by + dy, Z: bz + dz})); ok && name == "sculk_catalyst" {
@@ -2715,7 +2715,7 @@ func (s *Server) fireRideInLava(sess *Session) {
 	x, _, z, _, _, _ := sess.Pos()
 	dx := x - sess.lavaRidePos[0]
 	dz := z - sess.lavaRidePos[2]
-	hdist := math.Sqrt(dx*dx + dz*dz)
+	hdist := math.Sqrt(float64(dx*dx) + float64(dz*dz))
 	for _, meta := range s.gameAdvTable() {
 		for _, rc := range meta.rideLava {
 			if rc.impossible {
@@ -4236,7 +4236,7 @@ func (s *Server) fireLightningStrike(d *dimension, x, y, z float64, firesSet int
 				}
 				px, py, pz, _, _, _ := sess.Pos()
 				dx, dy, dz := px-x, py-y, pz-z
-				dist := math.Sqrt(dx*dx + dy*dy + dz*dz)
+				dist := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 				if lc.hasDist && (dist < lc.distMin || dist > lc.distMax) {
 					return true
 				}

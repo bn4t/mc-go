@@ -117,7 +117,7 @@ func (s *Server) breakArmorStand(e *Entity, how standBreak) {
 		block, _ := world.BlockStateOf("oak_planks", nil)
 		size := entityBBDims(e)
 		width, height := float32(size[0]), float32(size[1])
-		s.sendBlockParticles(d, block, [3]float64{e.X, e.Y + float64(height)*(2.0/3), e.Z}, [3]float32{width / 4, height / 4, width / 4}, .05, 10)
+		s.sendBlockParticles(d, block, [3]float64{e.X, e.Y + float64(float64(height)*(2.0/3)), e.Z}, [3]float32{width / 4, height / 4, width / 4}, .05, 10)
 	}
 	s.removeArmorStand(e)
 }

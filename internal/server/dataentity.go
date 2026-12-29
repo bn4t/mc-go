@@ -3603,7 +3603,7 @@ func (s *Server) matchDataEntities(sender *Session, spec selectorSpec, single bo
 			x, y, z = d.mob.X, d.mob.Y, d.mob.Z
 		}
 		dx, dy, dz := x-ax, y-ay, z-az
-		return dx*dx + dy*dy + dz*dz
+		return float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 	}
 	sortBy := spec.sortBy
 	if sortBy == "" {
@@ -3732,7 +3732,7 @@ func (s *Server) selMatch(spec *selectorSpec, d *dataEntity, ax, ay, az float64)
 	}
 	if spec.dist != nil {
 		dx, dy, dz := px-ax, py-ay, pz-az
-		if d := math.Sqrt(dx*dx + dy*dy + dz*dz); d < spec.dist.lo || d > spec.dist.hi {
+		if d := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz)); d < spec.dist.lo || d > spec.dist.hi {
 			return false
 		}
 	}

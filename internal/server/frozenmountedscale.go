@@ -39,7 +39,7 @@ func (s *Server) frozenMountedScaleCallbacksOwned() {
 			// quantized movement emitter without advancing the tracker cadence.
 			// Sub-quantum free-center adjustments do not force zero packets.
 			dx, dy, dz := mobFixed(e.X)-mobFixed(before[0]), mobFixed(e.Y)-mobFixed(before[1]), mobFixed(e.Z)-mobFixed(before[2])
-			if e.Riding == 0 && float64(dx)*float64(dx)+float64(dy)*float64(dy)+float64(dz)*float64(dz) >= 128 {
+			if e.Riding == 0 && float64(float64(dx)*float64(dx))+float64(float64(dy)*float64(dy))+float64(float64(dz)*float64(dz)) >= 128 {
 				s.mobMoveSync(e)
 			}
 		}

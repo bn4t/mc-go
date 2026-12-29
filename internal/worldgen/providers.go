@@ -38,7 +38,7 @@ func parseFloatProvider(raw json.RawMessage) floatProvider {
 		return func(Random) float32 { return v }
 	case "uniform":
 		lo, hi := parseF32(o["min_inclusive"]), parseF32(o["max_exclusive"])
-		return func(r Random) float32 { return r.NextFloat()*(hi-lo) + lo }
+		return func(r Random) float32 { return float32(r.NextFloat()*(hi-lo)) + lo }
 	case "trapezoid":
 		lo, hi, plateau := parseF32(o["min"]), parseF32(o["max"]), parseF32(o["plateau"])
 		return func(r Random) float32 {

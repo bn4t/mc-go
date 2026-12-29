@@ -223,8 +223,8 @@ func selectEnchantment(r enchantRandom, it ItemStack, level int) []enchantInstan
 	name, _ := itemNameOf(it.ID)
 	e4 := int32(enchVal)/4 + 1
 	level += 1 + int(r.nextIntN(e4)) + int(r.nextIntN(e4))
-	f := (r.nextFloat() + r.nextFloat() - 1) * 0.15
-	level = max(1, int(float64(float32(level)*(1+f)+0.5))) // Math.round
+	f := float32((r.nextFloat() + r.nextFloat() - 1) * 0.15)
+	level = max(1, int(float64(float32(float32(level)*(1+f))+0.5))) // Math.round
 	cands := enchantAvailable(level, name)
 	var out []enchantInstance
 	if len(cands) == 0 {
@@ -438,6 +438,6 @@ func (s *Server) enchantButton(sess *Session, w *openWindow, btn int32) {
 	// level.playSound(null, tablePos, ENCHANTMENT_TABLE_USE, BLOCKS,
 	// 1, rand*0.1+0.9) — a positional sound at the table.
 	if id, ok := SoundEventID("block.enchantment_table.use"); ok {
-		s.playSoundInPitch(w.dim.name, w.pos, id, rand.Float32()*0.1+0.9)
+		s.playSoundInPitch(w.dim.name, w.pos, id, float32(rand.Float32()*0.1)+0.9)
 	}
 }

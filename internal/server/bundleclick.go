@@ -272,7 +272,7 @@ func (s *Server) handleBundleClickPacket(sess *Session, p protocol.Packet, stale
 	if sound != "" {
 		if id, ok := SoundEventID("item.bundle." + sound); ok {
 			x, y, z, _, _, _ := sess.Pos()
-			volume, pitch := float32(0.8), float32(0.8)+float32(s.rng.next()>>40)*(1.0/16777216.0)*0.4
+			volume, pitch := float32(0.8), float32(0.8)+float32(float32(s.rng.next()>>40)*(1.0/16777216.0)*0.4)
 			if sound == "insert_fail" {
 				volume, pitch = 1, 1
 			}

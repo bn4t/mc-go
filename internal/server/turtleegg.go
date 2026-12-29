@@ -79,7 +79,7 @@ func (s *Server) turtleEggStepOn(d *dimension, pos world.Pos, e *Entity) {
 // is the particles + block break sound.
 func (s *Server) decreaseTurtleEggs(d *dimension, pos world.Pos, old world.Block) {
 	x, y, z := float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5
-	s.playSoundSrc(d.name, x, y, z, 1659, 4, 0.7, 0.9+rand.Float32()*0.2, nil)
+	s.playSoundSrc(d.name, x, y, z, 1659, 4, 0.7, 0.9+float32(rand.Float32()*0.2), nil)
 	eggsS, _ := world.StateProperty(old, "eggs")
 	eggs, _ := strconv.Atoi(eggsS)
 	if eggs <= 1 {

@@ -49,7 +49,7 @@ func setEmbeddedEscapeVelocity(e *Entity, heightBox float64, eligible func(world
 			sign = s
 		}
 	}
-	push := 0.1 + rand.Float64()*0.2
+	push := 0.1 + float64(rand.Float64()*0.2)
 	e.MotionX *= 0.75
 	e.MotionY *= 0.75
 	e.MotionZ *= 0.75

@@ -211,7 +211,7 @@ func (s *Server) broadcastBlockEvent(d *dimension, ev rsBlockEvent) {
 		dx := float64(ev.pos.X) + 0.5 - x
 		dy := float64(ev.pos.Y) + 0.5 - y
 		dz := float64(ev.pos.Z) + 0.5 - z
-		if dx*dx+dy*dy+dz*dz > 64.0*64.0 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > 64.0*64.0 {
 			return true
 		}
 		_ = sess.write(sess.ids().PlayBlockEvent, body)
@@ -669,7 +669,7 @@ func (s *Server) pistonPushTick(d *dimension, mp movingPiston, frac float64) {
 			y+h <= float64(cell.Y) || y >= float64(cell.Y)+1 {
 			return
 		}
-		nx, ny, nz := x+float64(off.X)*frac, y+float64(off.Y)*frac, z+float64(off.Z)*frac
+		nx, ny, nz := x+float64(float64(off.X)*frac), y+float64(float64(off.Y)*frac), z+float64(float64(off.Z)*frac)
 		if blocked {
 			// Clamped to the far face of the cell along dir.
 			nx, ny, nz = x, y, z

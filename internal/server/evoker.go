@@ -228,7 +228,7 @@ func (s *Server) evokerVexCount(e *Entity) int {
 		if o.Type != vexID || o.Dim != e.Dim || o.Dying {
 			continue
 		}
-		if dx, dy, dz := o.X-e.X, o.Y-e.Y, o.Z-e.Z; dx*dx+dy*dy+dz*dz <= 256 {
+		if dx, dy, dz := o.X-e.X, o.Y-e.Y, o.Z-e.Z; float64(dx*dx)+float64(dy*dy)+float64(dz*dz) <= 256 {
 			n++
 		}
 	}
@@ -271,20 +271,20 @@ func (s *Server) evokerCastFangs(e *Entity, t hostileTarget) {
 	maxY := math.Max(ty, e.Y) + 1
 	yaw := float32(math.Atan2(tz-e.Z, tx-e.X))
 	dx, dy, dz := tx-e.X, ty-e.Y, tz-e.Z
-	if dx*dx+dy*dy+dz*dz < 9 {
+	if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 9 {
 		for i := 0; i < 5; i++ {
-			a := yaw + float32(i)*float32(math.Pi)*0.4
-			s.evokerFang(e, e.X+float64(mthCos(float64(a)))*1.5, e.Z+float64(mthSin(float64(a)))*1.5, minY, maxY, a, 0)
+			a := yaw + float32(float32(i)*float32(math.Pi)*0.4)
+			s.evokerFang(e, e.X+float64(float64(mthCos(float64(a)))*1.5), e.Z+float64(float64(mthSin(float64(a)))*1.5), minY, maxY, a, 0)
 		}
 		for i := 0; i < 8; i++ {
-			a := yaw + float32(i)*float32(math.Pi)*2/8 + 1.2566371
-			s.evokerFang(e, e.X+float64(mthCos(float64(a)))*2.5, e.Z+float64(mthSin(float64(a)))*2.5, minY, maxY, a, 3)
+			a := yaw + float32(float32(i)*float32(math.Pi))*2/8 + 1.2566371
+			s.evokerFang(e, e.X+float64(float64(mthCos(float64(a)))*2.5), e.Z+float64(float64(mthSin(float64(a)))*2.5), minY, maxY, a, 3)
 		}
 		return
 	}
 	for i := 0; i < 16; i++ {
 		r := 1.25 * float64(i+1)
-		s.evokerFang(e, e.X+float64(mthCos(float64(yaw)))*r, e.Z+float64(mthSin(float64(yaw)))*r, minY, maxY, yaw, int32(i))
+		s.evokerFang(e, e.X+float64(float64(mthCos(float64(yaw)))*r), e.Z+float64(float64(mthSin(float64(yaw)))*r), minY, maxY, yaw, int32(i))
 	}
 }
 
@@ -350,7 +350,7 @@ func (s *Server) evokerWololoPick(e *Entity) *Entity {
 			o.Y+oh[1] < e.Y-4 || o.Y > e.Y+h+4 {
 			continue
 		}
-		if dx, dy, dz := o.X-e.X, o.Y-e.Y, o.Z-e.Z; dx*dx+dy*dy+dz*dz > 256 {
+		if dx, dy, dz := o.X-e.X, o.Y-e.Y, o.Z-e.Z; float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > 256 {
 			continue
 		}
 		// wololoTargeting is forNonCombat without ignoreLineOfSight.

@@ -147,7 +147,7 @@ func mobResizeFreeCenter(w *world.World, anchor, reach [3]float64, dims [2]float
 		for axis := range candidate {
 			candidate[axis] = math.Max(region[axis], math.Min(region[axis+3], anchor[axis]))
 			d := candidate[axis] - anchor[axis]
-			distance += d * d
+			distance += float64(d * d)
 		}
 		if distance < bestDistance {
 			bestDistance = distance

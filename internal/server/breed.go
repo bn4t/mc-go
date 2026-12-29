@@ -141,7 +141,7 @@ func (s *Server) animalEatingSounds(e *Entity, name string, foodRemains bool) {
 			n++
 		}
 		for range n {
-			s.playSoundEntity(e.Dim, e.ID, sound, 6, 1, 0.8+rand.Float32()*(float32(1.2)-0.8), nil)
+			s.playSoundEntity(e.Dim, e.ID, sound, 6, 1, 0.8+float32(rand.Float32()*(float32(1.2)-0.8)), nil)
 		}
 	case "frog":
 		s.playSoundEntity(e.Dim, e.ID, 682, 6, 2, 1, nil)
@@ -213,11 +213,11 @@ func equineOffspringType(name, mateName string) string {
 func equineOffspringAttr(pa, pb, lo, hi float64) float64 {
 	pa = max(lo, min(hi, pa))
 	pb = max(lo, min(hi, pb))
-	margin := 0.15 * (hi - lo)
+	margin := float64(0.15 * (hi - lo))
 	span := math.Abs(pa-pb) + margin*2.0
 	avg := (pa + pb) / 2.0
 	quality := (rand.Float64()+rand.Float64()+rand.Float64())/3.0 - 0.5
-	v := avg + span*quality
+	v := avg + float64(span*quality)
 	if v > hi {
 		return hi - (v - hi)
 	}
@@ -622,7 +622,7 @@ func (s *Server) wolfArmorInteract(sess *Session, eid int32, hand int32) bool {
 		// playSound(WOLF_ARMOR_REPAIR) — a POSITIONAL packet at the
 		// wolf, adult voice pitch.
 		s.playSoundAt(e.Dim, e.X, e.Y, e.Z, sndWolfArmorRepair, 1,
-			(rand.Float32()-rand.Float32())*0.2+1)
+			float32((rand.Float32()-rand.Float32())*0.2)+1)
 		return true
 	}
 	return false

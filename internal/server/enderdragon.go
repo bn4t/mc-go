@@ -73,7 +73,7 @@ const (
 type dvec struct{ x, y, z float64 }
 
 func (a dvec) sub(b dvec) dvec      { return dvec{a.x - b.x, a.y - b.y, a.z - b.z} }
-func (a dvec) dot(b dvec) float64   { return a.x*b.x + a.y*b.y + a.z*b.z }
+func (a dvec) dot(b dvec) float64   { return float64(a.x*b.x) + float64(a.y*b.y) + float64(a.z*b.z) }
 func (a dvec) dist2(b dvec) float64 { d := a.sub(b); return d.dot(d) }
 func (a dvec) normalize() dvec {
 	l := math.Sqrt(a.dot(a))
@@ -100,12 +100,12 @@ type pfNode struct {
 
 func (n *pfNode) distTo(o *pfNode) float32 {
 	dx, dy, dz := float32(o.x-n.x), float32(o.y-n.y), float32(o.z-n.z)
-	return float32(math.Sqrt(float64(dx*dx + dy*dy + dz*dz)))
+	return float32(math.Sqrt(float64(float32(dx*dx) + float32(dy*dy) + float32(dz*dz))))
 }
 
 func (n *pfNode) dist2(o *pfNode) float32 {
 	dx, dy, dz := float32(o.x-n.x), float32(o.y-n.y), float32(o.z-n.z)
-	return dx*dx + dy*dy + dz*dz
+	return float32(dx*dx) + float32(dy*dy) + float32(dz*dz)
 }
 
 // dragonPath is a pathfinder Path over node copies.
@@ -214,13 +214,13 @@ func (r *javaRand) nextBoundedInt(n int) int {
 var mthSinTable = func() []float32 {
 	t := make([]float32, 65536)
 	for i := range t {
-		t[i] = float32(math.Sin(float64(i) * math.Pi * 2 / 65536))
+		t[i] = float32(math.Sin(float64(float64(i)*math.Pi) * 2 / 65536))
 	}
 	return t
 }()
 
 func mthSin(v float64) float32 { return mthSinTable[int64(v*10430.378350470453)&65535] }
-func mthCos(v float64) float32 { return mthSinTable[int64(v*10430.378350470453+16384)&65535] }
+func mthCos(v float64) float32 { return mthSinTable[int64(float64(v*10430.378350470453)+16384)&65535] }
 
 func wrapDeg32(v float32) float32 {
 	f := float32(math.Mod(float64(v), 360))
@@ -520,37 +520,37 @@ func (s *Server) dragonAiStep(e *Entity) {
 	}
 	if t := dr.flyTarget(); t != nil {
 		dx, dy, dz := t.x-e.X, t.y-e.Y, t.z-e.Z
-		dist2 := dx*dx + dy*dy + dz*dz
+		dist2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 		speed := dr.flySpeed()
-		hd := math.Sqrt(dx*dx + dz*dz)
+		hd := math.Sqrt(float64(dx*dx) + float64(dz*dz))
 		if hd > 0 {
 			dy = math.Max(float64(-speed), math.Min(float64(speed), dy/hd))
 		}
-		e.MotionY += dy * 0.01
+		e.MotionY += float64(dy * 0.01)
 		e.Yaw = wrapDeg32(e.Yaw)
 		dir := t.sub(dvec{e.X, e.Y, e.Z}).normalize()
 		yr := float64(e.Yaw) * 0.017453292
 		look := dvec{float64(mthSin(yr)), e.MotionY, float64(-mthCos(yr))}.normalize()
 		f4 := float32(math.Max(float64((float32(look.dot(dir))+0.5)/1.5), 0))
 		if math.Abs(dx) > 1e-5 || math.Abs(dz) > 1e-5 {
-			f5 := clamp32(wrapDeg32(180-float32(math.Atan2(dx, dz))*57.295776-e.Yaw), -50, 50)
+			f5 := clamp32(wrapDeg32(180-float32(float32(math.Atan2(dx, dz))*57.295776)-e.Yaw), -50, 50)
 			dr.yRotA *= 0.8
-			dr.yRotA += f5 * dr.turnSpeed(e)
-			e.Yaw += dr.yRotA * 0.1
+			dr.yRotA += float32(f5 * dr.turnSpeed(e))
+			e.Yaw += float32(dr.yRotA * 0.1)
 		}
 		f6 := float32(2.0 / (dist2 + 1.0))
-		amount := float64(0.06 * (f4*f6 + 1 - f6))
+		amount := float64(0.06 * (float32(f4*f6) + 1 - f6))
 		yr = float64(e.Yaw) * 0.017453292
 		// moveRelative(amount, (0, 0, -1)).
-		e.MotionX += amount * float64(mthSin(yr))
-		e.MotionZ += -amount * float64(mthCos(yr))
+		e.MotionX += float64(amount * float64(mthSin(yr)))
+		e.MotionZ += float64(-amount * float64(mthCos(yr)))
 		scale := 1.0
 		if dr.inWall {
 			scale = 0.8
 		}
-		e.X += e.MotionX * scale
-		e.Y += e.MotionY * scale
-		e.Z += e.MotionZ * scale
+		e.X += float64(e.MotionX * scale)
+		e.Y += float64(e.MotionY * scale)
+		e.Z += float64(e.MotionZ * scale)
 		dn := dvec{e.MotionX, e.MotionY, e.MotionZ}.normalize()
 		d6 := 0.8 + 0.15*(dn.dot(look)+1)/2
 		e.MotionX *= d6
@@ -587,20 +587,20 @@ func (s *Server) dragonPlaceParts(e *Entity, d *dimension) {
 		s.dragonContactHurt(e, d, dr.parts[partHead].box())
 		s.dragonContactHurt(e, d, dr.parts[partNeck].box())
 	}
-	ay := e.Yaw*0.017453292 - dr.yRotA*0.01
+	ay := float32(e.Yaw*0.017453292) - float32(dr.yRotA*0.01)
 	f14, f15 := mthSin(float64(ay)), mthCos(float64(ay))
 	headY := dr.headYOffset()
-	set(partHead, float64(f14*6.5*c12), float64(headY+s12*6.5), float64(-f15*6.5*c12))
-	set(partNeck, float64(f14*5.5*c12), float64(headY+s12*5.5), float64(-f15*5.5*c12))
+	set(partHead, float64(f14*6.5*c12), float64(headY+float32(s12*6.5)), float64(-f15*6.5*c12))
+	set(partNeck, float64(f14*5.5*c12), float64(headY+float32(s12*5.5)), float64(-f15*5.5*c12))
 	s5 := dr.sample(5)
 	for k := 0; k < 3; k++ {
 		sk := dr.sample(12 + k*2)
-		f17 := e.Yaw*0.017453292 + wrapDeg32(sk.yRot-s5.yRot)*0.017453292
+		f17 := float32(e.Yaw*0.017453292) + float32(wrapDeg32(sk.yRot-s5.yRot)*0.017453292)
 		f18, f19 := mthSin(float64(f17)), mthCos(float64(f17))
 		f21 := float32(k+1) * 2
-		set(partTail1+k, float64(-(s13*1.5+f18*f21)*c12),
+		set(partTail1+k, float64(-(float32(s13*1.5)+float32(f18*f21))*c12),
 			sk.y-s5.y-float64((f21+1.5)*s12)+1.5,
-			float64((c13*1.5+f19*f21)*c12))
+			float64((float32(c13*1.5)+float32(f19*f21))*c12))
 	}
 	// Each part performs destruction even if an earlier part hit an
 	// immune block. The measured aiStep checks all three before combining
@@ -671,7 +671,7 @@ func (s *Server) dragonKnockBack(e *Entity, d *dimension, wing [6]float64) {
 	}
 	for _, o := range mobs {
 		dx, dz := o.X-cx, o.Z-cz
-		dd := math.Max(dx*dx+dz*dz, 0.1)
+		dd := math.Max(float64(dx*dx)+float64(dz*dz), 0.1)
 		o.MotionX += dx / dd * 4
 		o.MotionY += 0.2
 		o.MotionZ += dz / dd * 4
@@ -684,7 +684,7 @@ func (s *Server) dragonKnockBack(e *Entity, d *dimension, wing [6]float64) {
 	for _, p := range players {
 		x, _, z, _, _, _ := p.Pos()
 		dx, dz := x-cx, z-cz
-		dd := math.Max(dx*dx+dz*dz, 0.1)
+		dd := math.Max(float64(dx*dx)+float64(dz*dz), 0.1)
 		s.broadcastEntityMotion(p.dimName(), p.entityID.Load(), dx/dd*4, 0.2, dz/dd*4)
 		if hit(p.entityID.Load()) {
 			dr.lastMobHit[p.entityID.Load()] = now
@@ -772,7 +772,7 @@ func (s *Server) dragonCheckCrystals(e *Entity) {
 			if c.X+1 <= x0 || c.X-1 >= x1 || c.Y+2 <= y0 || c.Y >= y1 || c.Z+1 <= z0 || c.Z-1 >= z1 {
 				continue
 			}
-			dd := (c.X-e.X)*(c.X-e.X) + (c.Y-e.Y)*(c.Y-e.Y) + (c.Z-e.Z)*(c.Z-e.Z)
+			dd := float64((c.X-e.X)*(c.X-e.X)) + float64((c.Y-e.Y)*(c.Y-e.Y)) + float64((c.Z-e.Z)*(c.Z-e.Z))
 			if dd < bestD {
 				best, bestD = c.ID, dd
 			}
@@ -805,7 +805,7 @@ func (dr *enderDragon) flySpeed() float32 {
 }
 
 func (dr *enderDragon) turnSpeed(e *Entity) float32 {
-	f := float32(math.Sqrt(e.MotionX*e.MotionX+e.MotionZ*e.MotionZ)) + 1
+	f := float32(math.Sqrt(float64(e.MotionX*e.MotionX)+float64(e.MotionZ*e.MotionZ))) + 1
 	f1 := float32(math.Min(float64(f), 40))
 	if dr.phase == phaseLanding {
 		return f1 / f
@@ -829,18 +829,18 @@ func (s *Server) dragonInitNodes(e *Entity, d *dimension) {
 		var x, z int
 		switch {
 		case i < 12:
-			a := float64(2 * (-3.1415927 + 0.2617994*float32(i)))
+			a := float64(2 * (-3.1415927 + float32(0.2617994*float32(i))))
 			x = int(math.Floor(float64(60 * mthCos(a))))
 			z = int(math.Floor(float64(60 * mthSin(a))))
 		case i < 20:
 			k := i - 12
-			a := float64(2 * (-3.1415927 + 0.3926991*float32(k)))
+			a := float64(2 * (-3.1415927 + float32(0.3926991*float32(k))))
 			x = int(math.Floor(float64(40 * mthCos(a))))
 			z = int(math.Floor(float64(40 * mthSin(a))))
 			yAdd += 10
 		default:
 			k := i - 20
-			a := float64(2 * (-3.1415927 + 0.7853982*float32(k)))
+			a := float64(2 * (-3.1415927 + float32(0.7853982*float32(k))))
 			x = int(math.Floor(float64(20 * mthCos(a))))
 			z = int(math.Floor(float64(20 * mthSin(a))))
 		}
@@ -1052,7 +1052,7 @@ func (dr *enderDragon) navigateTo(st *dragonPhaseState) {
 	}
 	n := st.path.nextNode()
 	st.path.advance()
-	y := float64(float32(n.Y) + dr.rng.nextFloat()*20)
+	y := float64(float32(n.Y) + float32(dr.rng.nextFloat()*20))
 	st.target = &dvec{float64(n.X), y, float64(n.Z)}
 }
 
@@ -1105,7 +1105,7 @@ func (s *Server) dragonNearestPlayer(e *Entity, x, y, z, maxDist float64, test f
 			return true
 		}
 		px, py, pz, _, _, _ := p.Pos()
-		dd := (px-x)*(px-x) + (py-y)*(py-y) + (pz-z)*(pz-z)
+		dd := float64((px-x)*(px-x)) + float64((py-y)*(py-y)) + float64((pz-z)*(pz-z))
 		if maxDist > 0 && dd > maxDist*maxDist {
 			return true
 		}
@@ -1197,7 +1197,7 @@ func (s *Server) dragonPhaseTick(e *Entity, d *dimension, f *dragonFight) {
 		} else {
 			p := podiumTop(d, worldgen.MotionBlockingNoLeaves)
 			cx, cy, cz := float64(p.X)+0.5-e.X, float64(p.Y)+0.5-e.Y, float64(p.Z)+0.5-e.Z
-			if !(cx*cx+cy*cy+cz*cz < 100) {
+			if !(float64(cx*cx)+float64(cy*cy)+float64(cz*cz) < 100) {
 				s.dragonSetPhase(e, phaseHoldingPattern)
 			}
 		}
@@ -1263,7 +1263,7 @@ func (s *Server) holdingFindNewTarget(e *Entity, d *dimension, f *dragonFight) {
 		if p != nil {
 			px, py, pz, _, _, _ := p.Pos()
 			cx, cy, cz := float64(podium.X)+0.5-px, float64(podium.Y)+0.5-py, float64(podium.Z)+0.5-pz
-			d0 = (cx*cx + cy*cy + cz*cz) / 512
+			d0 = (float64(cx*cx) + float64(cy*cy) + float64(cz*cz)) / 512
 		}
 		if p != nil && (dr.rng.nextBoundedInt(int(d0+2)) == 0 || dr.rng.nextBoundedInt(crystals+2) == 0) {
 			s.dragonStrafe(e, d, p)
@@ -1292,7 +1292,7 @@ func (s *Server) dragonStrafe(e *Entity, d *dimension, p *Session) {
 	j := s.dragonClosestNodeTo(e, px, py, pz)
 	bx, bz := int(math.Floor(px)), int(math.Floor(pz))
 	dx, dz := float64(bx)-e.X, float64(bz)-e.Z
-	d3 := math.Min(0.4000000059604645+math.Sqrt(dx*dx+dz*dz)/80-1, 10)
+	d3 := math.Min(0.4000000059604645+math.Sqrt(float64(dx*dx)+float64(dz*dz))/80-1, 10)
 	final := &pfNode{x: int32(bx), y: int32(math.Floor(py + d3)), z: int32(bz), heapIdx: -1}
 	st.path = s.dragonFindPath(e, i, j, final)
 	if st.path != nil {
@@ -1313,7 +1313,7 @@ func (s *Server) strafeTick(e *Entity, d *dimension) {
 	tx, ty, tz, _, _, _ := tgt.Pos()
 	if pathDone(st.path) {
 		dx, dz := tx-e.X, tz-e.Z
-		d5 := math.Min(0.4000000059604645+math.Sqrt(dx*dx+dz*dz)/80-1, 10)
+		d5 := math.Min(0.4000000059604645+math.Sqrt(float64(dx*dx)+float64(dz*dz))/80-1, 10)
 		st.target = &dvec{tx, ty + d5, tz}
 	}
 	if farOrNear(st, e) {
@@ -1327,7 +1327,7 @@ func (s *Server) strafeTick(e *Entity, d *dimension) {
 		}
 		dr.navigateTo(st)
 	}
-	dd := (tx-e.X)*(tx-e.X) + (ty-e.Y)*(ty-e.Y) + (tz-e.Z)*(tz-e.Z)
+	dd := float64((tx-e.X)*(tx-e.X)) + float64((ty-e.Y)*(ty-e.Y)) + float64((tz-e.Z)*(tz-e.Z))
 	if dd >= 4096 {
 		if dr.fireballCharge > 0 {
 			dr.fireballCharge--
@@ -1389,7 +1389,7 @@ func (s *Server) dragonHeadLook(e *Entity, d *dimension) dvec {
 	case dr.phase == phaseLanding || dr.phase == phaseTakeoff:
 		p := podiumTop(d, worldgen.MotionBlockingNoLeaves)
 		cx, cy, cz := float64(p.X)+0.5-e.X, float64(p.Y)+0.5-e.Y, float64(p.Z)+0.5-e.Z
-		f6 := float32(math.Max(math.Sqrt(cx*cx+cy*cy+cz*cz)/4, 1))
+		f6 := float32(math.Max(math.Sqrt(float64(cx*cx)+float64(cy*cy)+float64(cz*cz))/4, 1))
 		f7 := 6 / f6
 		return dragonViewVector(-f7*1.5*5, e.Yaw)
 	case isSittingPhase(dr.phase):
@@ -1437,14 +1437,14 @@ func (s *Server) scanningTick(e *Entity, d *dimension) {
 		if f1 < 0 || f1 > 10 {
 			hp := dr.parts[partHead]
 			d0, d1 := px-hp.x, pz-hp.z
-			d2 := math.Max(-100, math.Min(100, wrapDeg64(180-math.Atan2(d0, d1)*57.2957763671875-float64(e.Yaw))))
-			dr.yRotA *= 0.8
-			f2 := float32(math.Sqrt(d0*d0+d1*d1)) + 1
+			d2 := math.Max(-100, math.Min(100, wrapDeg64(180-float64(math.Atan2(d0, d1)*57.2957763671875)-float64(e.Yaw))))
+			dr.yRotA = float32(dr.yRotA * 0.8)
+			f2 := float32(math.Sqrt(float64(d0*d0)+float64(d1*d1))) + 1
 			f3 := f2
 			if f2 > 40 {
 				f2 = 40
 			}
-			dr.yRotA += float32(d2) * (0.7 / f2 / f3)
+			dr.yRotA += float32(float32(d2) * (0.7 / f2 / f3))
 			e.Yaw += dr.yRotA
 		}
 		return
@@ -1587,7 +1587,7 @@ func (s *Server) dragonHurt(e *Entity, part int, amount float32, typeName string
 		// playHurtSound: entity.ender_dragon.hurt, HOSTILE, volume 5,
 		// the voice pitch - positional at the dragon.
 		r := dr.rng
-		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, sndEnderDragonHurt, 5, 5, (r.nextFloat()-r.nextFloat())*0.2+1, nil)
+		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, sndEnderDragonHurt, 5, 5, float32((r.nextFloat()-r.nextFloat())*0.2)+1, nil)
 	}
 	if isSittingPhase(dr.phase) {
 		dr.sittingDamage += h - e.Health

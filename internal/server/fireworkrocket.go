@@ -209,9 +209,9 @@ func (s *Server) useFireworkPlace(sess *Session, hand int32, x, y, z int32, dx, 
 		}
 		return true
 	}
-	px := float64(x) + cursor[0] + float64(dx)*0.15
-	py := float64(y) + cursor[1] + float64(dy)*0.15
-	pz := float64(z) + cursor[2] + float64(dz)*0.15
+	px := float64(x) + cursor[0] + float64(float64(dx)*0.15)
+	py := float64(y) + cursor[1] + float64(float64(dy)*0.15)
+	pz := float64(z) + cursor[2] + float64(float64(dz)*0.15)
 	s.spawnFireworkRocket(sess.dimension(), st, px, py, pz, 0, sess.entityID.Load())
 	if sess.ver.Protocol != ProtocolVersion {
 		s.consumeHandSlot(sess, slot, 1)
@@ -262,7 +262,7 @@ func (s *Server) fireworkTick(e *Entity) {
 				look, _ := glideLookVector(yaw, pitch)
 				d := attached.glideDelta
 				for axis, direction := range look {
-					d[axis] = d[axis] + direction*0.1 + (direction*1.5-d[axis])*0.5
+					d[axis] = d[axis] + float64(direction*0.1) + (float64(direction*1.5)-d[axis])*0.5
 				}
 				attached.glideDelta = d
 				ox, oy, oz = s.rocketHandOffset(attached)
@@ -477,7 +477,7 @@ func (s *Server) rocketHandOffset(sess *Session) (ox, oy, oz float64) {
 // or the cavity inside a cauldron.
 func (s *Server) clipSolidSegment(d *dimension, ox, oy, oz, ex, ey, ez float64) (bx, by, bz, axis int, hx, hy, hz float64, ok bool) {
 	dx, dy, dz := ex-ox, ey-oy, ez-oz
-	length := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	length := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	if length == 0 {
 		return
 	}
@@ -495,7 +495,7 @@ func (s *Server) clipSolidSegment(d *dimension, ox, oy, oz, ex, ey, ez float64) 
 	}
 	for i := 1; i <= steps; i++ {
 		t := length * float64(i) / float64(steps)
-		px, py, pz := ox+nx*t, oy+ny*t, oz+nz*t
+		px, py, pz := ox+float64(nx*t), oy+float64(ny*t), oz+float64(nz*t)
 		p := world.Pos{X: int(math.Floor(px)), Y: int(math.Floor(py)), Z: int(math.Floor(pz))}
 		if p == prev {
 			continue
@@ -506,7 +506,7 @@ func (s *Server) clipSolidSegment(d *dimension, ox, oy, oz, ex, ey, ez float64) 
 			continue
 		}
 		bx, by, bz = p.X, p.Y, p.Z
-		hx, hy, hz = ox+nx*ent, oy+ny*ent, oz+nz*ent
+		hx, hy, hz = ox+float64(nx*ent), oy+float64(ny*ent), oz+float64(nz*ent)
 		switch {
 		case math.Abs(hx-float64(bx)-hb[0]) < 1e-6 || math.Abs(hx-float64(bx)-hb[3]) < 1e-6:
 			axis = 0
@@ -587,7 +587,7 @@ func segmentBoxT(sx, sy, sz, ex, ey, ez, minx, miny, minz, maxx, maxy, maxz floa
 			return -1
 		}
 	}
-	return t0 * math.Sqrt(dx*dx+dy*dy+dz*dz)
+	return t0 * math.Sqrt(float64(dx*dx)+float64(dy*dy)+float64(dz*dz))
 }
 
 // rocketExplode is FireworkRocketEntity.explode + dealExplosionDamage:
@@ -622,7 +622,7 @@ func (s *Server) rocketExplode(e *Entity) {
 				return true
 			}
 			dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-			if dx*dx+dy*dy+dz*dz > 25 {
+			if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > 25 {
 				return true
 			}
 			height := 1.8
@@ -632,7 +632,7 @@ func (s *Server) rocketExplode(e *Entity) {
 			if !los(px, py, pz) && !los(px, py+height*0.5, pz) {
 				return true
 			}
-			f := dmg * float32(math.Sqrt((5.0-math.Sqrt(dx*dx+dy*dy+dz*dz))/5.0))
+			f := dmg * float32(math.Sqrt((5.0-math.Sqrt(float64(dx*dx)+float64(dy*dy)+float64(dz*dz)))/5.0))
 			s.damageWith(sess, f, s.fireworksDeathMsg(sess, e), src)
 			return true
 		})
@@ -647,7 +647,7 @@ func (s *Server) rocketExplode(e *Entity) {
 				continue
 			}
 			dx, dy, dz := m.X-e.X, m.Y-e.Y, m.Z-e.Z
-			d2 := dx*dx + dy*dy + dz*dz
+			d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 			if d2 > 25 {
 				continue
 			}

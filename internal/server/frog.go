@@ -102,7 +102,7 @@ func (s *Server) frogTongueStep(e *Entity) bool {
 		switch e.FrogTongueState {
 		case frogTongueMove:
 			dx, dy, dz := t.X-e.X, t.Y-e.Y, t.Z-e.Z
-			dist := math.Sqrt(dx*dx + dy*dy + dz*dz)
+			dist := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 			if dist < 1.75 {
 				if id, ok := SoundEventID("entity.frog.tongue"); ok {
 					s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, id, srcNeutral, 2.0, 1.0, nil)
@@ -153,7 +153,7 @@ func (s *Server) frogTongueStep(e *Entity) bool {
 	var t *Entity
 	best := 10.0 * 10.0
 	frogBB := entityBBDims(e)
-	feY := e.Y + frogBB[1]*0.85
+	feY := e.Y + float64(frogBB[1]*0.85)
 	s.entities.mu.RLock()
 	for _, o := range s.entities.byID {
 		if o == e || o.Dim != e.Dim || o.Dying || o.Dormant {
@@ -173,14 +173,14 @@ func (s *Server) frogTongueStep(e *Entity) bool {
 			continue
 		}
 		dx, dy, dz := o.X-e.X, o.Y-e.Y, o.Z-e.Z
-		if d2 := dx*dx + dy*dy + dz*dz; d2 < best {
+		if d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); d2 < best {
 			// hasLineOfSight: a solid cell between the eyes
 			// keeps the target out of the visible set.
 			if d := s.dimensionByName(e.Dim); d != nil {
 				oBB := entityBBDims(o)
 				if _, _, _, _, _, _, _, hit := s.clipSolidSegment(d,
 					e.X, feY, e.Z,
-					o.X, o.Y+oBB[1]*0.85, o.Z); hit {
+					o.X, o.Y+float64(oBB[1]*0.85), o.Z); hit {
 					continue
 				}
 			}
@@ -246,7 +246,7 @@ func (s *Server) frogCanTonguePath(e *Entity, t *Entity) bool {
 	x, y, z := e.X, e.Y, e.Z
 	for i := 0; i < 40; i++ {
 		dx, dy, dz := t.X-x, t.Y-y, t.Z-z
-		if dx*dx+dy*dy+dz*dz < 1.75*1.75 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 1.75*1.75 {
 			return true
 		}
 		hd := math.Hypot(dx, dz)
@@ -257,7 +257,7 @@ func (s *Server) frogCanTonguePath(e *Entity, t *Entity) bool {
 			// the ledge and lands on it.
 			return dy < 0
 		}
-		nx, nz := x+dx/hd*0.4, z+dz/hd*0.4
+		nx, nz := x+float64(dx/hd*0.4), z+float64(dz/hd*0.4)
 		cx, cz := int(math.Floor(nx)), int(math.Floor(nz))
 		cy := int(math.Floor(y))
 		if blocked(cx, cy, cz) {

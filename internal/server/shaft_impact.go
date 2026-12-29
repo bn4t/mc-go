@@ -19,7 +19,7 @@ func (e *Entity) shaftDamage() float32 {
 	if e.Type == mustEntityType("trident") {
 		return 8
 	}
-	speed := float32(math.Sqrt(e.MotionX*e.MotionX + e.MotionY*e.MotionY + e.MotionZ*e.MotionZ))
+	speed := float32(math.Sqrt(float64(e.MotionX*e.MotionX) + float64(e.MotionY*e.MotionY) + float64(e.MotionZ*e.MotionZ)))
 	amount := float64(speed) * e.arrowBaseDamage()
 	return float32(math.Ceil(max(0, min(math.MaxInt32, amount))))
 }
@@ -115,7 +115,7 @@ func (s *Server) strikeShaftTarget(e *Entity, kind string, hit projectileContact
 		}
 		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, 1625, 6, 1, 1, nil)
 	} else if accepted {
-		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, 85, 6, 1, 1.2/(rand.Float32()*.2+.9), nil)
+		s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, 85, 6, 1, 1.2/(float32(rand.Float32()*.2)+.9), nil)
 	}
 	return accepted
 }

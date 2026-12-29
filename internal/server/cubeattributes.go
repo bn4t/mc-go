@@ -41,7 +41,7 @@ func setCubeSize(e *Entity, name string, size int32) {
 			set("armor", float64(3*size))
 		}
 	}
-	set("movement_speed", float64(float32(.2)+float32(.1)*float32(size)))
+	set("movement_speed", float64(float32(.2)+float32(float32(.1)*float32(size))))
 	e.MaxHealth = effectiveMobAttributeMaxHealth(e)
 }
 

@@ -218,10 +218,10 @@ func (s *Server) patrolWaypoint(e *Entity, d *dimension) world.Pos {
 	dy := float64(e.PatrolTarget.Y) - e.Y
 	dz := float64(e.PatrolTarget.Z) + .5 - e.Z
 	cs, sn := float64(mthCos(90)), float64(mthSin(90))
-	x := dx - .4*(dx*cs+dz*sn)
+	x := dx - float64(.4*(float64(dx*cs)+float64(dz*sn)))
 	y := dy * .6
-	z := dz - .4*(dz*cs-dx*sn)
-	if n := math.Sqrt(x*x + y*y + z*z); n >= 1e-5 {
+	z := dz - float64(.4*(float64(dz*cs)-float64(dx*sn)))
+	if n := math.Sqrt(float64(x*x) + float64(y*y) + float64(z*z)); n >= 1e-5 {
 		x, z = x/n*10, z/n*10
 	} else {
 		x, z = 0, 0
@@ -255,7 +255,7 @@ func (s *Server) mobPatrolStep(e *Entity, d *dimension, w *world.World) bool {
 	}
 	if e.PatrolLeader {
 		dx, dy, dz := float64(e.PatrolTarget.X)+.5-e.X, float64(e.PatrolTarget.Y)+.5-e.Y, float64(e.PatrolTarget.Z)+.5-e.Z
-		if dx*dx+dy*dy+dz*dz < 100 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 100 {
 			s.patrolFindTarget(e)
 			s.mobTravelStep(e, w, 0)
 			return true
@@ -403,7 +403,7 @@ func (s *Server) mobCheckDespawn(e *Entity) bool {
 		}
 		px, py, pz, _, _, _ := p.Pos()
 		dx, dy, dz := e.X-px, e.Y-py, e.Z-pz
-		if d := dx*dx + dy*dy + dz*dz; d < nearest {
+		if d := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); d < nearest {
 			nearest = d
 		}
 		found = true

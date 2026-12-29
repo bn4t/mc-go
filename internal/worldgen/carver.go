@@ -309,7 +309,7 @@ func caveThickness(r Random, kind string) float32 {
 	}
 	f := r.NextFloat()*2 + r.NextFloat()
 	if r.NextIntN(10) == 0 {
-		f *= r.NextFloat()*r.NextFloat()*3 + 1
+		f *= float32(r.NextFloat()*r.NextFloat()*3) + 1
 	}
 	return f
 }
@@ -341,14 +341,14 @@ func (c *carveCtx) caveTunnel(cfg *carverConfig, seed int64, x, y, z, hr, vr flo
 		y += float64(mthSin(float64(pitch)))
 		z += float64(mthSin(float64(yaw)) * cosP)
 		if steep {
-			pitch *= 0.92
+			pitch = float32(pitch * 0.92)
 		} else {
-			pitch *= 0.7
+			pitch = float32(pitch * 0.7)
 		}
-		pitch += dPitch * 0.1
-		yaw += dYaw * 0.1
-		dPitch *= 0.9
-		dYaw *= 0.75
+		pitch += float32(dPitch * 0.1)
+		yaw += float32(dYaw * 0.1)
+		dPitch = float32(dPitch * 0.9)
+		dYaw = float32(dYaw * 0.75)
 		dPitch += float32((r.NextFloat()-r.NextFloat())*r.NextFloat()) * 2
 		dYaw += float32((r.NextFloat()-r.NextFloat())*r.NextFloat()) * 4
 		if i == branchAt && thickness > 1 {
@@ -405,10 +405,10 @@ func (c *carveCtx) canyonDo(cfg *carverConfig, seed int64, x, y, z float64, thic
 		x += float64(mthCos(float64(yaw)) * cosP)
 		y += float64(sinP)
 		z += float64(mthSin(float64(yaw)) * cosP)
-		pitch *= 0.7
-		pitch += dPitch * 0.05
-		yaw += dYaw * 0.05
-		dPitch *= 0.8
+		pitch = float32(pitch * 0.7)
+		pitch += float32(dPitch * 0.05)
+		yaw += float32(dYaw * 0.05)
+		dPitch = float32(dPitch * 0.8)
 		dYaw *= 0.5
 		dPitch += float32((r.NextFloat()-r.NextFloat())*r.NextFloat()) * 2
 		dYaw += float32((r.NextFloat()-r.NextFloat())*r.NextFloat()) * 4
@@ -424,7 +424,7 @@ func (c *carveCtx) canyonDo(cfg *carverConfig, seed int64, x, y, z float64, thic
 
 func (c *carveCtx) canyonVertical(cfg *carverConfig, r Random, e float64, total, i float32) float64 {
 	f := 1 - abs32(0.5-i/total)*2
-	g := cfg.vRadiusDefault + cfg.vRadiusCenter*f
+	g := cfg.vRadiusDefault + float32(cfg.vRadiusCenter*f)
 	return float64(float64(g)*e) * float64(r.NextFloat()*(1-0.75)+0.75)
 }
 

@@ -261,7 +261,7 @@ func (s *Server) supportedPlayerTakeoffOwned(sess *Session, from, to frontend.Mo
 		return playerTakeoff{}
 	}
 	var takeoff playerTakeoff
-	strength := factor * float32(sanitizeAttributeValue(name, attrValue(base, e.AttrMods[name])))
+	strength := float32(factor * float32(sanitizeAttributeValue(name, attrValue(base, e.AttrMods[name]))))
 	if id, ok := MobEffectID("jump_boost"); ok {
 		if effect, active := sess.effects[id]; active {
 			boost := float32(0.1 * (float32(effect.amplifier) + 1))
@@ -444,7 +444,7 @@ func playerFallResetRayHits(d *dimension, from, to [3]float64) bool {
 	if lengthSquared > 64 {
 		scale := 8 / math.Sqrt(lengthSquared)
 		for axis := range from {
-			to[axis] = from[axis] + (to[axis]-from[axis])*scale
+			to[axis] = from[axis] + float64((to[axis]-from[axis])*scale)
 		}
 	}
 	shape := func(block world.Block, _ world.Pos) []cellBox {

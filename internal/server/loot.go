@@ -668,7 +668,7 @@ func lootNumber(v any, rng *rand.Rand) float64 {
 		case "minecraft:uniform", "uniform":
 			min, _ := t["min"].(float64)
 			max, _ := t["max"].(float64)
-			return min + rng.Float64()*(max-min)
+			return min + float64(rng.Float64()*(max-min))
 		case "minecraft:binomial", "binomial":
 			n, _ := t["n"].(float64)
 			p, _ := t["p"].(float64)

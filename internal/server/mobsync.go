@@ -541,8 +541,8 @@ func (s *Server) mobMoveSync(e *Entity) {
 		e.SentMotionX, e.SentMotionY, e.SentMotionZ = e.MotionX, e.MotionY, e.MotionZ
 	} else if motionGate {
 		dx, dy, dz := e.MotionX-e.SentMotionX, e.MotionY-e.SentMotionY, e.MotionZ-e.SentMotionZ
-		drift := dx*dx + dy*dy + dz*dz
-		curLen := e.MotionX*e.MotionX + e.MotionY*e.MotionY + e.MotionZ*e.MotionZ
+		drift := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
+		curLen := float64(e.MotionX*e.MotionX) + float64(e.MotionY*e.MotionY) + float64(e.MotionZ*e.MotionZ)
 		if drift > 1e-7 || (drift > 0 && curLen == 0) {
 			motionChanged = true
 			e.SentMotionX, e.SentMotionY, e.SentMotionZ = e.MotionX, e.MotionY, e.MotionZ

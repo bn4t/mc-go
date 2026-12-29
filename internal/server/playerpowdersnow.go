@@ -139,7 +139,7 @@ func (s *Server) playerPowderTravelContacts(sess *Session) int32 {
 	// Entity movement does not relocate a tiny remainder of a substantial
 	// collision. This is the existing movement-resolution tolerance, not a
 	// support epsilon chosen for powder.
-	if moved*moved <= 1e-7 && requested*requested-moved*moved >= 1e-7 {
+	if moved*moved <= 1e-7 && float64(requested*requested)-float64(moved*moved) >= 1e-7 {
 		return 0
 	}
 	const inset = float64(float32(1e-5))

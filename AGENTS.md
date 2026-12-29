@@ -517,6 +517,7 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
 | [`tools/gencommandeyes`](tools/gencommandeyes/README.md) | Command eye constants from public dimension getters and static dimension objects → normalized fixture → float32 tables; registry dimensions alone do not prove runtime pose, baby inheritance or scale behavior. |
 | [`tools/genentitybounds`](tools/genentitybounds/README.md) | Base entity dimensions and first unrotated attachment facts; preserve runtime class/pose overrides (type-record attachment defaults are not interchangeable with live vehicle seats). |
 | [`tools/gentooltransforms`](tools/gentooltransforms/README.md) | Runtime reflection mappings for axe stripping, copper scraping, and wax removal/application. |
+| [`tools/fusedfloat`](tools/fusedfloat/README.md) | Lists products that an arm64 build of the server fuses into a sum; `-w` rounds the direct ones. Power-of-two scaling is exact and is not reported. |
 | [`tools/collisionfull`](tools/collisionfull/README.md) | Full-collision bitset fixture (`BlockState.isCollisionShapeFullBlock`) verifying the independent Go geometry predicate. |
 | [`tools/probecommandmath`](tools/probecommandmath/README.md) | Local command-coordinate numerics; public API corpus verified against independent Go geometry matching declared float widths and phase boundaries, with complete sample membership checks and a wire pin (basis equality alone does not prove arbitrary weighted-sum ordering). |
 | [`tools/probefacingmath`](tools/probefacingmath/README.md) | Facing-command numerical facts and independent constant derivation; keep source position/executor distinct from facing targets and record the measured finite domain (matching float-degree consumers does not imply bit-identical intermediate `atan` or nonfinite behavior). |
@@ -537,6 +538,13 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   `MetaDirty`/`PosDirty` via `mobSyncFlush`.
 - Generated tables (`*_gen.go`) come from the vanilla datapack/jar via
   `tools/gen*` — never hand-edit them.
+- Java rounds every floating product. Go may fuse `x*y + z` into one operation
+  on arm64 and `GOAMD64=v3`, which changes the last digit. Write
+  `float64(x*y) + z` (or `float32`), including when the product reaches the sum
+  through a variable or a return value. Prefer `v = float64(v * drag)` to
+  `v *= drag` when something is then added to `v`. Test code that recomputes a
+  production value needs the same conversion. Run `go run ./tools/fusedfloat`
+  after numeric changes; it must print nothing.
 
 ## Environment notes
 

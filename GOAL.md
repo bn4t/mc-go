@@ -40854,3 +40854,34 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   random ticks on both servers.
 - **Limits** — Lighting still runs on the simulation owner, one column at a
   time, and does not use more cores.
+
+## Slice — Round every floating product as Java does (2026-12-29)
+
+- **Measured** — Five numeric unit tests failed on arm64 with differences in
+  the last digit: `TestLocalOffsetRounding`, `TestModifierSkyAngles`,
+  `TestProjectileTurnAndWaterDrag`, `TestBoatSurfaceForces` and
+  `TestWindLaunchAngles`. All five passed with the compiler's fusion disabled
+  (`-gcflags=all=-d=fmahash=n`). Go may round `x*y + z` once where the target
+  has a fused multiply-add; Java rounds the product first. An arm64 build held
+  fused instructions on about 1,000 source lines, in mob, vehicle and projectile
+  motion, knockback, fluids, damage, carvers and noise. The compiler also turns
+  `x*2` into `x+x`, so a doubled product can fuse too.
+- **Implemented** — `tools/fusedfloat` rounds every inexact product written in a
+  sum, using type information. The products that reach a sum through a variable,
+  a compound assignment or an inlined return were rounded by hand. No formula or
+  order of operations changed. Division by an exact power of two is left alone.
+- **Pinned** — `TestServerRoundsEveryProduct` builds the server for linux/arm64
+  on any host, disassembles it and fails on any inexact fused product;
+  `TestProductRules` covers the rewrite. `go test ./internal/...` passes on
+  arm64 for the first time. On amd64, 24 of 17,666 functions change size, from
+  inlining and the doubling rule. Over 800 decorated Overworld chunks (seeds 1
+  and 12345), one block generated on arm64 differed before this change.
+  Against vanilla, 16 motion and terrain pins pass on arm64: boat movement,
+  elytra and glide motion, knockback, thrown items and potions, llama spit,
+  fireballs, wind charges, icebergs and full chunk windows. They were not
+  compared with the previous code, so they show no regression and are not
+  evidence that vanilla differences were visible there.
+- **Limits** — The check covers server code that an arm64 build reaches. Test
+  code that recomputes a value must round it too; `TestWaypointAngleBound`
+  compared a distance at the exact 332-block limit and was corrected. Decimal
+  constants and library functions such as `math.Sin` are outside this slice.

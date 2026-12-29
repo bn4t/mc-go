@@ -366,10 +366,10 @@ func (s *Server) finishConsume(sess *Session, held ItemStack, slot int16, name s
 			cue = "item.honey_bottle.drink"
 		}
 		if sound, ok := SoundEventID(cue); ok {
-			s.playSoundSrc(sess.dimName(), x, y, z, sound, 6, 1, 1+.4*(rand.Float32()-rand.Float32()), nil)
+			s.playSoundSrc(sess.dimName(), x, y, z, sound, 6, 1, 1+float32(.4*(rand.Float32()-rand.Float32())), nil)
 		}
-		sess.addFood(int32(f.nutrition), float32(f.nutrition)*float32(f.satMod)*2)
-		s.playSoundSrc(sess.dimName(), x, y, z, 1310, 7, .5, .9+rand.Float32()*.1, nil) // entity.player.burp
+		sess.addFood(int32(f.nutrition), float32(float32(f.nutrition)*float32(f.satMod))*2)
+		s.playSoundSrc(sess.dimName(), x, y, z, 1310, 7, .5, .9+float32(rand.Float32()*.1), nil) // entity.player.burp
 	}
 	// LivingEntity.stopUsingItem's finishUsingItem posts EAT or DRINK
 	// at the eater's feet — foodConsume.drink splits them.

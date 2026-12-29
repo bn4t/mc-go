@@ -50,10 +50,10 @@ func (s *Server) spearJabTick(sess *Session) {
 	lx, ly, lz := lookVector(yaw, pitch)
 	// Vanilla getMotion(holder) = lastKnownClientMovement * 20: the
 	// per-tick position delta the client's move packets produced.
-	holderSpeed := (lx*sess.lastDelta[0] + ly*sess.lastDelta[1] + lz*sess.lastDelta[2]) * 20
+	holderSpeed := float64((float64(lx*sess.lastDelta[0]) + float64(ly*sess.lastDelta[1]) + float64(lz*sess.lastDelta[2])) * 20)
 	base := sess.kineticAttackBase()
 	eye := y + 1.62
-	tx, ty, tz := x+lx*4.5, eye+ly*4.5, z+lz*4.5
+	tx, ty, tz := x+float64(lx*4.5), eye+float64(ly*4.5), z+float64(lz*4.5)
 
 	hitAny := false
 	for _, e := range s.entities.Live() {
@@ -70,7 +70,7 @@ func (s *Server) spearJabTick(sess *Session) {
 		sess.stabbed[e.ID] = tick // remember before conditions — vanilla does
 		// A mob's sampled actual movement can be zero while stored velocity
 		// is nonzero (for example a stationary NoAI target).
-		targetSpeed := (lx*e.knownSpeed[0] + ly*e.knownSpeed[1] + lz*e.knownSpeed[2]) * 20
+		targetSpeed := float64((float64(lx*e.knownSpeed[0]) + float64(ly*e.knownSpeed[1]) + float64(lz*e.knownSpeed[2])) * 20)
 		relSpeed := math.Max(0, holderSpeed-targetSpeed)
 		canDismount := kineticConditionPass(kw.dismount, hot, holderSpeed, relSpeed)
 		canKb := kineticConditionPass(kw.knockback, hot, holderSpeed, relSpeed)

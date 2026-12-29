@@ -55,12 +55,12 @@ func (s *Server) spiderStep(e *Entity, name string) bool {
 		if t := s.nearestMobTarget(e, name); t != nil {
 			px, py, pz, _, _, _ := t.Pos()
 			dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-			if d2 := dx*dx + dy*dy + dz*dz; d2 >= 4 && d2 <= 16 && rand.Intn(3) == 0 {
+			if d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); d2 >= 4 && d2 <= 16 && rand.Intn(3) == 0 {
 				vx, vz := dx, dz
-				if l2 := dx*dx + dz*dz; l2 > 1e-7 {
+				if l2 := float64(dx*dx) + float64(dz*dz); l2 > 1e-7 {
 					l := math.Sqrt(l2)
-					vx = dx/l*0.4 + e.MotionX*0.2
-					vz = dz/l*0.4 + e.MotionZ*0.2
+					vx = float64(dx/l*0.4) + float64(e.MotionX*0.2)
+					vz = float64(dz/l*0.4) + float64(e.MotionZ*0.2)
 				}
 				e.MotionX, e.MotionY, e.MotionZ = vx, 0.4, vz
 				e.NeedsSync = true

@@ -31,7 +31,7 @@ func (s *Server) goatFindMate(e *Entity) *Entity {
 			continue
 		}
 		dx, dy, dz := m.X-e.X, m.Y-e.Y, m.Z-e.Z
-		d2 := dx*dx + dy*dy + dz*dz
+		d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 		if d2 < best && s.goatSeesMate(e, m, d2) {
 			best, match = d2, m
 		}
@@ -83,7 +83,7 @@ func (s *Server) goatBreedStep(e *Entity) bool {
 		mate.courtship.partner = e.ID
 	}
 	dx, dy, dz := mate.X-e.X, mate.Y-e.Y, mate.Z-e.Z
-	d2 := dx*dx + dy*dy + dz*dz
+	d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 	if c.due != 0 && now >= c.senseAt {
 		c.senseAt = now + 20
 		if !s.goatSeesMate(e, mate, d2) {

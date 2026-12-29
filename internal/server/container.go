@@ -1340,12 +1340,12 @@ func (s *Server) dropFromMenu(sess *Session, it ItemStack) {
 	e := s.entities.Spawn(&Entity{
 		Type:        itemType,
 		Dim:         d.name,
-		X:           x + lx*0.3,
+		X:           x + float64(lx*0.3),
 		Y:           y + 1.32,
-		Z:           z + lz*0.3,
-		MotionX:     lx*0.3 + math.Cos(dir)*pow2,
-		MotionY:     ly*0.3 + 0.1 + (rand.Float64()-rand.Float64())*0.1,
-		MotionZ:     lz*0.3 + math.Sin(dir)*pow2,
+		Z:           z + float64(lz*0.3),
+		MotionX:     float64(lx*0.3) + float64(math.Cos(dir)*pow2),
+		MotionY:     float64(ly*0.3) + 0.1 + float64((rand.Float64()-rand.Float64())*0.1),
+		MotionZ:     float64(lz*0.3) + float64(math.Sin(dir)*pow2),
 		Item:        it,
 		PickupDelay: 40,
 	})

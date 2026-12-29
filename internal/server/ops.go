@@ -522,7 +522,7 @@ func tpResolveSourceCoords(toks []string, bx, by, bz float64, rotation [2]float3
 		// Build the local offset before adding the source position. The
 		// addition order is observable in the low bits of wire doubles.
 		offset := func(axis int) float64 {
-			return fwd[axis]*amts[2] + up[axis]*amts[1] + left[axis]*amts[0]
+			return float64(fwd[axis]*amts[2]) + float64(up[axis]*amts[1]) + float64(left[axis]*amts[0])
 		}
 		return bx + offset(0), by + offset(1), bz + offset(2)
 	}

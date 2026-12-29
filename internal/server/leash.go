@@ -157,7 +157,7 @@ func (s *Server) leashCanAttachTo(e, holder *Entity) bool {
 // leashDist is Leashable.leashDistanceTo — plain centre distance.
 func (s *Server) leashDist(e, holder *Entity) float64 {
 	dx, dy, dz := e.X-holder.X, e.Y-holder.Y, e.Z-holder.Z
-	return math.Sqrt(dx*dx + dy*dy + dz*dz)
+	return math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 }
 
 // leashShiftTransfer is Entity.interact's sneak branch: right-clicking
@@ -513,8 +513,8 @@ func (s *Server) tickLeash(e *Entity) {
 		if step > 0.9 {
 			step = 0.9
 		}
-		e.X += (holder.X - e.X) / dist * step
-		e.Y += (holder.Y - e.Y) / dist * step
-		e.Z += (holder.Z - e.Z) / dist * step
+		e.X += float64((holder.X - e.X) / dist * step)
+		e.Y += float64((holder.Y - e.Y) / dist * step)
+		e.Z += float64((holder.Z - e.Z) / dist * step)
 	}
 }

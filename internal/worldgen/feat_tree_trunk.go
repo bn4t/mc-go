@@ -278,7 +278,7 @@ func (f fancyTrunk) placeTrunk(t *treeCtx, h int32, o BlockPos) []foliageAttachm
 	j := h + 2
 	k := floorI(float64(float64(j) * 0.618))
 	placeBelowTrunk(t, offset(o, 0, -1, 0))
-	q := float64(1.382 + float64(float64(j)/13.0)*float64(float64(j)/13.0))
+	q := float64(1.382 + float64(float64(float64(j)/13.0)*float64(float64(j)/13.0)))
 	l := min(int32(1), floorI(q))
 	m := o[1] + k
 	coords := []fancyCoords{{foliageAttachment{offset(o, 0, j-5, 0), 0, false}, m}}

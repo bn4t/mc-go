@@ -148,9 +148,9 @@ func (s *Server) spawnerServerTick(d *dimension, pos world.Pos, g *genericBlockE
 			s.spawnerDelay(d, pos, g)
 			return
 		}
-		x := float64(pos.X) + (rand.Float64()-rand.Float64())*spawnRange + 0.5
+		x := float64(pos.X) + float64((rand.Float64()-rand.Float64())*spawnRange) + 0.5
 		y := float64(pos.Y + rand.Intn(3) - 1)
-		z := float64(pos.Z) + (rand.Float64()-rand.Float64())*spawnRange + 0.5
+		z := float64(pos.Z) + float64((rand.Float64()-rand.Float64())*spawnRange) + 0.5
 		w, h := spawnAABBDims(id)
 		if s.spawnBoxCollides(d, x-w/2, y, z-w/2, x+w/2, y+h, z+w/2) {
 			continue
@@ -297,7 +297,7 @@ func (s *Server) nearbyAlivePlayer(d *dimension, x, y, z, r float64) bool {
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
-		if (px-x)*(px-x)+(py-y)*(py-y)+(pz-z)*(pz-z) < r*r {
+		if float64((px-x)*(px-x))+float64((py-y)*(py-y))+float64((pz-z)*(pz-z)) < r*r {
 			found = true
 			return false
 		}

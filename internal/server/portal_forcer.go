@@ -78,7 +78,7 @@ func (s *Server) findClosestPortal(d *dimension, exit world.Pos, toNether bool) 
 			return
 		}
 		dx, dy, dz := float64(p.X-exit.X), float64(p.Y-exit.Y), float64(p.Z-exit.Z)
-		dist := dx*dx + dy*dy + dz*dz
+		dist := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 		if !found || dist < bestD || dist == bestD && p.Y < best.Y {
 			best, bestD, found = p, dist, true
 		}
@@ -287,7 +287,7 @@ func (s *Server) createPortal(d *dimension, exit world.Pos, axisX bool) (portalR
 				continue
 			}
 			dx, dy, dz := float64(p.X-exit.X), float64(p.Y-exit.Y), float64(p.Z-exit.Z)
-			e := dx*dx + dy*dy + dz*dz
+			e := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 			if portalCanHostFrame(d, p, axisX, -1) && portalCanHostFrame(d, p, axisX, 1) && (bestD == -1 || bestD > e) {
 				bestD, best = e, p
 			}
@@ -412,8 +412,8 @@ func (s *Server) portalExit(cur, dst *dimension, feet world.Pos, x, y, z float64
 	if !ok {
 		dstAxisX = true
 	}
-	along := w/2 + (float64(rect.width)-w)*rx
-	up := (float64(rect.height) - h) * ry
+	along := w/2 + float64((float64(rect.width)-w)*rx)
+	up := float64((float64(rect.height) - h) * ry)
 	const depth = 0.5
 	ax, az := float64(rect.min.X)+depth, float64(rect.min.Z)+along
 	if dstAxisX {

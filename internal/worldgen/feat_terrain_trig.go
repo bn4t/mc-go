@@ -25,7 +25,7 @@ func quickTwoSum(a, b float64) ddv {
 }
 
 func twoProd(a, b float64) (float64, float64) {
-	p := a * b
+	p := float64(a * b)
 	return p, math.FMA(a, b, -p)
 }
 

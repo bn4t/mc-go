@@ -146,7 +146,7 @@ func (sess *Session) attackDamage() float32 {
 }
 
 func (sess *Session) scaledAttackDamage(scale float32) float32 {
-	return sess.heldAttackDamage() * (0.2 + 0.8*scale*scale)
+	return float32(sess.heldAttackDamage() * (0.2 + float32(0.8*scale*scale)))
 }
 
 // Enchantment damage sensitivity — vanilla 26.2's entity_type tags
@@ -277,13 +277,13 @@ func enchantDamageBonus(held ItemStack, victimType string) float32 {
 		bonus += 1 + 0.5*float32(l-1)
 	}
 	if l := held.enchLevel("smite"); l > 0 && smiteSensitive[victimType] {
-		bonus += 2.5 * float32(l)
+		bonus += float32(2.5 * float32(l))
 	}
 	if l := held.enchLevel("bane_of_arthropods"); l > 0 && baneSensitive[victimType] {
-		bonus += 2.5 * float32(l)
+		bonus += float32(2.5 * float32(l))
 	}
 	if l := held.enchLevel("impaling"); l > 0 && impalingSensitive[victimType] {
-		bonus += 2.5 * float32(l)
+		bonus += float32(2.5 * float32(l))
 	}
 	return bonus
 }
@@ -318,7 +318,7 @@ func (sess *Session) enchantProtection(typeName string) float32 {
 			epf += 2 * float32(it.enchLevel("fire_protection"))
 		}
 		if isFallDamage[typeName] {
-			epf += 3 * float32(it.enchLevel("feather_falling"))
+			epf += float32(3 * float32(it.enchLevel("feather_falling")))
 		}
 		if isProjectileDamage[typeName] {
 			epf += 2 * float32(it.enchLevel("projectile_protection"))
@@ -349,16 +349,16 @@ func (sess *Session) enchantImmunity(typeName string) bool {
 // velocity: strength folded by knockback resistance, direction pushed
 // away from the damage source, grounded victims popped upwards.
 func knockDelta(vx, vy, vz, strength, resistance, dx, dz float64, grounded bool) (float64, float64, float64) {
-	strength *= 1 - resistance
+	strength = float64(strength * (1 - resistance))
 	if strength <= 0 {
 		return vx, vy, vz
 	}
-	if dx*dx+dz*dz < 1e-5 {
+	if float64(dx*dx)+float64(dz*dz) < 1e-5 {
 		dx = (rand.Float64() - rand.Float64()) * 0.01
 		dz = (rand.Float64() - rand.Float64()) * 0.01
 	}
 	l := math.Hypot(dx, dz)
-	kbx, kbz := dx/l*strength, dz/l*strength
+	kbx, kbz := float64(dx/l*strength), float64(dz/l*strength)
 	ny := vy
 	if grounded {
 		ny = math.Min(0.4, vy/2+strength)
@@ -515,7 +515,7 @@ func reduceDamage(damage, armor, toughness, breachLevel float32) float32 {
 	if defense > 20 {
 		defense = 20
 	}
-	eff := defense/25 - 0.15*breachLevel
+	eff := defense/25 - float32(0.15*breachLevel)
 	if eff < 0 {
 		eff = 0
 	}

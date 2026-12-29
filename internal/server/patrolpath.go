@@ -84,7 +84,7 @@ func patrolRoute(start, goal world.Pos, reach float32, stand func(world.Pos) boo
 					continue
 				}
 			}
-			next := &patrolNode{to, cur, length, length + 1.5*patrolGridDistance(to, goal)}
+			next := &patrolNode{to, cur, length, length + float32(1.5*patrolGridDistance(to, goal))}
 			best[to] = next
 			heap.Push(&pending, next)
 		}
@@ -129,7 +129,7 @@ func (s *Server) patrolPitch(e *Entity) {
 			}
 			x, y, z, _, _, _ := p.Pos()
 			dx, dy, dz := x-e.X, y-e.Y, z-e.Z
-			if dist := dx*dx + dy*dy + dz*dz; dist < best {
+			if dist := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); dist < best {
 				best = dist
 				e.patrolLook = p.entityID.Load()
 			}
@@ -147,7 +147,7 @@ func (s *Server) patrolPitch(e *Entity) {
 	x, y, z, _, _, _ := player.Pos()
 	dy := y + s.commandSourceEyeHeight(&dataEntity{sess: player}) - (e.Y + float64(commandTypeEyes["pillager"]))
 	dx, dz := x-e.X, z-e.Z
-	angle := -float32(commandFacingRadians(dy, math.Sqrt(dx*dx+dz*dz)) * float64(commandDegreesPerRadian))
+	angle := -float32(commandFacingRadians(dy, math.Sqrt(float64(dx*dx)+float64(dz*dz))) * float64(commandDegreesPerRadian))
 	e.Pitch = min(40, max(-40, angle))
 }
 

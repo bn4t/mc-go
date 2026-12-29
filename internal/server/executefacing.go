@@ -10,14 +10,14 @@ const commandReciprocalRootSeed = uint64(0x5fe6eb50c7b537aa)
 
 func commandReciprocalRoot(value float64) float64 {
 	first := math.Float64frombits(commandReciprocalRootSeed - (math.Float64bits(value) >> 1))
-	return first * (1.5 - (.5*value)*first*first)
+	return first * (1.5 - float64((.5*value)*first*first))
 }
 
 // Model the command angle through a normalized complex phase. Its nearest
 // sine-grid reference plus a cubic inverse-sine residual reproduces the
 // measured float-degree outputs without translating the native atan method.
 func commandFacingRadians(y, x float64) float64 {
-	squared := x*x + y*y
+	squared := float64(x*x) + float64(y*y)
 	if squared == 0 {
 		return 0
 	}
@@ -26,7 +26,7 @@ func commandFacingRadians(y, x float64) float64 {
 	inverse := commandReciprocalRoot(squared)
 	reference := math.Asin(math.RoundToEven(small*inverse*256) / 256)
 	phase := math.Atan2(small, big)
-	residual := math.Sin(phase-reference) * (math.Sqrt(squared) * inverse)
+	residual := float64(math.Sin(phase-reference) * (math.Sqrt(squared) * inverse))
 	correction := residual + residual*residual*residual/6
 	angle := reference + correction
 	if ay > ax {
@@ -43,7 +43,7 @@ func commandFacingRadians(y, x float64) float64 {
 func commandFacingRotation(origin, target [3]float64) [2]float32 {
 	dx, dy, dz := target[0]-origin[0], target[1]-origin[1], target[2]-origin[2]
 	yaw := float32(commandFacingRadians(dz, dx)*float64(commandDegreesPerRadian)) - 90
-	pitch := float32(-commandFacingRadians(dy, math.Sqrt(dx*dx+dz*dz)) * float64(commandDegreesPerRadian))
+	pitch := float32(-commandFacingRadians(dy, math.Sqrt(float64(dx*dx)+float64(dz*dz))) * float64(commandDegreesPerRadian))
 	return [2]float32{tpWrapDeg(yaw), tpWrapDeg(pitch)}
 }
 func (s *Server) executeFacingRotation(ctx *executeContext, target [3]float64) [2]float32 {

@@ -14,7 +14,7 @@ func wpAnchorAt(pos [3]float64) wpAnchor { return wpAnchor{pos[0], pos[2]} }
 
 func (a wpAnchor) contains(pos [3]float64) bool {
 	x, z := pos[0]-a.x, pos[2]-a.z
-	return x*x+z*z <= wpAnchorRadius*wpAnchorRadius
+	return float64(x*x)+float64(z*z) <= wpAnchorRadius*wpAnchorRadius
 }
 
 // A limit accepts a bearing between two lines. For horizontal vector
@@ -26,15 +26,15 @@ func (a wpAnchor) contains(pos [3]float64) bool {
 func (l *wpLimit) coversAnchors(a, b wpAnchor) bool {
 	const r = 2*wpAnchorRadius + .000001
 	x, z := b.x-a.x, b.z-a.z
-	if l.kind != wpInCone || math.Abs(x) <= r || l.x*x <= 0 || x*x+z*z <= (wpAzimuthDist+r)*(wpAzimuthDist+r) {
+	if l.kind != wpInCone || math.Abs(x) <= r || l.x*x <= 0 || float64(x*x)+float64(z*z) <= (wpAzimuthDist+r)*(wpAzimuthDist+r) {
 		return false
 	}
 	if l.lower <= -.02 || l.upper >= .02 {
 		return false
 	}
-	dot, cross := l.x*x+l.z*z, l.x*z-l.z*x
-	margin := 1.001 * r * math.Sqrt(l.x*l.x+l.z*l.z)
-	return dot > margin && cross-float64(l.lower)*dot > margin && float64(l.upper)*dot-cross > margin
+	dot, cross := float64(l.x*x)+float64(l.z*z), float64(l.x*z)-float64(l.z*x)
+	margin := 1.001 * r * math.Sqrt(float64(l.x*l.x)+float64(l.z*l.z))
+	return dot > margin && cross-float64(float64(l.lower)*dot) > margin && float64(float64(l.upper)*dot)-cross > margin
 }
 
 // A proven bearing stays dormant only in the candidate mask. Keep the

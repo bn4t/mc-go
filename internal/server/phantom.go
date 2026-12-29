@@ -113,7 +113,7 @@ func (s *Server) phantomSetSize(e *Entity, size int32) {
 func phantomDims(e *Entity) (half, height float64) {
 	sc := 1.0
 	if e.flyer != nil {
-		sc = 1 + 0.15*float64(e.flyer.size)
+		sc = 1 + float64(0.15*float64(e.flyer.size))
 	}
 	return 0.9 * sc / 2, 0.5 * sc
 }
@@ -194,8 +194,8 @@ func (s *Server) phantomSelectors(e *Entity, st *flyerState) {
 	}
 	if !st.circleOn && !st.sweepOn && (t == nil || !st.swoop) {
 		st.circleOn = true
-		st.circleDist = 5 + rand.Float32()*10
-		st.circleHeight = -4 + rand.Float32()*9
+		st.circleDist = 5 + float32(rand.Float32()*10)
+		st.circleHeight = -4 + float32(rand.Float32()*9)
 		if rand.Intn(2) == 0 {
 			st.clockwise = 1
 		} else {
@@ -212,7 +212,7 @@ func (s *Server) phantomSelectors(e *Entity, st *flyerState) {
 			st.nextSweep = int32((8+rand.Intn(4))*20+1) / 2
 			if !e.Silent {
 				if id, ok := SoundEventID("entity.phantom.swoop"); ok {
-					s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, id, srcHostile, 10, 0.95+rand.Float32()*0.1, nil)
+					s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, id, srcHostile, 10, 0.95+float32(rand.Float32()*0.1), nil)
 				}
 			}
 		}
@@ -247,7 +247,7 @@ func (s *Server) phantomScan(e *Entity) *Session {
 			return true
 		}
 		dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-		if dx*dx+dy*dy+dz*dz > 64*64 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > 64*64 {
 			return true
 		}
 		cs = append(cs, cand{sess, py})
@@ -328,7 +328,7 @@ func (s *Server) phantomSweepTick(e *Entity, st *flyerState, t *Session) {
 // phantomCircleTick is CircleAroundAnchor.tick.
 func (s *Server) phantomCircleTick(e *Entity, st *flyerState) {
 	if rand.Intn(175) == 0 {
-		st.circleHeight = -4 + rand.Float32()*9
+		st.circleHeight = -4 + float32(rand.Float32()*9)
 	}
 	if rand.Intn(125) == 0 {
 		st.circleDist++
@@ -342,7 +342,7 @@ func (s *Server) phantomCircleTick(e *Entity, st *flyerState) {
 		s.phantomSelectNext(e, st)
 	}
 	dx, dy, dz := st.moveTX-e.X, st.moveTY-e.Y, st.moveTZ-e.Z
-	if dx*dx+dy*dy+dz*dz < 4 {
+	if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 4 {
 		s.phantomSelectNext(e, st)
 	}
 	w := s.dimWorld(e.Dim)
@@ -379,15 +379,15 @@ func (s *Server) phantomMoveControl(e *Entity, st *flyerState) {
 		st.moveSpeed = 0.1
 	}
 	dx, dy, dz := st.moveTX-e.X, st.moveTY-e.Y, st.moveTZ-e.Z
-	h := math.Sqrt(dx*dx + dz*dz)
+	h := math.Sqrt(float64(dx*dx) + float64(dz*dz))
 	if math.Abs(h) <= 1e-5 {
 		return
 	}
 	f := 1 - math.Abs(dy*0.7)/h
 	dx *= f
 	dz *= f
-	h = math.Sqrt(dx*dx + dz*dz)
-	d3 := math.Sqrt(dx*dx + dz*dz + dy*dy)
+	h = math.Sqrt(float64(dx*dx) + float64(dz*dz))
+	d3 := math.Sqrt(float64(dx*dx) + float64(dz*dz) + float64(dy*dy))
 	y0 := e.Yaw
 	head := float32(math.Atan2(dz, dx))
 	cur := wrapDeg(e.Yaw + 90)
@@ -403,12 +403,12 @@ func (s *Server) phantomMoveControl(e *Entity, st *flyerState) {
 	yr := float64(e.Yaw+90) * math.Pi / 180
 	pr := float64(pitch) * math.Pi / 180
 	sp := float64(st.moveSpeed)
-	vx := float64(float32(sp*math.Cos(yr))) * math.Abs(dx/d3)
-	vz := float64(float32(sp*math.Sin(yr))) * math.Abs(dz/d3)
-	vy := float64(float32(sp*math.Sin(pr))) * math.Abs(dy/d3)
-	e.MotionX += (vx - e.MotionX) * 0.2
-	e.MotionY += (vy - e.MotionY) * 0.2
-	e.MotionZ += (vz - e.MotionZ) * 0.2
+	vx := float64(float64(float32(sp*math.Cos(yr))) * math.Abs(dx/d3))
+	vz := float64(float64(float32(sp*math.Sin(yr))) * math.Abs(dz/d3))
+	vy := float64(float64(float32(sp*math.Sin(pr))) * math.Abs(dy/d3))
+	e.MotionX += float64((vx - e.MotionX) * 0.2)
+	e.MotionY += float64((vy - e.MotionY) * 0.2)
+	e.MotionZ += float64((vz - e.MotionZ) * 0.2)
 }
 
 // approachF is Mth.approach for floats.

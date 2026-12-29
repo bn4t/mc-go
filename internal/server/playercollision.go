@@ -134,7 +134,7 @@ func (s *Server) findFootSupportAt(d *dimension, x, y, z, half float64, context 
 							return pos, true
 						}
 						dx, dy, dz := float64(bx)+.5-x, float64(by)+.5-y, float64(bz)+.5-z
-						distance := dx*dx + dy*dy + dz*dz
+						distance := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 						later := by > support.Y || by == support.Y && (bz > support.Z || bz == support.Z && bx > support.X)
 						if distance < bestDistance || distance == bestDistance && later {
 							support, bestDistance = pos, distance

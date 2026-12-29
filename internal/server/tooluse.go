@@ -133,9 +133,9 @@ func (s *Server) spawnToolResourceFromFace(d *dimension, pos world.Pos, face int
 	for axis, n := range normal {
 		if n == 0 {
 			xyz[axis] += rand.Float64()*.5 - .25
-			velocity[axis] = rand.Float64()*.2 - .1
+			velocity[axis] = float64(rand.Float64()*.2) - .1
 		} else {
-			xyz[axis] += n * .625
+			xyz[axis] += float64(n * .625)
 			velocity[axis] = n * .1
 		}
 	}

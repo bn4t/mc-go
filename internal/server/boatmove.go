@@ -91,7 +91,7 @@ func (s *Server) boatMoveBlocked(d *dimension, boat *Entity, goal [3]float64) (b
 		grounded = requested[1] < 0 && requested[1] != travel[1]
 	}
 	rx, rz := requested[0]-travel[0], requested[2]-travel[2]
-	if rx*rx+rz*rz > .0625 && !s.intersectsWorldCollision(d, cellBox(old)) && !slices.ContainsFunc(bodies, old.intersects) {
+	if float64(rx*rx)+float64(rz*rz) > .0625 && !s.intersectsWorldCollision(d, cellBox(old)) && !slices.ContainsFunc(bodies, old.intersects) {
 		return true, grounded
 	}
 	// Both endpoint boxes are inset for the new-contact test. Existing

@@ -467,8 +467,8 @@ func (s *Server) spreadTargets(sender *Session, targets []*dataEntity, cx, cz, s
 	positions := make([]spreadPos, slots)
 	for i := range positions {
 		positions[i] = spreadPos{
-			x: cx + (rand.Float64()*2-1)*rng,
-			z: cz + (rand.Float64()*2-1)*rng,
+			x: cx + float64((rand.Float64()*2-1)*rng),
+			z: cz + float64((rand.Float64()*2-1)*rng),
 		}
 	}
 	dimName := dimOverworld

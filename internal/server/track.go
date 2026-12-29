@@ -384,7 +384,7 @@ func (s *Server) pairableAt(sess *Session, e *Entity, x, z float64) bool {
 	if tr := s.trackRangeBlocks(e); tr < span {
 		span = tr
 	}
-	if dx*dx+dz*dz > span*span {
+	if float64(dx*dx)+float64(dz*dz) > span*span {
 		return false
 	}
 	return sess.chunkSeen(int(math.Floor(x/16)), int(math.Floor(z/16)))

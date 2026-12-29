@@ -82,6 +82,6 @@ func (s *Server) chestLidSound(d *dimension, pos world.Pos, block world.Block, n
 		z += float64(step.Z) * 0.5
 	}
 	if id, ok := soundEventIDs[name]; ok {
-		s.playSoundSrc(d.name, x, y, z, id, srcBlocks, 0.5, 0.9+rand.Float32()*0.1, nil)
+		s.playSoundSrc(d.name, x, y, z, id, srcBlocks, 0.5, 0.9+float32(rand.Float32()*0.1), nil)
 	}
 }

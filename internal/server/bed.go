@@ -189,10 +189,10 @@ func withinBedReach(pos world.Pos, x, y, z float64) bool {
 
 func respawnFacingYaw(point world.Pos, stand [3]float64) float32 {
 	dx, dy, dz := float64(point.X)+0.5-stand[0], float64(point.Y)-stand[1], float64(point.Z)+0.5-stand[2]
-	if length := math.Sqrt(dx*dx + dy*dy + dz*dz); length > 0 {
+	if length := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz)); length > 0 {
 		dx, dz = dx/length, dz/length
 	}
-	angle := commandFacingRadians(dz, dx) * float64(commandDegreesPerRadian)
+	angle := float64(commandFacingRadians(dz, dx) * float64(commandDegreesPerRadian))
 	return float32(wrapDeg64(angle - 90))
 }
 
@@ -298,7 +298,7 @@ func (s *Server) stopSleeping(sess *Session, reason wakeReason) {
 		newYaw := yaw
 		if n > 0 {
 			const degrees = float64(float32(180) / float32(math.Pi))
-			newYaw = wrapDegrees32(float32(math.Atan2(dz/n, dx/n)*degrees - 90))
+			newYaw = wrapDegrees32(float32(float64(math.Atan2(dz/n, dx/n)*degrees) - 90))
 		}
 		s.moveForBed(sess, sx, sy, sz, newYaw, 0, og)
 	}
@@ -348,7 +348,7 @@ func dirToYRot(d string) float64 {
 func isFacingAngle(dir string, yawDeg float32) bool {
 	n := dirStep[dir]
 	r := float64(yawDeg * float32(math.Pi/180))
-	return -mthSin(r)*float32(n[0])+mthCos(r)*float32(n[1]) > 0
+	return float32(-mthSin(r)*float32(n[0]))+float32(mthCos(r)*float32(n[1])) > 0
 }
 
 // bedWakeOffsets reproduces BedBlock's bedStandUpOffsets: the ten

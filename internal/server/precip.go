@@ -199,7 +199,7 @@ func (s *Server) precipitationAt(d *dimension, pos world.Pos) string {
 func adjustedTemp(temp float32, y, seaLevel int) float32 {
 	boundary := seaLevel + 17
 	if y > boundary {
-		temp -= float32(y-boundary) * 0.00125
+		temp -= float32(float32(y-boundary) * 0.00125)
 	}
 	return temp
 }

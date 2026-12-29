@@ -442,7 +442,7 @@ func (c *lootFillCtx) numFloat(v any) (float32, bool) {
 			if lo >= hi {
 				return lo, true
 			}
-			return c.r.NextFloat()*(hi-lo) + lo, true
+			return float32(c.r.NextFloat()*(hi-lo)) + lo, true
 		case "minecraft:constant":
 			return c.numFloat(n["value"])
 		case "minecraft:binomial":

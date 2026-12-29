@@ -309,7 +309,7 @@ func (s *Server) fireTick(d *dimension, pos world.Pos, blk world.Block) {
 	infiniburn := fireInfiniburn(d, pos)
 	age := fireAge(blk)
 	if !infiniburn && s.weatherRaining.Load() && s.fireNearRain(d, pos) &&
-		s.rng.nextDouble() < 0.2+0.03*float64(age) {
+		s.rng.nextDouble() < 0.2+float64(0.03*float64(age)) {
 		s.setNaturalBlock(d, pos, world.Air)
 		return
 	}
@@ -413,7 +413,7 @@ func (s *Server) fireSpreadAround(d *dimension, pos world.Pos) bool {
 		}
 		px, py, pz, _, _, _ := sess.Pos()
 		dx, dy, dz := px-float64(pos.X), py-float64(pos.Y), pz-float64(pos.Z)
-		if dx*dx+dy*dy+dz*dz <= r2 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) <= r2 {
 			found = true
 			return false
 		}

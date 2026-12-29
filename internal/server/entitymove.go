@@ -175,7 +175,7 @@ func (s *Server) entityMove(e *Entity, w *world.World, half, height, dx, dy, dz,
 }
 
 func applyClippedTravel(requested, resolved [3]float64) bool {
-	lengthSq := func(v [3]float64) float64 { return v[0]*v[0] + v[1]*v[1] + v[2]*v[2] }
+	lengthSq := func(v [3]float64) float64 { return float64(v[0]*v[0]) + float64(v[1]*v[1]) + float64(v[2]*v[2]) }
 	n := lengthSq(resolved)
 	return n > 1e-7 || lengthSq(requested)-n < 1e-7
 }
@@ -189,7 +189,7 @@ func applySlimeStep(w *world.World, e *Entity) {
 	if e.Grounded && math.Abs(e.MotionY) < 0.1 {
 		onBlk := w.GetBlock(world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y - 0.2)), Z: int(math.Floor(e.Z))})
 		if onName, _ := world.StateOwner(onBlk); strings.TrimPrefix(onName, "minecraft:") == "slime_block" {
-			sc := 0.4 + 0.2*math.Abs(e.MotionY)
+			sc := 0.4 + float64(0.2*math.Abs(e.MotionY))
 			e.MotionX *= sc
 			e.MotionZ *= sc
 		}
@@ -291,5 +291,5 @@ func (s *Server) restituteMove(e *Entity, w *world.World, xCol, zCol, vColl, vCo
 
 func verticalReboundVelocity(incoming, clipped, gravity, drag, bounce float64) float64 {
 	fraction := clipped / incoming
-	return (fraction*gravity - incoming) * (1 + fraction*(drag-1)) * bounce
+	return (float64(fraction*gravity) - incoming) * (1 + float64(fraction*(drag-1))) * bounce
 }

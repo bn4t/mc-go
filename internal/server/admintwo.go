@@ -472,7 +472,7 @@ func attrValue(base float64, mods map[string]attrMod) float64 {
 			case 0:
 				v += mods[id].value
 			case 1:
-				v += base * mods[id].value
+				v += float64(base * mods[id].value)
 			default:
 				v *= 1 + mods[id].value
 			}

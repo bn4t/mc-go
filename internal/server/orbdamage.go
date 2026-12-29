@@ -63,7 +63,7 @@ func (s *Server) blastExperienceOrbs(src explosionSource, blast blastForce, orbs
 		if !ok {
 			continue
 		}
-		damage := float32((impact*impact+impact)/2*7*blast.reach + 1)
+		damage := float32(float64((float64(impact*impact)+impact)/2*7*blast.reach) + 1)
 		s.damageExperienceOrb(e, damage, src.damage.typeName, cause)
 		if _, ok := s.entities.GetPtr(e.ID); !ok {
 			continue

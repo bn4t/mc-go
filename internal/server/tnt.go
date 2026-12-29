@@ -330,13 +330,13 @@ func (blast blastForce) impulse(feet [3]float64, eyeY, resistance float64, body 
 		return 0, [3]float64{}, false
 	}
 	dx, dy, dz := feet[0]-blast.origin[0], feet[1]-blast.origin[1], feet[2]-blast.origin[2]
-	dist := math.Sqrt(dx*dx+dy*dy+dz*dz) / blast.reach
+	dist := math.Sqrt(float64(dx*dx)+float64(dy*dy)+float64(dz*dz)) / blast.reach
 	if dist > 1 {
 		return 0, [3]float64{}, false
 	}
 	impact := (1 - dist) * blastExposure(blast.dim, body, blast.origin)
 	dy = eyeY - blast.origin[1]
-	length := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	length := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	if length < 1e-5 {
 		return impact, [3]float64{}, true
 	}
@@ -411,7 +411,7 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 		if !ok {
 			continue
 		}
-		dmg := float32((impact*impact+impact)/2*7*doubleR + 1)
+		dmg := float32(float64((float64(impact*impact)+impact)/2*7*doubleR) + 1)
 		_, _, died := s.damageMob(e, dmg, info.typeName, nil, &info)
 		if died && src.entity != nil {
 			s.chargedCreeperSkull(src.entity, e)
@@ -450,7 +450,7 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 		}
 		if sess.mode() != GameModeSpectator && !(sess.mode() == GameModeCreative && sess.flying) {
 			hitPlayers[sess.entityID.Load()] = kb
-			dmg := float32((impact*impact+impact)/2*7*doubleR + 1)
+			dmg := float32(float64((float64(impact*impact)+impact)/2*7*doubleR) + 1)
 			s.damageWith(sess, dmg, src.deathMessage(sess), src.damage)
 		}
 		return true
@@ -509,7 +509,7 @@ func (s *Server) explodeWith(src explosionSource, x, y, z float64, radius float3
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
-		if (px-x)*(px-x)+(py-y)*(py-y)+(pz-z)*(pz-z) >= 4096 {
+		if float64((px-x)*(px-x))+float64((py-y)*(py-y))+float64((pz-z)*(pz-z)) >= 4096 {
 			return true
 		}
 		var b protocol.Buffer
@@ -561,16 +561,16 @@ func blastExposure(d *dimension, box cellBox, origin [3]float64) float64 {
 			return 0
 		}
 		if axis != 1 {
-			offset[axis] = (1 - math.Floor(1/step[axis])*step[axis]) * .5
+			offset[axis] = (1 - float64(math.Floor(1/step[axis])*step[axis])) * .5
 		}
 	}
 	var visible, total int
 	for i := 0.; i <= 1; i += step[0] {
-		x := box[0] + i*span[0] + offset[0]
+		x := box[0] + float64(i*span[0]) + offset[0]
 		for j := 0.; j <= 1; j += step[1] {
-			y := box[1] + j*span[1]
+			y := box[1] + float64(j*span[1])
 			for k := 0.; k <= 1; k += step[2] {
-				point := [3]float64{x, y, box[2] + k*span[2] + offset[2]}
+				point := [3]float64{x, y, box[2] + float64(k*span[2]) + offset[2]}
 				total++
 				if clipLevel(d, point, origin, measuredCollisionShapeAt, clipFluidNone).miss {
 					visible++

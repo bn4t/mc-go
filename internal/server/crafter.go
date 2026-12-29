@@ -262,17 +262,17 @@ func (s *Server) crafterDispenseItem(d *dimension, pos world.Pos, stack ItemStac
 	if dy != 0 {
 		yOff = 0.125
 	}
-	j := rand.Float64()*0.1 + 0.2
+	j := float64(rand.Float64()*0.1) + 0.2
 	const spread = 0.0172275 * 6
 	e := &Entity{
 		Type:    mustEntityType("item"),
 		Dim:     d.name,
-		X:       float64(pos.X) + 0.5 + 0.7*dx,
-		Y:       float64(pos.Y) + 0.5 + 0.7*dy - yOff,
-		Z:       float64(pos.Z) + 0.5 + 0.7*dz,
-		MotionX: dx*j + (rand.Float64()-rand.Float64())*spread,
-		MotionY: dy*j + (rand.Float64()-rand.Float64())*spread,
-		MotionZ: dz*j + (rand.Float64()-rand.Float64())*spread,
+		X:       float64(pos.X) + 0.5 + float64(0.7*dx),
+		Y:       float64(pos.Y) + 0.5 + float64(0.7*dy) - yOff,
+		Z:       float64(pos.Z) + 0.5 + float64(0.7*dz),
+		MotionX: float64(dx*j) + float64((rand.Float64()-rand.Float64())*spread),
+		MotionY: float64(dy*j) + float64((rand.Float64()-rand.Float64())*spread),
+		MotionZ: float64(dz*j) + float64((rand.Float64()-rand.Float64())*spread),
 		Item:    rest,
 	}
 	s.entities.Spawn(e)

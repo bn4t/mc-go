@@ -150,7 +150,7 @@ func (s *Server) miningSpeed(sess *Session, tool ItemStack, base float32) float3
 	conduit, hasConduit := sessEffect(sess, effectConduitPower, now)
 	if hasHaste || hasConduit {
 		level := 1 + max(haste.amplifier, conduit.amplifier)
-		base *= 1 + float32(level)*0.2
+		base *= 1 + float32(float32(level)*0.2)
 	}
 	if fatigue, ok := sessEffect(sess, effectMiningFatigue, now); ok {
 		switch fatigue.amplifier {
@@ -215,7 +215,7 @@ func (s *Server) broadcastDigStage(miner *Session, pos world.Pos, stage int32) {
 		}
 		x, y, z, _, _, _ := viewer.Pos()
 		dx, dy, dz := x-float64(pos.X), y-float64(pos.Y), z-float64(pos.Z)
-		if dx*dx+dy*dy+dz*dz < 32*32 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 32*32 {
 			_ = viewer.write(viewer.ids().PlayBlockDestruction, body.Bytes())
 		}
 		return true
@@ -321,7 +321,7 @@ func withinReach(sess *Session, pos world.Pos, reach float64) bool {
 	dx := math.Max(0, math.Max(float64(pos.X)-(x), x-(float64(pos.X)+1)))
 	dy := math.Max(0, math.Max(float64(pos.Y)-(y+1.62), (y+1.62)-(float64(pos.Y)+1)))
 	dz := math.Max(0, math.Max(float64(pos.Z)-(z), z-(float64(pos.Z)+1)))
-	return math.Sqrt(dx*dx+dy*dy+dz*dz) <= reach
+	return math.Sqrt(float64(dx*dx)+float64(dy*dy)+float64(dz*dz)) <= reach
 }
 
 // handleDigSurvival implements the survival branch of Player Action,
@@ -622,9 +622,9 @@ func newBlockItemDrop(dim string, pos world.Pos, stack ItemStack) *Entity {
 		X:           float64(pos.X) + 0.5 + rand.Float64()*0.5 - 0.25,
 		Y:           float64(pos.Y) + 0.5 + rand.Float64()*0.5 - 0.25 - 0.125,
 		Z:           float64(pos.Z) + 0.5 + rand.Float64()*0.5 - 0.25,
-		MotionX:     rand.Float64()*0.2 - 0.1,
+		MotionX:     float64(rand.Float64()*0.2) - 0.1,
 		MotionY:     0.2,
-		MotionZ:     rand.Float64()*0.2 - 0.1,
+		MotionZ:     float64(rand.Float64()*0.2) - 0.1,
 		Item:        stack,
 		PickupDelay: 10,
 	}
@@ -845,13 +845,13 @@ func (s *Server) tickItemBatch(batch, items []*Entity) {
 					px, py, pz, _, _, _ := p.Pos()
 					eye := s.commandSourceEyeHeight(&dataEntity{sess: p})
 					dx, dy, dz := px-e.X, py+eye/2-e.Y, pz-e.Z
-					l := math.Sqrt(dx*dx + dy*dy + dz*dz)
+					l := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 					if l > 0 {
 						k := 1 - l/8
 						m := k * k * 0.1 / l
-						e.MotionX += dx * m
-						e.MotionY += dy * m
-						e.MotionZ += dz * m
+						e.MotionX += float64(dx * m)
+						e.MotionY += float64(dy * m)
+						e.MotionZ += float64(dz * m)
 					}
 				}
 			}
@@ -886,7 +886,7 @@ func (s *Server) tickItemBatch(batch, items []*Entity) {
 			// Despawn age can be edited or pinned. Rest and merge
 			// phases use the number of physics ticks since creation.
 			resting := e.Grounded &&
-				e.MotionX*e.MotionX+e.MotionZ*e.MotionZ <= float64(float32(1e-5)) &&
+				float64(e.MotionX*e.MotionX)+float64(e.MotionZ*e.MotionZ) <= float64(float32(1e-5)) &&
 				(e.TickCount+e.ID)%4 != 0
 			if !resting {
 				if inside {
@@ -927,7 +927,7 @@ func (s *Server) tickItemBatch(batch, items []*Entity) {
 			// change opens the next tracker pass without forcing a
 			// relative position update at an unchanged location.
 			ddx, ddy, ddz := e.MotionX-preDX, e.MotionY-preDY, e.MotionZ-preDZ
-			if ddx*ddx+ddy*ddy+ddz*ddz > 0.01 {
+			if float64(ddx*ddx)+float64(ddy*ddy)+float64(ddz*ddz) > 0.01 {
 				e.NeedsSync = true
 			}
 		} else {
@@ -1089,7 +1089,7 @@ func (s *Server) orbFollowingOK(e *Entity, playerEID int32) bool {
 	}
 	px, py, pz, _, _, _ := p.Pos()
 	dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-	return dx*dx+dy*dy+dz*dz <= 64.0
+	return float64(dx*dx)+float64(dy*dy)+float64(dz*dz) <= 64.0
 }
 
 // orbNearestPlayer is Level.getNearestPlayer(orb, 8.0): the nearest
@@ -1106,7 +1106,7 @@ func (s *Server) orbNearestPlayer(e *Entity) *Session {
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
-		d := (px-e.X)*(px-e.X) + (py-e.Y)*(py-e.Y) + (pz-e.Z)*(pz-e.Z)
+		d := float64((px-e.X)*(px-e.X)) + float64((py-e.Y)*(py-e.Y)) + float64((pz-e.Z)*(pz-e.Z))
 		if d < bestSq {
 			bestSq = d
 			best = sess
@@ -1761,7 +1761,7 @@ func (s *Server) applyFallDamage(sess *Session) {
 // food tick, which is what hungerTickStep does.
 func (sess *Session) addExhaustion(amount float32) {
 	if amount > 0 {
-		sess.exhaustion += amount
+		sess.exhaustion += float32(amount)
 	}
 }
 

@@ -39,7 +39,7 @@ func (s *Server) witherPiglinStep(e *Entity) bool {
 	// follow_range's distanceToSqr box (full 3D).
 	dx, dy, dz := m.X-e.X, m.Y-e.Y, m.Z-e.Z
 	fr := s.mobAttr(e, "wither_skeleton", "follow_range", 16.0)
-	if dx*dx+dy*dy+dz*dz > fr*fr {
+	if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > fr*fr {
 		e.HuntMob = 0
 		return false
 	}
@@ -101,14 +101,14 @@ func (s *Server) witherPiglinTarget(e *Entity) int32 {
 			continue
 		}
 		dx, dy, dz := o.X-e.X, o.Y-e.Y, o.Z-e.Z
-		d2 := dx*dx + dy*dy + dz*dz
+		d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 		if d2 >= bd {
 			continue
 		}
 		od := entityBBDims(&o)
 		if _, _, _, _, _, _, _, hit := s.clipSolidSegment(d,
-			e.X, e.Y+ed[1]*0.85, e.Z,
-			o.X, o.Y+od[1]*0.85, o.Z); hit {
+			e.X, e.Y+float64(ed[1]*0.85), e.Z,
+			o.X, o.Y+float64(od[1]*0.85), o.Z); hit {
 			continue
 		}
 		best, bd = o.ID, d2

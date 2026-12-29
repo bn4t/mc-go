@@ -716,12 +716,12 @@ func dispenserLaunch(name string, pos world.Pos, facing rsDir, deviation [3]floa
 	o := rsOff[facing]
 	at = [3]float64{float64(pos.X) + .5, float64(pos.Y) + .5, float64(pos.Z) + .5}
 	for j, axis := range [3]float64{float64(o.X), float64(o.Y), float64(o.Z)} {
-		offset := axis * distance
+		offset := float64(axis * distance)
 		if j == 1 {
 			offset += lift
 		}
 		at[j] += offset
-		v[j] = (axis + deviation[j]*spread) * power
+		v[j] = (axis + float64(deviation[j]*spread)) * power
 	}
 	return at, v
 }
@@ -740,7 +740,7 @@ func (s *Server) spawnDispensedProjectile(d *dimension, pos world.Pos, facing rs
 	e := &Entity{Type: et, Dim: d.name,
 		X: at[0], Y: at[1], Z: at[2],
 		MotionX: v[0], MotionY: v[1], MotionZ: v[2],
-		Yaw: flightAngle(v[0], v[2]), Pitch: flightAngle(v[1], math.Sqrt(v[0]*v[0]+v[2]*v[2])),
+		Yaw: flightAngle(v[0], v[2]), Pitch: flightAngle(v[1], math.Sqrt(float64(v[0]*v[0])+float64(v[2]*v[2]))),
 	}
 	// Pair the single stack with the shot and leave the dirty copy
 	// for the tracker after the dispenser's sound and smoke events.

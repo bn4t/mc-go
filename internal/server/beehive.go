@@ -146,7 +146,7 @@ func (s *Server) beeAngerSweep(d *dimension, released []*Entity, sess *Session, 
 	px, py, pz, _, _, _ := sess.Pos()
 	for _, be := range released {
 		dx, dy, dz := be.X-px, be.Y-py, be.Z-pz
-		if dx*dx+dy*dy+dz*dz > 16.0 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > 16.0 {
 			continue
 		}
 		if sedated {

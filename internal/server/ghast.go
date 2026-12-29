@@ -66,7 +66,7 @@ func (s *Server) ghastStep(e *Entity) bool {
 	// RandomFloatAroundGoal — evaluated with the selector.
 	if flyerEvenTick(e) {
 		dx, dy, dz := st.wantX-e.X, st.wantY-e.Y, st.wantZ-e.Z
-		if d2 := dx*dx + dy*dy + dz*dz; !st.moveTo || d2 < 1 || d2 > 3600 {
+		if d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); !st.moveTo || d2 < 1 || d2 > 3600 {
 			st.wantX, st.wantY, st.wantZ = s.ghastFlyToPosition(e)
 			st.moveTo = true
 		}
@@ -82,7 +82,7 @@ func (s *Server) ghastStep(e *Entity) bool {
 		} else {
 			e.Yaw = 0
 		}
-	} else if dx, dy, dz := tx-e.X, ty-e.Y, tz-e.Z; dx*dx+dy*dy+dz*dz < 4096 {
+	} else if dx, dy, dz := tx-e.X, ty-e.Y, tz-e.Z; float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 4096 {
 		e.Yaw = float32(-math.Atan2(dx, dz) * 180 / math.Pi)
 	}
 	e.HeadYaw = e.Yaw
@@ -106,12 +106,12 @@ func (s *Server) ghastStep(e *Entity) bool {
 			st.floatDur += int32(rand.Intn(5)) + 2
 			vx, vy, vz := st.wantX-e.X, st.wantY-e.Y, st.wantZ-e.Z
 			if s.ghastCanReach(e, w, vx, vy, vz) {
-				l := math.Sqrt(vx*vx + vy*vy + vz*vz)
+				l := math.Sqrt(float64(vx*vx) + float64(vy*vy) + float64(vz*vz))
 				if l >= 1e-4 {
 					k := s.mobAttr(e, "ghast", "flying_speed", 0.06) * 5 / 3 / l
-					e.MotionX += vx * k
-					e.MotionY += vy * k
-					e.MotionZ += vz * k
+					e.MotionX += float64(vx * k)
+					e.MotionY += float64(vy * k)
+					e.MotionZ += float64(vz * k)
 				}
 			} else {
 				st.moveTo = false
@@ -135,7 +135,7 @@ func (st *flyerState) setGhastCharging(on bool) {
 // ghastShootTick is GhastShootFireballGoal.tick.
 func (s *Server) ghastShootTick(e *Entity, st *flyerState, tx, ty, tz float64) {
 	dx, dy, dz := tx-e.X, ty-e.Y, tz-e.Z
-	if dx*dx+dy*dy+dz*dz < 4096 && s.flyerLOS(e.Dim, e.X, e.Y+ghastEyeHeight, e.Z, tx, ty+1.62, tz) {
+	if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 4096 && s.flyerLOS(e.Dim, e.X, e.Y+ghastEyeHeight, e.Z, tx, ty+1.62, tz) {
 		st.chargeTime++
 		bp := world.Pos{X: int(math.Floor(e.X)), Y: int(math.Floor(e.Y)), Z: int(math.Floor(e.Z))}
 		if st.chargeTime == 10 && !e.Silent {
@@ -173,7 +173,7 @@ func (s *Server) ghastCanReach(e *Entity, w *world.World, vx, vy, vz float64) bo
 	bb := entityBBDims(e)
 	half, h := bb[0]/2, bb[1]
 	ex, ey, ez := e.X+vx, e.Y+vy, e.Z+vz
-	l := math.Sqrt(vx*vx + vy*vy + vz*vz)
+	l := math.Sqrt(float64(vx*vx) + float64(vy*vy) + float64(vz*vz))
 	n := int(math.Ceil(l / 0.5))
 	inDest := func(cx, cy, cz int) bool {
 		return float64(cx+1) > ex-half && float64(cx) < ex+half &&
@@ -182,7 +182,7 @@ func (s *Server) ghastCanReach(e *Entity, w *world.World, vx, vy, vz float64) bo
 	}
 	for i := 1; i <= n; i++ {
 		f := float64(i) / float64(n)
-		x, y, z := e.X+vx*f, e.Y+vy*f, e.Z+vz*f
+		x, y, z := e.X+float64(vx*f), e.Y+float64(vy*f), e.Z+float64(vz*f)
 		for cx := int(math.Floor(x - half)); float64(cx) < x+half; cx++ {
 			for cy := int(math.Floor(y)); float64(cy) < y+h; cy++ {
 				for cz := int(math.Floor(z - half)); float64(cz) < z+half; cz++ {

@@ -92,7 +92,7 @@ func (g *Generator) findNearestStructure(structures []string, pos BlockPos, radi
 	}
 	distSqr := func(a BlockPos) float64 {
 		dx, dy, dz := float64(a[0]-pos[0]), float64(a[1]-pos[1]), float64(a[2]-pos[2])
-		return dx*dx + dy*dy + dz*dz
+		return float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 	}
 	var best BlockPos
 	bestName := ""
@@ -144,7 +144,7 @@ func (g *Generator) nearestRingStructure(names []string, p *structPlacement, pos
 	bestDist := 1.7976931348623157e308
 	for _, c := range p.ringList {
 		dx, dy, dz := float64(c[0]*16+8-pos[0]), float64(32-pos[1]), float64(c[1]*16+8-pos[2])
-		d := dx*dx + dy*dy + dz*dz
+		d := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 		if found && !(d < bestDist) {
 			continue
 		}

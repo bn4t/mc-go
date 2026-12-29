@@ -33,18 +33,18 @@ func (s *Server) enderStares(e *Entity, sess *Session) bool {
 	lvx, lvy, lvz := lookVector(yaw, pitch)
 	dims := entityBBDims(e)
 	dx := e.X - px
-	dy := e.Y + dims[1]*0.85 - (py + 1.62)
+	dy := e.Y + float64(dims[1]*0.85) - (py + 1.62)
 	dz := e.Z - pz
-	dist := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	dist := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	if dist < 1e-6 {
 		return true
 	}
-	if dot := (lvx*dx + lvy*dy + lvz*dz) / dist; dot <= 1.0-0.025/dist {
+	if dot := (float64(lvx*dx) + float64(lvy*dy) + float64(lvz*dz)) / dist; dot <= 1.0-0.025/dist {
 		return false
 	}
 	if d := s.dims[e.Dim]; d != nil {
 		_, _, _, _, _, _, _, hit := s.clipSolidSegment(d,
-			e.X, e.Y+dims[1]*0.85, e.Z, px, py+1.62, pz)
+			e.X, e.Y+float64(dims[1]*0.85), e.Z, px, py+1.62, pz)
 		return !hit
 	}
 	return false
@@ -105,7 +105,7 @@ func (s *Server) enderStareStep(e *Entity) bool {
 		}
 		px, py, pz, _, _, _ := t.Pos()
 		dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-		d2 := dx*dx + dy*dy + dz*dz
+		d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 		enderHeadTrack(e, dx, dz, 10)
 		if s.enderStares(e, t) {
 			// FreezeWhenLookedAt: stop moving; inside dist² 16 the
@@ -175,7 +175,7 @@ func (s *Server) enderStareStep(e *Entity) bool {
 		}
 		px, py, pz, _, _, _ := sess.Pos()
 		dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-		if d2 := dx*dx + dy*dy + dz*dz; d2 < best && s.enderAngerInduces(e, sess) {
+		if d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); d2 < best && s.enderAngerInduces(e, sess) {
 			best = d2
 			pick = sess
 		}
@@ -263,7 +263,7 @@ func (s *Server) enderTeleportTowards(e *Entity, sess *Session) bool {
 	dx := e.X - px
 	dy := e.Y + dims[1]*0.5 - (py + 1.62)
 	dz := e.Z - pz
-	l := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	l := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	if l < 1e-6 {
 		return false
 	}
@@ -308,7 +308,7 @@ func (s *Server) enderDaylightFlee(e *Entity) {
 		raw = sk
 	}
 	v := float64(raw) / 15.0
-	br := v / (4.0 - 3.0*v)
+	br := v / (4.0 - float64(3.0*v))
 	if br <= 0.5 || !s.cropLit(d, pos) || rand.Float64()*30.0 >= (br-0.4)*2.0 {
 		return
 	}
@@ -474,7 +474,7 @@ func (s *Server) enderTakeBlock(e *Entity, d *dimension) {
 		return
 	}
 	xt := int(math.Floor(e.X - 2.0 + rand.Float64()*4.0))
-	yt := int(math.Floor(e.Y + rand.Float64()*3.0))
+	yt := int(math.Floor(e.Y + float64(rand.Float64()*3.0)))
 	zt := int(math.Floor(e.Z - 2.0 + rand.Float64()*4.0))
 	pos := world.Pos{X: xt, Y: yt, Z: zt}
 	name, ok := world.StateOwner(d.w.GetBlock(pos))

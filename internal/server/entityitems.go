@@ -384,9 +384,9 @@ func hangDirCCW(dir int32) int32 {
 // the 0.75 x 0.75 x 0.0625 plate (getPopBox — no framed map here).
 func hangingBox(e *Entity) aabb {
 	sx, sy, sz := hangDirStep(e.HangDir)
-	cx := float64(e.HangPos.X) + 0.5 - 0.46875*float64(sx)
-	cy := float64(e.HangPos.Y) + 0.5 - 0.46875*float64(sy)
-	cz := float64(e.HangPos.Z) + 0.5 - 0.46875*float64(sz)
+	cx := float64(e.HangPos.X) + 0.5 - float64(0.46875*float64(sx))
+	cy := float64(e.HangPos.Y) + 0.5 - float64(0.46875*float64(sy))
+	cz := float64(e.HangPos.Z) + 0.5 - float64(0.46875*float64(sz))
 	var w, h, d float64
 	if e.PaintingVariant != "" {
 		pw, ph := paintingSize(e.PaintingVariant)
@@ -397,8 +397,8 @@ func hangingBox(e *Entity) aabb {
 			return 0
 		}
 		qx, _, qz := hangDirStep(hangDirCCW(e.HangDir))
-		cx += off(pw) * float64(qx)
-		cz += off(pw) * float64(qz)
+		cx += float64(off(pw) * float64(qx))
+		cz += float64(off(pw) * float64(qz))
 		cy += off(ph)
 		h = float64(ph)
 		if sx != 0 {

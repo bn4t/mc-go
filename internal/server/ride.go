@@ -680,7 +680,7 @@ func passengerSeatPos(veh *Entity, rider *Entity) (float64, float64, float64) {
 	a := -float64(veh.Yaw) * math.Pi / 180
 	sn, cs := math.Sin(a), math.Cos(a)
 	rva := riderVehicleAttachY(rider)
-	return veh.X + (att[0]*cs + att[2]*sn), (veh.Y + att[1]) - rva, veh.Z + (att[2]*cs - att[0]*sn)
+	return veh.X + (float64(att[0]*cs) + float64(att[2]*sn)), (veh.Y + att[1]) - rva, veh.Z + (float64(att[2]*cs) - float64(att[0]*sn))
 }
 
 // boatSeatZ is AbstractBoat.getPassengerAttachmentPoint's lateral
@@ -716,8 +716,8 @@ func playerSeatPos(veh *Entity, pid int32, riderScale float32) (float64, float64
 	if riderScale == 0 {
 		riderScale = 1
 	}
-	vehiclePointY := 0.6 * float64(riderScale)
-	return veh.X + (att[0]*cs + att[2]*sn), veh.Y + att[1] - vehiclePointY, veh.Z + (att[2]*cs - att[0]*sn)
+	vehiclePointY := float64(0.6 * float64(riderScale))
+	return veh.X + (float64(att[0]*cs) + float64(att[2]*sn)), veh.Y + att[1] - vehiclePointY, veh.Z + (float64(att[2]*cs) - float64(att[0]*sn))
 }
 
 // passengerSeatY is the vehicle's PASSENGER attachment height: the
@@ -906,7 +906,7 @@ func (s *Server) rideMoveStats(sess *Session, veh *Entity, dx, dy, dz float64) {
 	if stat == "" {
 		return
 	}
-	cm := int32(math.Round(math.Sqrt(dx*dx+dy*dy+dz*dz) * 100))
+	cm := int32(math.Round(math.Sqrt(float64(dx*dx)+float64(dy*dy)+float64(dz*dz)) * 100))
 	if cm <= 0 {
 		return
 	}
@@ -1056,7 +1056,7 @@ func (s *Server) vehicleHurt(sess *Session, ep *Entity, amount float32) {
 	oldTime, oldDamage := ep.VehHurtTime, ep.VehDamage
 	ep.VehHurtDir = -ep.VehHurtDir
 	ep.VehHurtTime = 10
-	ep.VehDamage += amount * 10
+	ep.VehDamage += float32(amount * 10)
 	fields := vehicleHurtDirection
 	if ep.VehHurtTime != oldTime {
 		fields |= vehicleHurtTime
@@ -1483,7 +1483,7 @@ func (s *Server) minecartOffRail(e *Entity) {
 func (s *Server) minecartYawTail(ep *Entity, ox, oz float64) {
 	ep.Pitch = 0
 	mx, mz := ox-ep.X, oz-ep.Z
-	if mx*mx+mz*mz > 0.001 {
+	if float64(mx*mx)+float64(mz*mz) > 0.001 {
 		ep.Yaw = float32(mthAtan2(mz, mx) * 180 / math.Pi)
 		if ep.CartFlipped {
 			ep.Yaw += 180
@@ -1583,9 +1583,9 @@ func cartTrackPoint(w *world.World, x, y, z float64) (float64, float64, float64,
 	case dz == 0:
 		t = x - float64(fx)
 	default:
-		t = ((x-a1x)*dx + (z-a1z)*dz) * 2
+		t = (float64((x-a1x)*dx) + float64((z-a1z)*dz)) * 2
 	}
-	return a1x + dx*t, a1y + dy*t, a1z + dz*t, true
+	return a1x + float64(dx*t), a1y + float64(dy*t), a1z + float64(dz*t), true
 }
 
 // minecartOnRail is OldMinecartBehavior.moveAlongTrack (javap): the
@@ -1602,7 +1602,7 @@ func cartTrackPoint(w *world.World, x, y, z float64) (float64, float64, float64,
 // moveIntentVec is Entity.getInputVector((x,0,z), 1.0, yawDeg):
 // input axes rotate into world space by the rider's view yaw.
 func moveIntentVec(x, z, yawDeg float64) (float64, float64) {
-	l := x*x + z*z
+	l := float64(x*x) + float64(z*z)
 	if l < 1e-7 {
 		return 0, 0
 	}
@@ -1612,7 +1612,7 @@ func moveIntentVec(x, z, yawDeg float64) (float64, float64) {
 	}
 	angle := float64(float32(yawDeg) * float32(math.Pi/180))
 	sn, cs := float64(mthSin(angle)), float64(mthCos(angle))
-	return x*cs - z*sn, z*cs + x*sn
+	return float64(x*cs) - float64(z*sn), float64(z*cs) + float64(x*sn)
 }
 
 func (s *Server) minecartOnRail(ep *Entity, w *world.World, bp world.Pos, railName, shape, powered string) {
@@ -1650,7 +1650,7 @@ func (s *Server) minecartOnRail(ep *Entity, w *world.World, bp world.Pos, railNa
 	if dl == 0 {
 		dl = 1
 	}
-	if ep.MotionX*dx+ep.MotionZ*dz < 0 {
+	if float64(ep.MotionX*dx)+float64(ep.MotionZ*dz) < 0 {
 		dx, dz = -dx, -dz
 	}
 	spd := math.Min(2, math.Hypot(ep.MotionX, ep.MotionZ))
@@ -1664,9 +1664,9 @@ func (s *Server) minecartOnRail(ep *Entity, w *world.World, bp world.Pos, railNa
 		if rs := s.sessionByEntityID(ep.Passengers[0]); rs != nil {
 			_, _, _, ryaw, _, _ := rs.Pos()
 			ix, iz := moveIntentVec(float64(rs.moveInputX), float64(rs.moveInputZ), float64(ryaw))
-			if ix*ix+iz*iz > 0 && ep.MotionX*ep.MotionX+ep.MotionZ*ep.MotionZ < 0.01 {
-				ep.MotionX += ix * 0.001
-				ep.MotionZ += iz * 0.001
+			if float64(ix*ix)+float64(iz*iz) > 0 && float64(ep.MotionX*ep.MotionX)+float64(ep.MotionZ*ep.MotionZ) < 0.01 {
+				ep.MotionX += float64(ix * 0.001)
+				ep.MotionZ += float64(iz * 0.001)
 				brake = false
 			}
 		}
@@ -1696,10 +1696,10 @@ func (s *Server) minecartOnRail(ep *Entity, w *world.World, bp world.Pos, railNa
 	case tdz == 0:
 		t = ep.X - float64(bp.X)
 	default:
-		t = ((ep.X-a1x)*tdx + (ep.Z-a1z)*tdz) * 2
+		t = (float64((ep.X-a1x)*tdx) + float64((ep.Z-a1z)*tdz)) * 2
 	}
-	ep.X = a1x + tdx*t
-	ep.Z = a1z + tdz*t
+	ep.X = a1x + float64(tdx*t)
+	ep.Z = a1z + float64(tdz*t)
 	ep.Y = ty
 	// move(SELF, (clamp(adj*vx,-ms,ms), 0, clamp(adj*vz,-ms,ms))).
 	adj := 1.0
@@ -1746,7 +1746,7 @@ func (s *Server) minecartOnRail(ep *Entity, w *world.World, bp world.Pos, railNa
 	// block (downhill accelerates, uphill brakes).
 	_, p1y, _, p1ok := cartTrackPoint(w, ep.X, ep.Y, ep.Z)
 	if pos0ok && p1ok {
-		drop := (pos0y - p1y) * 0.05
+		drop := float64((pos0y - p1y) * 0.05)
 		if h := math.Hypot(ep.MotionX, ep.MotionZ); h > 0 {
 			k := (h + drop) / h
 			ep.MotionX *= k
@@ -1767,8 +1767,8 @@ func (s *Server) minecartOnRail(ep *Entity, w *world.World, bp world.Pos, railNa
 	// conductor side (the classic stop-block release).
 	if flag {
 		if h := math.Hypot(ep.MotionX, ep.MotionZ); h > 0.01 {
-			ep.MotionX += ep.MotionX / h * 0.06
-			ep.MotionZ += ep.MotionZ / h * 0.06
+			ep.MotionX += float64(ep.MotionX / h * 0.06)
+			ep.MotionZ += float64(ep.MotionZ / h * 0.06)
 		} else {
 			ndx, ndz := ep.MotionX, ep.MotionZ
 			switch shape {
@@ -1859,7 +1859,7 @@ func (s *Server) minecartActivatorHit(ep *Entity) {
 // stationary or non-rideable cart only answers cart-vs-cart pushes.
 func (s *Server) minecartPushPickup(ep *Entity, name string) {
 	moving := name == "minecart" &&
-		ep.MotionX*ep.MotionX+ep.MotionZ*ep.MotionZ >= 0.01
+		float64(ep.MotionX*ep.MotionX)+float64(ep.MotionZ*ep.MotionZ) >= 0.01
 	overlaps := func(ox, oy, oz, ow, oh float64) bool {
 		return math.Abs(ox-ep.X) < 0.69+ow/2 &&
 			math.Abs(oz-ep.Z) < 0.69+ow/2 &&
@@ -1931,7 +1931,7 @@ func (s *Server) minecartPushPickup(ep *Entity, name string) {
 		if inv > 1 {
 			inv = 1
 		}
-		dx, dz = dx*inv*0.05, dz*inv*0.05
+		dx, dz = float64(dx*inv*0.05), float64(dz*inv*0.05)
 		// push(DDD) lands on deltaMovement only — the position moves
 		// when each side's own move() integrates it next tick — and
 		// flags needsSync on both sides so the velocity emits now.
@@ -1973,7 +1973,7 @@ func (s *Server) minecartPushPickup(ep *Entity, name string) {
 			if inv > 1 {
 				inv = 1
 			}
-			dx, dz = dx*inv*0.05, dz*inv*0.05
+			dx, dz = float64(dx*inv*0.05), float64(dz*inv*0.05)
 			_ = sess.write(sess.ids().PlaySetEntityMotion,
 				encodeEntityMotion(sess.entityID.Load(), dx, 0, dz))
 			if len(ep.Passengers) == 0 {
@@ -1993,7 +1993,7 @@ func (s *Server) minecartPushPickup(ep *Entity, name string) {
 // momentum plus the 0.05-scaled repel along the shared axis.
 func minecartPushCart(pusher, target *Entity) {
 	dx, dz := target.X-pusher.X, target.Z-pusher.Z
-	d6 := dx*dx + dz*dz
+	d6 := float64(dx*dx) + float64(dz*dz)
 	if d6 < 1e-4 {
 		return
 	}
@@ -2003,17 +2003,17 @@ func minecartPushCart(pusher, target *Entity) {
 	if inv > 1 {
 		inv = 1
 	}
-	px, pz := dx*inv*0.05, dz*inv*0.05
+	px, pz := float64(dx*inv*0.05), float64(dz*inv*0.05)
 	fx, fz := math.Cos(float64(pusher.Yaw)*0.017453292),
 		math.Sin(float64(pusher.Yaw)*0.017453292)
-	if math.Abs(dx*fx+dz*fz) < 0.8 {
+	if math.Abs(float64(dx*fx)+float64(dz*fz)) < 0.8 {
 		return
 	}
 	avx, avz := (target.MotionX+pusher.MotionX)/2, (target.MotionZ+pusher.MotionZ)/2
-	pusher.MotionX = pusher.MotionX*0.2 + avx - px
-	pusher.MotionZ = pusher.MotionZ*0.2 + avz - pz
-	target.MotionX = target.MotionX*0.2 + avx + px
-	target.MotionZ = target.MotionZ*0.2 + avz + pz
+	pusher.MotionX = float64(pusher.MotionX*0.2) + avx - px
+	pusher.MotionZ = float64(pusher.MotionZ*0.2) + avz - pz
+	target.MotionX = float64(target.MotionX*0.2) + avx + px
+	target.MotionZ = float64(target.MotionZ*0.2) + avz + pz
 	pusher.PosDirty = true
 	pusher.NeedsSync = true
 	target.PosDirty = true

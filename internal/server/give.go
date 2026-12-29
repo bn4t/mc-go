@@ -22,7 +22,7 @@ func (s *Server) giveStack(sess *Session, stack ItemStack) {
 	}
 	x, y, z, _, _, _ := sess.Pos()
 	draw := func() float32 { return float32(s.rng.next()>>40) / (1 << 24) }
-	pitch := ((draw()-draw())*.7 + 1) * 2
+	pitch := (float32((draw()-draw())*.7) + 1) * 2
 	body := registeredSoundBody(soundEventIDs["entity.item.pickup"], 7, x, y, z, .2, pitch, int64(s.rng.next()))
 	s.broadcastPositionedSound(sess.dimName(), x, y, z, .2, body, nil)
 	s.flushInventoryChanges(sess)

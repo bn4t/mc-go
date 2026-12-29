@@ -29,12 +29,12 @@ func (cart *Entity) recordMinecartTrackStep(before minecartTrackStep) {
 	dx := step.position[0] - before.position[0]
 	dy := step.position[1] - before.position[1]
 	dz := step.position[2] - before.position[2]
-	distanceSquared := dx*dx + dy*dy + dz*dz
+	distanceSquared := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 	if distanceSquared <= 1e-12 && step.yaw == before.yaw && step.pitch == before.pitch {
 		dvx := step.velocity[0] - before.velocity[0]
 		dvy := step.velocity[1] - before.velocity[1]
 		dvz := step.velocity[2] - before.velocity[2]
-		if dvx*dvx+dvy*dvy+dvz*dvz <= 1e-7 {
+		if float64(dvx*dvx)+float64(dvy*dvy)+float64(dvz*dvz) <= 1e-7 {
 			return
 		}
 	}

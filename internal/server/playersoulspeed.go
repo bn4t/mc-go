@@ -43,7 +43,7 @@ func (player *Entity) updateSoulSpeed(sess *Session, boots ItemStack, changed bo
 		}
 		return
 	}
-	speed := float32(.0405) + float32(state.level-1)*float32(.0105)
+	speed := float32(.0405) + float32(float32(state.level-1)*float32(.0105))
 	player.setEquipmentModifier("movement_speed", soulSpeedModifier, float64(speed))
 	player.setEquipmentModifier("movement_efficiency", soulSpeedModifier, 1)
 }

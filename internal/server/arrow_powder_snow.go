@@ -82,7 +82,7 @@ func walkShaftCells(from, to [3]float64, visit func(int, world.Pos)) {
 		step++
 		var at [3]float64
 		for i, cell := range [3]int{p.X, p.Y, p.Z} {
-			x := start[i] + t*delta[i]
+			x := start[i] + float64(t*delta[i])
 			at[i] = max(float64(cell)+inset, min(x, float64(cell+1)-inset))
 		}
 		sample(step, at)

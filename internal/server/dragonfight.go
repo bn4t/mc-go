@@ -391,7 +391,7 @@ func (s *Server) fightUpdatePlayers(f *dragonFight) {
 		}
 		x, y, z, _, _, _ := p.Pos()
 		dx, dy, dz := x-dragonSpawn[0], y-dragonSpawn[1], z-dragonSpawn[2]
-		if dx*dx+dy*dy+dz*dz <= 192*192 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) <= 192*192 {
 			want[p] = true
 		}
 		return true
@@ -785,7 +785,7 @@ func (s *Server) fightSetDragonKilled(f *dragonFight, e *Entity) {
 
 // gatewayPos is the ring position of gateway slot i.
 func gatewayPos(i int32) world.Pos {
-	a := 2.0 * (-math.Pi + 0.15707963267948966*float64(i))
+	a := 2.0 * (-math.Pi + float64(0.15707963267948966*float64(i)))
 	return world.Pos{X: int(math.Floor(96 * math.Cos(a))), Y: 75, Z: int(math.Floor(96 * math.Sin(a)))}
 }
 
@@ -1072,7 +1072,7 @@ func (s *Server) levelEventNear(d *dimension, event int32, pos world.Pos, data i
 			return true
 		}
 		x, y, z, _, _, _ := sess.Pos()
-		if (x-cx)*(x-cx)+(y-cy)*(y-cy)+(z-cz)*(z-cz) >= 64*64 {
+		if float64((x-cx)*(x-cx))+float64((y-cy)*(y-cy))+float64((z-cz)*(z-cz)) >= 64*64 {
 			return true
 		}
 		profile, err := sess.javaProfile()

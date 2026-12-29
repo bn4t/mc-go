@@ -110,7 +110,7 @@ func (s *Server) refreshIndexedPairs(sess *Session, body *Entity) bool {
 		if e, ok := s.entities.GetPtr(id); ok && e.javaPlayer != nil {
 			px, _, pz, _, _, _ := e.javaPlayer.Pos()
 			dx, dz := x-px, z-pz
-			if dx*dx+dz*dz > span2 {
+			if float64(dx*dx)+float64(dz*dz) > span2 {
 				s.unpairEnt(sess, id)
 			}
 		}

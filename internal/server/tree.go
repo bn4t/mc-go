@@ -1146,11 +1146,11 @@ func (s *Server) giantTrunk(d *dimension, pos world.Pos, treeHeight int, logStat
 func (s *Server) megaJungleTrunk(d *dimension, pos world.Pos, treeHeight int, logState world.Block, logs *[]world.Pos) []foliageAttach {
 	attachments := s.giantTrunk(d, pos, treeHeight, logState, logs)
 	for branchHeight := treeHeight - 2 - s.rng.intn(4); branchHeight > treeHeight/2; branchHeight -= 2 + s.rng.intn(4) {
-		angle := s.rng.nextDouble() * math.Pi * 2
+		angle := float64(s.rng.nextDouble()*math.Pi) * 2
 		bx, bz := 0, 0
 		for b := 0; b < 5; b++ {
-			bx = int(1.5 + math.Cos(angle)*float64(b))
-			bz = int(1.5 + math.Sin(angle)*float64(b))
+			bx = int(1.5 + float64(math.Cos(angle)*float64(b)))
+			bz = int(1.5 + float64(math.Sin(angle)*float64(b)))
 			p := world.Pos{X: pos.X + bx, Y: pos.Y + branchHeight - 3 + b/2, Z: pos.Z + bz}
 			if s.treeCanOccupy(d, p) {
 				s.setNaturalBlock(d, p, logState)
@@ -1474,7 +1474,7 @@ func (s *Server) fancyOakFeature(d *dimension, pos world.Pos, beehiveP float32) 
 			for dx := -r; dx <= r; dx++ {
 				for dz := -r; dz <= r; dz++ {
 					fx, fz := float64(dx)+0.5, float64(dz)+0.5
-					if fx*fx+fz*fz > float64(r*r) {
+					if float64(fx*fx)+float64(fz*fz) > float64(r*r) {
 						continue
 					}
 					s.placeTreeLeaf(d, world.Pos{X: at.pos.X + dx, Y: at.pos.Y + yo, Z: at.pos.Z + dz}, leafState, &leaves)
@@ -1520,8 +1520,8 @@ func (s *Server) fancyTrunk(d *dimension, pos world.Pos, clipped int, logState w
 		}
 		radius := float64(ts) * (s.rng.nextDouble() + 0.328)
 		angle := s.rng.nextDouble() * 2 * math.Pi
-		x := radius*math.Sin(angle) + 0.5
-		z := radius*math.Cos(angle) + 0.5
+		x := float64(radius*math.Sin(angle)) + 0.5
+		z := float64(radius*math.Cos(angle)) + 0.5
 		checkStart := world.Pos{
 			X: pos.X + int(math.Floor(x)),
 			Y: pos.Y + relY - 1,
@@ -1533,7 +1533,7 @@ func (s *Server) fancyTrunk(d *dimension, pos world.Pos, clipped int, logState w
 		}
 		dx := pos.X - checkStart.X
 		dz := pos.Z - checkStart.Z
-		branchTop := int(float64(checkStart.Y) - math.Sqrt(float64(dx*dx+dz*dz))*0.381)
+		branchTop := int(float64(checkStart.Y) - float64(math.Sqrt(float64(dx*dx+dz*dz))*0.381))
 		if branchTop > trunkTop {
 			branchTop = trunkTop
 		}
@@ -1576,7 +1576,7 @@ func fancyTreeShape(height, y int) float64 {
 	if math.Abs(adj) >= r {
 		return 0
 	}
-	return math.Sqrt(r*r-adj*adj) * 0.5
+	return math.Sqrt(float64(r*r)-float64(adj*adj)) * 0.5
 }
 
 // fancyTrim — FancyTrunkPlacer.trimBranches.

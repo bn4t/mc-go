@@ -62,7 +62,7 @@ func TestWaypointAngleBound(t *testing.T) {
 			}
 			angle := float32(mthAtan2(nx, -nz))
 			back := float32(mthAtan2(-nx, nz))
-			if math.Sqrt(nx*nx+ny*ny+nz*nz) <= wpAzimuthDist || math.Abs(float64(angle-last)) > wpAzimuthEpsilon || math.Abs(float64(back-reverse)) > wpAzimuthEpsilon {
+			if math.Sqrt(float64(nx*nx)+float64(ny*ny)+float64(nz*nz)) <= wpAzimuthDist || math.Abs(float64(angle-last)) > wpAzimuthEpsilon || math.Abs(float64(back-reverse)) > wpAzimuthEpsilon {
 				t.Fatalf("unsafe turn %v,%v,%v to %v,%v,%v, angle %g to %g, reverse %g to %g", x, y, z, nx, ny, nz, last, angle, reverse, back)
 			}
 			return true

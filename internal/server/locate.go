@@ -98,7 +98,7 @@ func (s *Server) locateBiome(player string, predicate biomePredicate) reply {
 		printable += " (" + normalizeID(name) + ")"
 	}
 	dx, dy, dz := float64(at[0]-src[0]), float64(at[1]-src[1]), float64(at[2]-src[2])
-	dist := int32(math.Floor(float64(float32(math.Sqrt(float64(float32(dx*dx + dy*dy + dz*dz)))))))
+	dist := int32(math.Floor(float64(float32(math.Sqrt(float64(float32(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))))))))
 	return componentReply(translatable("commands.locate.biome.success",
 		nestedCompound{key: "", value: printable},
 		locatePosComp(at[0], strconv.Itoa(int(at[1])), at[2]),

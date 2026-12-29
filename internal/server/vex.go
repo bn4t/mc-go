@@ -127,7 +127,7 @@ func (s *Server) vexStep(e *Entity) bool {
 	}
 	if full && !h.charging && t.ok() && !h.wantSet && rand.Intn(4) == 0 {
 		tx, ty, tz := t.pos()
-		if dx, dy, dz := tx-e.X, ty-e.Y, tz-e.Z; dx*dx+dy*dy+dz*dz > 4 {
+		if dx, dy, dz := tx-e.X, ty-e.Y, tz-e.Z; float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > 4 {
 			h.wantSet = true
 			h.wantX, h.wantY, h.wantZ, h.wantSpeed = tx, t.eyeY(), tz, 1.0
 			h.charging = true
@@ -141,7 +141,7 @@ func (s *Server) vexStep(e *Entity) bool {
 			s.hostileDamageTarget(e, "vex", t, s.vexAttackDamage(e))
 			h.charging = false
 			e.setHostileFlag(0x01, false)
-		} else if dx, dy, dz := tx-e.X, ty-e.Y, tz-e.Z; dx*dx+dy*dy+dz*dz < 9 {
+		} else if dx, dy, dz := tx-e.X, ty-e.Y, tz-e.Z; float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 9 {
 			h.wantX, h.wantY, h.wantZ, h.wantSpeed = tx, t.eyeY(), tz, 1.0
 		}
 	}
@@ -172,7 +172,7 @@ func (s *Server) vexStep(e *Entity) bool {
 	// VexMoveControl.tick.
 	if h.wantSet {
 		dx, dy, dz := h.wantX-e.X, h.wantY-e.Y, h.wantZ-e.Z
-		l := math.Sqrt(dx*dx + dy*dy + dz*dz)
+		l := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 		if l < vexBoxSize {
 			h.wantSet = false
 			e.MotionX *= 0.5
@@ -180,9 +180,9 @@ func (s *Server) vexStep(e *Entity) bool {
 			e.MotionZ *= 0.5
 		} else {
 			k := h.wantSpeed * 0.05 / l
-			e.MotionX += dx * k
-			e.MotionY += dy * k
-			e.MotionZ += dz * k
+			e.MotionX += float64(dx * k)
+			e.MotionY += float64(dy * k)
+			e.MotionZ += float64(dz * k)
 			if !t.ok() {
 				e.Yaw = float32(-math.Atan2(e.MotionX, e.MotionZ) * 180 / math.Pi)
 			} else {

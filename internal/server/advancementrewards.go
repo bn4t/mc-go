@@ -38,7 +38,7 @@ func (s *Server) grantAdvancementRewards(sess *Session, meta *advMeta) {
 			if remaining.Empty() {
 				anyComplete = true
 				sx, sy, sz, _, _, _ := sess.Pos()
-				s.playSoundSrc(sess.dimName(), sx, sy, sz, soundEventIDs["entity.item.pickup"], 7, .2, ((rand.Float32()-rand.Float32())*.7+1)*2, nil)
+				s.playSoundSrc(sess.dimName(), sx, sy, sz, soundEventIDs["entity.item.pickup"], 7, .2, (float32((rand.Float32()-rand.Float32())*.7)+1)*2, nil)
 			} else if drop := s.dropMenuItem(sess, remaining); drop != nil {
 				drop.PickupDelay = 0
 				drop.Owner = sess.getUUID()

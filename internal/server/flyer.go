@@ -138,7 +138,7 @@ func flyerEvenTick(e *Entity) bool {
 // triangle is RandomSource.triangle(center, spread):
 // center + spread*(nextDouble - nextDouble).
 func triangle(center, spread float64) float64 {
-	return center + spread*(rand.Float64()-rand.Float64())
+	return center + float64(spread*(rand.Float64()-rand.Float64()))
 }
 
 // flyerPlayerOK is TargetingConditions' player half — alive, in play,
@@ -182,7 +182,7 @@ func (s *Server) flyerSelectTarget(e *Entity, st *flyerState, follow, eyeH float
 		if ok {
 			px, py, pz, _, _, _ := cur.Pos()
 			dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-			if dx*dx+dy*dy+dz*dz > follow*follow {
+			if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > follow*follow {
 				ok = false
 			}
 		}
@@ -224,7 +224,7 @@ func (s *Server) flyerSelectTarget(e *Entity, st *flyerState, follow, eyeH float
 		}
 		px, py, pz, _, _, _ := sess.Pos()
 		dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-		if dx*dx+dy*dy+dz*dz > follow*follow {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > follow*follow {
 			return true
 		}
 		if pred != nil && !pred(px, py, pz) {
@@ -234,7 +234,7 @@ func (s *Server) flyerSelectTarget(e *Entity, st *flyerState, follow, eyeH float
 			return true
 		}
 		ey := py - (e.Y + eyeH)
-		if d := dx*dx + ey*ey + dz*dz; d < bestD {
+		if d := float64(dx*dx) + float64(ey*ey) + float64(dz*dz); d < bestD {
 			bestD = d
 			best = sess
 		}
@@ -258,11 +258,11 @@ func (s *Server) flyerLOS(dim string, x0, y0, z0, x1, y1, z1 float64) bool {
 		return true
 	}
 	dx, dy, dz := x1-x0, y1-y0, z1-z0
-	d := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	d := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	n := int(d/0.05) + 1
 	for i := 1; i < n; i++ {
 		t := float64(i) / float64(n)
-		x, y, z := x0+dx*t, y0+dy*t, z0+dz*t
+		x, y, z := x0+float64(dx*t), y0+float64(dy*t), z0+float64(dz*t)
 		p := world.Pos{X: int(math.Floor(x)), Y: int(math.Floor(y)), Z: int(math.Floor(z))}
 		b := w.GetBlock(p)
 		if b == world.Air || world.NonSolid(b) || moveNoCollision(b) {

@@ -206,7 +206,7 @@ func (s *Server) selectorSessions(sender *Session, spec messageSelector) []*Sess
 		var kept []*Session
 		for _, sess := range list {
 			x, y, z, _, _, _ := sess.Pos()
-			d := math.Sqrt((x-sx)*(x-sx) + (y-sy)*(y-sy) + (z-sz)*(z-sz))
+			d := math.Sqrt(float64((x-sx)*(x-sx)) + float64((y-sy)*(y-sy)) + float64((z-sz)*(z-sz)))
 			if d >= spec.minDist && (spec.maxDist < 0 || d <= spec.maxDist) {
 				kept = append(kept, sess)
 			}
@@ -256,8 +256,8 @@ func sortByDistance(list []*Session, sender *Session) {
 	sort.SliceStable(list, func(i, j int) bool {
 		xi, yi, zi, _, _, _ := list[i].Pos()
 		xj, yj, zj, _, _, _ := list[j].Pos()
-		di := (xi-sx)*(xi-sx) + (yi-sy)*(yi-sy) + (zi-sz)*(zi-sz)
-		dj := (xj-sx)*(xj-sx) + (yj-sy)*(yj-sy) + (zj-sz)*(zj-sz)
+		di := float64((xi-sx)*(xi-sx)) + float64((yi-sy)*(yi-sy)) + float64((zi-sz)*(zi-sz))
+		dj := float64((xj-sx)*(xj-sx)) + float64((yj-sy)*(yj-sy)) + float64((zj-sz)*(zj-sz))
 		return di < dj
 	})
 }

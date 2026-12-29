@@ -108,7 +108,7 @@ func (c *lootFillCtx) mobCondition(test map[string]any) (bool, bool) {
 			if !b || !s || f["type"] != "minecraft:linear" {
 				return false, false
 			}
-			threshold = float32(base) + float32(m.looting-1)*float32(step)
+			threshold = float32(base) + float32(float32(m.looting-1)*float32(step))
 		}
 		return c.r.NextFloat() < threshold, true
 	case "minecraft:any_of":

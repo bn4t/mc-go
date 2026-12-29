@@ -977,7 +977,7 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 			threshold = 0
 		}
 		if depth <= threshold {
-			motion[1] *= float64(float32(0.8))
+			motion[1] = float64(motion[1] * float64(float32(0.8)))
 			motion[1] = liquidFallVelocity(motion[1], gravity, falling, sess.sprinting)
 		} else {
 			motion[1] *= 0.5
@@ -986,7 +986,7 @@ func (s *Server) playerFluidTravelStep(sess *Session, d *dimension, bodyBox, flu
 	} else if sess.inWater {
 		drag := playerWaterHorizontalDrag(sess, onGround)
 		motion[0] *= drag
-		motion[1] *= float64(float32(0.8))
+		motion[1] = float64(motion[1] * float64(float32(0.8)))
 		motion[2] *= drag
 		motion[1] = liquidFallVelocity(motion[1], gravity, falling, sess.sprinting)
 	} else {
@@ -1016,7 +1016,7 @@ func playerWaterHorizontalDrag(sess *Session, onGround bool) float64 {
 	if !onGround {
 		efficiency *= 0.5
 	}
-	drag += (0.54600006 - drag) * efficiency
+	drag += float32((0.54600006 - drag) * efficiency)
 	if sessMobHasEff(sess, "dolphins_grace") {
 		drag = 0.96
 	}
@@ -1176,8 +1176,8 @@ func fluidFlowVec(w *world.World, cx, cy, cz int, kind fluidKind, lv int) (float
 			weight = own - nown
 		}
 		if weight != 0 {
-			dx += float64(d[0]) * weight
-			dz += float64(d[1]) * weight
+			dx += float64(float64(d[0]) * weight)
+			dz += float64(float64(d[1]) * weight)
 		}
 	}
 	vx, vy, vz := dx, 0.0, dz
@@ -1186,7 +1186,7 @@ func fluidFlowVec(w *world.World, cx, cy, cz int, kind fluidKind, lv int) (float
 			np := world.Pos{X: cx + d[0], Y: cy, Z: cz + d[1]}
 			if fluidSolidFace(w, np, kind) ||
 				fluidSolidFace(w, world.Pos{X: np.X, Y: np.Y + 1, Z: np.Z}, kind) {
-				l := math.Sqrt(vx*vx + vy*vy + vz*vz)
+				l := math.Sqrt(float64(vx*vx) + float64(vy*vy) + float64(vz*vz))
 				if l > 0 {
 					vx, vy, vz = vx/l, vy/l, vz/l
 				}
@@ -1195,7 +1195,7 @@ func fluidFlowVec(w *world.World, cx, cy, cz int, kind fluidKind, lv int) (float
 			}
 		}
 	}
-	l := math.Sqrt(vx*vx + vy*vy + vz*vz)
+	l := math.Sqrt(float64(vx*vx) + float64(vy*vy) + float64(vz*vz))
 	if l == 0 {
 		return 0, 0, 0
 	}
@@ -1217,7 +1217,7 @@ func (e *Entity) applyFluidCurrent(accX, accY, accZ float64, count int, factor f
 }
 
 func fluidCurrentPush(accX, accY, accZ float64, count int, factor, motionX, motionZ float64, player bool) (float64, float64, float64) {
-	if count == 0 || accX*accX+accY*accY+accZ*accZ < 9.999999747378752e-6 {
+	if count == 0 || float64(accX*accX)+float64(accY*accY)+float64(accZ*accZ) < 9.999999747378752e-6 {
 		return 0, 0, 0
 	}
 	var px, py, pz float64
@@ -1225,10 +1225,10 @@ func fluidCurrentPush(accX, accY, accZ float64, count int, factor, motionX, moti
 		average := 1 / float64(count)
 		px, py, pz = (accX*average)*factor, (accY*average)*factor, (accZ*average)*factor
 	} else {
-		l := math.Sqrt(accX*accX + accY*accY + accZ*accZ)
+		l := math.Sqrt(float64(accX*accX) + float64(accY*accY) + float64(accZ*accZ))
 		px, py, pz = accX/l*factor, accY/l*factor, accZ/l*factor
 	}
-	pl := math.Sqrt(px*px + py*py + pz*pz)
+	pl := math.Sqrt(float64(px*px) + float64(py*py) + float64(pz*pz))
 	if math.Abs(motionX) < 0.003 && math.Abs(motionZ) < 0.003 && pl < 0.0045000000000000005 {
 		px = px / pl * 0.0045000000000000005
 		py = py / pl * 0.0045000000000000005

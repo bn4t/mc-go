@@ -169,7 +169,7 @@ func (cu *sculkCursor) update(rg *Region, origin BlockPos, r Random, veins bool)
 		}
 		cu.pos = np
 		dx, dz := float64(np[0]-origin[0]), float64(np[2]-origin[2])
-		if dx*dx+dz*dz >= 225 {
+		if float64(dx*dx)+float64(dz*dz) >= 225 {
 			cu.charge = 0
 			return
 		}

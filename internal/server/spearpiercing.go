@@ -29,7 +29,7 @@ func (s *Server) pierceWithSpear(sess *Session) {
 	for _, target := range targets {
 		e := target.entity
 		kind, _ := EntityTypeName(e.Type)
-		amount := damage + scale*enchantDamageBonus(held, kind)
+		amount := damage + float32(scale*enchantDamageBonus(held, kind))
 		var dealt float32
 		if target.player != nil {
 			dealt = s.piercePlayer(sess, target.player, e, amount, name, yaw)
@@ -75,17 +75,17 @@ func (s *Server) piercingTargets(sess *Session, dir [3]float64) []piercingTarget
 	if player, ok := s.entities.Get(sess.entityID.Load()); ok {
 		pose = player.Pose
 	}
-	eye := [3]float64{x, y + playerPoseEyeHeight(pose)*float64(s.playerEffectiveScale(&sess.playerRecord)), z}
+	eye := [3]float64{x, y + float64(playerPoseEyeHeight(pose)*float64(s.playerEffectiveScale(&sess.playerRecord))), z}
 	reach := 4.5
 	if sess.mode() == GameModeCreative {
 		reach = 6.5
 	}
-	forward := dir[0]*sess.lastDelta[0] + dir[1]*sess.lastDelta[1] + dir[2]*sess.lastDelta[2]
+	forward := float64(dir[0]*sess.lastDelta[0]) + float64(dir[1]*sess.lastDelta[1]) + float64(dir[2]*sess.lastDelta[2])
 	reach += math.Max(0, forward)
 	var start, end [3]float64
 	for i := range eye {
 		start[i] = eye[i] + 2*dir[i]
-		end[i] = eye[i] + reach*dir[i]
+		end[i] = eye[i] + float64(reach*dir[i])
 	}
 	d := sess.dimension()
 	obstacle := clipLevel(d, eye, end, func(state world.Block, p world.Pos) []cellBox {

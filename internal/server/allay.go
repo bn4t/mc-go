@@ -68,7 +68,7 @@ func (s *Server) allayNoteEvent(d *dimension, pos world.Pos, source [16]byte) {
 		dx := math.Floor(e.X) - float64(pos.X)
 		dy := math.Floor(ey) - float64(pos.Y)
 		dz := math.Floor(e.Z) - float64(pos.Z)
-		if dx*dx+dy*dy+dz*dz > allayNoteListenerRadius*allayNoteListenerRadius {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > allayNoteListenerRadius*allayNoteListenerRadius {
 			continue
 		}
 		if s.vibrationOccluded(d, x, y, z, e.X, ey, e.Z) {
@@ -77,7 +77,7 @@ func (s *Server) allayNoteEvent(d *dimension, pos world.Pos, source [16]byte) {
 		dx, dy, dz = e.X-x, ey-y, e.Z-z
 		listener.selectCandidate(vibration{
 			event: allayNoteEventName, freq: gameEventFrequency[allayNoteEventName],
-			x: x, y: y, z: z, dist: math.Sqrt(dx*dx + dy*dy + dz*dz),
+			x: x, y: y, z: z, dist: math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz)),
 			selectTick: now, source: source,
 		})
 	}
@@ -310,7 +310,7 @@ func (s *Server) allayJukeboxEvent(d *dimension, pos world.Pos, playing bool) {
 			continue
 		}
 		dx, dy, dz := e.X-cx, e.Y-cy, e.Z-cz
-		if dx*dx+dy*dy+dz*dz > allayJukeboxRadius*allayJukeboxRadius {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > allayJukeboxRadius*allayJukeboxRadius {
 			continue
 		}
 		if playing {
@@ -358,7 +358,7 @@ func (s *Server) allayDanceStep(e *Entity, now int64) {
 		if !stop {
 			cx, cy, cz := float64(e.JukeboxPos.X)+0.5, float64(e.JukeboxPos.Y)+0.5, float64(e.JukeboxPos.Z)+0.5
 			dx, dy, dz := e.X-cx, e.Y-cy, e.Z-cz
-			if dx*dx+dy*dy+dz*dz > allayJukeboxRadius*allayJukeboxRadius {
+			if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > allayJukeboxRadius*allayJukeboxRadius {
 				stop = true
 			}
 		}
@@ -450,7 +450,7 @@ func (s *Server) allayPickUpStep(e *Entity) {
 			continue
 		}
 		dx, dy, dz := it.X-e.X, it.Y-e.Y, it.Z-e.Z
-		if dx*dx+dy*dy+dz*dz > allayPickupReach*allayPickupReach {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > allayPickupReach*allayPickupReach {
 			continue
 		}
 		if it.Item.ID != sample.ID {
@@ -484,7 +484,7 @@ func allayNoteTarget(e *Entity, d *dimension) world.Pos {
 		return world.Pos{}
 	}
 	dx, dy, dz := e.X-float64(note.pos.X)-0.5, e.Y-float64(note.pos.Y)-0.5, e.Z-float64(note.pos.Z)-0.5
-	if dx*dx+dy*dy+dz*dz > allayNoteblockRange*allayNoteblockRange || !isNoteBlock(d.w.GetBlock(note.pos)) {
+	if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > allayNoteblockRange*allayNoteblockRange || !isNoteBlock(d.w.GetBlock(note.pos)) {
 		return world.Pos{}
 	}
 	return posAbove(note.pos, 1)
@@ -492,7 +492,7 @@ func allayNoteTarget(e *Entity, d *dimension) world.Pos {
 
 func allayInThrowRange(dx, dy, dz float64) bool {
 	dy -= 0.6
-	return dx*dx+dy*dy+dz*dz < allayThrowDist*allayThrowDist
+	return float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < allayThrowDist*allayThrowDist
 }
 
 // allayApproachDelivery brings a carried item into range of its deposit target.
@@ -531,7 +531,7 @@ func (s *Server) allayApproachDelivery(e *Entity) bool {
 		x, y, z, _, _, _ := liked.Pos()
 		dx, dy, dz = x-e.X, y-e.Y, z-e.Z
 		const playerRange = 64.0
-		if dx*dx+dy*dy+dz*dz >= playerRange*playerRange {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) >= playerRange*playerRange {
 			return false
 		}
 		eyeOffset = s.commandSourceEyeHeight(&dataEntity{sess: liked})
@@ -544,9 +544,9 @@ func (s *Server) allayApproachDelivery(e *Entity) bool {
 	const verticalSpeed = 0.15
 	const steering = 0.25
 	scale := horizontalSpeed / max(horizontalSpeed, math.Hypot(dx, dz))
-	e.MotionX += steering * (dx*scale - e.MotionX)
+	e.MotionX += steering * (float64(dx*scale) - e.MotionX)
 	e.MotionY += steering * (clampTo(dy+eyeOffset, -verticalSpeed, verticalSpeed) - e.MotionY)
-	e.MotionZ += steering * (dz*scale - e.MotionZ)
+	e.MotionZ += steering * (float64(dz*scale) - e.MotionZ)
 	bounds := entityBBDims(e)
 	s.entityMove(e, d.w, bounds[0]/2, bounds[1], e.MotionX, e.MotionY, e.MotionZ, 0, 1, true)
 	e.FallDist = 0
@@ -600,7 +600,7 @@ func (s *Server) allayThrowStep(e *Entity, now int64) {
 	// Aim above the destination to give the item room to arc. The
 	// launch starts just below the Allay's eyes.
 	aimY := dy + 1
-	length := math.Sqrt(dx*dx + aimY*aimY + dz*dz)
+	length := math.Sqrt(float64(dx*dx) + float64(aimY*aimY) + float64(dz*dz))
 	var vx, vy, vz float64
 	if length >= 1e-5 {
 		vx, vy, vz = 0.2*dx/length, 0.3*aimY/length, 0.2*dz/length

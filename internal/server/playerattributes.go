@@ -19,7 +19,7 @@ func (s *Server) updatePlayerEquipmentAttributes(sess *Session) {
 	if sess.ver.Protocol == ProtocolVersion {
 		const key = "minecraft:enchantment.efficiency/mainhand"
 		if level := held.enchLevel("efficiency"); level > 0 {
-			player.setEquipmentModifier("mining_efficiency", key, float64(level)*float64(level)+1)
+			player.setEquipmentModifier("mining_efficiency", key, float64(float64(level)*float64(level))+1)
 		} else if previous.enchLevel("efficiency") > 0 {
 			delete(player.AttrMods["mining_efficiency"], key)
 			player.markAttrDirty("mining_efficiency")

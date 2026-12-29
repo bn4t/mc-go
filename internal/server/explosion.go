@@ -106,7 +106,7 @@ func (s *Server) windChargeImpact(e *Entity, to [3]float64) bool {
 	}
 	at := from
 	for axis := range at {
-		at[axis] += (to[axis] - from[axis]) * best
+		at[axis] += float64((to[axis] - from[axis]) * best)
 	}
 	if player != nil {
 		msg := translatable("death.attack.generic", literal(player.getName()))
@@ -226,7 +226,7 @@ func (s *Server) windBurst(src *Entity, x, y, z float64) {
 			return true
 		}
 		px, py, pz, _, _, _ := sess.Pos()
-		if (px-x)*(px-x)+(py-y)*(py-y)+(pz-z)*(pz-z) >= 4096 {
+		if float64((px-x)*(px-x))+float64((py-y)*(py-y))+float64((pz-z)*(pz-z)) >= 4096 {
 			return true
 		}
 		var b protocol.Buffer
@@ -301,10 +301,10 @@ func (s *Server) explodeBlockPositionsRes(dim string, cx, cy, cz float64, radius
 				xd := float64(xx)/15*2 - 1
 				yd := float64(yy)/15*2 - 1
 				zd := float64(zz)/15*2 - 1
-				d := math.Sqrt(xd*xd + yd*yd + zd*zd)
+				d := math.Sqrt(float64(xd*xd) + float64(yd*yd) + float64(zd*zd))
 				xd, yd, zd = xd/d, yd/d, zd/d
 				xp, yp, zp := cx, cy, cz
-				for power := float64(radius) * (0.7 + rand.Float64()*0.6); power > 0; power -= 0.22500001 {
+				for power := float64(radius) * (0.7 + float64(rand.Float64()*0.6)); power > 0; power -= 0.22500001 {
 					pos := world.Pos{X: int(math.Floor(xp)), Y: int(math.Floor(yp)), Z: int(math.Floor(zp))}
 					if pos.Y < -64 || pos.Y > 319 {
 						continue ray
@@ -315,9 +315,9 @@ func (s *Server) explodeBlockPositionsRes(dim string, cx, cy, cz float64, radius
 					if power > 0 {
 						set[pos] = struct{}{}
 					}
-					xp += xd * 0.3
-					yp += yd * 0.3
-					zp += zd * 0.3
+					xp += float64(xd * 0.3)
+					yp += float64(yd * 0.3)
+					zp += float64(zd * 0.3)
 				}
 			}
 		}
@@ -423,7 +423,7 @@ func (s *Server) explodeToggleOpen(d *dimension, pos world.Pos, blk world.Block,
 	if open == "true" {
 		sfx = ".close"
 	}
-	s.explodeBlockSound(d, pos, soundBase+sfx, 1, float32(rand.Float64()*0.1+0.9))
+	s.explodeBlockSound(d, pos, soundBase+sfx, 1, float32(float64(rand.Float64()*0.1)+0.9))
 }
 
 // explodeDoorMirror writes a door's other half so it mirrors this
@@ -472,7 +472,7 @@ func (s *Server) explodeBlockSound(d *dimension, pos world.Pos, name string, vol
 		}
 		px, py, pz, _, _, _ := sess.Pos()
 		dx, dy, dz := px-x, py-y, pz-z
-		if dx*dx+dy*dy+dz*dz > reach*reach {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > reach*reach {
 			return true
 		}
 		var b protocol.Buffer
@@ -641,7 +641,7 @@ func (s *Server) explodeNeighborChanged(d *dimension, pos world.Pos) {
 		if signal {
 			sfx = ".open"
 		}
-		s.explodeBlockSound(d, pos, base+sfx, 1, float32(rand.Float64()*0.1+0.9))
+		s.explodeBlockSound(d, pos, base+sfx, 1, float32(float64(rand.Float64()*0.1)+0.9))
 	}
 	if nb2, ok := world.WithProperty(nb, "powered", boolStr(signal)); ok {
 		d.w.SetBlock(pos, nb2)

@@ -625,7 +625,7 @@ func (s *Server) handleUseItem(sess *Session, p protocol.Packet) {
 		ddx := px - (float64(target.X) + 0.5)
 		ddy := (py + 1.62) - (float64(target.Y) + 0.5)
 		ddz := pz - (float64(target.Z) + 0.5)
-		if math.Sqrt(ddx*ddx+ddy*ddy+ddz*ddz) > 6.5 {
+		if math.Sqrt(float64(ddx*ddx)+float64(ddy*ddy)+float64(ddz*ddz)) > 6.5 {
 			return
 		}
 	}

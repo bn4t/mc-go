@@ -87,7 +87,7 @@ func camelVoicePitch(e *Entity) float32 {
 	if e.Age < 0 {
 		base = 1.5
 	}
-	return float32(base + (rand.Float64()-rand.Float64())*0.2)
+	return float32(base + float64((rand.Float64()-rand.Float64())*0.2))
 }
 
 // camelSit is Camel.sitDown: CAMEL_SIT + Pose.SITTING(10) +

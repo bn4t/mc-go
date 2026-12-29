@@ -61,7 +61,7 @@ func (s *Server) followOwnerStep(e *Entity, ambName string) bool {
 	}
 	px, py, pz, _, _, _ := p.Pos()
 	dx, dy, dz := px-e.X, py-e.Y, pz-e.Z
-	dist2 := dx*dx + dy*dy + dz*dz
+	dist2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 	start, stop := followOwnerParams[ambName][0], followOwnerParams[ambName][1]
 	if dist2 <= stop*stop {
 		e.FollowNav = false

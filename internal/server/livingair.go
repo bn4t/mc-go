@@ -26,7 +26,7 @@ func (forces livingVerticalForces) effectiveGravity(vy float64) float64 {
 
 func (forces livingVerticalForces) airMotion(vy float64) float64 {
 	if forces.levitationTarget > 0 {
-		return (vy + (forces.levitationTarget-vy)*0.2) * forces.drag
+		return (vy + float64((forces.levitationTarget-vy)*0.2)) * forces.drag
 	}
 	return (vy - forces.effectiveGravity(vy)) * forces.drag
 }
@@ -46,7 +46,7 @@ func clearSmallComponent(v float64) float64 {
 // Players compare horizontal speed as a vector. Mobs apply the
 // threshold separately to each component, including diagonal motion.
 func clearSmallPlayerVelocity(motion [3]float64) [3]float64 {
-	if motion[0]*motion[0]+motion[2]*motion[2] < 9e-6 {
+	if float64(motion[0]*motion[0])+float64(motion[2]*motion[2]) < 9e-6 {
 		motion[0], motion[2] = 0, 0
 	}
 	motion[1] = clearSmallComponent(motion[1])
@@ -108,7 +108,7 @@ func mobLandingDustCount(distance, safe float64) int32 {
 	if !(power > 0) {
 		return 0
 	}
-	return int32(min(375, 30+10*power))
+	return int32(min(375, 30+float64(10*power)))
 }
 
 // On a neighboring support, project the body's center onto that block's

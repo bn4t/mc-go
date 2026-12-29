@@ -84,14 +84,14 @@ func (b *spawnBox) bound(q [3]float64) float64 {
 			d[i] = q[i] - b.high[i]
 		}
 	}
-	return d[0]*d[0] + d[1]*d[1] + d[2]*d[2]
+	return float64(d[0]*d[0]) + float64(d[1]*d[1]) + float64(d[2]*d[2])
 }
 
 func (boxes spawnSearch) nearest(id int, q [3]float64, best float64) float64 {
 	if pts := boxes[id].points; pts != nil {
 		for _, p := range pts {
 			dx, dy, dz := p[0]-q[0], p[1]-q[1], p[2]-q[2]
-			if d := dx*dx + dy*dy + dz*dz; d < best {
+			if d := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); d < best {
 				best = d
 			}
 		}

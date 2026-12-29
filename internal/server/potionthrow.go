@@ -88,5 +88,5 @@ func potionSplashProximity(e *Entity, x, y, z, tx, ty, tz, width, height float64
 	dx := gap(x-radius, x+radius, tx-width/2-margin, tx+width/2+margin)
 	dy := gap(y, y+2*radius, ty-margin, ty+height+margin)
 	dz := gap(z-radius, z+radius, tz-width/2-margin, tz+width/2+margin)
-	return math.Max(0, 1-math.Sqrt(dx*dx+dy*dy+dz*dz)/4)
+	return math.Max(0, 1-math.Sqrt(float64(dx*dx)+float64(dy*dy)+float64(dz*dz))/4)
 }

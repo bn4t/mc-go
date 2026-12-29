@@ -183,14 +183,14 @@ func columnMapColor(blocks []world.Block, minY int) (byte, int, int) {
 func (p mapSurface) shaded(rise float64, width, parity int) byte {
 	shade := byte(1)
 	if p.color == 12 {
-		score := float64(p.depth)*.1 + float64(parity)*.2
+		score := float64(float64(p.depth)*.1) + float64(float64(parity)*.2)
 		if score < .5 {
 			shade = 2
 		} else if score > .9 {
 			shade = 0
 		}
 	} else {
-		slope := rise*4/float64(width+4) + (float64(parity)-.5)*.4
+		slope := rise*4/float64(width+4) + float64((float64(parity)-.5)*.4)
 		if slope > .6 {
 			shade = 2
 		} else if slope < -.6 {

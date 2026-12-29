@@ -95,10 +95,10 @@ func clipShape(boxes []cellBox, from, to [3]float64, p world.Pos) (blockHit, boo
 		return blockHit{}, false
 	}
 	d := [3]float64{to[0] - from[0], to[1] - from[1], to[2] - from[2]}
-	if d[0]*d[0]+d[1]*d[1]+d[2]*d[2] < 1.0e-7 {
+	if float64(d[0]*d[0])+float64(d[1]*d[1])+float64(d[2]*d[2]) < 1.0e-7 {
 		return blockHit{}, false
 	}
-	in := [3]float64{from[0] + d[0]*0.001, from[1] + d[1]*0.001, from[2] + d[2]*0.001}
+	in := [3]float64{from[0] + float64(d[0]*0.001), from[1] + float64(d[1]*0.001), from[2] + float64(d[2]*0.001)}
 	lx, ly, lz := in[0]-float64(p.X), in[1]-float64(p.Y), in[2]-float64(p.Z)
 	for _, b := range boxes {
 		if lx >= b[0] && lx < b[3] && ly >= b[1] && ly < b[4] && lz >= b[2] && lz < b[5] {
@@ -117,7 +117,7 @@ func clipShape(boxes []cellBox, from, to [3]float64, p world.Pos) (blockHit, boo
 	if face < 0 {
 		return blockHit{}, false
 	}
-	return blockHit{pos: p, face: face, loc: [3]float64{from[0] + minT*d[0], from[1] + minT*d[1], from[2] + minT*d[2]}}, true
+	return blockHit{pos: p, face: face, loc: [3]float64{from[0] + float64(minT*d[0]), from[1] + float64(minT*d[1]), from[2] + float64(minT*d[2])}}, true
 }
 
 // boxEntryFace returns the first face crossed strictly within a segment.
@@ -143,7 +143,7 @@ func boxEntryFace(from, d, mn, mx [3]float64) (float64, pdir) {
 		}
 		ok := true
 		for _, o := range [2]int{(a + 1) % 3, (a + 2) % 3} {
-			v := from[o] + t*d[o]
+			v := from[o] + float64(t*d[o])
 			if !(mn[o]-1.0e-7 < v && v < mx[o]+1.0e-7) {
 				ok = false
 			}
@@ -164,7 +164,7 @@ func approxNearestDir(x, y, z float64) pdir {
 	fx, fy, fz := float32(x), float32(y), float32(z)
 	for _, dir := range [6]pdir{pDown, pUp, pNorth, pSouth, pWest, pEast} {
 		sx, sy, sz := dir.step()
-		if dot := fx*float32(sx) + fy*float32(sy) + fz*float32(sz); dot > bestDot {
+		if dot := float32(fx*float32(sx)) + float32(fy*float32(sy)) + float32(fz*float32(sz)); dot > bestDot {
 			best, bestDot = dir, dot
 		}
 	}
@@ -253,7 +253,7 @@ func clipLevel(d *dimension, from, to [3]float64, shape func(world.Block, world.
 // walkBlockSegment visits cells in flight order until a visitor stops it.
 // Each fraction marks the cell entry along the segment.
 func walkBlockSegment(from, to [3]float64, visit func(world.Pos, float64) bool) bool {
-	lerp := func(t, a, b float64) float64 { return a + t*(b-a) }
+	lerp := func(t, a, b float64) float64 { return a + float64(t*(b-a)) }
 	var e, o [3]float64
 	for i := 0; i < 3; i++ {
 		e[i] = lerp(-1.0e-7, to[i], from[i])
@@ -312,7 +312,7 @@ func walkGridSegment(o, e [3]float64, visit func(world.Pos, float64) bool) bool 
 
 func dist2(a, b [3]float64) float64 {
 	x, y, z := a[0]-b[0], a[1]-b[1], a[2]-b[2]
-	return x*x + y*y + z*z
+	return float64(x*x) + float64(y*y) + float64(z*z)
 }
 
 // viewVector is Entity.calculateViewVector(xRot, yRot) over Mth's
@@ -338,6 +338,6 @@ func (s *Server) playerPOVHit(sess *Session, d *dimension, fluid clipFluid, yaw,
 		reach += 0.5
 	}
 	v := viewVector(pitch, yaw)
-	to := [3]float64{from[0] + v[0]*reach, from[1] + v[1]*reach, from[2] + v[2]*reach}
+	to := [3]float64{from[0] + float64(v[0]*reach), from[1] + float64(v[1]*reach), from[2] + float64(v[2]*reach)}
 	return s.levelClip(d, from, to, fluid)
 }

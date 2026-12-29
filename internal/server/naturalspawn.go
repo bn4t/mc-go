@@ -460,14 +460,14 @@ func (s *Server) weatherSkyBlend(v, night float32) float32 {
 // interpolates from the value already adjusted for rain.
 func (s *Server) blendWeatherLight(v, target, rainStrength, thunderStrength float32) float32 {
 	rain := s.rainLevel()
-	thunder := s.thunderLevel() * rain
+	thunder := float32(s.thunderLevel() * rain)
 	if w := rain - thunder; w > 0 {
-		mod := v + rainStrength*(target-v)
-		v = v + w*(mod-v)
+		mod := v + float32(rainStrength*(target-v))
+		v = v + float32(w*(mod-v))
 	}
 	if thunder > 0 {
-		mod := v + thunderStrength*(target-v)
-		v = v + thunder*(mod-v)
+		mod := v + float32(thunderStrength*(target-v))
+		v = v + float32(thunder*(mod-v))
 	}
 	return v
 }
@@ -480,13 +480,13 @@ func daySkyLightFactor(dayTime int64) float32 {
 	case t >= 133 && t <= 11867:
 		return 1
 	case t > 11867 && t < 13670:
-		return 1 + (t-11867)/(13670-11867)*(night-1)
+		return 1 + float32((t-11867)/(13670-11867)*(night-1))
 	case t >= 13670 && t <= 22330:
 		return night
 	case t > 22330:
-		return night + (t-22330)/(24133-22330)*(1-night)
+		return night + float32((t-22330)/(24133-22330)*(1-night))
 	default: // t < 133: the wrap segment from 22330 to 24133.
-		return night + (t+24000-22330)/(24133-22330)*(1-night)
+		return night + float32((t+24000-22330)/(24133-22330)*(1-night))
 	}
 }
 
@@ -560,9 +560,9 @@ func (s *Server) maxLocalRawBrightness(d *dimension, p world.Pos) int {
 // of the max local raw brightness, lerped toward 1 by ambient light.
 func (s *Server) lightMagic(d *dimension, p world.Pos) float32 {
 	v := float32(s.maxLocalRawBrightness(d, p)) / 15
-	f := v / (4 - 3*v)
+	f := v / (4 - float32(3*v))
 	a := spawnFactsOf(d).ambient
-	return f + a*(1-f)
+	return f + float32(a*(1-f))
 }
 
 // spawnPlayer is one player as the spawner sees it.
@@ -644,7 +644,7 @@ func closeForSpawning(p spawnPlayer, cx, cz int) bool {
 		return false
 	}
 	dx, dz := float64(cx*16+8)-p.x, float64(cz*16+8)-p.z
-	return dx*dx+dz*dz < 16384
+	return float64(dx*dx)+float64(dz*dz) < 16384
 }
 
 // entityTicking is DistanceManager.inEntityTickingRange for the
@@ -969,7 +969,7 @@ func (c *spawnTickContext) potentialChange(p world.Pos, charge float64) float64 
 	sum := 0.0
 	for _, pc := range c.charges {
 		dx, dy, dz := float64(pc.p.X-p.X), float64(pc.p.Y-p.Y), float64(pc.p.Z-p.Z)
-		d2 := dx*dx + dy*dy + dz*dz
+		d2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 		if d2 == 0 {
 			sum += math.Inf(1)
 			continue
@@ -1042,7 +1042,7 @@ func (c *spawnTickContext) nearestSpawnPlayer(x, y, z float64) (float64, bool) {
 			continue
 		}
 		dx, dy, dz := p.x-x, p.y-y, p.z-z
-		if d := dx*dx + dy*dy + dz*dz; d < best {
+		if d := float64(dx*dx) + float64(dy*dy) + float64(dz*dz); d < best {
 			best, ok = d, true
 		}
 	}
@@ -1136,7 +1136,7 @@ func (s *Server) rightDistanceForSpawn(c *spawnTickContext, cx, cz int, p world.
 		dx := float64(c.spawn.X) + 0.5 - (float64(p.X) + 0.5)
 		dy := float64(c.spawn.Y) + 0.5 - float64(p.Y)
 		dz := float64(c.spawn.Z) + 0.5 - (float64(p.Z) + 0.5)
-		if dx*dx+dy*dy+dz*dz < 576 {
+		if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) < 576 {
 			return false
 		}
 	}
@@ -1264,7 +1264,7 @@ func (s *Server) naturalSpawnMob(d *dimension, name string, x, y, z float64, yaw
 			e.AttrBase = map[string]float64{}
 		}
 		e.AttrBase["max_health"] = float64(size * size)
-		e.AttrBase["movement_speed"] = float64(float32(0.2) + float32(0.1)*float32(size))
+		e.AttrBase["movement_speed"] = float64(float32(0.2) + float32(float32(0.1)*float32(size)))
 		if name == "slime" {
 			e.AttrBase["attack_damage"] = float64(size)
 		}

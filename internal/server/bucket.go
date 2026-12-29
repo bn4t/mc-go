@@ -263,7 +263,7 @@ func (s *Server) bucketEmpty(sess *Session, d *dimension, pos world.Pos, hit *bl
 	}
 	if d.ultraWarm && content == "water" {
 		if id, ok := soundEventIDs["block.fire.extinguish"]; ok {
-			pitch := 2.6 + (rand.Float32()-rand.Float32())*0.8
+			pitch := 2.6 + float32((rand.Float32()-rand.Float32())*0.8)
 			s.playSoundSrc(d.name, float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5, id, srcBlocks, 0.5, pitch, sess)
 		}
 		return true

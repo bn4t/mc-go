@@ -2282,9 +2282,9 @@ func (s *Server) dropPlayerItem(sess *Session, it ItemStack, awardStats bool) *E
 	e := &Entity{
 		Type:        itemType,
 		Dim:         sess.dimName(),
-		X:           x + lx*0.3,
+		X:           x + float64(lx*0.3),
 		Y:           y + 1.32, // eye height minus vanilla's 0.3 offset
-		Z:           z + lz*0.3,
+		Z:           z + float64(lz*0.3),
 		Yaw:         yaw,
 		MotionX:     lx * 0.3,
 		MotionZ:     lz * 0.3,
@@ -2399,8 +2399,8 @@ func (s *Server) playerDropVelocity(yaw, pitch float32, scatter bool) (float64, 
 	sp, cp := mthSin(float64(pitch*rad)), mthCos(float64(pitch*rad))
 	jitterAngle := float64(randomFloat() * float32(6.2831855))
 	jitter := float64(float32(0.02) * randomFloat())
-	vx := float64(-sy*cp*float32(0.3)) + math.Cos(jitterAngle)*jitter
-	vz := float64(cy*cp*float32(0.3)) + math.Sin(jitterAngle)*jitter
-	vy := float64(-sp*float32(0.3) + float32(0.1) + (randomFloat()-randomFloat())*float32(0.1))
+	vx := float64(-sy*cp*float32(0.3)) + float64(math.Cos(jitterAngle)*jitter)
+	vz := float64(cy*cp*float32(0.3)) + float64(math.Sin(jitterAngle)*jitter)
+	vy := float64(float32(-sp*float32(0.3)) + float32(0.1) + float32((randomFloat()-randomFloat())*float32(0.1)))
 	return vx, vy, vz
 }

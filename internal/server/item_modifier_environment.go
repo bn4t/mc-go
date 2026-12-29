@@ -150,7 +150,7 @@ func environmentDaySample(tick int, keys []environmentKeyframe) float32 {
 
 func keyframeValue(tick int, a, b environmentKeyframe) float32 {
 	f := float32(tick-a.tick) / float32(b.tick-a.tick)
-	return a.value + f*(b.value-a.value)
+	return a.value + float32(f*(b.value-a.value))
 }
 
 // The angle wraps at noon. The easing curve maps its parameter to
@@ -186,9 +186,14 @@ func environmentSkyAngle(tick int) float32 {
 
 type skyCubic struct{ a, b, c float32 }
 
-func skyCurve(p, q float32) skyCubic       { return skyCubic{3*p - 3*q + 1, -6*p + 3*q, 3 * p} }
-func (c skyCubic) value(t float32) float32 { return ((c.a*t+c.b)*t + c.c) * t }
-func (c skyCubic) slope(t float32) float32 { return (3*c.a*t+2*c.b)*t + c.c }
+func skyCurve(p, q float32) skyCubic {
+	return skyCubic{float32(3*p) - float32(3*q) + 1, float32(-6*p) + float32(3*q), 3 * p}
+}
+func (c skyCubic) value(t float32) float32 {
+	return float32((float32((float32(c.a*t)+c.b)*t) + c.c) * t)
+}
+
+func (c skyCubic) slope(t float32) float32 { return float32((float32(3*c.a*t)+2*c.b)*t) + c.c }
 
 var skyCurveX = skyCurve(0.362, 0.638)
 var skyCurveY = skyCurve(0.241, 0.759)

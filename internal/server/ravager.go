@@ -153,7 +153,7 @@ func (s *Server) ravagerStep(e *Entity) bool {
 	e.HeadYaw = e.Yaw
 	speed := s.mobAttr(e, "ravager", "movement_speed", 0.3)
 	// Ravager.aiStep's lerp toward ATTACK_MOVEMENT_SPEED with a target.
-	speed = speed + (0.35-speed)*0.1
+	speed = speed + float64((0.35-speed)*0.1)
 	dims := entityBBDims(e)
 	// isWithinMeleeAttackRange on the deflated attack box.
 	reach := 0.8284271 - 0.05
@@ -206,7 +206,7 @@ func (s *Server) ravagerShieldFaces(sess *Session, e *Entity) bool {
 	if l < 1e-7 {
 		return true
 	}
-	return (dx*vx+dz*vz)/l > 0
+	return (float64(dx*vx)+float64(dz*vz))/l > 0
 }
 
 // ravagerBlockedByItem is Ravager.blockedByItem.
@@ -241,7 +241,7 @@ func (s *Server) ravagerBlockedByItem(e *Entity, t hostileTarget) {
 func (s *Server) ravagerStrongKnockback(e *Entity, t hostileTarget) {
 	tx, _, tz := t.pos()
 	dx, dz := tx-e.X, tz-e.Z
-	d := math.Max(dx*dx+dz*dz, 0.001)
+	d := math.Max(float64(dx*dx)+float64(dz*dz), 0.001)
 	s.hostilePush(e, t, dx/d*4, 0.2, dz/d*4)
 }
 

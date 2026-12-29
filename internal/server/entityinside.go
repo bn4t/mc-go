@@ -481,13 +481,13 @@ func (s *Server) lavaInside(e *Entity, name string) {
 			return
 		}
 		if s.damageItemEntity(e, 4, "lava", 0) && !e.Silent && (e.ItemHP <= 0 || e.TickCount%10 == 0) {
-			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, soundEventIDs["entity.generic.burn"], srcAmbient, 0.4, 2+rand.Float32()*0.4, nil)
+			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, soundEventIDs["entity.generic.burn"], srcAmbient, 0.4, 2+float32(rand.Float32()*0.4), nil)
 		}
 		return
 	}
 	if name == "experience_orb" {
 		if s.damageExperienceOrb(e, 4, "lava", 0) && !e.Silent {
-			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, soundEventIDs["entity.generic.burn"], srcAmbient, 0.4, 2+rand.Float32()*0.4, nil)
+			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, soundEventIDs["entity.generic.burn"], srcAmbient, 0.4, 2+float32(rand.Float32()*0.4), nil)
 		}
 		return
 	}
@@ -502,7 +502,7 @@ func (s *Server) lavaInside(e *Entity, name string) {
 			// entity Player.playSound self-excludes.
 			s.playSoundSrc(e.Dim, e.X, e.Y, e.Z,
 				soundEventIDs["entity.generic.burn"], v.src(),
-				0.4, 2+rand.Float32()*0.4, s.sessionByEntityID(e.ID))
+				0.4, 2+float32(rand.Float32()*0.4), s.sessionByEntityID(e.ID))
 		}
 	}
 }

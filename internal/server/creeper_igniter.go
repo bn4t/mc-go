@@ -24,7 +24,7 @@ func (s *Server) creeperIgniterInteract(sess *Session, eid int32, hand int32) bo
 	if name == "fire_charge" {
 		sound = 626
 	}
-	s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, sound, 5, 1, 0.8+rand.Float32()*0.4, sess)
+	s.playSoundSrc(e.Dim, e.X, e.Y, e.Z, sound, 5, 1, 0.8+float32(rand.Float32()*0.4), sess)
 	e.Ignited = true
 	if name == "flint_and_steel" {
 		s.wearSlot(sess, slot, 1)

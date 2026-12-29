@@ -39,7 +39,7 @@ func (s *Server) furnaceOutputTaken(sess *Session, w *openWindow, taken ItemStac
 		if !ok {
 			continue
 		}
-		exact := float32(used[name]) * float32(recipe.Experience)
+		exact := float32(float32(used[name]) * float32(recipe.Experience))
 		xp := int32(math.Floor(float64(exact)))
 		if fraction := exact - float32(xp); fraction > 0 && rand.Float32() < fraction {
 			xp++

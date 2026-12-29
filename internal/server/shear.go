@@ -81,7 +81,7 @@ func (s *Server) shearAnimal(sess *Session, eid int32, hand int32, sneaking bool
 	// the adult voice pitch (r1-r2)*0.2+1. wolf_armor's shearing
 	// sound is item.armor.unequip_wolf (78).
 	s.playSoundAt(t.Dim, t.X, t.Y, t.Z, 78, 1,
-		(rand.Float32()-rand.Float32())*0.2+1)
+		float32((rand.Float32()-rand.Float32())*0.2)+1)
 	s.wearSlot(sess, hslot, 1)
 	iname, _ := itemNameOf(armor.ID)
 	etype, _ := EntityTypeName(t.Type)

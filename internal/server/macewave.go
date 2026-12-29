@@ -12,8 +12,8 @@ const (
 // maceWaveMotion adds a smash impulse to an existing velocity. Distance
 // attenuates the horizontal push, while an affected target gets a fixed lift.
 func maceWaveMotion(motion, offset [3]float64, resistance float64, heavy bool) ([3]float64, bool) {
-	distance := math.Sqrt(offset[0]*offset[0] + offset[1]*offset[1] + offset[2]*offset[2])
-	power := (3.5 - distance) * maceWaveStrength * (1 - resistance)
+	distance := math.Sqrt(float64(offset[0]*offset[0]) + float64(offset[1]*offset[1]) + float64(offset[2]*offset[2]))
+	power := float64((3.5 - distance) * maceWaveStrength * (1 - resistance))
 	if heavy {
 		power *= 2
 	}
@@ -21,8 +21,8 @@ func maceWaveMotion(motion, offset [3]float64, resistance float64, heavy bool) (
 		return motion, false
 	}
 	if distance >= maceWaveDirectionEpsilon {
-		motion[0] += offset[0] / distance * power
-		motion[2] += offset[2] / distance * power
+		motion[0] += float64(offset[0] / distance * power)
+		motion[2] += float64(offset[2] / distance * power)
 	}
 	motion[1] += maceWaveStrength
 	return motion, true

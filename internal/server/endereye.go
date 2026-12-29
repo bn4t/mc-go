@@ -55,7 +55,7 @@ func (s *Server) throwEnderEye(sess *Session, hand int32, yaw, pitch float32) {
 	s.broadcastEntitySpawn(nil, *spawned)
 	s.broadcastEntityMetadata(spawned.ID, encodeItemMetadata(spawned.Item))
 	if id, ok := soundEventIDs["entity.ender_eye.launch"]; ok {
-		p := 0.33 + rand.Float32()*(0.5-0.33)
+		p := 0.33 + float32(rand.Float32()*(0.5-0.33))
 		s.playSoundSrc(d.name, x, y, z, id, srcNeutral, 1, p, nil)
 	}
 	if sess.mode() != GameModeCreative {
@@ -70,8 +70,8 @@ func (s *Server) throwEnderEye(sess *Session, hand int32, yaw, pitch float32) {
 // surviveAfterDeath is nextInt(5) > 0.
 func eyeSignal(x, y, z, tx, ty, tz float64) *eyeFlight {
 	dx, dz := tx-x, tz-z
-	if hd := math.Sqrt(dx*dx + dz*dz); hd > 12 {
-		tx, ty, tz = x+dx/hd*12, y+8, z+dz/hd*12
+	if hd := math.Sqrt(float64(dx*dx) + float64(dz*dz)); hd > 12 {
+		tx, ty, tz = x+float64(dx/hd*12), y+8, z+float64(dz/hd*12)
 	}
 	return &eyeFlight{tx: tx, ty: ty, tz: tz, survive: rand.Intn(5) > 0}
 }
@@ -88,9 +88,9 @@ func (s *Server) eyeTick(e *Entity) {
 	nx, ny, nz := e.X+e.MotionX, e.Y+e.MotionY, e.Z+e.MotionZ
 	if f := e.eye; f != nil {
 		dx, dz := f.tx-nx, f.tz-nz
-		l := math.Sqrt(dx*dx + dz*dz)
-		hd := math.Sqrt(e.MotionX*e.MotionX + e.MotionZ*e.MotionZ)
-		speed := hd + 0.0025*(l-hd)
+		l := math.Sqrt(float64(dx*dx) + float64(dz*dz))
+		hd := math.Sqrt(float64(e.MotionX*e.MotionX) + float64(e.MotionZ*e.MotionZ))
+		speed := hd + float64(0.0025*(l-hd))
 		vy := e.MotionY
 		if l < 1 {
 			speed *= 0.8
@@ -105,7 +105,7 @@ func (s *Server) eyeTick(e *Entity) {
 		} else {
 			e.MotionX, e.MotionZ = 0, 0
 		}
-		e.MotionY = vy + (sign-vy)*0.015
+		e.MotionY = vy + float64((sign-vy)*0.015)
 	}
 	e.X, e.Y, e.Z = nx, ny, nz
 	e.EphemeralAge++
@@ -138,7 +138,7 @@ func (s *Server) spawnItemDropAt(dim string, x, y, z float64, stack ItemStack) *
 		return nil
 	}
 	e := s.entities.Spawn(&Entity{Type: itemType, Dim: dim, X: x, Y: y, Z: z,
-		MotionX: rand.Float64()*0.2 - 0.1, MotionY: 0.2, MotionZ: rand.Float64()*0.2 - 0.1, Item: stack})
+		MotionX: float64(rand.Float64()*0.2) - 0.1, MotionY: 0.2, MotionZ: float64(rand.Float64()*0.2) - 0.1, Item: stack})
 	s.broadcastEntitySpawn(nil, *e)
 	s.broadcastEntityMetadata(e.ID, encodeItemMetadata(e.Item))
 	return e

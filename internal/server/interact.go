@@ -377,7 +377,7 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 			plan := s.planAttack(sess)
 			// Vanilla's enchanted-damage difference folds in scaled
 			// linearly by the charge (f6 = scale * (enchanted - base)).
-			plan.enchBonus = plan.scale * enchantDamageBonus(sess.heldStack(), name)
+			plan.enchBonus = float32(plan.scale * enchantDamageBonus(sess.heldStack(), name))
 			plan.damage += plan.enchBonus
 			s.preAttackSound(sess, plan)
 			sess.attackTicker = 0
@@ -468,7 +468,7 @@ func (s *Server) attackEntity(sess *Session, targetID int32) {
 	// damage_dealt counts the post-absorb amount. The cooldown scale
 	// is read before the ticker resets, as in vanilla's attack().
 	plan := s.planAttack(sess)
-	plan.enchBonus = plan.scale * enchantDamageBonus(sess.heldStack(), "player")
+	plan.enchBonus = float32(plan.scale * enchantDamageBonus(sess.heldStack(), "player"))
 	plan.damage += plan.enchBonus
 	s.preAttackSound(sess, plan)
 	dmgType := "player_attack"
@@ -737,7 +737,7 @@ func (s *Server) doSweepAttack(sess *Session, victimEID int32, plan attackPlan, 
 	// sweeping_edge attribute is level/(level+1).
 	sweepDmg := float32(1)
 	if l := sess.heldStack().enchLevel("sweeping_edge"); l > 0 {
-		sweepDmg += float32(l) / float32(l+1) * (plan.damage - plan.enchBonus)
+		sweepDmg += float32(float32(l) / float32(l+1) * (plan.damage - plan.enchBonus))
 	}
 	kx, kz := knockbackYaw(yaw)
 	for _, e := range s.entities.All() {
@@ -749,7 +749,7 @@ func (s *Server) doSweepAttack(sess *Session, victimEID int32, plan attackPlan, 
 			e.Y+float64(nb[1]) < vy-0.25 || e.Y > vy+float64(victimBB[1])+0.25 {
 			continue
 		}
-		if (ax-e.X)*(ax-e.X)+(ay-e.Y)*(ay-e.Y)+(az-e.Z)*(az-e.Z) >= 9 {
+		if float64((ax-e.X)*(ax-e.X))+float64((ay-e.Y)*(ay-e.Y))+float64((az-e.Z)*(az-e.Z)) >= 9 {
 			continue
 		}
 		res := s.mobKnockbackResistance(&e)
@@ -791,7 +791,7 @@ func (s *Server) doSweepAttack(sess *Session, victimEID int32, plan attackPlan, 
 		if math.Abs(ox-vx) > hw || math.Abs(oz-vz) > hw || oy < vy-0.25 || oy-1.8 > vy+0.25 {
 			return true
 		}
-		if (ax-ox)*(ax-ox)+(ay-oy)*(ay-oy)+(az-oz)*(az-oz) >= 9 {
+		if float64((ax-ox)*(ax-ox))+float64((ay-oy)*(ay-oy))+float64((az-oz)*(az-oz)) >= 9 {
 			return true
 		}
 		sweepDmgP := plan.scale * (sweepDmg + enchantDamageBonus(sess.heldStack(), "player"))

@@ -77,7 +77,7 @@ func (s *Server) boatForces(d *dimension, e *Entity, half, height float64) [3]fl
 		if lift > 0 {
 			// Both operands are rounded to double before division.
 			gravity := .04
-			dy = (dy + lift*(gravity/.65)) * .75
+			dy = (dy + float64(lift*(gravity/.65))) * .75
 		}
 	}
 	return [3]float64{e.MotionX * drag, dy, e.MotionZ * drag}

@@ -155,7 +155,7 @@ func (s *Server) visitPlayerMovementCells(sess *Session, from, to [3]float64, ce
 			return false
 		}
 		for axis := range from {
-			end[axis] = from[axis] + (to[axis]-from[axis])*fraction
+			end[axis] = from[axis] + float64((to[axis]-from[axis])*fraction)
 		}
 		return true
 	})

@@ -79,7 +79,7 @@ func (s *Server) llamaCaravanJoin(e *Entity) bool {
 			if !inCaravan && o.LeashHolder == 0 {
 				continue
 			}
-			d2 := (o.X-e.X)*(o.X-e.X) + (o.Y-e.Y)*(o.Y-e.Y) + (o.Z-e.Z)*(o.Z-e.Z)
+			d2 := float64((o.X-e.X)*(o.X-e.X)) + float64((o.Y-e.Y)*(o.Y-e.Y)) + float64((o.Z-e.Z)*(o.Z-e.Z))
 			if d2 < bd {
 				best, _ = s.entities.GetPtr(o.ID)
 				bd = d2
@@ -117,7 +117,7 @@ func (s *Server) llamaCaravanFollow(e *Entity, w *world.World) bool {
 		return false
 	}
 	dx, dy, dz := head.X-e.X, head.Y-e.Y, head.Z-e.Z
-	if dx*dx+dy*dy+dz*dz > caravanFarSq {
+	if float64(dx*dx)+float64(dy*dy)+float64(dz*dz) > caravanFarSq {
 		if e.CaravanSpeed <= caravanSpeedCap {
 			e.CaravanSpeed *= 1.2
 			e.CaravanCnt = caravanBreakCnt
@@ -136,14 +136,14 @@ func (s *Server) llamaCaravanFollow(e *Entity, w *world.World) bool {
 			return true
 		}
 	}
-	dist := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	dist := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	if dist <= caravanTrail {
 		return true
 	}
 	// tick's moveTo lands on self + dir·max(dist-2, 0) — the point
 	// two blocks short of the head along the join line.
 	scale := (dist - caravanTrail) / dist
-	tx, tz := e.X+dx*scale, e.Z+dz*scale
+	tx, tz := e.X+float64(dx*scale), e.Z+float64(dz*scale)
 	en, _ := EntityTypeName(e.Type)
 	speed, ok := entityAttrBases[en]["movement_speed"]
 	if !ok || speed <= 0 {
@@ -295,7 +295,7 @@ func (s *Server) llamaHunterStep(e *Entity, w *world.World) bool {
 		e.LlamaSpitTicks = 40
 	}
 	dx, dz := m.X-e.X, m.Z-e.Z
-	if dx*dx+dz*dz > 400 {
+	if float64(dx*dx)+float64(dz*dz) > 400 {
 		// Past attackRadiusSqr 20² the goal paths in at its 1.25
 		// speedModifier — the same nav drive the caravan uses.
 		speed, ok2 := entityAttrBases[name]["movement_speed"]
@@ -340,14 +340,14 @@ func (s *Server) llamaHuntTarget(e *Entity, name string, w *world.World) int32 {
 		default:
 			continue
 		}
-		d2 := (o.X-e.X)*(o.X-e.X) + (o.Y-e.Y)*(o.Y-e.Y) + (o.Z-e.Z)*(o.Z-e.Z)
+		d2 := float64((o.X-e.X)*(o.X-e.X)) + float64((o.Y-e.Y)*(o.Y-e.Y)) + float64((o.Z-e.Z)*(o.Z-e.Z))
 		if d2 > limit*limit || d2 >= bd {
 			continue
 		}
 		od := entityBBDims(&o)
 		if _, _, _, _, _, _, _, hit := s.clipSolidSegment(d,
-			e.X, e.Y+ed[1]*0.85, e.Z,
-			o.X, o.Y+od[1]*0.85, o.Z); hit {
+			e.X, e.Y+float64(ed[1]*0.85), e.Z,
+			o.X, o.Y+float64(od[1]*0.85), o.Z); hit {
 			continue
 		}
 		best, bd = o.ID, d2

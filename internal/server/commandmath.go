@@ -32,7 +32,7 @@ func commandSinRadians(angle float64) float32 {
 	return commandSineSamples[commandPhaseIndex(angle*(commandSinePeriod/(2*math.Pi)))]
 }
 func commandCosRadians(angle float64) float32 {
-	return commandSineSamples[commandPhaseIndex(angle*(commandSinePeriod/(2*math.Pi))+commandSinePeriod/4)]
+	return commandSineSamples[commandPhaseIndex(float64(angle*(commandSinePeriod/(2*math.Pi)))+commandSinePeriod/4)]
 }
 
 // Use the forward direction at the given yaw/tilt; a90-degree upward tilt
@@ -46,6 +46,6 @@ func commandForward(yaw, pitch float32) [3]float64 {
 func commandLocalBasis(rotation [2]float32) (left, up, forward [3]float64) {
 	forward = commandForward(rotation[0], rotation[1])
 	up = commandForward(rotation[0], rotation[1]-90)
-	left = [3]float64{up[1]*forward[2] - up[2]*forward[1], up[2]*forward[0] - up[0]*forward[2], up[0]*forward[1] - up[1]*forward[0]}
+	left = [3]float64{float64(up[1]*forward[2]) - float64(up[2]*forward[1]), float64(up[2]*forward[0]) - float64(up[0]*forward[2]), float64(up[0]*forward[1]) - float64(up[1]*forward[0])}
 	return
 }

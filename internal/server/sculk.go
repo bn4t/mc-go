@@ -179,7 +179,7 @@ func (s *Server) emitGameEvent(d *dimension, event string, x, y, z float64, src 
 		}
 		lx, ly, lz := float64(px)+0.5, float64(py)+0.5, float64(pz)+0.5
 		dx, dy, dz := x-lx, y-ly, z-lz
-		dist2 := dx*dx + dy*dy + dz*dz
+		dist2 := float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
 		// The dispatcher keeps only listeners whose floored
 		// BlockPos distSqr is at most listenerRadius².
 		lr := sculkRadiusFor(short)
@@ -278,7 +278,7 @@ func (s *Server) vibrationOccluded(d *dimension, x1, y1, z1, x2, y2, z2 float64)
 	z2 = math.Floor(z2) + 0.5
 	for _, dir := range rsOff {
 		if s.segmentWool(d,
-			x1+float64(dir.X)*1e-5, y1+float64(dir.Y)*1e-5, z1+float64(dir.Z)*1e-5,
+			x1+float64(float64(dir.X)*1e-5), y1+float64(float64(dir.Y)*1e-5), z1+float64(float64(dir.Z)*1e-5),
 			x2, y2, z2) {
 			return true
 		}
@@ -291,7 +291,7 @@ func (s *Server) vibrationOccluded(d *dimension, x1, y1, z1, x2, y2, z2 float64)
 // isOccluder march, approximated with a fine step.
 func (s *Server) segmentWool(d *dimension, x1, y1, z1, x2, y2, z2 float64) bool {
 	dx, dy, dz := x2-x1, y2-y1, z2-z1
-	length := math.Sqrt(dx*dx + dy*dy + dz*dz)
+	length := math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 	if length == 0 {
 		return false
 	}
@@ -299,9 +299,9 @@ func (s *Server) segmentWool(d *dimension, x1, y1, z1, x2, y2, z2 float64) bool 
 	last := world.Pos{X: math.MaxInt32, Y: math.MaxInt32, Z: math.MaxInt32}
 	for t := 0.0; t <= length; t += 0.1 {
 		p := world.Pos{
-			X: int(math.Floor(x1 + dx*t)),
-			Y: int(math.Floor(y1 + dy*t)),
-			Z: int(math.Floor(z1 + dz*t)),
+			X: int(math.Floor(x1 + float64(dx*t))),
+			Y: int(math.Floor(y1 + float64(dy*t))),
+			Z: int(math.Floor(z1 + float64(dz*t))),
 		}
 		if p != last {
 			last = p
@@ -410,7 +410,7 @@ func (s *Server) sculkActivate(d *dimension, pos world.Pos, blk world.Block, pow
 	s.sculkUpdateNeighbours(d, pos)
 	prop := rsPropsOf(nb)
 	if prop("waterlogged") != "true" {
-		pitch := float32(0.8 + s.rng.nextDouble()*0.2)
+		pitch := float32(0.8 + float64(s.rng.nextDouble()*0.2))
 		s.playSoundAt(d.name, float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5,
 			1420 /* block.sculk_sensor.clicking */, 1.0, pitch)
 	}
@@ -470,7 +470,7 @@ func (s *Server) sculkSensorTick(d *dimension, pos world.Pos, blk world.Block) {
 		s.broadcastBlockState(d, pos, nb)
 		s.sculkUpdateNeighbours(d, pos)
 		if prop("waterlogged") != "true" {
-			pitch := float32(0.8 + s.rng.nextDouble()*0.2)
+			pitch := float32(0.8 + float64(s.rng.nextDouble()*0.2))
 			s.playSoundAt(d.name, float64(pos.X)+0.5, float64(pos.Y)+0.5, float64(pos.Z)+0.5,
 				1421 /* block.sculk_sensor.clicking_stop */, 1.0, pitch)
 		}

@@ -428,7 +428,7 @@ func (s *Server) structureTemplateEntities(d *dimension, origin world.Pos, mirro
 			if mirror == 2 {
 				yaw = -yaw
 			}
-			yaw += float32(rotation) * 90
+			yaw += float32(float32(rotation) * 90)
 			if rotation == 3 {
 				yaw -= 360
 			}

@@ -329,7 +329,7 @@ func wpDistance(src wpSource, rx, ry, rz float64) float64 {
 	dx := src.pos[0] - rx
 	dy := src.pos[1] - ry
 	dz := src.pos[2] - rz
-	return math.Sqrt(dx*dx + dy*dy + dz*dz)
+	return math.Sqrt(float64(dx*dx) + float64(dy*dy) + float64(dz*dz))
 }
 
 func (s *Server) wpChunkVisible(chunk [2]int32, r *Session) bool {

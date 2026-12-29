@@ -215,7 +215,7 @@ func (s *Server) glideCollisionTick(sess *Session, effectFrame int64) {
 	}
 	sx, sy, sz, yaw, pitch, _ := sess.Pos()
 	d := clearSmallPlayerVelocity(sess.glideDelta)
-	oldH := math.Sqrt(d[0]*d[0] + d[2]*d[2])
+	oldH := math.Sqrt(float64(d[0]*d[0]) + float64(d[2]*d[2]))
 	forces := s.playerVerticalForces(sess, body, effectFrame)
 	nd := updateFallFlyingDelta(d, yaw, pitch, oldH, forces.effectiveGravity(d[1]))
 	cx, cy, cz, hColl := s.sweepGlideBox(sess, sx, sy, sz, nd[0], nd[1], nd[2])
@@ -233,8 +233,8 @@ func (s *Server) glideCollisionTick(sess *Session, effectFrame int64) {
 	if !hColl {
 		return
 	}
-	newH := math.Sqrt(nd[0]*nd[0] + nd[2]*nd[2])
-	if f := float32((oldH-newH)*10 - 3); f > 0 {
+	newH := math.Sqrt(float64(nd[0]*nd[0]) + float64(nd[2]*nd[2]))
+	if f := float32(float64((oldH-newH)*10) - 3); f > 0 {
 		snd := int32(soundEventIDs["entity.player.small_fall"])
 		if int(f) > 4 {
 			snd = int32(soundEventIDs["entity.player.big_fall"])
@@ -252,12 +252,12 @@ func (s *Server) glideCollisionTick(sess *Session, effectFrame int64) {
 func updateFallFlyingDelta(d [3]float64, yaw, pitch float32, speed, gravity float64) [3]float64 {
 	look, pitchRad := glideLookVector(yaw, pitch)
 	lx, lz := look[0], look[2]
-	horizLook := math.Sqrt(lx*lx + lz*lz)
+	horizLook := math.Sqrt(float64(lx*lx) + float64(lz*lz))
 	cosPitch := math.Cos(pitchRad)
 	cosSq := cosPitch * cosPitch
-	d[1] += gravity * (-1 + 0.75*cosSq)
+	d[1] += float64(gravity * (-1 + float64(0.75*cosSq)))
 	if d[1] < 0 && horizLook > 0 {
-		a := d[1] * -0.1 * cosSq
+		a := float64(d[1] * -0.1 * cosSq)
 		d[0] += lx * a / horizLook
 		d[1] += a
 		d[2] += lz * a / horizLook
@@ -265,12 +265,12 @@ func updateFallFlyingDelta(d [3]float64, yaw, pitch float32, speed, gravity floa
 	if pitchRad < 0 && horizLook > 0 {
 		a := speed * float64(-mthSin(pitchRad)) * 0.04
 		d[0] += -lx * a / horizLook
-		d[1] += a * 3.2
+		d[1] += float64(a * 3.2)
 		d[2] += -lz * a / horizLook
 	}
 	if horizLook > 0 {
-		d[0] += (lx/horizLook*speed - d[0]) * 0.1
-		d[2] += (lz/horizLook*speed - d[2]) * 0.1
+		d[0] += float64((float64(lx/horizLook*speed) - d[0]) * 0.1)
+		d[2] += float64((float64(lz/horizLook*speed) - d[2]) * 0.1)
 	}
 	const horizontalDrag = float64(float32(0.99))
 	d[0] *= horizontalDrag

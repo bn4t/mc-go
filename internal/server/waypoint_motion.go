@@ -91,10 +91,10 @@ func wpMotionLimit(from, to *wpMotionPeer, c *wpConn) wpLimit {
 const wpAngleReserve = 0.00005
 
 func wpAngleLimit(x, y, z float64, last float32) wpLimit {
-	if math.Sqrt(x*x+y*y+z*z) <= wpAzimuthDist {
+	if math.Sqrt(float64(x*x)+float64(y*y)+float64(z*z)) <= wpAzimuthDist {
 		return wpLimit{}
 	}
-	if x*x+z*z < 1 || x == 0 {
+	if float64(x*x)+float64(z*z) < 1 || x == 0 {
 		return wpLimit{kind: wpAlways}
 	}
 	const margin = wpAzimuthEpsilon - wpAngleReserve
@@ -115,12 +115,12 @@ func (l *wpLimit) contains(x, y, z float64) bool {
 	if l.x*x <= 0 {
 		return false
 	}
-	h := x*x + z*z
-	if h < 1 || (h <= wpAzimuthDist*wpAzimuthDist+1 && math.Sqrt(x*x+y*y+z*z) <= wpAzimuthDist) {
+	h := float64(x*x) + float64(z*z)
+	if h < 1 || (h <= wpAzimuthDist*wpAzimuthDist+1 && math.Sqrt(float64(x*x)+float64(y*y)+float64(z*z)) <= wpAzimuthDist) {
 		return false
 	}
-	dot := l.x*x + l.z*z
-	cross := l.x*z - l.z*x
+	dot := float64(l.x*x) + float64(l.z*z)
+	cross := float64(l.x*z) - float64(l.z*x)
 	return dot > 0 && cross > float64(l.lower)*dot && cross < float64(l.upper)*dot
 }
 
