@@ -41,18 +41,7 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 		return fmt.Errorf("%w: identity policy", player.ErrAdmissionRejected)
 	}
 	s.playersMu.RLock()
-	conflict := false
-	for _, other := range s.players {
-		identity := other.profile()
-		if other != p && !other.left && (identity.Name == profile.Name || identity.UUID == profile.UUID) {
-			// Java retains exact-profile replacement at owned play entry.
-			// Neutral avatars reject duplicates, including pending Java login.
-			if p.java == nil || identity != profile {
-				conflict = true
-				break
-			}
-		}
-	}
+	conflict := s.hasPlayerConflictLocked(p, profile)
 	s.playersMu.RUnlock()
 	if conflict {
 		return fmt.Errorf("%w: identity already reserved", player.ErrAdmissionRejected)
@@ -91,6 +80,7 @@ func (s *Server) reservePlayerOwned(ctx context.Context, p *playerRecord) error 
 		s.players = make(map[player.ID]*playerRecord)
 	}
 	s.players[p.ID()] = p
+	s.indexPlayerRecordLocked(p)
 	s.playersMu.Unlock()
 	return nil
 }
@@ -157,16 +147,16 @@ func (s *Server) releasePlayerSlotOwned(p *playerRecord) {
 // succeed. Names retain Java's case-sensitive policy; UUID conflicts also share
 // the same namespace. Pending configuring logins have an identity reservation.
 func (s *Server) replacePlayersOwned(p *playerRecord) {
+	if p.java == nil {
+		return
+	}
 	profile := p.profile()
-	for _, previous := range s.activePlayersOwned() {
-		other := previous.profile()
-		if p.java != nil && previous != p && other == profile {
-			previous.replacement = true
-			if previous.java != nil {
-				s.disconnectWithComponent(previous.java, translatable("multiplayer.disconnect.duplicate_login"))
-			}
-			s.retirePlayerOwned(previous, "Replaced by a new admission")
+	for _, previous := range s.findExactProfileActiveOwned(p, profile) {
+		previous.replacement = true
+		if previous.java != nil {
+			s.disconnectWithComponent(previous.java, translatable("multiplayer.disconnect.duplicate_login"))
 		}
+		s.retirePlayerOwned(previous, "Replaced by a new admission")
 	}
 }
 
@@ -195,11 +185,13 @@ func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
 		s.statusPlayers = append(s.statusPlayers, p.java)
 		s.statusRefreshAt = time.Time{}
 		s.refreshQueryRosterOwned()
+		s.addAdmittedSessionOwned(p.java)
 	}
 	state := p.snapshot()
 	p.published.Store(&state)
 	s.playerRevision++
 	p.admissionRevision = s.playerRevision
+	s.addAdmittedPlayerOwned(p)
 	s.publishPlayerUpdateOwned(player.Update{Revision: p.admissionRevision, Kind: player.Added, Player: state}, p)
 	if s.bus != nil {
 		s.bus.Publish(event.TopicPlayerJoined, event.PlayerJoined{Player: state})
@@ -210,23 +202,10 @@ func (s *Server) commitPlayerAdmissionOwned(p *playerRecord) {
 // supersedePlayerSavesOwned transfers remembered/native authority only after
 // Java admission succeeds. Retired transports can remain tracked during kick
 // grace or delayed cleanup, so the active-player index alone is insufficient.
-// One owner-only flag per retained session avoids a persistent identity map;
-// admission scans O(tracked sessions), retaining no additional sessions.
+// admittedSessionsByUUID tracks only admitted sessions still in s.sessions and
+// removes them in untrack alongside s.sessions.Delete.
 func (s *Server) supersedePlayerSavesOwned(p *playerRecord) {
-	if p.java == nil {
-		return
-	}
-	uuid := p.profile().UUID
-	s.sessions.Range(func(_, value any) bool {
-		previous := value.(*Session)
-		if previous != p.java && previous.playerRecord.admitted && previous.playerRecord.profile().UUID == uuid {
-			previous.persistenceSuperseded = true
-			if previous.reconfiguration.Load() != nil {
-				previous.closeQueue()
-			}
-		}
-		return true
-	})
+	s.supersedePlayerSavesIndexedOwned(p)
 }
 
 func (s *Server) retirePlayerStateOwned(p *playerRecord, reason string) *player.Update {
@@ -243,7 +222,10 @@ func (s *Server) retirePlayerStateOwned(p *playerRecord, reason string) *player.
 	}
 	p.left = true
 	s.playersMu.Lock()
-	delete(s.players, p.ID())
+	if _, existed := s.players[p.ID()]; existed {
+		delete(s.players, p.ID())
+		s.unindexPlayerRecordLocked(p)
+	}
 	s.playersMu.Unlock()
 	s.releasePlayerSlotOwned(p)
 	if p.avatar != nil {
@@ -262,6 +244,7 @@ func (s *Server) deactivatePlayerPresenceOwned(p *playerRecord, reason string) *
 	if !p.active.Swap(false) {
 		return nil
 	}
+	s.removeAdmittedPlayerOwned(p)
 	if p.avatar != nil {
 		if i := slices.Index(s.avatarReceivers, p); i >= 0 {
 			s.avatarReceivers = slices.Delete(s.avatarReceivers, i, i+1)
@@ -289,7 +272,9 @@ func (s *Server) deactivatePlayerPresenceOwned(p *playerRecord, reason string) *
 	}
 	log.Printf("%s left the game", state.Profile.Name)
 	s.withdrawPlayerBodyOwned(p)
-	s.broadcastPlayerInfoRemove([][16]byte{p.profile().UUID})
+	if !s.joinShutdown.disconnected.Load() {
+		s.broadcastPlayerInfoRemove([][16]byte{p.profile().UUID})
+	}
 	return &player.Update{Kind: player.Removed, Player: state, Reason: reason}
 }
 

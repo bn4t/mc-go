@@ -321,24 +321,23 @@ func (s *Server) publishPlayerEquipment(sess *Session, admission bool) {
 	sess.equipInit = true
 	sess.equipSettledOK = false
 	dim := sess.dimName()
+	var scratch [64]*Session
 	var body []byte
-	s.sessions.Range(func(_, v any) bool {
-		other := v.(*Session)
+	for _, other := range s.sessions.viewersOf(eid, scratch[:0]) {
 		if other == sess || other.state.Load() != StatePlay || !other.spawned.Load() {
-			return true
+			continue
 		}
 		if admission && other.ver.Protocol == ProtocolVersion {
-			return true
+			continue
 		}
 		if other.dimName() != dim || !other.tracksEntity(eid) {
-			return true
+			continue
 		}
 		if body == nil {
 			body = encodeEquipment(eid, cur)
 		}
 		_ = other.write(other.ids().PlaySetEquipment, body)
-		return true
-	})
+	}
 }
 
 // detectEquipmentUpdates is LivingEntity.detectEquipmentUpdates for a

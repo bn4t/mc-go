@@ -452,6 +452,7 @@ type Server struct {
 	// it, so every access runs under savedPlayersMu.
 	savedPlayersMu sync.Mutex
 	savedPlayers   map[string]playerPersist
+	joinShutdown   joinShutdownState
 	dataSaveErr    error
 	// seenJoin records the names that reached the play stage this boot,
 	// so a reconnect draws the returning-player sync (attribute reset
@@ -761,6 +762,7 @@ func (s *Server) untrack(sess *Session) {
 		return
 	}
 	s.sessions.Delete(sess.id)
+	s.removeAdmittedSessionOwned(sess)
 	if sess.disconnectSnapshot == nil && sess.reconfiguration.Load() == nil {
 		s.releaseDisconnectWorldLinksOwned(sess)
 	}
@@ -769,7 +771,9 @@ func (s *Server) untrack(sess *Session) {
 	if name == "" {
 		return
 	}
-	s.reparkDim(sess.dimName())
+	if !s.joinShutdown.disconnected.Load() {
+		s.reparkDim(sess.dimName())
+	}
 	s.saveDisconnectedPlayerOwned(sess, name)
 }
 

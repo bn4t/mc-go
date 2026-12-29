@@ -430,6 +430,7 @@ func (s *Server) LoadServerData() error {
 	}
 	s.savedPlayersMu.Lock()
 	s.savedPlayers = f.Players
+	s.invalidateSavedPlayersIndexLocked()
 	s.savedPlayersMu.Unlock()
 	return nil
 }
@@ -440,7 +441,7 @@ func (s *Server) LoadServerData() error {
 // Callers hold savedPlayersMu. Raw JSON imports intentionally retain their
 // existing semantics; this helper does not infer recency among imported values.
 func (s *Server) rememberPlayerLocked(key string, p playerPersist) {
-	s.rememberPlayersLocked(map[string]playerPersist{key: p})
+	s.rememberPlayerIndexedLocked(key, p)
 }
 
 // rememberPlayersLocked batches native-file ingestion so boot scans existing
@@ -449,6 +450,7 @@ func (s *Server) rememberPlayerLocked(key string, p playerPersist) {
 // recency information and gain no ordering guarantee here.
 func (s *Server) rememberPlayersLocked(updates map[string]playerPersist) {
 	s.savedPlayers = normalizeRememberedPlayers(s.savedPlayers, updates)
+	s.invalidateSavedPlayersIndexLocked()
 }
 
 // normalizeRememberedPlayers mutates only caller-owned maps: either the locked

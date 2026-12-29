@@ -40584,3 +40584,37 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   `BenchmarkMovement1000BatchSteady` 58.0–67.7 → 8.12–8.28 ms/op
   (7–8.3× faster, -84% allocs), and `BenchmarkMovement1000BatchUnprepared`
   219.5 → 15.8 ms/op (1c) / 113.9 → 18.6–19.7 ms/op (4c).
+
+## Slice — O(N²) join, disconnect, and shutdown scaling elimination (2026-12-29)
+
+- **Measured** — In the 1,000-player baseline `TestCapacityTCP` (`view=2`,
+  `joiners=8`, 4 cores), connecting 1,000 players took 45.95 s and
+  shutting down 1,000 players took 21.55 s (`rememberPlayerLocked`
+  63.75% of shutdown CPU, `broadcastSystemChatComponent` 34.5% of
+  `joinPlayOwned` + 20.1% of shutdown CPU, `sendCommands` 15.38% of
+  `joinPlayOwned`, plus N sleeping 200 ms disconnect goroutines and O(N²)
+  player/entity/save-supersede scans).
+- **Implemented** — Added `joinShutdownState` (`join_shutdown_index.go`,
+  `server.go`) with O(1) `savedByUUID` alias index (`persist.go`), O(1)
+  `playersByName`/`playersByUUID` indexes (`player_lifecycle.go`,
+  `player_record.go`), admission-order `admittedPlayers` slice
+  (`presence.go`), `admittedSessionsByUUID` for O(1)
+  `supersedePlayerSavesOwned`, and bounded `(protocol, opLevel)`
+  `PlayCommands` byte cache (`join.go`). Pre-encoded system/disguised
+  chat and shutdown disconnect payloads once (`chat.go`, `lifecycle.go`),
+  replaced N 200 ms close goroutines with one joined fallback timer and
+  skipped dead-session leave/remove/player-info/repark fan-out after
+  shutdown disconnects (`lifecycle.go`, `presence.go`, `server.go`),
+  switched entity spawn/remove/equipment broadcasts to spatial
+  `nearby`/`viewersOf` (`entity.go`, `track.go`, `equipment.go`), and
+  checked `randColumns` warmth in `prepareColumnFactsOwned`
+  (`column_facts.go`).
+- **Pinned** — 7 parity + `-race` tests (`join_shutdown_perf_test.go`)
+  plus shutdown/alias/lifecycle/join-preparation/reconfiguration suites
+  pass normally and under `-race`. End-to-end 1,000-player TCP shutdown
+  dropped from 21.55 s to 758.4 ms (28.4× faster); 1,000-player
+  microbenchmarks: `BenchmarkRememberPlayer1000` 18.4–21.7 ms → 36.8
+  µs/op (0 allocs), `BenchmarkSendCommands1000` 1.83–2.40 ms → 23.5–27.2
+  µs/op (-99.6% B/op), `BenchmarkBroadcastSystemChat1000` 5.70–6.46 ms →
+  562–566 µs/op (-99.9% B/op), `BenchmarkSendPlayerInfo1000` 1.45–1.49
+  ms → 635–731 µs/op.

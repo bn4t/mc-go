@@ -571,6 +571,29 @@ func sendDisguisedChat(sess *Session, chatType int32, name component, content co
 	_ = sess.write(sess.ids().PlayDisguisedChat, b.Bytes())
 }
 
+func sendDisguisedChatBytes(sess *Session, chatType int32, nameBytes, contentBytes, targetBytes []byte) {
+	wireChatType := chatType
+	var err error
+	if profile, ok := sess.server.javaProfileFor(sess.ver.Protocol); ok && profile.version.Protocol != ProtocolVersion {
+		wireChatType, err = profile.projectRegistryID("minecraft:chat_type", chatType)
+	}
+	if err != nil {
+		sess.closeQueue()
+		return
+	}
+	var b protocol.Buffer
+	b.Raw(contentBytes)
+	b.VarInt(wireChatType + 1) // holder ref: profile registry id + 1
+	b.Raw(nameBytes)
+	if targetBytes != nil {
+		b.Bool(true)
+		b.Raw(targetBytes)
+	} else {
+		b.Bool(false)
+	}
+	_ = sess.write(sess.ids().PlayDisguisedChat, b.Bytes())
+}
+
 // broadcastDisguisedChat delivers a decorated message to every
 // play-state session — the /say and /me shape.
 func (s *Server) broadcastDisguisedChat(msgType string, name component, content component) {
@@ -579,12 +602,17 @@ func (s *Server) broadcastDisguisedChat(msgType string, name component, content 
 		s.broadcastSystemChat(name.text + " " + content.text)
 		return
 	}
+	var nameBytes, contentBytes []byte
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.state.Load() != StatePlay {
 			return true
 		}
-		sendDisguisedChat(sess, chatType, name, content, nil)
+		if contentBytes == nil {
+			nameBytes = name.content()
+			contentBytes = content.content()
+		}
+		sendDisguisedChatBytes(sess, chatType, nameBytes, contentBytes, nil)
 		return true
 	})
 }
@@ -728,14 +756,7 @@ func (s *Server) isOp(name string) bool {
 // broadcastSystemChatComponent delivers a component to every play-stage
 // session — vanilla's death-message and advancement-announce fan-outs.
 func (s *Server) broadcastSystemChatComponent(c component) {
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess.state.Load() != StatePlay {
-			return true
-		}
-		s.sendSystemChatComponent(sess, c)
-		return true
-	})
+	s.broadcastSystemChatComponentExcept(nil, c)
 }
 
 // broadcastSystemChat delivers a plain-text message to every play-stage session.
@@ -746,12 +767,16 @@ func (s *Server) broadcastSystemChat(text string) {
 // broadcastSystemChatComponentExcept delivers a component to every
 // play-stage session except one.
 func (s *Server) broadcastSystemChatComponentExcept(except *Session, c component) {
+	var body []byte
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess == except || sess.state.Load() != StatePlay {
 			return true
 		}
-		s.sendSystemChatComponent(sess, c)
+		if body == nil {
+			body = systemChatBody(c)
+		}
+		sess.writeSystemChat(body)
 		return true
 	})
 }

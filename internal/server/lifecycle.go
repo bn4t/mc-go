@@ -484,20 +484,55 @@ func (s *Server) shutdown(reason component) {
 	}
 	s.listenersMu.Unlock()
 	s.runtimeMu.Unlock()
+	var reasonBody []byte
+	var playConns []net.Conn
 	s.sessions.Range(func(_, v any) bool {
 		sess := v.(*Session)
 		if sess.state.Load() == StatePlay {
-			s.disconnectWithComponent(sess, reason)
-		} else {
+			if reasonBody == nil {
+				reasonBody = reason.content()
+			}
+			if err := sess.disconnectPlayDataAfterWrite(reasonBody); err != nil {
+				sess.closing.Store(true)
+				if sess.conn != nil {
+					_ = sess.conn.Close()
+				}
+			} else if sess.conn != nil {
+				playConns = append(playConns, sess.conn)
+			}
+		} else if sess.conn != nil {
 			_ = sess.conn.Close()
 		}
 		return true
 	})
+	s.joinShutdown.disconnected.Store(true)
+	doneWaiting := make(chan struct{})
+	var closeTimerDone chan struct{}
+	if len(playConns) > 0 {
+		closeTimerDone = make(chan struct{})
+		go func() {
+			defer close(closeTimerDone)
+			timer := time.NewTimer(200 * time.Millisecond)
+			defer timer.Stop()
+			select {
+			case <-doneWaiting:
+				return
+			case <-timer.C:
+				for _, conn := range playConns {
+					_ = conn.Close()
+				}
+			}
+		}()
+	}
 	if stop != nil {
 		stop()
 	}
 	s.stopJoinPreparation()
 	s.connections.Wait()
+	close(doneWaiting)
+	if closeTimerDone != nil {
+		<-closeTimerDone
+	}
 	s.stopPlugins()
 	// Drain an in-flight external action before retiring shard workers. Public
 	// action ingress rejects shutdown, so no new world mutation can follow.

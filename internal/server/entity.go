@@ -2665,18 +2665,21 @@ func (s *Server) broadcastEntitySpawn(except *Session, e Entity) {
 // live entity so sendEntityTo's send-baseline latch lands on the
 // object later flushes measure.
 func (s *Server) broadcastEntitySpawnIn(dim string, except *Session, e Entity) {
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
+	target := &e
+	if live, ok := s.entities.GetPtr(e.ID); ok {
+		target = live
+	}
+	span := float64(16 * s.currentViewDistance())
+	if tr := s.trackRangeBlocks(target); tr < span {
+		span = tr
+	}
+	var scratch [64]*Session
+	for _, sess := range s.sessions.nearby(target.X, target.Z, span, target.ID, scratch[:0]) {
 		if sess == except {
-			return true
+			continue
 		}
-		if live, ok := s.entities.GetPtr(e.ID); ok {
-			s.evalPair(sess, live)
-		} else {
-			s.evalPair(sess, &e)
-		}
-		return true
-	})
+		s.evalPair(sess, target)
+	}
 }
 
 // broadcastSetPassengers announces a vehicle's passenger list to every
@@ -2882,23 +2885,27 @@ func (s *Server) broadcastEntityRemoveIn(dim string, except *Session, ids []int3
 	if len(ids) == 0 {
 		return
 	}
-	s.sessions.Range(func(_, v any) bool {
-		sess := v.(*Session)
-		if sess == except || sess.state.Load() != StatePlay || !sess.spawned.Load() {
-			return true
+	var scratch [64]*Session
+	for _, id := range ids {
+		viewers := s.sessions.viewersOf(id, scratch[:0])
+		if len(viewers) == 0 {
+			continue
 		}
-		if sess.dimName() != dim {
-			return true
-		}
-		for _, id := range ids {
-			if !sess.tracksEntity(id) {
+		var body []byte
+		for _, sess := range viewers {
+			if sess == except || sess.state.Load() != StatePlay || !sess.spawned.Load() {
+				continue
+			}
+			if sess.dimName() != dim || !sess.tracksEntity(id) {
 				continue
 			}
 			sess.setTracked(id, false)
-			_ = sess.write(sess.ids().PlayRemoveEntity, encodeRemove(id))
+			if body == nil {
+				body = encodeRemove(id)
+			}
+			_ = sess.write(sess.ids().PlayRemoveEntity, body)
 		}
-		return true
-	})
+	}
 }
 
 // encodeRemove builds a Remove Entities body for one id.

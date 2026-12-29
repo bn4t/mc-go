@@ -75,6 +75,7 @@ func (s *Server) broadcastPlayerInfoUpdate(body []byte) {
 // VarInt entry count, then each UUID and fields in action order.
 func encodePlayerInfoAdd(entries []playerEntry) []byte {
 	var b protocol.Buffer
+	b.Grow(8 + len(entries)*48)
 	b.Byte(infoActions)
 	b.VarInt(int32(len(entries)))
 	for _, e := range entries {
@@ -126,6 +127,7 @@ func (s *Server) broadcastPlayerInfoHat(sess *Session, visible bool) {
 // only the update-latency action (0x10).
 func encodePlayerInfoLatency(entries []playerEntry) []byte {
 	var b protocol.Buffer
+	b.Grow(8 + len(entries)*20)
 	b.Byte(infoLatency)
 	b.VarInt(int32(len(entries)))
 	for _, e := range entries {
@@ -143,13 +145,16 @@ func (s *Server) playerLatencyTickOwned() {
 		return
 	}
 	s.playerLatencyTicks = 0
-	players := s.presencePlayersOwned()
+	players, ordered := s.admittedPlayersInOrderOwned()
+	if !ordered {
+		players = s.presencePlayersOwned()
+		sort.Slice(players, func(i, j int) bool {
+			return players[i].admissionRevision < players[j].admissionRevision
+		})
+	}
 	if len(players) == 0 {
 		return
 	}
-	sort.Slice(players, func(i, j int) bool {
-		return players[i].admissionRevision < players[j].admissionRevision
-	})
 	entries := make([]playerEntry, 0, len(players))
 	for _, player := range players {
 		entry := playerEntry{uuid: player.profile().UUID}
@@ -202,11 +207,18 @@ func selfEntry(sess *Session) playerEntry {
 // othersEntries collects tab-list rows for every play-stage session
 // except one (nil except collects all).
 func (s *Server) othersEntries(except *Session) []playerEntry {
-	var out []playerEntry
-	players := s.presencePlayersOwned()
+	var players []*playerRecord
 	if except != nil && except.ver.Protocol == ProtocolVersion {
-		sort.SliceStable(players, func(i, j int) bool { return players[i].admissionRevision < players[j].admissionRevision })
+		if ordered, ok := s.admittedPlayersInOrderOwned(); ok {
+			players = ordered
+		} else {
+			players = s.presencePlayersOwned()
+			sort.SliceStable(players, func(i, j int) bool { return players[i].admissionRevision < players[j].admissionRevision })
+		}
+	} else {
+		players = s.presencePlayersOwned()
 	}
+	out := make([]playerEntry, 0, len(players))
 	for _, p := range players {
 		if except != nil && p.profile() == except.playerRecord.profile() {
 			continue // an exact-profile replacement must not list its old self
@@ -255,6 +267,9 @@ func (s *Server) withdrawPlayerBodyOwned(p *playerRecord) {
 		return
 	}
 	p.bodyWithdrawn = true
+	if s.joinShutdown.disconnected.Load() {
+		return
+	}
 	if p.java != nil {
 		s.broadcastSystemChatComponent(component{color: "yellow", translate: "multiplayer.player.left", with: []any{playerChatComponent(p.java)}})
 	}

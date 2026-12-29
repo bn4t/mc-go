@@ -79,6 +79,9 @@ func (s *Server) sendCommands(sess *Session) error {
 		}
 	}
 	sort.Strings(names)
+	if cached, ok := s.cachedCommandsBody(sess.ver.Protocol, level, names); ok {
+		return sess.write(sess.ids().PlayCommands, cached)
+	}
 
 	nodeCount := int32(len(names) + 1)
 	var messageParser, entityParser int32
@@ -195,7 +198,9 @@ func (s *Server) sendCommands(sess *Session) error {
 		b.Raw(body)
 	}
 	b.VarInt(0) // root index
-	return sess.write(sess.ids().PlayCommands, b.Bytes())
+	body := b.Bytes()
+	s.storeCommandsBody(sess.ver.Protocol, level, names, body)
+	return sess.write(sess.ids().PlayCommands, body)
 }
 
 func writeMessageCommandArgument(b *protocol.Buffer, name string, parser int32) {

@@ -135,12 +135,7 @@ func (s *Server) findPlayerByIDOwned(id player.ID) *playerRecord {
 func (s *Server) findPlayerByNameOwned(name string) *playerRecord {
 	s.playersMu.RLock()
 	defer s.playersMu.RUnlock()
-	for _, p := range s.players {
-		if p.active.Load() && p.profile().Name == name {
-			return p
-		}
-	}
-	return nil
+	return s.findPlayerByNameIndexedLocked(name)
 }
 
 // A detached, unordered roster for phases with independent outputs.

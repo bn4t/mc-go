@@ -214,6 +214,9 @@ func (s *Server) trackRangeBlocks(e *Entity) float64 {
 	if spec, ok := trackSpec[name]; ok {
 		r = float64(spec[0] * 16)
 	}
+	if len(e.Passengers) == 0 {
+		return r
+	}
 	seen := map[int32]bool{e.ID: true}
 	stack := append([]int32(nil), e.Passengers...)
 	for len(stack) > 0 {

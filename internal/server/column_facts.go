@@ -95,7 +95,15 @@ func (s *Server) prepareColumnFactsOwned(d *dimension, cx, cz int) {
 	ck := [2]int{cx, cz}
 	_, countsWarm := d.nonEmptyCnt[ck]
 	_, topsWarm := d.skyTops[ck]
-	if countsWarm && topsWarm {
+	randWarm := true
+	if s.randColumns != nil {
+		s.randMu.Lock()
+		column := s.randColumns[randColumnKey{dim: d.name, x: cx, z: cz}]
+		firstCold, _ := nextSectionWithFlag(column, 0, d.sections(), 0, true)
+		randWarm = firstCold == d.sections()
+		s.randMu.Unlock()
+	}
+	if countsWarm && topsWarm && randWarm {
 		return
 	}
 	blockCount := 256 * d.height
