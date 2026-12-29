@@ -139,7 +139,7 @@ func TestNativeDyingEntityRestartContinuation(t *testing.T) {
 			for _, e := range []*Entity{r, p} {
 				e.LastHurtByPlayerTicks = 100
 				e.LastHurtByPlayerUUID = player.getUUID()
-				player.ensureStats().counts[statKey{statKilled, e.Type}] = 5
+				player.ensureStats().putLoaded(statKey{statKilled, e.Type}, 5)
 			}
 			assertNoReplay := func() {
 				t.Helper()

@@ -71,8 +71,13 @@ func (w *trackingWriteSchedule) schedule(q *Session) bool {
 	return true
 }
 
+// A packet can wait in the tail only on a queue with overflow pages.
+func (q *Session) deferrable(p *sendPkt) bool {
+	return q.outPacketLimit > outboundPageSize && cap(q.sendCh) >= outboundPageSize && q.outByteLimit >= 128*1024 && !p.playOnly && q.smallPlayPacket(p)
+}
+
 func (q *Session) deferTracking(p *sendPkt) bool {
-	if q.outPacketLimit <= outboundPageSize || cap(q.sendCh) < outboundPageSize || q.outByteLimit < 128*1024 || p.playOnly || !q.smallPlayPacket(p) {
+	if !q.deferrable(p) {
 		return false
 	}
 	ids := &q.ver.IDs
@@ -88,7 +93,9 @@ func (q *Session) deferTracking(p *sendPkt) bool {
 // All other packets (including receipts and close) release this tail
 // before entering the queue. It never holds a future or notification.
 func (q *Session) admitOutboundLocked(p sendPkt) bool {
-	if s := q.server; s != nil && s.TrackingWriteInterval > 0 && q.deferTracking(&p) && (q.trackingListed || s.trackingWrites.schedule(q)) {
+	if s := q.server; s != nil && q.deferrable(&p) &&
+		(s.TrackingWriteInterval > 0 && q.deferTracking(&p) && (q.trackingListed || s.trackingWrites.schedule(q)) ||
+			s.outboundHold.accepts(q, &p) && (q.holdListed || s.outboundHold.list(q))) {
 		if q.trackingPending == nil {
 			q.trackingPending = make([]sendPkt, 0, 8)
 		}

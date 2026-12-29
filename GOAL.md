@@ -126,7 +126,7 @@ restart after collection exposed an empty offhand.
 | --- | --- |
 | Parallel connections | `TestParallelStatus` exercises concurrent TCP clients. `BenchmarkWritePacketsParallel` measures framing for independent writers. `TestConcurrentPlayJoins` measures end-to-end latency and cohort throughput for one or four simultaneous warm joins at one and four cores. `TestConcurrentColdPlayJoins` runs shared and distinct cold flat windows and four distinct cold normal Overworld windows, all with a live observer. `TestSustainedPlayTCP` measures a four-client 776 control and an eight-client 775/776 cohort with ordered ping replies, rotation queries and per-version block-update delivery. A scratch 16-client mixed cohort passed three comparable one- and four-core pairs. `TestCapacityTCP` checks ordered movement, block receipts and final state. `MCGO_TCP_SEAMS=1` also verifies changes of view center, new and forgotten columns, and complete final views. Longer sustained workloads and additional normal terrain profiles remain open. |
 | Chunk preparation and encoding | `BenchmarkChunkBatchLoopback` measures compressed opening writes on one and four processors. The unmodified client acknowledged the complete distance-22 window after grouping. `BenchmarkChunkRoutingParallelChunks` measures sharded world reads. `BenchmarkProvidedFillBox` compares warm provider-backed reads with a pinned baseline at one and four cores. `BenchmarkChunkEncodingPool` measures detached encodes at both core settings and checks output bytes against the serial codec. Buffered scalar writes reduced allocations per batch from 32,929 to 2,721. Streaming padded palette words further reduced that to 2,529 and reached 71.25 MB/s with four workers on four cores. `BenchmarkZoomBiome` compares exact biome coordinate selection at one and four cores. The generated-column scan benchmark measures the shared block-state classification table at one and four cores. Focused race tests cover ownership, cancellation and FIFO delivery. `TestColdJoinResponsiveness` measures cold and warm joins alongside live observers. `TestGeneratedEndWindowResponsiveness` verifies the cold and warm End windows under concurrent TCP traffic. `TestConcurrentPlayJoins` checks full windows and exact column bytes for warm cohorts. `TestConcurrentColdPlayJoins` compares complete cold flat and generated Overworld windows with subsequent warm references. `TestNormalProviderWarmMovement` checks exact generated chunk and light bodies after crossing a column boundary and returning. |
-| World simulation | `TestSustainedTickRateParity` measures sustained game passes with up to four moving clients. `BenchmarkWorldPointRead` measures scalar reads through eight shards with generated and overridden positions. The high-speed crop sprint compares elapsed game ticks, crop outcomes and total allocations after the shard read changes. Generated cold joins and warm bulk reads have scoped performance controls. `TestCapacityFrames` measures movement, player and world work together with delivered flat windows. At 94235eb0 behavior the 160-client flat TCP workload sustained 20 TPS on one, two and four pinned cores. One skipped 113 block actions. Two and four skipped none. The 256-client trial still showed substantial delays. The 1,000-player single-world target needs sustained networked gameplay with measured response latency and backpressure. |
+| World simulation | `TestSustainedTickRateParity` measures sustained game passes with up to four moving clients. `BenchmarkWorldPointRead` measures scalar reads through eight shards with generated and overridden positions. The high-speed crop sprint compares elapsed game ticks, crop outcomes and total allocations after the shard read changes. Generated cold joins and warm bulk reads have scoped performance controls. `TestCapacityFrames` measures movement, player and world work together with delivered flat windows. At 94235eb0 behavior the 160-client flat TCP workload sustained 20 TPS on one, two and four pinned cores. One skipped 113 block actions. Two and four skipped none. The 256-client trial still showed substantial delays. On a 12-core arm64 Mac, 1,000 loopback clients now complete every scheduled action for 15 seconds on 2 to 12 cores with action p99 at or below 165 ms. One core falls behind. The 1,000-player target still needs longer runs, separate load generators and Linux hosts. |
 | Saves under load | `TestCompactSaveResponsiveness` and `TestServerDataSaveResponsiveness` measure saves alongside live clients. `TestNativeSaveResponsiveness` compares public native-save latency and concurrent TCP replies at one and four cores, then reopens the copied artifacts. `BenchmarkNativeDimensionEncode` shows that pooled deflate reduced allocations from 18.83 MB to 1.63–1.79 MB per batch. `BenchmarkNativeWorldBordersWrite` measures the pooled gzip workspace for three SavedData files. Focused native-save race tests cover detached writes, concurrent mutation, admission and shutdown. `TestSustainedNativeSaveResponsiveness` measures three completed generations across 64 columns under mixed 775/776 commands and reopens each completed copy. Larger region sets and longer runs remain open. |
 
 Run comparable benchmarks with the same fixtures, toolchain and CPU quota.
@@ -40766,3 +40766,53 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   `TestFunctionReturnValueParity`, `TestFunctionMacroSubstitutionParity`,
   `TestFunctionLineContinuationParity`) pass on both vanilla 26.2 and
   mc-go.
+
+## Slice — Crowd admission, per-frame outbound flush, and movement leader handoff (2026-12-29)
+
+- **Measured** — `TestCapacityTCP` with 1,000 players and 64 joiners on
+  `265bc0a3` (12-core arm64 Mac, macOS, Go 1.27.5) failed during login: the
+  preparation scheduler refused its 33rd job and the server closed the
+  connection after Finish Configuration. Admitted players shared the same
+  limit, so a simultaneous window change closed the overflow. Bytecode
+  inspection (`javap`, Temurin 25.0.5.1+2, `server-26.2.jar` SHA-1
+  `823e2250…3fcd6a`) of `MinecraftServer.processPacketsAndTick`,
+  `MinecraftServer.tickChildren`, `ServerCommonPacketListenerImpl` and
+  `Entity.setPosRaw`: queued packets are handled once per tick immediately
+  before `tickServer`; flushing is suspended for every player before the levels
+  tick and resumed once per connection after chunk sending; locator updates are
+  sent from the accepted position change. mc-go woke a writer per packet. With
+  1,000 movers that produced about 250,000 socket writes per second of 65 bytes
+  on 8 and 12 cores, and recipients exceeded their 4,096-packet budget. The
+  movement queue woke its next leader before up to 63 other readers. Waking it
+  last reduced the mean handoff from 489–541 to 39–211 µs on four cores.
+- **Implemented** — `join_preparation.go` bounds active coordinate plans to 32
+  and queues every further job in submission order, one per session and without
+  a plan. Join plans are built when a job first runs. `write_hold.go` holds
+  small Play packets in the existing FIFO tail for a whole frame and publishes
+  them across the simulation workers. While the game loop runs, locator updates
+  sent between frames join the next frame. Receipts, large packets, chunks,
+  threshold changes and disconnects still leave at once, behind anything held.
+  `movementQueue.finish` wakes the next leader last.
+- **Pinned** — `TestCrowdJoinAndTeleportParity` joins 48 players at once, moves
+  them all to one cold destination and then to 48 separate cold windows. It
+  passes on vanilla 26.2 and mc-go; `265bc0a3` drops connections during the
+  join. Unit tests cover the active bound, waiting cancellation, promotion,
+  target coalescing, a 71-session burst of both job kinds, frame nesting, FIFO
+  order across receipts and large packets, locator pacing, disconnect
+  accounting and wakeup order; related suites pass under `-race`. In
+  interleaved 15-second runs, 1,000 players completed every action with no
+  input backlog on 8 and 12 cores, where immediate writes disconnected a
+  player. On four cores socket writes fell from 3.67 to 1.13 million and
+  process CPU from 3.11 to 1.97 cores. `ARCHITECTURE.md` records the full table.
+- **Limits** — One core completes 14,363 of 15,001 actions and leaves 4,615
+  inputs. Frame time does not improve from 4 to 12 cores. The crowd pin takes
+  mc-go about 8.5 s against 3.3 s on vanilla because cold lighting runs on one
+  owner. `TestColdJoinResponsiveness` fails identically before and after this
+  slice: its first edit targets a column that is not yet loaded. Five numeric
+  unit tests also fail on arm64 before and after, where Go fuses
+  multiply-adds. `TestNativeDyingEntityRestartContinuation` wrote to the lazy
+  statistics map and its panic ended the package run; the fixture now uses the
+  store's setter. `TestPlayLatencyBroadcastCadenceParity` could compare two
+  different broadcasts, because the mc-go tick clock runs during the vanilla
+  leg; it failed one of three runs on `265bc0a3` as well. Its observer now skips
+  broadcasts sent before the subject's first latency sample.

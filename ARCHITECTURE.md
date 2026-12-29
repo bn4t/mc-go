@@ -35,6 +35,7 @@ and reproduction commands are preserved inline in the linked sections below:
 
 | Workload | Scope | Revision / baseline | Section |
 | --- | --- | --- | --- |
+| `TestCapacityTCP` (frame write groups) | 1,000 players, 1–12 CPUs, per-packet vs per-frame writes | `265bc0a3` | [Frame write groups across core counts](#frame-write-groups-across-core-counts) |
 | `TestCapacityTCP` (tracking timer) | 512 / 1,000 players, 4 CPUs, immediate vs 18 ms timer | `954e013d` | [Tracking write timer on four CPUs](#tracking-write-timer-on-four-cpus) |
 | `TestCapacityTCP` (tracking & locator) | 1,000 players, 4 CPUs, viewer bits + locator validation | `954e013d` | [Player tracking and locator validation under load](#player-tracking-and-locator-validation-under-load) |
 | `TestCapacityTCP` (shared world load) | 512 / 1,000 players, 4 CPUs, crafting criterion opt | `082e944b` | [Shared world load on four CPUs](#shared-world-load-on-four-cpus) |
@@ -1053,8 +1054,20 @@ rejects compressed packets whose declared inflated length is below the
 threshold, and accepts raw frames with a zero data length marker. A negative
 threshold omits Set Compression and keeps both directions uncompressed.
 
+Small Play packets sent during a frame wait in the recipient's FIFO tail
+until the frame ends, so each connection normally gets one socket write per
+frame. Vanilla 26.2 likewise suspends flushing for all players before its
+levels tick and flushes each connection after chunk sending. Vanilla also
+handles queued movement once per tick, so while the game loop runs the
+locator updates caused by movement between frames join the next frame.
+Every other packet outside a frame is written at once and first releases
+the packets held ahead of it. A tail holds at most 64 packets, and receipts,
+packets above 512 bytes, chunks, compression changes and disconnects never
+wait. Held packets count against the outbound budget from admission. The
+simulation workers publish the tails in parallel at the end of the frame.
+
 The optional `-tracking-write-interval` starts one timer for the server.
-The default of zero leaves writes immediate. With a positive interval up
+The default of zero uses only the frame grouping above. With a positive interval up
 to 20 ms, small Play position, rotation, head and locator packets can wait
 for the next timer event. Each connection has at most one scheduled entry
 and 64 pending packets. Packet and byte limits apply from admission.
@@ -1379,6 +1392,36 @@ delivered fewer actions on time and had higher tail latency. The
 includes completed actions only. No clients disconnected during play.
 Shutdown took 3.77, 4.62 and 16.96 seconds respectively. Keep the
 timer optional and measure the actual workload before enabling it.
+
+### Frame write groups across core counts
+
+These runs used one shared world on a 12-core arm64 Mac with 48 GB, macOS and
+Go 1.27.5: 1,000 players, 64 joiners, view 4, spacing 16, 15 seconds,
+`GOMEMLIMIT=8GiB`, clientBatch 0 and trackingWriteInterval 0. Server and load
+generator share the process and its CPU limit. An unrelated process used about
+1.5 cores throughout, so both builds were interleaved. Revision `265bc0a3`
+could not finish the 64-joiner login at all. The control therefore includes
+the join queue and the leader wakeup order, and differs only in writing each
+packet immediately.
+
+| Cores | Writes | Online | Actions / late or lost | Outstanding inputs | Action p50/p95/p99, ms | Frame p50/p99, ms | Server writes | CPU cores |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | frame | 1000 | 14363 / 638 | 4615 | 563.34/983.28/1137.64 | 14.20/65.85 | 941551 | 0.989 |
+| 2 | frame | 1000 | 15001 / 0 | 20 | 47.19/81.46/164.12 | 10.84/21.62 | 1105719 | 1.544 |
+| 4 | packet | 1000 | 15001 / 0 | 73 | 29.89/64.43/125.48 | 11.09/19.78 | 3673575 | 3.106 |
+| 4 | frame | 1000 | 15001 / 0 | 275 | 37.24/65.11/93.86 | 10.62/19.08 | 1127859 | 1.972 |
+| 8 | packet | 999 | failed at 11.75 s | 5179 | 515.15/4344.33/6713.71 | 8.52/36.04 | 2884992 | 3.570 |
+| 8 | frame | 1000 | 15002 / 0 | 0 | 36.16/59.88/64.23 | 11.35/17.16 | 1132213 | 2.649 |
+| 12 | packet | 999 | failed at 11.50 s | 3040 | 510.79/4329.20/6689.04 | 8.43/16.96 | 2993382 | 3.784 |
+| 12 | frame | 1000 | 15002 / 0 | 0 | 34.28/60.19/69.93 | 12.37/18.99 | 1120159 | 3.102 |
+
+The per-packet runs on 8 and 12 cores exceeded one recipient's 4,096-packet
+budget and disconnected it. More idle cores woke each writer sooner, leaving
+fewer packets per write until the host reached its loopback write rate of
+roughly 250,000 per second. That ceiling belongs to this host; the number of
+writes per delivered packet does not. The frame itself does not get faster
+from 4 to 12 cores. Player and world phases remain mostly serial, and Linux
+runs are still needed before drawing capacity conclusions.
 
 ### Player tracking and locator validation under load
 
@@ -1960,7 +2003,7 @@ GOMAXPROCS=5 go test ./internal/server -run '^$' -bench '^(BenchmarkColumnPrepar
 
 Initial Java join preparation now trades longer cold-join readiness for shorter
 observer delays in a measured two-observer fixture. One runtime scheduler owns
-at most 32 reserved/building/queued/running jobs and runs independently of the
+at most 32 active jobs with coordinate plans and runs independently of the
 game tick, including while frozen. Jobs rotate after complete owner actions;
 there is no parallel simulation, mid-action unlock or preemption of plugin
 callbacks. Each column initialization and its flood remain atomic, while valid
@@ -1977,7 +2020,10 @@ state or creating an entity. Final ownership rechecks destination, view radius,
 dimension and incarnation before the existing atomic join transaction. Changes
 permit at most three replans after the initial plan. Final admission retains
 ordinary cache rechecks and can refill facts invalidated during preparation.
-Saturation, invalid targets,
+When all active slots are taken, a job waits in submission order without a plan.
+Each session has at most one job, so waiting records are bounded by players and
+pending sockets. A login burst or mass teleport takes longer but keeps its
+connections. Invalid targets,
 exhausted replanning and known cancellation close the connection without adding
 an invented pre-Join packet. Host/session/runtime cancellation stops between
 whole units; a running unit retains its slot until it finishes. Remote peer EOF
@@ -2057,7 +2103,7 @@ Initial preparation uses the saved pose or stored spawn suggestion. For a
 fresh player, the advertised Play center follows the selected physical column.
 
 Already admitted Java players share the initial-join preparation scheduler and
-its global limit of 32 reserved/building/queued/running jobs. Movement, teleport,
+its global limit of 32 active jobs. Movement, teleport,
 respawn and dimension-change transactions commit their existing pose and control
 packets atomically, then stage a detached desired window. A replacement
 window normally waits for preparation to finish. Tick and acknowledgement
@@ -2083,8 +2129,8 @@ can pump pending chunks directly. Its last completed publication pruned the
 queue. A partial opening or retarget retains the live job, and reset clears
 the target even when the next window will have identical coordinates.
 `BenchmarkPublishedWindow` compares the completed path with a fresh prune at
-view distances 2, 10 and 32. Saturation closes only the requesting recipient
-and has no synchronous cold fallback.
+view distances 2, 10 and 32. A saturated scheduler queues the window and keeps
+only its latest target. There is no synchronous cold fallback.
 
 Ordinary turns check at most 64 warm entries and perform at most one complete
 cold facts-column scan or light initialization/flood. Final metadata checks may

@@ -92,6 +92,7 @@ type Server struct {
 	// locator updates per recipient, up to 20 ms. Zero disables grouping.
 	TrackingWriteInterval time.Duration
 	trackingWrites        trackingWriteSchedule
+	outboundHold          outboundHold
 
 	// Chunk encoding workers consume immutable owner-captured snapshots.
 	// The global job/byte quotas include queued, running and reserved inputs;

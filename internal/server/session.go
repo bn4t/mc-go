@@ -626,6 +626,7 @@ type Session struct {
 	outFirst, outLast *outboundPage
 	trackingPending   []sendPkt
 	trackingListed    bool
+	holdListed        bool // outMu, awaiting the end of an owned frame
 	outBytes          int64
 	outTerminal       bool
 	outPacketLimit    int

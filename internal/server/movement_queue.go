@@ -126,10 +126,13 @@ func (q *movementQueue) finish(committed []*movementRequest) {
 		q.tail = nil
 	}
 	q.mu.Unlock()
-	if head != nil {
-		head.turn <- true
-	}
 	for _, r := range committed[1:] {
 		r.turn <- false
+	}
+	// Wake the next leader last. Each wakeup displaces the previous one from
+	// the scheduler's next slot, so an earlier leader would wait behind this
+	// whole group and every runnable writer while the queue stands still.
+	if head != nil {
+		head.turn <- true
 	}
 }

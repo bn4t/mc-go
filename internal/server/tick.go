@@ -457,12 +457,14 @@ func (s *Server) sprintRunOwned() {
 			break
 		}
 		start := time.Now()
+		s.holdOutboundOwned()
 		// The request tick and every sprint tick have one connection
 		// pass each. Keep travel and expiry on the upcoming world age,
 		// just as on a normally paced frame.
 		gliding := s.playerTickForFrameOwned(1)
 		s.gameTickOwned()
 		s.finishPlayerGlideFrames(gliding)
+		s.releaseOutboundOwned()
 		s.recordTick(time.Since(start))
 		ran++
 		s.yieldSimulationOwned()
@@ -564,6 +566,8 @@ func (s *Server) gameTickOwned() {
 	}
 	s.inGameTick.Store(true)
 	defer s.inGameTick.Store(false)
+	s.holdOutboundOwned()
+	defer s.releaseOutboundOwned()
 	// File load/tick functions run before the level's time pass. Their
 	// one-tick deadlines become due in the same ensuing world tick.
 	s.functionTagsStep()
@@ -1054,6 +1058,8 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 					return
 				}
 				ranWorldFrame = true
+				s.holdOutboundOwned()
+				defer s.releaseOutboundOwned()
 				// Player travel reads effects at the age this frame will consume.
 				gliding := tickPlayers(1)
 				if !emptyPaused {
@@ -1087,6 +1093,8 @@ func (s *Server) runGameLoop(stop chan struct{}) {
 				period := time.Duration(float64(time.Second) / s.clock.tickRate())
 				playerTickDue := now.Sub(target) >= period
 				if playerTickDue {
+					s.holdOutboundOwned()
+					defer s.releaseOutboundOwned()
 					target = now
 					gliding = tickPlayers(0)
 				}
@@ -1192,9 +1200,11 @@ func (s *Server) startRuntimeTicks() func() {
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	stopWrites := s.startTrackingWrites()
+	stopHeld := s.paceHeldOutbound()
 	go func() {
 		defer close(done)
 		defer stopWrites()
+		defer stopHeld()
 		s.runGameLoop(stop)
 	}()
 	var once sync.Once

@@ -3,6 +3,7 @@ package server
 import (
 	"net"
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -67,9 +68,9 @@ func (s *Server) joinPreparationTargetOwned(sess *Session) (joinPreparationTarge
 
 // buildJoinPreparationPlan is pure. It preserves sendWindow's ordered fresh
 // columns and the first occurrence of each light column in its +/-2 traversal.
-// A reservation precedes these allocations. At radius 32 the two coordinate
+// Only active jobs hold these allocations. At radius 32 the two coordinate
 // capacities total 9,530 entries (152,480 bytes on a 64-bit host); the temporary
-// deduplication grid is 5,041 bytes. Thirty-two reservations bound this storage,
+// deduplication grid is 5,041 bytes. Thirty-two active jobs bound this storage,
 // excluding ordinary slice headers, allocator overhead and garbage collection.
 func buildJoinPreparationPlan(target joinPreparationTarget) joinPreparationPlan {
 	plan := joinPreparationPlan{target: target}
@@ -135,11 +136,16 @@ type joinPreparationJob struct {
 	done                         chan struct{}
 	err                          error // published by closing done
 	submitted, running, finished bool  // scheduler.mu
+	active                       bool  // scheduler.mu, holds one of maxJobs plans
 }
 
 // A single runtime goroutine schedules cache preparation, never accesses live
 // gameplay state outside simulationAction, and never holds mu while entering
-// ownership. Reserved/building jobs count against the same limit as running jobs.
+// ownership. Every session may hold one reservation: its records are bounded by
+// admitted players plus pending sockets. Only maxJobs submitted jobs are active
+// and own coordinate plans. The rest wait in submission order and are promoted
+// as active jobs finish, so a login burst or a mass teleport is delayed instead
+// of losing its connections.
 type joinPreparationScheduler struct {
 	server    *Server
 	mu        sync.Mutex
@@ -148,7 +154,9 @@ type joinPreparationScheduler struct {
 	maxJobs   int
 	jobs      map[*joinPreparationJob]struct{}
 	bySession map[*Session]*joinPreparationJob
-	queue     []*joinPreparationJob
+	queue     []*joinPreparationJob // active and runnable, rotated per turn
+	waiting   []*joinPreparationJob // submitted, not yet active
+	active    int
 	wg        sync.WaitGroup
 }
 
@@ -176,7 +184,7 @@ func (s *Server) joinPreparationScheduler() *joinPreparationScheduler {
 func (p *joinPreparationScheduler) reserve(sess *Session) (*joinPreparationJob, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.stopped || p.server.ShuttingDown() || len(p.jobs) >= p.maxJobs || p.bySession[sess] != nil {
+	if p.stopped || p.server.ShuttingDown() || p.bySession[sess] != nil {
 		return nil, false
 	}
 	job := &joinPreparationJob{scheduler: p, session: sess, done: make(chan struct{})}
@@ -192,10 +200,33 @@ func (p *joinPreparationScheduler) submit(job *joinPreparationJob, plan joinPrep
 		return false
 	}
 	// A reservation is submitted exactly once by its connection goroutine.
+	// A plan holding only its target is built when the job first runs.
 	job.plan, job.submitted = plan, true
-	p.queue = append(p.queue, job)
-	p.ready.Signal()
+	p.waiting = append(p.waiting, job)
+	p.promoteLocked()
 	return true
+}
+
+// promoteLocked moves the longest-waiting jobs into free active slots.
+func (p *joinPreparationScheduler) promoteLocked() {
+	for !p.stopped && p.active < p.maxJobs && len(p.waiting) > 0 {
+		job := p.waiting[0]
+		p.waiting[0] = nil
+		if p.waiting = p.waiting[1:]; len(p.waiting) == 0 {
+			p.waiting = nil
+		}
+		job.active = true
+		p.active++
+		p.queue = append(p.queue, job)
+		p.ready.Signal()
+	}
+}
+
+func removePreparationJob(jobs []*joinPreparationJob, job *joinPreparationJob) []*joinPreparationJob {
+	if i := slices.Index(jobs, job); i >= 0 {
+		return slices.Delete(jobs, i, i+1)
+	}
+	return jobs
 }
 
 func (p *joinPreparationScheduler) finishLocked(job *joinPreparationJob, err error) {
@@ -203,13 +234,12 @@ func (p *joinPreparationScheduler) finishLocked(job *joinPreparationJob, err err
 		return
 	}
 	job.finished, job.err = true, err
-	for i, queued := range p.queue {
-		if queued == job {
-			copy(p.queue[i:], p.queue[i+1:])
-			p.queue[len(p.queue)-1] = nil
-			p.queue = p.queue[:len(p.queue)-1]
-			break
-		}
+	if job.active {
+		p.queue = removePreparationJob(p.queue, job)
+		job.active = false
+		p.active--
+	} else if job.submitted {
+		p.waiting = removePreparationJob(p.waiting, job)
 	}
 	delete(p.jobs, job)
 	if p.bySession[job.session] == job {
@@ -219,6 +249,7 @@ func (p *joinPreparationScheduler) finishLocked(job *joinPreparationJob, err err
 	// waits to reenter the owner for final admission.
 	job.plan = joinPreparationPlan{}
 	close(job.done)
+	p.promoteLocked()
 }
 
 func (job *joinPreparationJob) cancel() {
@@ -255,6 +286,9 @@ func (p *joinPreparationScheduler) work() {
 		}
 		job.running = true
 		p.mu.Unlock()
+		if !job.live && job.plan.facts == nil {
+			job.plan = buildJoinPreparationPlan(job.plan.target)
+		}
 		var complete bool
 		var err error
 		retired := false
@@ -309,6 +343,7 @@ func (p *joinPreparationScheduler) work() {
 func (p *joinPreparationScheduler) close() {
 	p.mu.Lock()
 	p.stopped = true
+	p.waiting = nil
 	for job := range p.jobs {
 		job.canceled.Store(true)
 		if !job.running {
@@ -441,9 +476,9 @@ func (s *Server) prepareConfigurationJoin(sess *Session, keepAlive *configuratio
 		}
 		job, reserved := p.reserve(sess)
 		if !reserved {
-			return true
+			return false
 		}
-		if !p.submit(job, buildJoinPreparationPlan(target)) {
+		if !p.submit(job, joinPreparationPlan{target: target}) {
 			job.cancel()
 			return false
 		}
@@ -483,8 +518,7 @@ func (s *Server) joinPlayPrepared(sess *Session) bool {
 			job.cancel()
 			break
 		}
-		plan := buildJoinPreparationPlan(target)
-		if !p.submit(job, plan) {
+		if !p.submit(job, joinPreparationPlan{target: target}) {
 			job.cancel()
 			break
 		}

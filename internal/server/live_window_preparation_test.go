@@ -329,32 +329,36 @@ func TestLiveWindowPreparationFinalOwnerBoundaryAcceptsSuccessor(t *testing.T) {
 	})
 }
 
-func TestLiveWindowPreparationSaturationClosesOnlyRecipientWithoutColdFallback(t *testing.T) {
+func TestLiveWindowPreparationSaturationQueuesRecipientWithoutColdFallback(t *testing.T) {
 	var scans atomic.Int64
 	s := joinPrepTestServer(t, func(world.Pos) world.Block { scans.Add(1); return world.Air })
 	sess := livePrepSession(t, s, "LiveFull")
-	configuring := joinPrepTestSession(t, s, "JoinQuota")
-	p := newJoinPreparationScheduler(s, 1)
+	p := newJoinPreparationScheduler(s, 0) // every active slot is taken
 	s.joinPreparationMu.Lock()
 	s.joinPreparer = p
 	s.joinPreparationMu.Unlock()
-	reserved, ok := p.reserve(configuring)
-	if !ok {
-		t.Fatal("could not reserve configuring job")
-	}
 	before := scans.Load()
-	var stageErr error
-	s.simulationAction(func() { stageErr = s.sendWindow(sess, 20, 20) })
-	if stageErr == nil || !sess.gone() || configuring.gone() || scans.Load() != before {
-		t.Fatalf("saturation fallback err=%v liveclosed=%v joinclosed=%v samples=%d", stageErr, sess.gone(), configuring.gone(), scans.Load()-before)
+	job := livePrepRequest(t, s, sess, 20, 20)
+	// A later move while waiting coalesces into the same record.
+	if again := livePrepRequest(t, s, sess, 24, 24); again != job {
+		t.Fatal("waiting window took a second reservation")
 	}
 	p.mu.Lock()
-	jobs := len(p.jobs)
+	jobs, waiting, active := len(p.jobs), len(p.waiting), p.active
 	p.mu.Unlock()
-	if jobs != 1 || sess.livePreparation != nil || len(sess.queued) != 0 || len(sess.pending) != 0 || len(sess.sendCh) != 0 {
-		t.Fatal("rejected live recipient mutated tracking or reservations")
+	if sess.gone() || scans.Load() != before || jobs != 1 || waiting != 1 || active != 0 {
+		t.Fatalf("saturated window closed=%v samples=%d jobs=%d waiting=%d active=%d", sess.gone(), scans.Load()-before, jobs, waiting, active)
 	}
-	reserved.cancel()
+	p.mu.Lock()
+	p.maxJobs = 1
+	p.promoteLocked()
+	p.mu.Unlock()
+	joinPrepTestWait(t, job.done, "queued window")
+	s.simulationAction(func() {
+		if job.err != nil || sess.gone() || len(sess.queued) != 49 || !sess.queued[[2]int{24, 24}] || sess.queued[[2]int{20, 20}] {
+			t.Fatalf("queued window err=%v closed=%v columns=%d", job.err, sess.gone(), len(sess.queued))
+		}
+	})
 }
 
 func TestLiveWindowPreparationPublishedTargetNeedsNoReservationUnderSaturation(t *testing.T) {
@@ -367,14 +371,8 @@ func TestLiveWindowPreparationPublishedTargetNeedsNoReservationUnderSaturation(t
 	}
 	p := job.scheduler
 	p.mu.Lock()
-	p.maxJobs = 1
+	p.maxJobs = 0 // no window can become active
 	p.mu.Unlock()
-	configuring := joinPrepTestSession(t, s, "JoinFiller")
-	filler, ok := p.reserve(configuring)
-	if !ok {
-		t.Fatal("could not fill shared preparation quota")
-	}
-	defer filler.cancel()
 	s.simulationAction(func() {
 		generation := sess.liveGeneration
 		// Same-column movement can immediately pump an already prepared
@@ -390,7 +388,7 @@ func TestLiveWindowPreparationPublishedTargetNeedsNoReservationUnderSaturation(t
 	p.mu.Lock()
 	jobs := len(p.jobs)
 	p.mu.Unlock()
-	if jobs != 1 {
+	if jobs != 0 {
 		t.Fatal("unchanged published target changed shared quota")
 	}
 	assertPumpBatch(t, readPumpQueue(t, sess), 1)
@@ -412,8 +410,10 @@ func TestLiveWindowPreparationRetirementRetainsRunningQuotaAndIsolatesReconnect(
 						retired <- errors.New("retirement retained the current pump gate")
 						return
 					}
-					if spare, ok := job.scheduler.reserve(reconnect); ok {
-						spare.cancel()
+					job.scheduler.mu.Lock()
+					active := job.scheduler.active
+					job.scheduler.mu.Unlock()
+					if active != 1 {
 						retired <- errors.New("running retired unit released its quota before returning")
 						return
 					}

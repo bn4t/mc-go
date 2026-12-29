@@ -391,9 +391,18 @@ func TestJoinPreparationQueuedCancellationAndRunningRetention(t *testing.T) {
 		if _, duplicate := p.reserve(sessions[1]); duplicate || p.submit(queued, plans[1]) {
 			t.Fatal("duplicate session or duplicate submission was accepted")
 		}
-		if _, overflow := p.reserve(sessions[2]); overflow {
-			t.Fatal("scheduler exceeded running plus queued capacity")
+		overflow, accepted := p.reserve(sessions[2])
+		if !accepted || !p.submit(overflow, joinPreparationPlan{target: plans[2].target}) {
+			t.Fatal("full scheduler refused a waiting job")
 		}
+		p.mu.Lock()
+		active, waiting, planned := p.active, len(p.waiting), overflow.plan.facts != nil
+		p.mu.Unlock()
+		if active != 2 || waiting != 1 || planned {
+			t.Fatalf("overflow active=%d waiting=%d planned=%v", active, waiting, planned)
+		}
+		overflow.cancel()
+		joinPrepTestWait(t, overflow.done, "waiting cancellation")
 		queued.cancel()
 		joinPrepTestWait(t, queued.done, "queued cancellation")
 		if !errors.Is(queued.err, net.ErrClosed) {
@@ -408,7 +417,7 @@ func TestJoinPreparationQueuedCancellationAndRunningRetention(t *testing.T) {
 		previous = queued
 	}
 	spare, ok := p.reserve(sessions[2])
-	if !ok {
+	if !ok || !p.submit(spare, plans[2]) {
 		t.Fatal("canceled queued job did not release capacity")
 	}
 	first.cancel()
@@ -417,20 +426,84 @@ func TestJoinPreparationQueuedCancellationAndRunningRetention(t *testing.T) {
 		t.Fatal("running cancellation released its slot before the unit ended")
 	default:
 	}
-	if _, accepted := p.reserve(sessions[1]); accepted {
-		t.Fatal("running canceled work did not retain its reservation")
+	last, ok := p.reserve(sessions[1])
+	if !ok || !p.submit(last, plans[1]) {
+		t.Fatal("waiting job was refused")
+	}
+	p.mu.Lock()
+	active, waiting := p.active, len(p.waiting)
+	p.mu.Unlock()
+	if active != 2 || waiting != 1 {
+		t.Fatalf("running canceled work did not retain its slot: active=%d waiting=%d", active, waiting)
 	}
 	releaseOnce.Do(func() { close(release) })
 	joinPrepTestWait(t, first.done, "running cancellation retirement")
 	if !errors.Is(first.err, net.ErrClosed) {
 		t.Fatalf("running cancellation error=%v", first.err)
 	}
-	last, ok := p.reserve(sessions[1])
-	if !ok {
-		t.Fatal("finished running work did not release capacity")
+	joinPrepTestWait(t, spare.done, "remaining active job")
+	joinPrepTestWait(t, last.done, "promoted waiting job")
+	if spare.err != nil || last.err != nil {
+		t.Fatalf("promoted completion errors: spare=%v last=%v", spare.err, last.err)
 	}
-	last.cancel()
-	spare.cancel()
+	p.mu.Lock()
+	jobs := len(p.jobs)
+	active, waiting = p.active, len(p.waiting)
+	p.mu.Unlock()
+	if jobs != 0 || active != 0 || waiting != 0 {
+		t.Fatalf("finished scheduler retained jobs=%d active=%d waiting=%d", jobs, active, waiting)
+	}
+}
+
+// More simultaneous joins and window changes than active slots must all finish.
+func TestJoinPreparationBurstBeyondActiveSlotsCompletes(t *testing.T) {
+	const burst = maxJoinPreparationJobs*2 + 7
+	s := joinPrepTestServer(t, func(world.Pos) world.Block { return world.Air })
+	s.MaxPlayers = 2 * burst
+	live := make([]*Session, burst)
+	for i := range live {
+		live[i] = livePrepSession(t, s, fmt.Sprintf("LiveBurst%d", i))
+	}
+	receipts := make([]*joinPreparationJob, burst)
+	s.simulationAction(func() {
+		for i, sess := range live {
+			if err := s.sendWindow(sess, 20, 20); err != nil {
+				t.Errorf("window %d: %v", i, err)
+			}
+			receipts[i] = sess.livePreparation
+		}
+	})
+	p := s.joinPreparationScheduler()
+	for i := range burst {
+		sess := joinPrepTestSession(t, s, fmt.Sprintf("JoinBurst%d", i))
+		job, ok := p.reserve(sess)
+		if !ok || !p.submit(job, joinPreparationPlan{target: joinPrepTestTarget(t, s, sess)}) {
+			t.Fatalf("join %d was refused", i)
+		}
+		receipts = append(receipts, job)
+		p.mu.Lock()
+		active, queued := p.active, len(p.queue)
+		p.mu.Unlock()
+		if active > maxJoinPreparationJobs || queued > active {
+			t.Fatalf("active=%d queued=%d exceeds %d", active, queued, maxJoinPreparationJobs)
+		}
+	}
+	for i, job := range receipts {
+		if job == nil {
+			t.Fatalf("job %d was not staged", i)
+		}
+		joinPrepTestWait(t, job.done, "burst completion")
+		if job.err != nil {
+			t.Fatalf("job %d: %v", i, job.err)
+		}
+	}
+	s.simulationAction(func() {
+		for i, sess := range live {
+			if sess.gone() || sess.livePreparation != nil || len(sess.queued) != 49 {
+				t.Fatalf("live %d gone=%v queued=%d", i, sess.gone(), len(sess.queued))
+			}
+		}
+	})
 }
 
 func TestJoinPreparationReleasesOwnerForIndependentAvatarMove(t *testing.T) {

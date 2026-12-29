@@ -1,7 +1,6 @@
 package server
 
 import (
-	"fmt"
 	"net"
 )
 
@@ -81,10 +80,11 @@ func (s *Server) stageLiveWindowOwned(sess *Session, cx, cz, radius int, streamJ
 	}
 	job, ok := p.reserve(sess)
 	if !ok {
-		// Shared joins and live windows have a finite runtime budget. Overflow
-		// closes only this recipient; it never performs a cold synchronous plan.
+		// Only shutdown or a second concurrent job for this session is refused.
+		// A busy scheduler queues the window; it never closes the recipient or
+		// falls back to a cold synchronous plan.
 		sess.closeQueue()
-		return fmt.Errorf("chunk preparation resource limit")
+		return net.ErrClosed
 	}
 	job.live, job.desired, job.streamJoin = true, desired, streamJoin
 	sess.sentMu.Lock()
@@ -172,7 +172,7 @@ func (s *Server) stepLivePreparationOwned(job *joinPreparationJob) (joinPreparat
 	}
 	if job.planGeneration != job.desired.generation {
 		// Release obsolete arrays before allocating their replacement. The job
-		// keeps its existing global reservation across arbitrarily many moves.
+		// keeps its existing active slot across arbitrarily many moves.
 		job.plan = joinPreparationPlan{}
 		job.plan = buildLivePreparationPlan(sess, job.desired.joinPreparationTarget, job.streamJoin)
 		job.planGeneration = job.desired.generation

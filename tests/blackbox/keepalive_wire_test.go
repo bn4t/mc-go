@@ -320,8 +320,16 @@ func TestPlayLatencyBroadcastCadenceParity(t *testing.T) {
 			}
 			observed := make(chan result, 1)
 			go func() {
+				// The 601-tick clock starts at boot, so a broadcast can also
+				// arrive before the subject answers its first keep-alive. Compare
+				// the first one that carries the subject's measured latency.
 				packet, err := observer.WaitPacket(ctx, func(p conformance.Packet) bool {
-					return p.ID == server.IDPlayPlayerInfoUpdate && len(p.Data) != 0 && p.Data[0] == 0x10
+					if p.ID != server.IDPlayPlayerInfoUpdate || len(p.Data) == 0 || p.Data[0] != 0x10 {
+						return false
+					}
+					id := offlineUUIDBlackbox(subjectName)
+					row := bytes.Index(p.Data, id[:])
+					return row < 0 || row+16 >= len(p.Data) || p.Data[row+16] != 0
 				})
 				observed <- result{packet, err}
 			}()
