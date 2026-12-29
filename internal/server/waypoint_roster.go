@@ -16,7 +16,7 @@ func (s *Server) wpMotionCurrent() bool {
 	}
 	limit := debug.SetMemoryLimit(-1)
 	n := len(m.peers)
-	return wpMotionFits(n, limit) && (m.candidates == nil || wpBitsFit(n, limit)) && s.wpSameInputs(m)
+	return wpMotionFits(n, limit) && (m.candidates == nil || wpBitsFit(n, limit)) && (!m.hasOut || wpLinksFit(n, limit)) && s.wpSameInputs(m)
 }
 
 // Capture the association between a session and its live body once.
@@ -31,12 +31,13 @@ func (s *Server) wpSameInputs(m *wpMotionIndex) bool {
 	if !s.wpCollectBodies(m) {
 		return false
 	}
+	serverVD := s.currentViewDistance()
 	var changed atomic.Bool
 	s.simulationRanges(n, 64, func(first, last int) {
 		for i := first; i < last; i++ {
 			a := &m.peers[i]
 			q, e := a.view.session, m.checking[i]
-			if !s.wpMatchesPeer(a, q, e) {
+			if !s.wpMatchesPeerWithVD(a, q, e, serverVD) {
 				changed.Store(true)
 				return
 			}
@@ -50,6 +51,10 @@ func (s *Server) wpSameInputs(m *wpMotionIndex) bool {
 // once. The source's block and chunk derive from the same position,
 // and an active current-version player never has a first-tick delay.
 func (s *Server) wpMatchesPeer(a *wpMotionPeer, q *Session, e *Entity) bool {
+	return s.wpMatchesPeerWithVD(a, q, e, s.currentViewDistance())
+}
+
+func (s *Server) wpMatchesPeerWithVD(a *wpMotionPeer, q *Session, e *Entity, serverVD int) bool {
 	id := q.entityID.Load()
 	if q.state.Load() != StatePlay || !q.active.Load() || id != a.source.id || e.ID != id ||
 		e.javaPlayer != q || e.Dim != a.view.dimension || len(e.Passengers) != 0 {
@@ -62,7 +67,7 @@ func (s *Server) wpMatchesPeer(a *wpMotionPeer, q *Session, e *Entity) bool {
 		return false
 	}
 	if len(e.AttrBase) == 0 && len(e.AttrMods) == 0 && wpDefaultRanges {
-		return s.wpViewForBody(q, id, nil) == a.view
+		return s.wpViewMatchesRegular(q, &a.view, serverVD)
 	}
 	return s.wpViewForBody(q, id, e) == a.view && s.mobAttr(e, "player", "waypoint_transmit_range", 0) == a.source.transmit
 }
@@ -95,6 +100,16 @@ func (s *Server) wpCollectBodies(m *wpMotionIndex) bool {
 	if roster == m.members {
 		// This generation consists solely of indexed peers. Re-read
 		// each current entity, even with no change of connection.
+		if len(m.ids) == len(m.peers) {
+			for i, id := range m.ids {
+				e := entities.byID[id]
+				if e == nil {
+					return false
+				}
+				m.checking[i] = e
+			}
+			return true
+		}
 		for i := range m.peers {
 			e := entities.byID[m.peers[i].source.id]
 			if e == nil {

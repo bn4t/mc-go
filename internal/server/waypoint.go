@@ -39,6 +39,7 @@
 package server
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 
@@ -549,12 +550,17 @@ func wpAzimuthAngle(src wpSource, rx, _, rz float64) float32 {
 // A forced remake replaces a live marker without an intervening removal.
 // Return whether repeating the same visit would leave the link alone.
 func (s *Server) wpRefresh(view *wpView, src wpSource, conn *wpConn, marker *wpMarker, force bool) bool {
+	_, stable := s.wpRefreshConn(view, src, conn, marker, force)
+	return stable
+}
+
+func (s *Server) wpRefreshConn(view *wpView, src wpSource, conn *wpConn, marker *wpMarker, force bool) (*wpConn, bool) {
 	if src.id == view.id {
-		return true
+		return conn, true
 	}
 	r := view.session
 	if conn != nil && !force && !view.broken(conn, src) {
-		return s.wpConnUpdate(conn, src, view)
+		return conn, s.wpConnUpdate(conn, src, view)
 	}
 	next := s.wpMakeConnection(view, src, marker)
 	if next == nil {
@@ -562,7 +568,7 @@ func (s *Server) wpRefresh(view *wpView, src wpSource, conn *wpConn, marker *wpM
 			s.wpSend(r, wpEncodeOp(1, conn))
 			delete(r.wpConns, src.id)
 		}
-		return true
+		return nil, true
 	}
 	if r.wpConns == nil {
 		r.wpConns = make(map[int32]*wpConn)
@@ -570,7 +576,7 @@ func (s *Server) wpRefresh(view *wpView, src wpSource, conn *wpConn, marker *wpM
 	r.wpConns[src.id] = next
 	s.wpSend(r, wpEncodeOp(0, next))
 	// A high source can be far away but still in a visible column.
-	return next.kind != wpKindAzimuth || !view.visible(src.chunk)
+	return next, next.kind != wpKindAzimuth || !view.visible(src.chunk)
 }
 
 // broken is the per-kind Connection.isBroken.
@@ -644,37 +650,44 @@ func (s *Server) wpSend(r *Session, body []byte) {
 // All operations carry the identifier, icon and location type. The
 // removal packet clears the icon even for a colored transmitter.
 func wpEncodeOp(op int32, conn *wpConn) []byte {
-	b := &protocol.Buffer{}
-	b.VarInt(op)
-	b.Bool(true) // identifier Either: left = UUID
-	b.UUID(conn.uuid)
 	if op == 1 {
-		b.String("minecraft:default")
-		b.Bool(false)
-		b.VarInt(wpKindEmpty)
-		return b.Bytes()
+		out := make([]byte, 0, 21+len(defaultWaypointStyle))
+		out = protocol.AppendVarInt(out, op)
+		out = append(out, 1) // identifier Either: left = UUID
+		out = append(out, conn.uuid[:]...)
+		out = protocol.AppendVarInt(out, int32(len(defaultWaypointStyle)))
+		out = append(out, defaultWaypointStyle...)
+		return append(out, 0, wpKindEmpty)
 	}
-	b.String(conn.style)
-	b.Bool(conn.hasColor)
+	extra := 21 // kind (1) + up to 3 VarInts (15) + bool (1) + string len VarInt (up to 4)
+	if conn.hasColor {
+		extra += 3
+	}
+	out := make([]byte, 0, 18+len(conn.style)+extra)
+	out = protocol.AppendVarInt(out, op)
+	out = append(out, 1) // identifier Either: left = UUID
+	out = append(out, conn.uuid[:]...)
+	out = protocol.AppendVarInt(out, int32(len(conn.style)))
+	out = append(out, conn.style...)
 	if conn.hasColor {
 		// RGB_COLOR is 3 bytes, not an int32.
-		b.Byte(byte(conn.color >> 16))
-		b.Byte(byte(conn.color >> 8))
-		b.Byte(byte(conn.color))
+		out = append(out, 1, byte(conn.color>>16), byte(conn.color>>8), byte(conn.color))
+	} else {
+		out = append(out, 0)
 	}
-	b.VarInt(conn.kind)
+	out = protocol.AppendVarInt(out, conn.kind)
 	switch conn.kind {
 	case wpKindVec3i:
-		b.VarInt(conn.lastPos[0])
-		b.VarInt(conn.lastPos[1])
-		b.VarInt(conn.lastPos[2])
+		out = protocol.AppendVarInt(out, conn.lastPos[0])
+		out = protocol.AppendVarInt(out, conn.lastPos[1])
+		out = protocol.AppendVarInt(out, conn.lastPos[2])
 	case wpKindChunk:
-		b.VarInt(conn.lastChunk[0])
-		b.VarInt(conn.lastChunk[1])
+		out = protocol.AppendVarInt(out, conn.lastChunk[0])
+		out = protocol.AppendVarInt(out, conn.lastChunk[1])
 	case wpKindAzimuth:
-		b.Float(conn.lastAngle)
+		out = binary.BigEndian.AppendUint32(out, math.Float32bits(conn.lastAngle))
 	}
-	return b.Bytes()
+	return out
 }
 
 // Player withdrawal clears any waypoint after the tracked body and

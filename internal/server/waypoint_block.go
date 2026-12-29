@@ -1,5 +1,7 @@
 package server
 
+import "mc-go/internal/protocol"
+
 // A one-block Manhattan step updates an existing vector marker. A
 // diagonal or longer step can replace it, even within the same chunk.
 func wpAdjacentBlocks(a, b [3]int32) bool {
@@ -18,6 +20,13 @@ func wpAdjacentBlocks(a, b [3]int32) bool {
 type wpBlockUpdate struct {
 	icon wpMarker
 	body []byte
+	pkt  sendPkt
+}
+
+func (u *wpBlockUpdate) encode(c *wpConn) {
+	u.body = wpEncodeOp(2, c)
+	id := LatestVersion().IDs.PlayWaypoint
+	u.pkt = sendPkt{id: id, data: u.body, charge: int64(len(u.body) + protocol.VarIntLen(id))}
 }
 
 // The receiver owns its marker history. A previous icon can differ
@@ -31,8 +40,12 @@ func (u *wpBlockUpdate) send(s *Server, r *Session, c *wpConn, src *wpSource, be
 	icon := wpMarker{style: c.style, hasColor: c.hasColor, color: c.color}
 	if u.body == nil || u.icon != icon {
 		u.icon = icon
-		u.body = wpEncodeOp(2, c)
+		u.encode(c)
 	}
-	s.wpSend(r, u.body)
+	if r.ver.Protocol == ProtocolVersion && r.ids().PlayWaypoint == u.pkt.id && (r.profile == nil || r.profile.version.Protocol == ProtocolVersion) {
+		_ = r.enqueue(u.pkt)
+	} else {
+		s.wpSend(r, u.body)
+	}
 	return true
 }

@@ -40,6 +40,74 @@ func (s *Server) wpViewForBody(r *Session, id int32, pe *Entity) wpView {
 	return v
 }
 
+func (s *Server) wpViewMatchesRegular(r *Session, v *wpView, serverVD int) bool {
+	if v.receive != 6e7 || r.dimName() != v.dimension || (r.mode() == GameModeSpectator) != v.spectator || r.getUUID() != v.uuid {
+		return false
+	}
+	x, y, z, _, _, _ := r.Pos()
+	if x != v.x || y != v.y || z != v.z {
+		return false
+	}
+	r.sentMu.Lock()
+	centered, cx, cz := r.centerSet, r.centerX, r.centerZ
+	r.sentMu.Unlock()
+	if !centered && r.changingDimension {
+		return v.radius == -1 && v.cx == 0 && v.cz == 0
+	}
+	if !centered {
+		cx, cz = chunkCenterAt(x, z)
+	}
+	if int32(cx) != v.cx || int32(cz) != v.cz {
+		return false
+	}
+	return int32(r.viewRadius(serverVD)) == v.radius
+}
+
+// wpMoverSnapshot captures both receiver view and transmitter source for a
+// single moving player in one lock pass, falling back to the general helpers
+// whenever attributes, protocol, or entity binding deviate from regular defaults.
+func (s *Server) wpMoverSnapshot(q *Session, body *Entity) (wpView, wpSource) {
+	id := q.entityID.Load()
+	if id != body.ID || body.javaPlayer != q || body.Type != EntityTypePlayer || q.ver.Protocol != ProtocolVersion || !q.active.Load() ||
+		q.wpSourceWithdrawn || len(body.AttrBase) != 0 || len(body.AttrMods) != 0 || !wpDefaultRanges {
+		return s.wpViewOf(q), s.wpSourceOf(body, nil)
+	}
+	x, y, z, _, _, _ := q.Pos()
+	spectator := q.mode() == GameModeSpectator
+	v := wpView{
+		session:   q,
+		dimension: q.dimName(),
+		id:        id,
+		uuid:      q.getUUID(),
+		x:         x,
+		y:         y,
+		z:         z,
+		spectator: spectator,
+		receive:   6e7,
+	}
+	q.sentMu.Lock()
+	centered, cx, cz := q.centerSet, q.centerX, q.centerZ
+	q.sentMu.Unlock()
+	if !centered && q.changingDimension {
+		v.radius = -1
+	} else {
+		if !centered {
+			cx, cz = chunkCenterAt(x, z)
+		}
+		v.cx, v.cz = int32(cx), int32(cz)
+		v.radius = int32(q.viewRadius(s.currentViewDistance()))
+	}
+	src := wpSource{
+		id:        body.ID,
+		uuid:      body.UUID,
+		transmit:  6e7,
+		spectator: spectator,
+		alive:     true,
+	}
+	src.setPos([3]float64{x, y, z})
+	return v, src
+}
+
 func (v *wpView) visible(chunk [2]int32) bool {
 	dx, dz := chunk[0]-v.cx, chunk[1]-v.cz
 	if dx < 0 {

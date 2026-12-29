@@ -40475,3 +40475,38 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   26.2 round-trip verifying UUID, Age, Health, Value, Count, Fire,
   Invulnerable, and post-restart `on_fire` boundary), and
   `TestXpOrbMergeParity`.
+
+## Slice — Movement waypoint direct links and block-update fast paths (2026-12-29)
+
+- **Measured** — In the 1,000-player 20 s `TestCapacityTCP` CPU profile
+  on `338c6e1` (4 cores, Go 1.27.1, GOMAXPROCS=4, GOMEMLIMIT=3500MiB),
+  `wpVisitMovement` spent 3.20 s of serial owner CPU (`runtime.mapaccess1_fast32`
+  on `other.wpConns[src.id]` 1.07 s, `wpBlockUpdate.send` 1.04 s,
+  `wpMotionIndex.stablePair` 0.39 s), and `wpValidateMotion` →
+  `wpSameInputs` spent 0.77 s. In 1,000-player `TestCapacityFrames`
+  (`spacing=16, view=4`), `wpVisitMovement` was 25.33% of total CPU.
+- **Implemented** — Added an optional, memory-budgeted direct outgoing
+  connection table `peers[i].out []*wpConn` in `waypoint_motion.go`
+  (gated by `wpLinksFit(n, limit)` within `GOMEMLIMIT/8`, transposed
+  in-place, maintained across `wpVisitMovement` and `wpSettleCenters`,
+  and dropped cleanly when the memory limit falls), compact O(N) L1
+  mirrors `m.sessions`/`m.pos`/`m.ids`, and direct `word.block` /
+  `word.position` bitset iteration on `share` and `!block` sparse moves.
+  Split `wpRefresh` into `wpRefreshConn` to eliminate duplicate map
+  lookups, rewrote `wpEncodeOp` into one pre-sized byte slice (1 alloc /
+  64 B), cached pre-charged `sendPkt` on `wpBlockUpdate` for native 776
+  `enqueue`, added single-lock `wpMoverSnapshot` and allocation-free
+  `wpViewMatchesRegular`, and hoisted `currentViewDistance()` in
+  `wpSameInputs` (`waypoint*.go`).
+- **Pinned** — `TestWaypointEncodeOpParity`, `TestWaypointLinksBudget`,
+  `TestWaypointLinksEquivalence` (unindexed reference vs `links_w1`/
+  `links_w4`/`noLinks_w4` across block/sub-block/diagonal/chunk/cone/
+  multi-center/rebase/icon/disconnect sequences),
+  `TestWaypointBlockFastPathMixedIconsAndFallback`,
+  `TestWaypointMoverSnapshotAndViewMatchesRegular`, and 27 existing
+  waypoint tests pass normally and under `-race`. Microbenchmarks:
+  `BenchmarkWaypointVisitMovement/1000_blockStep` 197.9–333.0 → 47.1–47.7
+  µs/op (3 allocs, -84%), `1000_subBlock` 23.1 → 4.33–4.49 µs/op,
+  `512_denseBlockStep` 604–705 → 223–232 µs/op (1 single 64 B alloc),
+  `BenchmarkWaypointBlockUpdates/shared` 34.8–55.8 → 7.69–7.76 µs/op,
+  and `BenchmarkWaypointRoster/check` 965 → 321.6–338.0 µs/op.

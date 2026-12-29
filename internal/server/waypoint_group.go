@@ -125,7 +125,12 @@ func (m *wpMotionIndex) stablePair(l *wpLimit, j int, pos [3]float64, block bool
 	case wpOnBlock:
 		return !block
 	case wpInCone:
-		p := &m.peers[j].source.pos
+		var p *[3]float64
+		if len(m.pos) == len(m.peers) {
+			p = &m.pos[j]
+		} else {
+			p = &m.peers[j].source.pos
+		}
 		return l.contains(p[0]-pos[0], p[1]-pos[1], p[2]-pos[2])
 	}
 	return false

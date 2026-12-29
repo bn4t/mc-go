@@ -2,6 +2,7 @@ package server
 
 import (
 	"math"
+	"math/bits"
 	"runtime/debug"
 	"sync/atomic"
 )
@@ -12,11 +13,15 @@ import (
 type wpMotionIndex struct {
 	group      *wpMovementGroup
 	peers      []wpMotionPeer
+	sessions   []*Session         // compact mirror of peers[j].view.session
+	pos        [][3]float64       // compact mirror of peers[j].source.pos
+	ids        []int32            // compact mirror of peers[j].source.id
 	members    *sessionMembership // exact roster, with no extra connections
 	checking   []*Entity          // retained storage, cleared before publishing or dispatch
 	slot       map[*Session]int
 	pending    []wpPending
 	candidates []int
+	hasOut     bool // peers[i].out[j] == peers[j].view.session.wpConns[peers[i].source.id]
 	recheck    bool
 	centers    int
 }
@@ -25,6 +30,7 @@ type wpMotionPeer struct {
 	view          wpView
 	source        wpSource
 	limits        []wpLimit
+	out           []*wpConn // optional direct outgoing links (i -> j), nil outside budget
 	byMove        wpMovementBits
 	anchor        wpAnchor
 	centerChanged bool
@@ -154,7 +160,8 @@ func wpRegular(view *wpView, src *wpSource) bool {
 // result only if every input agrees, then visit any changed centers.
 func (s *Server) wpReuseFrame(views []wpView, frame *wpFrame) bool {
 	n := len(views)
-	if n < 32 || n != len(frame.senders) || !wpMotionFits(n, debug.SetMemoryLimit(-1)) {
+	limit := debug.SetMemoryLimit(-1)
+	if n < 32 || n != len(frame.senders) || !wpMotionFits(n, limit) {
 		s.wpMotion = nil
 		return false
 	}
@@ -177,11 +184,14 @@ func (s *Server) wpReuseFrame(views []wpView, frame *wpFrame) bool {
 		}
 	}
 	s.wpMotion = current
-	if current != nil && current.candidates != nil && !wpBitsFit(n, debug.SetMemoryLimit(-1)) {
+	if current != nil && current.candidates != nil && !wpBitsFit(n, limit) {
 		current.candidates = nil
 		for i := range current.peers {
 			current.peers[i].byMove = wpMovementBits{}
 		}
+	}
+	if current != nil && current.hasOut && !wpLinksFit(n, limit) {
+		current.dropOut()
 	}
 	if current != nil && current.centers != 0 {
 		s.wpSettleCenters(current, frame)
@@ -197,13 +207,36 @@ func wpMotionFits(n int, limit int64) bool {
 	return n >= 32 && limit/8/32/int64(n) >= int64(n)
 }
 
+// Optional direct outgoing connection pointers add one 8-byte pointer
+// per ordered pair on top of the 32-byte limit matrix and 1-byte
+// movement bitset. Stay strictly inside the same GOMEMLIMIT/8 budget.
+func wpLinksFit(n int, limit int64) bool {
+	return n >= 32 && limit/8/41/int64(n) >= int64(n)
+}
+
+func (m *wpMotionIndex) dropOut() {
+	m.hasOut = false
+	for i := range m.peers {
+		m.peers[i].out = nil
+	}
+}
+
 // Run only after a full frame, including the initial marker packets.
 func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 	n := len(views)
-	if n < 32 || len(frame.senders) != n || !wpMotionFits(n, debug.SetMemoryLimit(-1)) {
+	limit := debug.SetMemoryLimit(-1)
+	if n < 32 || len(frame.senders) != n || !wpMotionFits(n, limit) {
 		return
 	}
-	m := &wpMotionIndex{slot: make(map[*Session]int, n), peers: make([]wpMotionPeer, n), recheck: true}
+	keepOut := wpLinksFit(n, limit)
+	m := &wpMotionIndex{
+		slot:     make(map[*Session]int, n),
+		peers:    make([]wpMotionPeer, n),
+		sessions: make([]*Session, n),
+		pos:      make([][3]float64, n),
+		ids:      make([]int32, n),
+		recheck:  true,
+	}
 	for i := range views {
 		v := &views[i]
 		f := frame.byID[v.id]
@@ -215,6 +248,9 @@ func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 			return
 		}
 		m.slot[v.session] = i
+		m.sessions[i] = v.session
+		m.pos[i] = f.source.pos
+		m.ids[i] = f.source.id
 		m.peers[i] = wpMotionPeer{view: *v, source: f.source, anchor: wpAnchorAt(f.source.pos)}
 	}
 	var failed atomic.Bool
@@ -224,6 +260,9 @@ func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 		for i := first; i < last; i++ {
 			a := &m.peers[i]
 			a.limits = make([]wpLimit, n)
+			if keepOut {
+				a.out = make([]*wpConn, n)
+			}
 			q := a.view.session
 			q.wpMu.Lock()
 			if len(q.wpConns) != n-1 {
@@ -234,7 +273,13 @@ func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 					continue
 				}
 				b := &m.peers[j]
-				a.limits[j] = wpMotionLimit(b, a, q.wpConns[b.source.id])
+				c := q.wpConns[b.source.id]
+				a.limits[j] = wpMotionLimit(b, a, c)
+				if keepOut {
+					// Temporarily store incoming q.wpConns[b.id]; pass 2 transposes
+					// each unordered pair so a.out[j] holds peers[j].wpConns[a.id].
+					a.out[j] = c
+				}
 			}
 			q.wpMu.Unlock()
 		}
@@ -247,6 +292,9 @@ func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 			a := &m.peers[i]
 			for j := i + 1; j < n; j++ {
 				b := &m.peers[j]
+				if keepOut {
+					a.out[j], b.out[i] = b.out[i], a.out[j]
+				}
 				if !wpLinkLimits(a, b, i, j, b.limits[i], a.limits[j]) {
 					failed.Store(true)
 				}
@@ -254,7 +302,8 @@ func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 		}
 	})
 	if !failed.Load() {
-		if wpBitsFit(n, debug.SetMemoryLimit(-1)) {
+		m.hasOut = keepOut
+		if wpBitsFit(n, limit) {
 			s.wpClassifyMotion(m)
 		}
 		s.wpMotion = m
@@ -282,7 +331,7 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 		return false
 	}
 	a := &m.peers[i]
-	view, src := s.wpViewOf(q), s.wpSourceOf(body, nil)
+	view, src := s.wpMoverSnapshot(q, body)
 	if !wpRegular(&view, &src) || view.id != a.view.id || view.uuid != a.view.uuid || view.dimension != a.view.dimension || body.Dim != view.dimension {
 		return false
 	}
@@ -311,47 +360,152 @@ func (s *Server) wpVisitMovement(q *Session, body *Entity, moved bool) bool {
 			n = len(candidates)
 		}
 	}
-	if !rebase && n == len(a.limits) && !center && m.centers == 0 && a.sparseMovement(block) {
-		m.candidates = a.byMove.appendTo(m.candidates[:0], block)
-		candidates = m.candidates
-		n = len(candidates)
-	}
 	a.view, a.source = view, src
+	m.pos[i] = src.pos
 	m.pending = m.pending[:0]
-	for seq := range n {
-		j := seq
-		if candidates != nil {
-			j = candidates[seq]
-		}
-		if i == j {
-			continue
-		}
-		if !center && (m.centers == 0 || !m.peers[j].centerChanged) && m.stablePair(&a.limits[j], j, src.pos, block) {
-			if rebase && a.limits[j].kind == wpInCone {
-				a.updateMotionKinds(i, j, &m.peers[j])
+	hasOut := m.hasOut
+
+	switch {
+	case candidates == nil && share && !rebase && len(a.byMove.words) > 0:
+		// Block and position bits are mutually exclusive and never include self.
+		if a.byMove.block > 0 {
+			for wi, word := range a.byMove.words {
+				for set := word.block; set != 0; set &= set - 1 {
+					j := wi*64 + bits.TrailingZeros64(set)
+					other := m.sessions[j]
+					other.wpMu.Lock()
+					var c *wpConn
+					if hasOut {
+						c = a.out[j]
+					} else {
+						c = other.wpConns[src.id]
+					}
+					if update.send(s, other, c, &src, before) {
+						other.wpMu.Unlock()
+						continue
+					}
+					b := &m.peers[j]
+					nextConn, _ := s.wpRefreshConn(&b.view, src, c, nil, false)
+					if hasOut {
+						a.out[j] = nextConn
+					}
+					limit := wpMotionLimit(a, b, nextConn)
+					other.wpMu.Unlock()
+					m.pending = append(m.pending, wpPending{j, limit})
+				}
 			}
-			continue
 		}
-		b := &m.peers[j]
-		other := b.view.session
-		other.wpMu.Lock()
-		if share && a.limits[j].kind == wpOnBlock && update.send(s, other, other.wpConns[src.id], &src, before) {
+		if a.byMove.position > 0 {
+			for wi, word := range a.byMove.words {
+				for set := word.position; set != 0; set &= set - 1 {
+					j := wi*64 + bits.TrailingZeros64(set)
+					if m.stablePair(&a.limits[j], j, src.pos, true) {
+						continue
+					}
+					b := &m.peers[j]
+					other := m.sessions[j]
+					other.wpMu.Lock()
+					var c *wpConn
+					if hasOut {
+						c = a.out[j]
+					} else {
+						c = other.wpConns[src.id]
+					}
+					nextConn, _ := s.wpRefreshConn(&b.view, src, c, nil, false)
+					if hasOut {
+						a.out[j] = nextConn
+					}
+					limit := wpMotionLimit(a, b, nextConn)
+					other.wpMu.Unlock()
+					m.pending = append(m.pending, wpPending{j, limit})
+				}
+			}
+		}
+	case candidates == nil && !block && !rebase && !center && m.centers == 0 && a.sparseMovement(false):
+		if a.byMove.position > 0 {
+			for wi, word := range a.byMove.words {
+				for set := word.position; set != 0; set &= set - 1 {
+					j := wi*64 + bits.TrailingZeros64(set)
+					if m.stablePair(&a.limits[j], j, src.pos, false) {
+						continue
+					}
+					b := &m.peers[j]
+					other := m.sessions[j]
+					other.wpMu.Lock()
+					var c *wpConn
+					if hasOut {
+						c = a.out[j]
+					} else {
+						c = other.wpConns[src.id]
+					}
+					nextConn, _ := s.wpRefreshConn(&b.view, src, c, nil, false)
+					if hasOut {
+						a.out[j] = nextConn
+					}
+					limit := wpMotionLimit(a, b, nextConn)
+					other.wpMu.Unlock()
+					m.pending = append(m.pending, wpPending{j, limit})
+				}
+			}
+		}
+	default:
+		if !rebase && candidates == nil && !center && m.centers == 0 && a.sparseMovement(block) {
+			m.candidates = a.byMove.appendTo(m.candidates[:0], block)
+			candidates = m.candidates
+			n = len(candidates)
+		}
+		for seq := range n {
+			j := seq
+			if candidates != nil {
+				j = candidates[seq]
+			}
+			if i == j {
+				continue
+			}
+			if !center && (m.centers == 0 || !m.peers[j].centerChanged) && m.stablePair(&a.limits[j], j, src.pos, block) {
+				if rebase && a.limits[j].kind == wpInCone {
+					a.updateMotionKinds(i, j, &m.peers[j])
+				}
+				continue
+			}
+			b := &m.peers[j]
+			other := m.sessions[j]
+			other.wpMu.Lock()
+			var c *wpConn
+			if hasOut {
+				c = a.out[j]
+			} else {
+				c = other.wpConns[src.id]
+			}
+			if share && a.limits[j].kind == wpOnBlock && update.send(s, other, c, &src, before) {
+				other.wpMu.Unlock()
+				continue
+			}
+			nextConn, _ := s.wpRefreshConn(&b.view, src, c, nil, false)
+			if hasOut {
+				a.out[j] = nextConn
+			}
+			limit := wpMotionLimit(a, b, nextConn)
 			other.wpMu.Unlock()
-			continue
+			m.pending = append(m.pending, wpPending{j, limit})
 		}
-		s.wpRefresh(&b.view, src, other.wpConns[src.id], nil, false)
-		limit := wpMotionLimit(a, b, other.wpConns[src.id])
-		other.wpMu.Unlock()
-		m.pending = append(m.pending, wpPending{j, limit})
 	}
 	// As in the full visitor, the source leg precedes the receiver leg.
 	if len(m.pending) != 0 {
 		q.wpMu.Lock()
 		for _, p := range m.pending {
 			b := &m.peers[p.other]
-			id := b.source.id
-			s.wpRefresh(&view, b.source, q.wpConns[id], nil, false)
-			incoming := wpMotionLimit(b, a, q.wpConns[id])
+			var qConn *wpConn
+			if hasOut {
+				qConn = b.out[i]
+			} else {
+				qConn = q.wpConns[b.source.id]
+			}
+			nextQConn, _ := s.wpRefreshConn(&view, b.source, qConn, nil, false)
+			if hasOut {
+				b.out[i] = nextQConn
+			}
+			incoming := wpMotionLimit(b, a, nextQConn)
 			if !wpLinkLimits(a, b, i, p.other, p.outgoing, incoming) {
 				// Complete this action, then let the next visitor handle any
 				// connection that is already broken with static inputs.
@@ -413,6 +567,41 @@ func (s *Server) wpSettleCenters(m *wpMotionIndex, frame *wpFrame) {
 			s.refreshWaypointFrame(frame, &m.peers[i].view)
 		}
 	})
+	if m.hasOut {
+		// Refresh every affected receiver row's incoming links first so
+		// pairs where both endpoints changed centers see both updated edges.
+		for _, i := range ids {
+			a := &m.peers[i]
+			q := a.view.session
+			q.wpMu.Lock()
+			for j := range m.peers {
+				if i == j {
+					continue
+				}
+				b := &m.peers[j]
+				b.out[i] = q.wpConns[b.source.id]
+			}
+			q.wpMu.Unlock()
+		}
+		for _, i := range ids {
+			a := &m.peers[i]
+			for j := range m.peers {
+				if i == j {
+					continue
+				}
+				b := &m.peers[j]
+				out := wpMotionLimit(a, b, a.out[j])
+				in := wpMotionLimit(b, a, b.out[i])
+				if !wpLinkLimits(a, b, i, j, out, in) {
+					s.wpMotion = nil
+					return
+				}
+			}
+			a.centerChanged = false
+		}
+		m.centers = 0
+		return
+	}
 	for _, i := range ids {
 		a := &m.peers[i]
 		q := a.view.session
