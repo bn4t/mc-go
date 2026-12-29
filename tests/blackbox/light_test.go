@@ -924,6 +924,9 @@ func TestLightEmissionParity(t *testing.T) {
 		}
 		c, pr, pw := joinPlayBlackbox(t, addr, "LE")
 		drainToJoinBlackbox(t, "le", pr)
+		// A lit ore goes dark on a random tick, which would change its light
+		// inside the capture window.
+		sendCommand(t, pw, "gamerule random_tick_speed 0")
 		sendCommand(t, pw, "tp @s 56.5 100 8.5")
 		streamed := settleChunks(t, c, pr, pw, 4*time.Second)
 		if !streamed[want] {

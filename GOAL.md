@@ -40816,3 +40816,41 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   different broadcasts, because the mc-go tick clock runs during the vanilla
   leg; it failed one of three runs on `265bc0a3` as well. Its observer now skips
   broadcasts sent before the subject's first latency sample.
+
+## Slice — Cold window preparation cost (2026-12-29)
+
+- **Measured** — `TestCrowdJoinAndTeleportParity` moves 48 players to 48
+  separate cold windows. Vanilla 26.2 finished the whole pin in 3.1–3.3 s and
+  mc-go at `34acf510` in about 8.5 s. A CPU profile of one flat window's facts
+  and lighting put 58% of the samples in `World.FillBox` and its shard reads,
+  which looked up every block in the override map. A second full column scan for
+  sky tops accounted for 25%, partly inside that figure. Marking each source cell's section as written cost
+  a further third of the time left after those two were removed.
+- **Implemented** — A shard records the columns that hold an override and reads
+  every other column directly from its generated sections or generator.
+  `FillBox` clears its output and stores only non-air blocks. The non-air count
+  scan reuses the dimension's scratch buffer and stores sky tops from the same
+  read. Sky sources mark a section once. The order of light work, the marks it
+  leaves and the ownership of the caches are unchanged.
+- **Pinned** — The crowd pin passes against vanilla with mc-go at 2.3–2.4 s.
+  `TestFillBoxMatchesPointReads` compares random boxes with point reads over
+  edited, reset, generated and out-of-range cells, with stale output contents.
+  `TestLightCountScanStoresIndependentSkyTops` checks the fused counts and tops
+  against separate reads and keeps live tops authoritative. Light section,
+  torch, emission, leaf, sky property, fluid and bed light pins pass against
+  vanilla. Light, facts, preparation and world tests pass under `-race`, apart
+  from one numeric arm64 failure that predates this slice.
+  One cold window falls from 133 to 24 ms and from 102 to 7.8 MB.
+- **Fixtures** — Faster preparation exposed a fence in
+  `TestJoinPreparationOverlappingViewerLight` that did not wait for a tick:
+  `tick step 1` only requests one. The edit arrived about 10 ms after the test
+  stopped reading. Both users of that fence now wait for game time to advance
+  twice. `TestColdJoinResponsiveness` also sent its edit before any player
+  loaded the column and was correctly refused with `argument.pos.unloaded`; it
+  now repeats the edit through the join and passes on `265bc0a3` and here.
+  `TestLightEmissionParity` failed one of two runs of this change at the lit
+  redstone ore probe and passed its single run on `265bc0a3`. Lit ore goes dark on a random tick,
+  which is the likely cause but was not captured, so the pin now disables
+  random ticks on both servers.
+- **Limits** — Lighting still runs on the simulation owner, one column at a
+  time, and does not use more cores.

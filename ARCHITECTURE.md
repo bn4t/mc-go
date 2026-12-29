@@ -1960,6 +1960,29 @@ own their storage and remain valid after the next scan. The
 [cold join comparison](GOAL.md#slice--reuse-the-cold-column-facts-destination-2026-12-04)
 records allocations, readiness and observer latency at one and four cores.
 
+Each world shard records which block columns hold an override. A bulk read
+checks that record once per column. For an untouched column it copies the
+generated sections directly, or calls the generator without a map lookup per
+block. The record only grows, so a column whose edits were removed still takes
+the slower path. The non-air count scan classifies every state with the same
+table as the full facts scan and also stores the column's sky tops. The full
+facts scan covers the prepared window, while lighting also reads counts and
+tops in the margin around it. A lone sky-top scan does not store counts,
+because a finished block write reads a cached count as the state before the
+write.
+
+| Flat Overworld, 12-core arm64 Mac, Go 1.27.5 | `34acf510` | Per-column reads |
+| --- | ---: | ---: |
+| Cold facts and lighting, radius 2 window, 12 threads | 132.9–133.5 ms, 102.3 MB | 24.0–24.1 ms, 7.8 MB |
+| Same work, one thread | 204.7–208.6 ms | 42.5–43.9 ms |
+| Longest and p50 lighting turn (`BenchmarkJoinPreparationQuantum`) | 2.6–5.2 / 1.12 ms | 0.67–0.98 / 0.14 ms |
+| Generated chunk, `BenchmarkProvidedFillBox/one-chunk` | 141–146 µs | 39 µs |
+
+These are two runs of 30 iterations (one-thread rows: 40) from
+`internal/server/cold_window_bench_test.go` and the existing harnesses. The
+one-thread control ran on `265bc0a3`, whose column and lighting code is the same.
+Preparation still runs synchronously under simulation ownership.
+
 The matching before/after harness is
 `internal/server/column_preparation_bench_test.go`, SHA-256
 `d4787091a42c78a82d6dbacb3abf5d384d30336c2e30b81d438251f4e60d5ff3`.

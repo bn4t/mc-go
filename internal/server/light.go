@@ -327,22 +327,21 @@ func nonEmptyCnts(d *dimension, cx, cz int) map[int]int {
 	if m, ok := d.nonEmptyCnt[ck]; ok {
 		return m
 	}
-	m := map[int]int{}
-	buf := make([]world.Block, 256*d.height)
-	d.w.FillBox(
-		world.Pos{X: cx * 16, Y: d.minY, Z: cz * 16},
-		world.Pos{X: cx*16 + 15, Y: d.minY + d.height - 1, Z: cz*16 + 15},
-		buf,
-	)
-	for sec := 0; sec < d.sections(); sec++ {
-		cnt := 0
-		base := sec * 16 * 256
-		for i := 0; i < 4096; i++ {
-			if buf[base+i] != world.Air {
-				cnt++
-			}
+	// The scan reads the whole column, so keep its sky tops as well: lighting
+	// asks for both in every column around a new chunk. The reverse does not
+	// hold, since lightSectionFlipped reads a cached count as the state before
+	// the current write.
+	facts := analyzeColumnFacts(readLightColumn(d, cx, cz), d.minY)
+	m := make(map[int]int, len(facts.nonEmpty))
+	for sec, count := range facts.nonEmpty {
+		m[sec] = count
+	}
+	if _, warm := d.skyTops[ck]; d.skylight && !warm {
+		if d.skyTops == nil {
+			d.skyTops = map[[2]int]*[256]int32{}
 		}
-		m[sec] = cnt
+		tops := facts.skyTops
+		d.skyTops[ck] = &tops
 	}
 	d.nonEmptyCnt[ck] = m
 	return m
@@ -665,7 +664,7 @@ func ensureSkyChunkCore(d *dimension, cx, cz int) {
 			continue
 		}
 		secMinY := d.minY + sec*16
-		sourcesBelow := false
+		sourcesBelow, written := false, false
 		for z := 0; z < 16; z++ {
 			for x := 0; x < 16; x++ {
 				low := int(tops[z*16+x]) + 1
@@ -695,7 +694,7 @@ func ensureSkyChunkCore(d *dimension, cx, cz int) {
 				}
 				for y := secMinY + 15; y >= secMinY && y >= low; y-- {
 					L[(y&15)*256+z*16+x] = 15
-					markSkyWritten(d, ck, sec)
+					written = true
 					var dirs uint8
 					if y == low {
 						dirs |= 1 << skyDirD
@@ -720,6 +719,9 @@ func ensureSkyChunkCore(d *dimension, cx, cz int) {
 					sourcesBelow = true
 				}
 			}
+		}
+		if written {
+			markSkyWritten(d, ck, sec)
 		}
 		if !sourcesBelow {
 			break

@@ -303,13 +303,17 @@ func (w *World) fillBox(min, max Pos, out []Block, useStoppedOverrides bool) {
 	}
 	// A column's blocks are one layer apart in out: each is dy slots
 	// from the next, and a layer is dx slots wide.
+	// Most of a chunk is air, so clear out once and store only the rest.
 	stride := dx * dz
+	clear(out[:stride*dy])
 	for range byShard {
 		r := <-ch
 		for i, c := range r.cols {
 			base := c.z*dx + c.x
-			for y := 0; y < dy; y++ {
-				out[base+y*stride] = r.got[i*dy+y]
+			for y, b := range r.got[i*dy:][:dy] {
+				if b != Air {
+					out[base+y*stride] = b
+				}
 			}
 		}
 		if r.source != nil {

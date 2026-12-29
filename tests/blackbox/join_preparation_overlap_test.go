@@ -144,10 +144,8 @@ func TestJoinPreparationOverlappingViewerLight(t *testing.T) {
 	}
 	fence := func(token string) {
 		t.Helper()
-		for _, command := range []string{"tick freeze", "tick step 1", "tick unfreeze"} {
-			if err := observer.Command(command); err != nil {
-				t.Fatal(err)
-			}
+		if err := coldJoinTick(ctx, observer, apply); err != nil {
+			t.Fatal(err)
 		}
 		if err := coldJoinToken(ctx, observer, token, apply); err != nil {
 			t.Fatal(err)

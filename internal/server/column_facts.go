@@ -106,22 +106,7 @@ func (s *Server) prepareColumnFactsOwned(d *dimension, cx, cz int) {
 	if countsWarm && topsWarm && randWarm {
 		return
 	}
-	blockCount := 256 * d.height
-	states := d.columnFactsScratch
-	if cap(states) < blockCount {
-		states = make([]world.Block, blockCount)
-		// Bound retained storage to one built-in Overworld column.
-		if blockCount <= 256*Height {
-			d.columnFactsScratch = states
-		}
-	}
-	states = states[:blockCount]
-	d.w.FillBox(
-		world.Pos{X: cx * 16, Y: d.minY, Z: cz * 16},
-		world.Pos{X: cx*16 + 15, Y: d.minY + d.height - 1, Z: cz*16 + 15},
-		states,
-	)
-	facts := analyzeColumnFacts(states, d.minY)
+	facts := analyzeColumnFacts(readLightColumn(d, cx, cz), d.minY)
 	if !countsWarm {
 		if d.nonEmptyCnt == nil {
 			d.nonEmptyCnt = make(map[[2]int]map[int]int)
@@ -150,4 +135,25 @@ func (s *Server) prepareColumnFactsOwned(d *dimension, cx, cz int) {
 			column.store(sec, flags|secFlagsKnown)
 		}
 	}
+}
+
+// readLightColumn reads one whole column in FillBox order into the dimension's
+// scratch buffer. The caller holds lightMu and must not retain the result.
+func readLightColumn(d *dimension, cx, cz int) []world.Block {
+	blockCount := 256 * d.height
+	states := d.columnFactsScratch
+	if cap(states) < blockCount {
+		states = make([]world.Block, blockCount)
+		// Bound retained storage to one built-in Overworld column.
+		if blockCount <= 256*Height {
+			d.columnFactsScratch = states
+		}
+	}
+	states = states[:blockCount]
+	d.w.FillBox(
+		world.Pos{X: cx * 16, Y: d.minY, Z: cz * 16},
+		world.Pos{X: cx*16 + 15, Y: d.minY + d.height - 1, Z: cz*16 + 15},
+		states,
+	)
+	return states
 }

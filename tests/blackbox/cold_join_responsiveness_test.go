@@ -5,9 +5,11 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -95,11 +97,15 @@ func TestColdJoinResponsiveness(t *testing.T) {
 			go func(index int, c *conformance.PlayClient) {
 				out := observation{}
 				defer func() { results <- out }()
+				// Nobody loads the joining column yet, so the server refuses
+				// the edit until the new player is admitted there. Repeat it
+				// through the join, and never stop with it outstanding.
+				editing := phaseName == "cold" && index == 0
 				for sequence := 0; ; sequence++ {
 					// Always complete one response, even if a very fast
 					// warm join finishes before this goroutine is scheduled.
 					// Its raw timestamps reveal whether it overlapped.
-					if sequence != 0 {
+					if sequence != 0 && !editing {
 						select {
 						case <-stop:
 							return
@@ -110,7 +116,8 @@ func TestColdJoinResponsiveness(t *testing.T) {
 					// The edit's ordering relative to server preparation is
 					// intentionally unconstrained. Materialize either legal
 					// chunk-before-delta or edit-before-snapshot ordering.
-					if phaseName == "cold" && index == 0 && sequence == 0 {
+					edit, refused := editing, false
+					if edit {
 						probe.Kind = "edit_and_token"
 						out.editStart = time.Since(epoch).Nanoseconds()
 						if out.err = c.Command("setblock 328 40 328 minecraft:stone"); out.err != nil {
@@ -118,17 +125,25 @@ func TestColdJoinResponsiveness(t *testing.T) {
 						}
 					}
 					token := fmt.Sprintf("cold-join-%s-%s-%d-%d", runID, phaseName, index, sequence)
-					if out.err = coldJoinToken(ctx, c, token, nil); out.err != nil {
+					if out.err = coldJoinToken(ctx, c, token, func(p conformance.Packet) error {
+						refused = refused || p.ID == 0x79 && bytes.Contains(p.Data, []byte("argument.pos.unloaded"))
+						return nil
+					}); out.err != nil {
 						return
 					}
 					probe.EndNS = time.Since(epoch).Nanoseconds()
 					out.probes = append(out.probes, probe)
-					if phaseName == "cold" && index == 0 && sequence == 0 {
+					if edit && !refused {
+						editing = false
 						out.editEnd = probe.EndNS
 					}
 					// Pacing controls the offered probe load; no assertion
 					// depends on this delay or a quiet socket.
 					timer := time.NewTimer(20 * time.Millisecond)
+					if editing {
+						<-timer.C
+						continue
+					}
 					select {
 					case <-stop:
 						timer.Stop()
@@ -158,12 +173,10 @@ func TestColdJoinResponsiveness(t *testing.T) {
 				phase.EditStartNS, phase.EditEndNS = out.editStart, out.editEnd
 			}
 		}
-		// Explicitly flush deferred block/light deltas before the final
-		// FIFO marker, using the measured tick commands rather than sleep.
-		for _, command := range []string{"tick freeze", "tick step 1", "tick unfreeze"} {
-			if err := joined.Command(command); err != nil {
-				t.Fatal(err)
-			}
+		// A block or light delta leaves at the end of its tick, so complete one
+		// before the final FIFO marker.
+		if err := coldJoinTick(ctx, joined, cell.apply); err != nil {
+			t.Fatal(err)
 		}
 		if err := coldJoinToken(ctx, joined, "cold-join-final-"+runID+phaseName, cell.apply); err != nil {
 			t.Fatal(err)
@@ -256,6 +269,50 @@ func coldJoinToken(ctx context.Context, c *conformance.PlayClient, token string,
 		return applyErr
 	}
 	return err
+}
+
+// coldJoinTick returns after at least one whole server tick has run and flushed
+// since the call, applying every packet read meanwhile. A tick step command only
+// requests a tick, and its reply does not show that the tick ran.
+func coldJoinTick(ctx context.Context, c *conformance.PlayClient, apply func(conformance.Packet) error) error {
+	first := int64(-1)
+	for sequence := 0; ; sequence++ {
+		if err := c.Command("time query gametime"); err != nil {
+			return err
+		}
+		now := int64(-1)
+		observe := func(p conformance.Packet) error {
+			if apply != nil {
+				if err := apply(p); err != nil {
+					return err
+				}
+			}
+			if p.ID != 0x79 {
+				return nil
+			}
+			key, args, ok := componentArgs(fmt.Sprintf("%#x:%s", p.ID, p.Data))
+			if ok && key == "commands.time.query.gametime" && len(args) == 1 {
+				value, err := strconv.ParseInt(fmt.Sprint(args[0]), 10, 64)
+				now = value
+				return err
+			}
+			return nil
+		}
+		if err := coldJoinToken(ctx, c, fmt.Sprintf("cold-join-tick-%d-%d", time.Now().UnixNano(), sequence), observe); err != nil {
+			return err
+		}
+		if now < 0 {
+			return errors.New("game time query had no reply")
+		}
+		if first < 0 {
+			first = now
+		}
+		// The first change can belong to a tick already under way.
+		if now >= first+2 {
+			return nil
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 type coldJoinCell struct {

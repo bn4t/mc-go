@@ -13,8 +13,11 @@ const maxColumnBufferBlocks = 64 * 1024
 type shard struct {
 	mu   sync.RWMutex // protects data and tops
 	data map[Pos]Block
-	gen  func(Pos) Block
-	base *baseCache
+	// edited holds the columns with an override, so a bulk read checks an
+	// untouched column once instead of looking up each of its blocks.
+	edited map[[2]int]struct{}
+	gen    func(Pos) Block
+	base   *baseCache
 	// tops caches each column's highest motion-blocking Y — the live
 	// MOTION_BLOCKING heightmap, populated on first query and dropped
 	// when a write lands at or above it.
@@ -53,6 +56,7 @@ type shardOp struct {
 func newShard(gen func(Pos) Block, base *baseCache) *shard {
 	return &shard{
 		data:   make(map[Pos]Block),
+		edited: make(map[[2]int]struct{}),
 		gen:    gen,
 		base:   base,
 		ops:    make(chan shardOp),
@@ -99,19 +103,31 @@ func (s *shard) readColumns(op shardOp) []Block {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	gen := s.gen
-	if base := s.base; base != nil {
-		var key [2]int
-		var chunk *BaseChunk
-		gen = func(p Pos) Block {
-			next := [2]int{p.X >> 4, p.Z >> 4}
-			if chunk == nil || key != next {
-				key, chunk = next, base.chunk(next[0], next[1])
-			}
-			return chunk.At(p.X&15, p.Y, p.Z&15)
+	var key [2]int
+	var chunk *BaseChunk
+	baseAt := func(x, z int) *BaseChunk {
+		next := [2]int{x >> 4, z >> 4}
+		if chunk == nil || key != next {
+			key, chunk = next, s.base.chunk(next[0], next[1])
 		}
+		return chunk
+	}
+	if s.base != nil {
+		gen = func(p Pos) Block { return baseAt(p.X, p.Z).At(p.X&15, p.Y, p.Z&15) }
 	}
 	for i, c := range op.cols {
 		x, z := op.boxX+c.x, op.boxZ+c.z
+		if _, edited := s.edited[[2]int{x, z}]; !edited {
+			column := out[i*op.colDY:][:op.colDY]
+			if s.base != nil {
+				baseAt(x, z).readColumn(x&15, op.boxY, z&15, column)
+				continue
+			}
+			for y := range column {
+				column[y] = gen(Pos{x, op.boxY + y, z})
+			}
+			continue
+		}
 		for y := 0; y < op.colDY; y++ {
 			p := Pos{x, op.boxY + y, z}
 			b, ok := s.data[p]
@@ -259,6 +275,7 @@ func (s *shard) updateOverride(p Pos, b Block, remove, checkOccupancy bool) (occ
 		delete(s.data, p)
 	} else {
 		s.data[p] = b
+		s.edited[[2]int{p.X, p.Z}] = struct{}{}
 	}
 	select {
 	case <-s.done:

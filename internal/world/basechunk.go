@@ -54,6 +54,29 @@ func (c *BaseChunk) At(x, y, z int) Block {
 	return s[((y-c.MinY)&15)<<8|z<<4|x]
 }
 
+// readColumn copies the states of one chunk-local column upward from y. Cells
+// outside the chunk's height read as air, as in At.
+func (c *BaseChunk) readColumn(x, y, z int, out []Block) {
+	cell := z<<4 | x
+	for len(out) > 0 {
+		if y < c.MinY || y >= c.MinY+c.Height {
+			out[0] = Air
+			y, out = y+1, out[1:]
+			continue
+		}
+		local := y - c.MinY
+		run := min(16-local&15, len(out), c.Height-local)
+		if s := c.Sections[local>>4]; s == nil {
+			clear(out[:run])
+		} else {
+			for i := range run {
+				out[i] = s[(local&15+i)<<8|cell]
+			}
+		}
+		y, out = y+run, out[run:]
+	}
+}
+
 // BiomeCell returns the biome of the quart cell holding (x, y, z),
 // chunk-local x/z, absolute y, clamped into the column.
 func (c *BaseChunk) BiomeCell(x, y, z int) string {
