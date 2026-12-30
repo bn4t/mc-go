@@ -1068,6 +1068,11 @@ wait, so a command can overtake an earlier click from the same client. A packet
 is dropped if its connection closed or left the Play stage before its turn.
 Protocol 775 packets and servers without a running game loop use the reader.
 
+The reader checks each body before it queues the packet (`play_decode.go`). A
+malformed one disconnects at once, and the player's queued packets are dropped.
+The end of the Configuration stage takes a place in the same queue, so a player
+joins after all input that arrived earlier.
+
 A drain may use the part of the tick period that the previous frame's other
 work left over, and at least a quarter of it. Packets that do not fit keep
 their order for the next frame. Overload therefore delays input evenly across

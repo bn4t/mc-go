@@ -321,16 +321,13 @@ func (s *Server) handleBlockEntityTagQuery(sess *Session, p protocol.Packet) {
 // handleEntityTagQuery answers an operator's F3+I query with saveWithoutId.
 // An absent entity has no response, unlike the block-entity query's TAG_End.
 func (s *Server) handleEntityTagQuery(sess *Session, p protocol.Packet) {
-	if sess.opLevel() < 2 {
-		return
-	}
 	r := protocol.NewPacketReader(p.Data)
 	tx, err := r.VarInt()
-	if err != nil {
-		return
+	var id int32
+	if err == nil {
+		id, err = r.VarInt()
 	}
-	id, err := r.VarInt()
-	if err != nil {
+	if !s.checkDecodedPlayBody(sess, p, "ServerboundEntityTagQueryPacket", err, r.Remaining()) || sess.opLevel() < 2 {
 		return
 	}
 	tag, ok := s.entityQueryTag(sess, id)

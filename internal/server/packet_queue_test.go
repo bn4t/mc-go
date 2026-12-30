@@ -14,6 +14,13 @@ func queueTestSession() *Session {
 	return sess
 }
 
+// queuePacket queues a packet whatever its body holds.
+func queuePacket(s *Server, sess *Session, p protocol.Packet, h playHandler) {
+	if !s.simulation.packets.submit(sess, p, h) {
+		s.simulationStepPacket(nil, sess, p, h)
+	}
+}
+
 func drainQueued(s *Server) {
 	s.simulation.mu.Lock()
 	defer s.simulation.mu.Unlock()
@@ -34,7 +41,7 @@ func TestPacketQueueOrder(t *testing.T) {
 	want := make([][]int, len(sessions))
 	for i := 1; i <= count; i++ {
 		sess, id := sessions[i%len(sessions)], ids[i%len(ids)]
-		s.playPacketAction(sess, protocol.Packet{ID: id, Data: []byte{byte(i)}}, func(owner *Server, who *Session, p protocol.Packet) {
+		queuePacket(s, sess, protocol.Packet{ID: id, Data: []byte{byte(i)}}, func(owner *Server, who *Session, p protocol.Packet) {
 			if owner != s || who != sess || p.ID != id || len(p.Data) != 1 || p.Data[0] != byte(i) {
 				t.Error("request identity changed")
 			}
@@ -84,7 +91,7 @@ func TestPacketQueueCarriesRemainder(t *testing.T) {
 	const count = 8*packetGroupSize + 7
 	var got []int
 	for i := range count {
-		s.playPacketAction(sess, protocol.Packet{ID: IDPlaySwingArmSB, Data: []byte{1}}, func(*Server, *Session, protocol.Packet) {
+		queuePacket(s, sess, protocol.Packet{ID: IDPlaySwingArmSB, Data: []byte{1}}, func(*Server, *Session, protocol.Packet) {
 			got = append(got, i)
 		})
 		if i%200 == 199 {
@@ -116,8 +123,9 @@ func TestPacketQueueBetweenTicks(t *testing.T) {
 	sess := queueTestSession()
 	var got []int32
 	record := func(_ *Server, _ *Session, p protocol.Packet) { got = append(got, p.ID) }
+	bodies := validPlayBodies()
 	for _, id := range []int32{IDPlayMovePosSB, IDPlayPingRequestSB, IDPlaySwingArmSB, IDPlayChatCommandSB} {
-		s.playPacketAction(sess, protocol.Packet{ID: id}, record)
+		s.playPacketAction(sess, protocol.Packet{ID: id, Data: bodies[id]}, record)
 	}
 	drainQueued(s)
 	if want := []int32{IDPlayPingRequestSB, IDPlayChatCommandSB, IDPlayMovePosSB, IDPlaySwingArmSB}; !slices.Equal(got, want) {
@@ -141,7 +149,7 @@ func TestPacketQueueStopsInsideGroup(t *testing.T) {
 	for i := range 3 * packetGroupSize {
 		who := i * 3 % len(sessions)
 		n := i / len(sessions)
-		s.playPacketAction(sessions[who], protocol.Packet{ID: ids[(i*5+n)%len(ids)], Data: make([]byte, n%3)}, func(*Server, *Session, protocol.Packet) {
+		queuePacket(s, sessions[who], protocol.Packet{ID: ids[(i*5+n)%len(ids)], Data: make([]byte, n%3)}, func(*Server, *Session, protocol.Packet) {
 			if next[who] != n {
 				t.Errorf("connection %d ran %d, want %d", who, n, next[who])
 			}
@@ -186,7 +194,7 @@ func TestPacketQueueDropsStalePackets(t *testing.T) {
 		sess := queueTestSession()
 		ran := 0
 		for range 2 {
-			s.playPacketAction(sess, protocol.Packet{ID: IDPlayMoveStatusSB}, func(*Server, *Session, protocol.Packet) {
+			queuePacket(s, sess, protocol.Packet{ID: IDPlayMoveStatusSB}, func(*Server, *Session, protocol.Packet) {
 				ran++
 				change(sess)
 			})
@@ -210,19 +218,19 @@ func TestPacketQueueBackpressure(t *testing.T) {
 			ran := 0
 			count := func(*Server, *Session, protocol.Packet) { ran++ }
 			for range maxQueuedPackets {
-				s.playPacketAction(sess, protocol.Packet{ID: IDPlaySwingArmSB}, count)
+				queuePacket(s, sess, protocol.Packet{ID: IDPlaySwingArmSB}, count)
 			}
 			extra := make(chan struct{})
 			go func() {
 				defer close(extra)
-				s.playPacketAction(sess, protocol.Packet{ID: IDPlaySwingArmSB}, count)
+				queuePacket(s, sess, protocol.Packet{ID: IDPlaySwingArmSB}, count)
 			}()
 			select {
 			case <-extra:
 				t.Fatal("reader passed the limit")
 			case <-time.After(20 * time.Millisecond):
 			}
-			s.playPacketAction(other, protocol.Packet{ID: IDPlaySwingArmSB}, count)
+			queuePacket(s, other, protocol.Packet{ID: IDPlaySwingArmSB}, count)
 			want := maxQueuedPackets + 2
 			if tc.release == "drain" {
 				drainQueued(s)
@@ -254,7 +262,7 @@ func TestPacketQueueConcurrentReaders(t *testing.T) {
 		sess := queueTestSession()
 		go func() {
 			for n := 1; n <= frames; n++ {
-				s.playPacketAction(sess, protocol.Packet{ID: IDPlayMoveStatusSB}, func(*Server, *Session, protocol.Packet) {
+				queuePacket(s, sess, protocol.Packet{ID: IDPlayMoveStatusSB}, func(*Server, *Session, protocol.Packet) {
 					if last[i] != n-1 {
 						t.Errorf("reader %d ran %d after %d", i, n, last[i])
 					}
@@ -281,4 +289,54 @@ func TestPacketQueueConcurrentReaders(t *testing.T) {
 	if q := &s.simulation.packets; q.open || len(q.pending) != 0 || q.head != 0 {
 		t.Error("queue still holds packets")
 	}
+}
+
+// A joining player's turn comes after every packet that was queued before it,
+// also when one group handles a connection's packets in several passes.
+func TestPacketQueueTurnFollowsOlderPackets(t *testing.T) {
+	s := simulationTestServer(t)
+	stop := s.openPacketQueue()
+	sess, joiner := queueTestSession(), queueTestSession()
+	turn := make(chan struct{})
+	taken := func() bool {
+		select {
+		case <-turn:
+			return true
+		default:
+			return false
+		}
+	}
+	older := 0
+	for _, id := range []int32{IDPlayMoveStatusSB, IDPlayMoveStatusSB, IDPlayClientStatusSB, IDPlayMoveStatusSB, IDPlayClientStatusSB} {
+		queuePacket(s, sess, protocol.Packet{ID: id}, func(*Server, *Session, protocol.Packet) {
+			if taken() {
+				t.Errorf("turn came before older packet %d", older)
+			}
+			older++
+		})
+	}
+	if !s.simulation.packets.add(queuedPacket{session: joiner, turn: turn}) {
+		t.Fatal("turn rejected")
+	}
+	if taken() {
+		t.Fatal("turn before the frame")
+	}
+	drainQueued(s)
+	if older != 5 || !taken() {
+		t.Errorf("handled %d older packets, turn taken %v", older, taken())
+	}
+
+	// Shutdown releases a waiting reader, and a closed queue makes nobody
+	// wait.
+	s.shuttingDown.Store(true)
+	released := make(chan struct{})
+	go func() { s.simulation.packets.awaitTurn(joiner); close(released) }()
+	for waiting := false; !waiting; time.Sleep(time.Millisecond) {
+		s.simulation.packets.mu.Lock()
+		waiting = joiner.queuedInput.packets == 1
+		s.simulation.packets.mu.Unlock()
+	}
+	stop()
+	<-released
+	s.simulation.packets.awaitTurn(joiner)
 }

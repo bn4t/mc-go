@@ -36,6 +36,7 @@ type queuedPacket struct {
 	packet  protocol.Packet
 	handle  playHandler
 	epoch   uint32
+	turn    chan struct{} // closed in place of handling a packet
 }
 
 // queuedInput is a session's share of the queue, guarded by packetQueue.mu.
@@ -55,10 +56,29 @@ const (
 // submit reports whether the queue took the packet. Decoded packets own their
 // bytes, so the reader can continue at once.
 func (q *packetQueue) submit(sess *Session, p protocol.Packet, h playHandler) bool {
+	return q.add(queuedPacket{session: sess, packet: p, handle: h})
+}
+
+// awaitTurn returns once every packet that is queued now has been handled.
+// Vanilla queues Finish Configuration with the gameplay packets, so a player
+// joins after everything that others sent before it.
+func (q *packetQueue) awaitTurn(sess *Session) {
+	turn := make(chan struct{})
+	if !q.add(queuedPacket{session: sess, turn: turn}) {
+		return
+	}
+	select {
+	case <-turn:
+	case <-sess.done:
+	}
+}
+
+func (q *packetQueue) add(r queuedPacket) bool {
+	sess, size := r.session, len(r.packet.Data)
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	in := &sess.queuedInput
-	for q.open && in.packets > 0 && (in.packets >= maxQueuedPackets || in.bytes+len(p.Data) > maxQueuedPacketBytes) {
+	for q.open && in.packets > 0 && (in.packets >= maxQueuedPackets || in.bytes+size > maxQueuedPacketBytes) {
 		room := make(chan struct{})
 		in.room = room
 		q.mu.Unlock()
@@ -75,8 +95,9 @@ func (q *packetQueue) submit(sess *Session, p protocol.Packet, h playHandler) bo
 		return false
 	}
 	in.packets++
-	in.bytes += len(p.Data)
-	q.pending = append(q.pending, queuedPacket{sess, p, h, sess.inputEpoch.Load()})
+	in.bytes += size
+	r.epoch = sess.inputEpoch.Load()
+	q.pending = append(q.pending, r)
 	return true
 }
 
@@ -185,6 +206,16 @@ func (s *Server) handleQueuedPacketsOwned(group []queuedPacket, deadline time.Ti
 		for at, i := range left {
 			r := &group[i]
 			sess, id := r.session, r.packet.ID
+			if r.turn != nil {
+				// A turn follows every older packet, also those that
+				// this pass left to a later one.
+				if len(keep) == 0 {
+					s.handleQueuedPacketOwned(r)
+				} else {
+					keep = append(keep, i)
+				}
+				continue
+			}
 			step := movement && id != IDPlayClientTickEndSB
 			if sess.drainPass == q.pass || movementPacket(id) != movement || step && sess.stepPass == q.pass {
 				sess.drainPass = q.pass
@@ -211,6 +242,10 @@ func (s *Server) handleQueuedPacketsOwned(group []queuedPacket, deadline time.Ti
 }
 
 func (s *Server) handleQueuedPacketOwned(r *queuedPacket) {
+	if r.turn != nil {
+		close(r.turn)
+		return
+	}
 	// Vanilla skips a packet whose connection closed or left the Play
 	// stage after it was queued.
 	if r.epoch != r.session.inputEpoch.Load() || r.session.gone() {
@@ -245,6 +280,12 @@ func (s *Server) openPacketQueue() func() {
 			}
 			if !s.ShuttingDown() {
 				s.handleQueuedPacketsOwned(group, time.Time{})
+				continue
+			}
+			for i := range group {
+				if group[i].turn != nil {
+					close(group[i].turn)
+				}
 			}
 		}
 	}

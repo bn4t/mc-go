@@ -505,7 +505,13 @@ func (sess *Session) finishConfiguration(timeout time.Duration, keepAlive *confi
 	}
 	ack, err := sess.readConfigurationUntilDeadline(sess.ids().ConfigFinishAck, keepAlive, time.Now().Add(timeout))
 	sess.endCookieRequests()
-	return err == nil && len(ack.Data) == 0 && sess.conn.SetReadDeadline(time.Time{}) == nil
+	if err != nil || len(ack.Data) != 0 || sess.conn.SetReadDeadline(time.Time{}) != nil {
+		return false
+	}
+	if sess.ver.Protocol == ProtocolVersion {
+		sess.server.simulation.packets.awaitTurn(sess)
+	}
+	return true
 }
 
 func parseServerLink(value string) string {

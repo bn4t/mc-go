@@ -41058,3 +41058,29 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
 - **Limits** — 2,000 players now fit, but their frame takes 32–38 ms at p50 and
   53–58 ms at p95, so there is little room above that. The handlers, block
   changes and the rest of the world tick still run on one core.
+
+## Slice — Decoding on arrival (2026-12-30)
+
+- **Measured** — Source class: wire observation and bytecode inspection
+  (`javap`, 26.2 jar). Vanilla decodes a gameplay packet on its network thread
+  and queues the result. With one tick per second, a malformed body ended the
+  connection within 2 ms. The request queued before it and the command after it
+  got no answer. Finish Configuration waits in the same queue as gameplay
+  packets, so a joining player sees everything that others sent earlier. Both
+  had been lost with the packet queue (`4d4ac75c`): mc-go found a bad body only
+  on the next tick, and a fast join overtook another player's settings.
+- **Implemented** — The connection reader checks every body before it queues the
+  packet, without touching player state. A malformed packet skips the queue and
+  its handler disconnects as before. The entity tag query now checks its body
+  before the permission level, also for trailing bytes. The end of
+  Configuration takes a turn in the queue and admission follows it.
+- **Pinned** — `TestPlayPacketMalformedBeforeTickParity` sends five kinds of bad
+  body to both servers at one tick per second. `TestClientTickEndBodyParity` and
+  `TestJoinProfileOrderParity` pass again.
+  `TestMalformedPlayBodyMatchesHandlers` compares the check with the real
+  handlers for 11,769 valid, cut, extended and changed bodies of every queued
+  packet except Chat Session Update.
+  `TestPacketQueueTurnFollowsOlderPackets` covers the turn.
+- **Limits** — Select Known Packs also waits for a tick in vanilla, and login
+  and configuration tasks advance once per tick. mc-go continues with them at
+  once, so a join is still faster than on vanilla.

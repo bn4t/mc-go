@@ -1,12 +1,44 @@
 package server
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
 
 	"mc-go/internal/protocol"
 )
+
+type gameRuleEdit struct{ key, value string }
+
+func readGameRuleEdits(r *protocol.PacketReader) ([]gameRuleEdit, error) {
+	count, err := r.VarInt()
+	if err != nil {
+		return nil, err
+	}
+	if count < 0 || int(count) > r.Remaining()/2 {
+		return nil, fmt.Errorf("%d game rules in %d bytes", count, r.Remaining())
+	}
+	entries := make([]gameRuleEdit, 0, count)
+	for range count {
+		key, err := readJavaString(r, protocol.MaxStringLen)
+		if err != nil {
+			return nil, err
+		}
+		if !validJavaIdentifier(key) {
+			return nil, fmt.Errorf("invalid game rule %q", key)
+		}
+		value, err := readJavaString(r, protocol.MaxStringLen)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.ContainsRune(key, ':') || strings.HasPrefix(key, ":") {
+			key = "minecraft:" + strings.TrimPrefix(key, ":")
+		}
+		entries = append(entries, gameRuleEdit{key, value})
+	}
+	return entries, nil
+}
 
 func (s *Server) handleSetGameRule(sess *Session, p protocol.Packet) {
 	if sess.ver.Protocol != ProtocolVersion {
@@ -16,30 +48,10 @@ func (s *Server) handleSetGameRule(sess *Session, p protocol.Packet) {
 
 	const packetType = "ServerboundSetGameRulePacket"
 	r := protocol.NewPacketReader(p.Data)
-	count, err := r.VarInt()
-	if err != nil || count < 0 || int(count) > r.Remaining()/2 {
+	entries, err := readGameRuleEdits(r)
+	if err != nil {
 		s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
 		return
-	}
-	type entry struct {
-		key, value string
-	}
-	entries := make([]entry, 0, count)
-	for i := int32(0); i < count; i++ {
-		key, err := readJavaString(r, protocol.MaxStringLen)
-		if err != nil || !validJavaIdentifier(key) {
-			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
-			return
-		}
-		value, err := readJavaString(r, protocol.MaxStringLen)
-		if err != nil {
-			s.disconnectPlayDecodeError(sess, p.ID, packetType, 0)
-			return
-		}
-		if !strings.ContainsRune(key, ':') || strings.HasPrefix(key, ":") {
-			key = "minecraft:" + strings.TrimPrefix(key, ":")
-		}
-		entries = append(entries, entry{key, value})
 	}
 	if !s.checkDecodedPlayBody(sess, p, packetType, nil, r.Remaining()) || sess.opLevel() < 2 {
 		return

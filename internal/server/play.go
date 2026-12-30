@@ -104,8 +104,11 @@ func (s *Server) readPlayPackets(sess *Session) *playReconfiguration {
 func (s *Server) playPacketAction(sess *Session, p protocol.Packet, h playHandler) {
 	var mover *Session
 	if sess.ver.Protocol == ProtocolVersion {
-		if !handledBetweenTicks(p.ID) && s.simulation.packets.submit(sess, p, h) {
-			return
+		if !handledBetweenTicks(p.ID) {
+			profile, err := sess.javaProfile()
+			if err == nil && !malformedPlayBody(p, profile) && s.simulation.packets.submit(sess, p, h) {
+				return
+			}
 		}
 		if movementPacket(p.ID) {
 			mover = sess

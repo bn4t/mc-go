@@ -254,7 +254,7 @@ func testMovementRunStream(t *testing.T, players, spacing int, locator bool, fra
 						h = (*Server).handleSwing
 					}
 					p := protocol.Packet{ID: g.p.ID, Data: bytes.Clone(g.p.Data)}
-					queued = append(queued, queuedPacket{q, p, h, q.inputEpoch.Load()})
+					queued = append(queued, queuedPacket{session: q, packet: p, handle: h, epoch: q.inputEpoch.Load()})
 				}
 				for len(queued) > 0 {
 					n := min(len(queued), 64)

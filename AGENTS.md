@@ -131,7 +131,9 @@ MCGO_BLACKBOX=1 go test -tags blackbox -timeout 45m -count=1 ./tests/blackbox/ #
   measure the relevant ticks before sending a single distinct use. Verify the
   acknowledged sequence and exact editor target. A command reply does not prove
   an earlier editor packet has been applied; commands overtake packets that
-  wait for the next tick on both servers. `awaitPacketTick` sends a queued
+  wait for the next tick on both servers. When the body format of a gameplay
+  packet changes, update its entry in `play_decode.go` and the sample in
+  `play_decode_test.go`; the test compares the check on arrival with the handler. `awaitPacketTick` sends a queued
   request and waits for its reply. Keep capture active across
   barriers; do not drain away the spawn/update packets that establish a later
   assertion's preconditions. Decode spawn `LpVec3` before angles; distinguish
