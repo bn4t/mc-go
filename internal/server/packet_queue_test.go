@@ -20,8 +20,9 @@ func drainQueued(s *Server) {
 	s.drainPlayPacketsOwned(time.Minute)
 }
 
-// Every deferred packet runs in arrival order across connections, with its
-// hooks completed first. Only the drain runs them.
+// Each connection's packets run in their order, with the hooks of one packet
+// completed before the next. Movement of several connections may go together.
+// Only the drain runs them.
 func TestPacketQueueOrder(t *testing.T) {
 	s := simulationTestServer(t)
 	stop := s.openPacketQueue()
@@ -29,7 +30,8 @@ func TestPacketQueueOrder(t *testing.T) {
 	const count = 2*packetGroupSize + 5
 	sessions := []*Session{queueTestSession(), queueTestSession(), queueTestSession()}
 	ids := []int32{IDPlayMovePosRotSB, IDPlayClientTickEndSB, IDPlayUseItemOnSB, IDPlayClickContainerSB}
-	var got, want []int
+	var got []int
+	want := make([][]int, len(sessions))
 	for i := 1; i <= count; i++ {
 		sess, id := sessions[i%len(sessions)], ids[i%len(ids)]
 		s.playPacketAction(sess, protocol.Packet{ID: id, Data: []byte{byte(i)}}, func(owner *Server, who *Session, p protocol.Packet) {
@@ -49,30 +51,37 @@ func TestPacketQueueOrder(t *testing.T) {
 				t.Error("hook rejected")
 			}
 		})
-		want = append(want, i, -i)
+		want[i%len(sessions)] = append(want[i%len(sessions)], i, -i)
 	}
 	if len(got) != 0 {
 		t.Fatal("packet ran before the frame")
 	}
 	drainQueued(s)
-	if !slices.Equal(got, want) {
-		t.Fatalf("got %v want %v", got, want)
+	each := make([][]int, len(sessions))
+	for k := 0; k+1 < len(got); k += 2 {
+		if got[k+1] != -got[k] {
+			t.Fatalf("hook of %d ran after %d", got[k], got[k+1])
+		}
+		each[got[k]%len(sessions)] = append(each[got[k]%len(sessions)], got[k], got[k+1])
 	}
-	for _, sess := range sessions {
+	for i, sess := range sessions {
+		if !slices.Equal(each[i], want[i]) {
+			t.Fatalf("connection %d got %v want %v", i, each[i], want[i])
+		}
 		if sess.queuedInput != (queuedInput{}) {
 			t.Fatal("retained charge", sess.queuedInput)
 		}
 	}
 }
 
-// A drain that runs out of time leaves the rest in order, still charged to its
+// A drain that runs out of time leaves the rest in order, again charged to its
 // connection, and the next one continues there.
 func TestPacketQueueCarriesRemainder(t *testing.T) {
 	s := simulationTestServer(t)
 	stop := s.openPacketQueue()
 	defer stop()
 	sess := queueTestSession()
-	const count = 40*packetGroupSize + 7
+	const count = 8*packetGroupSize + 7
 	var got []int
 	for i := range count {
 		s.playPacketAction(sess, protocol.Packet{ID: IDPlaySwingArmSB, Data: []byte{1}}, func(*Server, *Session, protocol.Packet) {
@@ -82,7 +91,7 @@ func TestPacketQueueCarriesRemainder(t *testing.T) {
 			s.simulation.mu.Lock()
 			s.drainPlayPacketsOwned(0)
 			s.simulation.mu.Unlock()
-			if want := i + 1 - len(got); len(got)%packetGroupSize != 0 || sess.queuedInput != (queuedInput{packets: want, bytes: want}) {
+			if want := i + 1 - len(got); len(got)%packetTimeCheck != 0 || sess.queuedInput != (queuedInput{packets: want, bytes: want}) {
 				t.Fatalf("handled %d of %d, charge %+v", len(got), i+1, sess.queuedInput)
 			}
 		}
@@ -113,6 +122,54 @@ func TestPacketQueueBetweenTicks(t *testing.T) {
 	drainQueued(s)
 	if want := []int32{IDPlayPingRequestSB, IDPlayChatCommandSB, IDPlayMovePosSB, IDPlaySwingArmSB}; !slices.Equal(got, want) {
 		t.Fatalf("got %#x want %#x", got, want)
+	}
+}
+
+// Leftovers of several connections keep each connection's order when a drain
+// stops inside a group and later packets are already waiting.
+func TestPacketQueueStopsInsideGroup(t *testing.T) {
+	s := simulationTestServer(t)
+	stop := s.openPacketQueue()
+	defer stop()
+	sessions := make([]*Session, 7)
+	for i := range sessions {
+		sessions[i] = queueTestSession()
+	}
+	ids := []int32{IDPlayMovePosSB, IDPlayMovePosSB, IDPlayClientTickEndSB, IDPlaySwingArmSB, IDPlayMovePosSB}
+	next := make([]int, len(sessions))
+	total := 0
+	for i := range 3 * packetGroupSize {
+		who := i * 3 % len(sessions)
+		n := i / len(sessions)
+		s.playPacketAction(sessions[who], protocol.Packet{ID: ids[(i*5+n)%len(ids)], Data: make([]byte, n%3)}, func(*Server, *Session, protocol.Packet) {
+			if next[who] != n {
+				t.Errorf("connection %d ran %d, want %d", who, n, next[who])
+			}
+			next[who]++
+			total++
+		})
+		if i%50 == 49 {
+			s.simulation.mu.Lock()
+			s.drainPlayPacketsOwned(0)
+			s.simulation.mu.Unlock()
+		}
+	}
+	for sum := -1; sum != 0; {
+		s.simulation.mu.Lock()
+		s.drainPlayPacketsOwned(0)
+		s.simulation.mu.Unlock()
+		sum = 0
+		for _, q := range sessions {
+			sum += q.queuedInput.packets
+		}
+	}
+	if total != 3*packetGroupSize {
+		t.Fatalf("handled %d packets", total)
+	}
+	for i, q := range sessions {
+		if q.queuedInput != (queuedInput{}) {
+			t.Fatal("retained charge", i, q.queuedInput)
+		}
 	}
 }
 

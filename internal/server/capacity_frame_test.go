@@ -20,6 +20,8 @@ import (
 // from terrain streaming, skylight, sockets, compression and client cost.
 // It cannot establish live server capacity by itself.
 func TestCapacityFrames(t *testing.T) {
+	wpVerifyTouched = false
+	defer func() { wpVerifyTouched = true }()
 	if os.Getenv("MCGO_PLAYERS") == "" {
 		t.Skip("set MCGO_PLAYERS to run the capacity workload")
 	}

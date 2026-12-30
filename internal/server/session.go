@@ -135,6 +135,8 @@ type Session struct {
 	// workers.
 	moveStep   int32
 	moveVisits []movementVisit
+	drainPass  uint32 // last pass of the packet drain that stopped at this player
+	stepPass   uint32 // last pass that took a step
 	// Delivered columns right before the first pending frozen teleport.
 	// Only used by the simulation owner until the next player frame.
 	beforeTeleportColumns map[[2]int]bool

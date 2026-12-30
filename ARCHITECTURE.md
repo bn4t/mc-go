@@ -1057,9 +1057,12 @@ threshold omits Set Compression and keeps both directions uncompressed.
 ### Queued gameplay packets
 
 A protocol 776 connection reader hands gameplay packets to one server-wide
-queue and continues reading. The simulation owner handles the queue in arrival
-order at the start of each player frame, also while the world is frozen or
-sprinting. Vanilla 26.2 does the same directly before each tick. Keepalive,
+queue and continues reading. The simulation owner handles the queue at the
+start of each player frame, also while the world is frozen or sprinting.
+Vanilla 26.2 does the same directly before each tick. Every connection keeps
+its order. Nothing fixes which of two connections is read first, so the owner
+takes the movement of up to 512 queued packets together and then their other
+packets, in alternating passes. Keepalive,
 ping, cookie and plugin payload replies, chat, commands, signs and books do not
 wait, so a command can overtake an earlier click from the same client. A packet
 is dropped if its connection closed or left the Play stage before its turn.
@@ -1069,9 +1072,10 @@ A drain may use the part of the tick period that the previous frame's other
 work left over, and at least a quarter of it. Packets that do not fit keep
 their order for the next frame. Overload therefore delays input evenly across
 players, where vanilla lowers the tick rate. One connection can have 4,096
-packets or 4 MiB queued before its reader waits for the next frame. Groups of
-up to 128 packets share their parallel terrain preparation. The handlers still
-run one after another.
+packets or 4 MiB queued before its reader waits for the next frame. A group
+shares its parallel terrain preparation. The handlers still run one after
+another. The drain looks at the clock every 32 packets and returns the rest of
+a group to the front of the queue.
 
 Nearly all the time of an ordinary step goes to telling others about it: who
 now sees whom, and which locator markers change. Up to 256 consecutive steps
@@ -1082,6 +1086,12 @@ same order as without a run. The run completes before any packet that is not
 movement, before a player's second step, and before a step that enters another
 chunk, touches a block, lands, needs a correction or can call a plugin. Such a
 step sends its own updates directly. With one worker there are no runs.
+
+The locator index is only valid while every player's position, view, mode, body
+and range match it. A command, plugin callback or deferred action has the whole
+index checked before the next step. After an ordinary gameplay packet only the
+acting player and the players marked dirty in that step are compared. The
+package tests also run the full check each time and fail if the two disagree.
 
 Play packets sent during a frame wait in the recipient's FIFO tail
 until the frame ends, so each connection normally gets one socket write per

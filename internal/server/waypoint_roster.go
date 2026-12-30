@@ -46,6 +46,59 @@ func (s *Server) wpSameInputs(m *wpMotionIndex) bool {
 	return !changed.Load()
 }
 
+// wpVerifyTouched makes every light check confirm its result with the full one.
+// Tests turn it on.
+var wpVerifyTouched bool
+
+// wpCheckTouched replaces the full check after one player's packet. A changed
+// position, mode, dimension or body marks its player dirty until the end of the
+// step. Range attributes and new sources ask for the full check themselves.
+func (s *Server) wpCheckTouched(sess *Session) {
+	m := s.wpMotion
+	if m == nil || m.recheck {
+		return
+	}
+	if !s.gameRuleBool("minecraft:locator_bar") {
+		s.wpMotion = nil
+		return
+	}
+	s.entities.mu.RLock()
+	known := len(s.entities.byID) == len(s.entities.unbound)+len(m.peers)
+	s.entities.mu.RUnlock()
+	if !known || s.entities.waypointSpawn.Load() || m.members == nil || s.sessions.snapshot() != m.members {
+		m.recheck = true
+		return
+	}
+	distance := s.currentViewDistance()
+	same := func(p *playerRecord) bool {
+		i, ok := m.slot[p.java]
+		if p.java == nil || !ok {
+			return false
+		}
+		e, ok := s.entities.GetPtr(p.entityID.Load())
+		return ok && s.wpMatchesPeerWithVD(&m.peers[i], p.java, e, distance)
+	}
+	ok := same(&sess.playerRecord)
+	s.playerDirtyMu.Lock()
+	if one := s.playerDirtyOne; ok && one != nil && one != &sess.playerRecord {
+		ok = same(one)
+	}
+	for p := range s.playerDirty {
+		ok = ok && same(p)
+	}
+	s.playerDirtyMu.Unlock()
+	if !ok {
+		m.recheck = true
+	} else if wpVerifyTouched && !s.wpSameInputs(m) {
+		for _, q := range m.sessions {
+			if q.state.Load() != StatePlay || !q.active.Load() {
+				return // a connection can close at any time
+			}
+		}
+		panic("locator input changed without a mark")
+	}
+}
+
 // wpRegular admitted a live, non-passenger player with matching
 // source and receiver positions, UUIDs and modes. Rebuild the view
 // once. The source's block and chunk derive from the same position,
@@ -83,6 +136,7 @@ var wpDefaultRanges = func() bool {
 // non-player transmitter requires the general path.
 func (s *Server) wpCollectBodies(m *wpMotionIndex) bool {
 	entities := s.entities
+	entities.waypointSpawn.Store(false)
 	entities.mu.RLock()
 	defer entities.mu.RUnlock()
 	if len(entities.byID) != len(entities.unbound)+len(m.peers) {

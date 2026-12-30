@@ -96,7 +96,7 @@ an optional cookie exchange before Login Success.
 `SetLoginCustomQueries` configures optional Login plugin transactions with
 an opaque response callback for each request.
 Protocol 776 gameplay packets take effect at the start of the next player tick,
-in arrival order across all connections. Ping requests are answered on arrival.
+in each connection's order. Ping requests are answered on arrival.
 Chat, commands, sign edits and book edits run between ticks and can overtake an
 earlier click. Disconnecting discards packets that still wait for their tick.
 

@@ -1265,6 +1265,7 @@ type Manager struct {
 	// avatars. Their positions are maintained by the simulation itself.
 	unbound             map[int32]*Entity
 	unboundCount        atomic.Int32
+	waypointSpawn       atomic.Bool // a new body can send markers
 	hardCollidable      map[int32]*Entity
 	hardCollidableCount atomic.Int32
 	trackers            map[string]*trackerSlots
@@ -1388,6 +1389,9 @@ func (m *Manager) register(e *Entity) *Entity {
 	}
 	m.mu.Lock()
 	m.byID[e.ID] = e
+	if e.javaPlayer != nil || wpCanTransmit(e) {
+		m.waypointSpawn.Store(true)
+	}
 	if e.javaPlayer == nil {
 		if m.unbound == nil {
 			m.unbound = make(map[int32]*Entity)
@@ -1988,12 +1992,17 @@ func (e *Entity) markAttrDirty(name string) {
 	e.markAttrTouched(name)
 	if name == "waypoint_transmit_range" && e.Living && e.Type != EntityTypePlayer {
 		e.wpRangeDirty = true
+		if e.boundMgr != nil {
+			e.boundMgr.waypointSpawn.Store(true)
+		}
 	}
 	if p := e.javaPlayer; p != nil && p.ver.Protocol == ProtocolVersion && p.active.Load() {
 		switch name {
 		case "waypoint_transmit_range":
+			p.server.recheckWaypoints()
 			p.wpTransmitDirty = true
 		case "waypoint_receive_range":
+			p.server.recheckWaypoints()
 			p.wpReceiveDirty = true
 		}
 	}

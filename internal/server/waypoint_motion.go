@@ -322,6 +322,12 @@ func (s *Server) wpBuildMotion(views []wpView, frame *wpFrame) {
 // The first movement following a command, world step, plugin callback
 // or other action rechecks the published inputs. Changes to a table
 // itself discard the index at the mutation site.
+func (s *Server) recheckWaypoints() {
+	if s != nil && s.wpMotion != nil {
+		s.wpMotion.recheck = true
+	}
+}
+
 func (s *Server) wpValidateMotion() {
 	m := s.wpMotion
 	if m == nil || !m.recheck {

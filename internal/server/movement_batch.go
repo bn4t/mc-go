@@ -27,10 +27,13 @@ func (s *Server) simulationStepPacket(mover, sess *Session, p protocol.Packet, h
 // simulationStepPacketOwned mirrors simulationStepOwned for packet dispatch
 // while avoiding a closure allocation per movement or tick-end frame.
 func (s *Server) simulationStepPacketOwned(mover, sess *Session, p protocol.Packet, h playHandler) {
+	// Only its own setting changes a view without marking the player.
+	touched := mover == nil && s.wpMotion != nil && !s.wpMotion.recheck &&
+		sess.ver.Protocol == ProtocolVersion && p.ID != IDPlayClientInfoSB
 	if mover != nil {
 		s.wpValidateMotion()
 		s.wpMover = mover
-	} else if s.wpMotion != nil {
+	} else if s.wpMotion != nil && !touched {
 		s.wpMotion.recheck = true
 	}
 	if sess.state.Load() == StatePlay {
@@ -39,7 +42,11 @@ func (s *Server) simulationStepPacketOwned(mover, sess *Session, p protocol.Pack
 	s.wpMover = nil
 	s.drainSimulationActionsOwned()
 	if mover == nil && s.wpMotion != nil {
-		s.wpMotion.recheck = true
+		if touched {
+			s.wpCheckTouched(sess)
+		} else {
+			s.wpMotion.recheck = true
+		}
 	}
 	s.flushWorldUpdatesOwned()
 	s.flushPlayerUpdatesOwned()

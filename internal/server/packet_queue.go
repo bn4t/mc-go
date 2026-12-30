@@ -1,6 +1,7 @@
 package server
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -26,6 +27,8 @@ type packetQueue struct {
 	head     int
 	tickWork time.Duration                        // last frame without its drain, simulation-owned
 	prep     [packetGroupSize]movementTerrainPrep // simulation-owned scratch
+	left     [packetGroupSize]int32               // simulation-owned scratch
+	pass     uint32                               // simulation-owned
 }
 
 type queuedPacket struct {
@@ -42,8 +45,9 @@ type queuedInput struct {
 }
 
 const (
-	// One group plans its terrain and locator reads together.
-	packetGroupSize      = 128
+	// One group plans its terrain reads together and chooses its order.
+	packetGroupSize      = 512
+	packetTimeCheck      = 32 // packets handled between looks at the clock
 	maxQueuedPackets     = 4096
 	maxQueuedPacketBytes = 4 << 20
 )
@@ -108,6 +112,27 @@ func (q *packetQueue) take(group *[packetGroupSize]queuedPacket, closing bool) [
 	return group[:n]
 }
 
+// putBack returns packets that a drain could not reach to the front.
+func (q *packetQueue) putBack(rest []queuedPacket) {
+	if len(rest) == 0 {
+		return
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for i := range rest {
+		in := &rest[i].session.queuedInput
+		in.packets++
+		in.bytes += len(rest[i].packet.Data)
+	}
+	if q.head >= len(rest) {
+		q.head -= len(rest)
+		copy(q.pending[q.head:], rest)
+	} else {
+		q.pending = slices.Insert(q.pending[q.head:], 0, rest...)
+		q.head = 0
+	}
+}
+
 // drainPlayPacketsOwned handles queued packets, including those that arrive
 // meanwhile, until none are left or the time is used up.
 func (s *Server) drainPlayPacketsOwned(limit time.Duration) {
@@ -123,8 +148,10 @@ func (s *Server) drainPlayPacketsOwned(limit time.Duration) {
 		if group == nil {
 			return
 		}
-		s.handleQueuedPacketsOwned(group)
-		if time.Since(start) >= limit {
+		rest := s.handleQueuedPacketsOwned(group, start.Add(limit))
+		s.simulation.packets.putBack(rest)
+		clear(rest)
+		if len(rest) != 0 || time.Since(start) >= limit {
 			return
 		}
 	}
@@ -137,24 +164,67 @@ func (s *Server) packetDrainLimit() time.Duration {
 	return max(period/4, period-s.simulation.packets.tickWork-period/20)
 }
 
-func (s *Server) handleQueuedPacketsOwned(group []queuedPacket) {
+// handleQueuedPacketsOwned keeps the order of each connection's packets.
+// Nothing fixes which of two connections is read first, so movement passes
+// alternate with passes for everything else. That gives long movement runs. A
+// movement pass takes one step from each connection. It returns the packets it
+// did not reach before the deadline, if there is one.
+func (s *Server) handleQueuedPacketsOwned(group []queuedPacket, deadline time.Time) []queuedPacket {
 	s.prepareMovementGroup(group)
-	for seq := range group {
-		r := &group[seq]
-		// Vanilla skips a packet whose connection closed or left the Play
-		// stage after it was queued.
-		if r.epoch == r.session.inputEpoch.Load() && !r.session.gone() {
-			var mover *Session
-			if movementPacket(r.packet.ID) {
-				mover = r.session
-			}
-			// Only movement may join or pass the steps before it.
-			if mover == nil || r.session.moveStep != 0 && r.packet.ID != IDPlayClientTickEndSB {
-				s.completeMovementRunOwned()
-			}
-			s.simulationStepPacketOwned(mover, r.session, r.packet, r.handle)
-		}
+	q := &s.simulation.packets
+	left := q.left[:len(group)]
+	for i := range left {
+		left[i] = int32(i)
 	}
+	handled := 0
+	for movement := true; len(left) > 0; movement = !movement {
+		if q.pass++; q.pass == 0 {
+			q.pass++
+		}
+		keep := left[:0]
+		for at, i := range left {
+			r := &group[i]
+			sess, id := r.session, r.packet.ID
+			step := movement && id != IDPlayClientTickEndSB
+			if sess.drainPass == q.pass || movementPacket(id) != movement || step && sess.stepPass == q.pass {
+				sess.drainPass = q.pass
+				keep = append(keep, i)
+				continue
+			}
+			if step {
+				sess.stepPass = q.pass
+			}
+			s.handleQueuedPacketOwned(r)
+			if handled++; handled%packetTimeCheck == 0 && !deadline.IsZero() && time.Now().After(deadline) {
+				keep = append(keep, left[at+1:]...)
+				// Both parts keep each connection's order, and every
+				// target is at or before its source.
+				for to, from := range keep {
+					group[to] = group[from]
+				}
+				return group[:len(keep)]
+			}
+		}
+		left = keep
+	}
+	return nil
+}
+
+func (s *Server) handleQueuedPacketOwned(r *queuedPacket) {
+	// Vanilla skips a packet whose connection closed or left the Play
+	// stage after it was queued.
+	if r.epoch != r.session.inputEpoch.Load() || r.session.gone() {
+		return
+	}
+	var mover *Session
+	if movementPacket(r.packet.ID) {
+		mover = r.session
+	}
+	// Only movement may join or pass the steps before it.
+	if mover == nil || r.session.moveStep != 0 && r.packet.ID != IDPlayClientTickEndSB {
+		s.completeMovementRunOwned()
+	}
+	s.simulationStepPacketOwned(mover, r.session, r.packet, r.handle)
 }
 
 // openPacketQueue accepts packets until the returned function runs. The game
@@ -174,7 +244,7 @@ func (s *Server) openPacketQueue() func() {
 				return
 			}
 			if !s.ShuttingDown() {
-				s.handleQueuedPacketsOwned(group)
+				s.handleQueuedPacketsOwned(group, time.Time{})
 			}
 		}
 	}

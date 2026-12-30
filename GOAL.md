@@ -41021,3 +41021,40 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
   `TestNetherPortalDelayParity` passes on `8bb9c2c6` and on this slice. The other
   13 also fail on `8bb9c2c6`: some on vanilla itself or for missing local
   inputs, the rest on mc-go.
+
+## Slice — Actions between moves (2026-12-30)
+
+- **Measured** — Source class: timing inside the packet drain of
+  `TestCapacityTCP`, 2,000 players on 12 cores. An action such as a block click
+  marked the locator index for a full check of all players, about 0.2 ms, which
+  the next packet paid for. That took 1.9 of the 6.3 seconds of a 10-second run.
+  Each action also ended the current movement run, so runs had 19 steps on
+  average. Vanilla reads connections on several network threads, so the order
+  between two connections is not fixed there either.
+- **Implemented** — After an ordinary gameplay packet only the acting player and
+  the players it changed are compared with the index. Commands, plugin callbacks
+  and client settings still cause the full check. The drain takes up to 512
+  packets and alternates between passes for movement and for everything else,
+  keeping every connection's order. It now stops inside a group when its time is
+  up.
+- **Pinned** — In the package tests every light check is confirmed by the full
+  one. `packet_queue_test.go` covers the order per connection, stops inside a
+  group and returned packets. `TestMovementRunMatchesSingleSteps` uses the new
+  passes. The packet boundary, waypoint and attack blackbox tests pass.
+- **Performance** — `TestCapacityTCP`, view 4, spacing 16, 10 seconds, 32
+  joiners, 12-core arm64 Mac, server and load in one process. "Before" is
+  `72691c22`; "after" lists both of two runs.
+
+  | Players / cores | Build | TPS | Actions done | Action p50/p99, ms |
+  | --- | --- | ---: | ---: | ---: |
+  | 2,000 / 4 | before | 19.7 | 14,002 | 982/1,375 |
+  | 2,000 / 4 | after | 20.0, 20.0 | 20,002, 20,003 | 69/424, 70/479 |
+  | 2,000 / 12 | before | 19.6 | 15,993 | 810/1,230 |
+  | 2,000 / 12 | after | 20.0, 19.9 | 20,002, 20,002 | 53/365, 53/434 |
+
+  With 1,000 players at 4 and 12 cores the action p50 stays at 36–43 ms. The
+  high p99 comes from the first two actions of each client, while all players
+  first see each other; later actions have a p99 of 92–204 ms at 2,000 players.
+- **Limits** — 2,000 players now fit, but their frame takes 32–38 ms at p50 and
+  53–58 ms at p95, so there is little room above that. The handlers, block
+  changes and the rest of the world tick still run on one core.

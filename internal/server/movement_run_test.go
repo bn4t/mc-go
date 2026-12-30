@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"mc-go/internal/protocol"
 )
@@ -256,8 +257,8 @@ func testMovementRunStream(t *testing.T, players, spacing int, locator bool, fra
 					queued = append(queued, queuedPacket{q, p, h, q.inputEpoch.Load()})
 				}
 				for len(queued) > 0 {
-					n := min(len(queued), packetGroupSize)
-					c.s.handleQueuedPacketsOwned(queued[:n])
+					n := min(len(queued), 64)
+					c.s.handleQueuedPacketsOwned(queued[:n], time.Time{})
 					queued = queued[n:]
 					steps := c.s.moveRun.steps
 					longest = max(longest, len(steps))

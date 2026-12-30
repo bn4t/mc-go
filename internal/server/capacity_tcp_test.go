@@ -734,6 +734,8 @@ func (run *capacityTCPRun) fail(err error) {
 // The load generator shares the CPU and memory allowance with the server.
 // No external target is accepted.
 func TestCapacityTCP(t *testing.T) {
+	wpVerifyTouched = false
+	defer func() { wpVerifyTouched = true }()
 	if os.Getenv("MCGO_TCP_PLAYERS") == "" {
 		t.Skip("set MCGO_TCP_PLAYERS to run local TCP capacity checks")
 	}
