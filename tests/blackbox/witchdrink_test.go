@@ -171,6 +171,8 @@ func TestWitchHandUseParity(t *testing.T) {
 					b.VarInt(id)
 					_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
 				}
+			case server.IDPlayChunkBatchDone:
+				_ = ackChunkBatch(pw)
 			case server.IDPlaySpawnEntity:
 				r := protocol.NewPacketReader(p.Data)
 				id, _ := r.VarInt()
@@ -200,6 +202,9 @@ func TestWitchHandUseParity(t *testing.T) {
 			case server.IDPlaySystemChatCB:
 				obs.chats = append(obs.chats, chatTextBlackbox(t, p.Data))
 			}
+		}
+		if !sawDown {
+			t.Logf("%s witch %d, replies %q", addr, witchEID, obs.chats)
 		}
 		return [2]bool{sawUp, sawDown}
 	}

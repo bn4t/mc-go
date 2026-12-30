@@ -254,7 +254,7 @@ func TestWitchHealParity(t *testing.T) {
 		// carries NBT (skips finalizeSpawn, CanJoinRaid stays false)
 		// and the heal selector doesn't need its target in the raid.
 		sendCommand(t, pw, "summon minecraft:witch 2004.5 -60 2000.5")
-		sendCommand(t, pw, "summon minecraft:pillager 2007.5 -60 2000.5 {NoAI:1b,NoGravity:1b}")
+		sendCommand(t, pw, "summon minecraft:pillager 2007.5 -60 2000.5 {NoAI:1b,NoGravity:1b,Tags:[\"HealTarget\"]}")
 		deadline = time.Now().Add(70 * time.Second)
 		sawRegen := false
 		for time.Now().Before(deadline) && !sawRegen {
@@ -267,11 +267,13 @@ func TestWitchHealParity(t *testing.T) {
 		}
 
 		// Below five hearts the pick flips to instant-health splashes.
-		sendCommand(t, pw, "damage @e[type=minecraft:pillager,limit=1] 21 minecraft:generic")
-		pump(300 * time.Millisecond)
 		deadline = time.Now().Add(70 * time.Second)
 		sawHeal := false
 		for time.Now().Before(deadline) && !sawHeal {
+			// Regeneration from earlier splashes would lift it again,
+			// and wave pillagers can stand nearer.
+			sendCommand(t, pw, "effect clear @e[tag=HealTarget]")
+			sendCommand(t, pw, "data merge entity @e[tag=HealTarget,limit=1] {Health:3f}")
 			pump(800 * time.Millisecond)
 			for _, pot := range potions {
 				if pot == healing {

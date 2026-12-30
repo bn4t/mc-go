@@ -118,6 +118,10 @@ func TestChestBoatNamedLootMenuParity(t *testing.T) {
 		s.SetOpLevel(actor, 4)
 		peer := openChatTestPeer(t, addr, actor)
 		defer peer.Close()
+		// A loaded entity is paired after the joined player moves.
+		if err := peer.Move(6.75, -60, 3.5, 0, 0, true); err != nil {
+			t.Fatal(err)
+		}
 		id, uuid := trackedNamedLootVehicle(t, peer, "oak_chest_boat", peer.InitialPackets())
 		if uuid != savedIDs["vanilla"] {
 			t.Fatalf("restarted boat UUID = %v, want %v", uuid, savedIDs["vanilla"])

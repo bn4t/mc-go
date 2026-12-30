@@ -143,6 +143,9 @@ func TestItemMergeTickParity(t *testing.T) {
 			if len(ids) != 2*len(pairs) {
 				t.Fatalf("paired %d items", len(ids))
 			}
+			// The first tracker pass repeats the summoned metadata.
+			awaitPacketTick(t, peer)
+			awaitPacketTick(t, peer)
 			watching = true
 			prev := 0
 			for _, tick := range []int{1, 2, 3, 39, 40, 41} {

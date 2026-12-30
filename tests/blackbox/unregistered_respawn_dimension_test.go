@@ -85,6 +85,15 @@ func TestUnregisteredRespawnDimensionParity(t *testing.T) {
 		c := compactSaveOpen(t, ctx, addr, 776, actor)
 		defer c.Close()
 		checkAbsentRespawnDimensionJoin(t, c, missingDimension)
+		var joinSpawns []savedWorldSpawn
+		for _, p := range c.InitialPackets() {
+			if p.ID == server.IDPlayDefaultSpawn {
+				joinSpawns = append(joinSpawns, decodeEffectiveSpawnPacket(t, p))
+			}
+		}
+		if len(joinSpawns) != 1 || joinSpawns[0] != effective {
+			t.Errorf("Default Spawn on join %+v, want one %+v", joinSpawns, effective)
+		}
 		driver := movingBorderDriver{t: t, ctx: ctx, client: c}
 		movingBorderReply(t, driver.command("tick freeze"), "commands.tick.status.frozen")
 		// The runtime default controls the fallback spawn search as well as

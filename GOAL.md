@@ -41084,3 +41084,35 @@ Official server 26.2 SHA-1 `823e2250d24b3ddac457a60c92a6a941943fcd6a` with Temur
 - **Limits** — Select Known Packs also waits for a tick in vanilla, and login
   and configuration tasks advance once per tick. mc-go continues with them at
   once, so a join is still faster than on vanilla.
+
+## Slice — Spawn record at joins, older test failures (2026-12-30)
+
+- **Measured** — Source class: wire observation and bytecode constants (`javap`,
+  26.2 jar). When the stored spawn lies outside the border, vanilla sends the
+  surface height at the border center. It keeps the columns within three chunks
+  of a joining player loaded before the player enters, so the join packet
+  already has that height. mc-go sent the dimension floor (y -64 instead of
+  -48), and a death before the next tick also respawned at the wrong height.
+- **Implemented** — A join refreshes the spawn record and counts the columns
+  within three chunks of the joining player as loaded.
+- **Pinned** — `TestUnregisteredRespawnDimensionParity` now also checks the join
+  packet on both servers. `TestDefaultSpawnHeightUsesResidentFullColumn` covers
+  the radius.
+- **Test repairs** — These failed because of the fixture, not the server, and
+  pass on both servers again: `TestNegativeFractionalChunkWindowParity`,
+  `TestRecipeBookSeenWireParity`, `TestItemMergeTickParity` (commands overtook
+  queued packets or the first tracker pass), `TestTickingStateParity` (the sprint
+  ended before the other player could stop it), `TestWitchHandUseParity`,
+  `TestWitchDrinkParity` (chunk batches were not acknowledged),
+  `TestWitchHealParity` (ambiguous target), `TestChestBoatNamedLootMenuParity`
+  (the client never moved) and `TestRecipeBookPlacementQuantityParity` (vanilla's
+  ingredient order differs between runs). `TestCraftingPackets` and
+  `TestEatingPackets` had outdated expectations and now compare both servers.
+- **Limits** — On vanilla itself, `TestFrozenMountedZombificationParity` failed
+  in three of four runs and the furnace case of `TestMenuClickParity` in one of
+  two. `TestWorldEffectiveDeathRespawnParity` timed out once on vanilla under
+  load, then passed nine times. A run of the 1,775 comparison tests that had not been run before, on
+  `a74baf1e`, was stopped early with 303 passes and five failures. Not examined
+  yet: `TestBatFlagsParity`, `TestCamelRandomSittingParity`,
+  `TestCamelRiddenParity`, `TestCompactSaveWorldCompletionRestartWire`.
+  `TestAnimalLoveStateParity` passed in a rerun.

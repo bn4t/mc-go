@@ -33,7 +33,12 @@ func (s *Server) effectiveDefaultSpawnOwned() defaultSpawnRecord {
 
 // refreshDefaultSpawnOwned resolves the global record sent by join and respawn.
 // A border change affects this record without rewriting the stored spawn.
-func (s *Server) refreshDefaultSpawnOwned() {
+func (s *Server) refreshDefaultSpawnOwned() { s.refreshDefaultSpawnNearOwned(nil) }
+
+// refreshDefaultSpawnNearOwned also counts the columns prepared for a joining
+// player. Vanilla holds the spawn columns loaded for some ticks before the
+// player enters, so the join and a death in the first tick already use them.
+func (s *Server) refreshDefaultSpawnNearOwned(joining *Session) {
 	spawn := s.rawDefaultSpawn()
 	d := s.defaultSpawnDimension(spawn.dimension)
 	b := s.borderFor(d.name)
@@ -41,17 +46,22 @@ func (s *Server) refreshDefaultSpawnOwned() {
 	x, z := float64(spawn.pos[0]), float64(spawn.pos[2])
 	if x < minX || x >= maxX || z < minZ || z >= maxZ {
 		bx, bz := floor(b.centerX), floor(b.centerZ)
-		spawn.pos = [3]int{bx, s.defaultSpawnHeightOwned(d, bx, bz), bz}
+		spawn.pos = [3]int{bx, s.defaultSpawnHeightOwned(d, bx, bz, joining), bz}
 	}
 	s.effectiveSpawn = spawn
 }
 
 // A missing FULL column contributes the dimension floor. Check the owning
 // level's admissions and existing base before reading terrain.
-func (s *Server) defaultSpawnHeightOwned(d *dimension, x, z int) int {
+func (s *Server) defaultSpawnHeightOwned(d *dimension, x, z int, joining *Session) int {
+	const joinRadius = 3
 	chunk := scheduledChunk{dim: d.name, x: x >> 4, z: z >> 4}
-	if (d.w.Provided() && d.w.PeekBaseChunk(chunk.x, chunk.z) == nil) ||
-		!scheduledContains(s.scheduledAdmissionsOwned().full, chunk) {
+	full := s.scheduledAdmissionsOwned().full
+	if joining != nil {
+		px, _, pz, _, _, _ := joining.Pos()
+		full = append(full, scheduledArea{dim: joining.dimName(), x: floor(px) >> 4, z: floor(pz) >> 4, radius: joinRadius})
+	}
+	if (d.w.Provided() && d.w.PeekBaseChunk(chunk.x, chunk.z) == nil) || !scheduledContains(full, chunk) {
 		return d.minY
 	}
 	return heightmapTop(d, x, z, worldgen.MotionBlocking)

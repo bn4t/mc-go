@@ -249,6 +249,7 @@ func (s *Server) joinPlayOwned(sess *Session) bool {
 			return false
 		}
 	}
+	s.refreshDefaultSpawnNearOwned(sess)
 	if err := s.sendLevelInfo(sess); err != nil {
 		return false
 	}

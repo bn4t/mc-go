@@ -295,9 +295,10 @@ func TestTickingStateParity(t *testing.T) {
 		phase("tick step 2", "ST2")
 		phase("tick unfreeze", "UF2")
 
+		// The long sprints must outlast B's commands on a fast server.
 		// A sprints long; B's sprint interrupts it — one report only,
 		// for the new leg, and B gets "Interrupted" before "sprinting".
-		sendCommand(t, pwa, "tick sprint 6000")
+		sendCommand(t, pwa, "tick sprint 2000000")
 		drainA(waitKey(t, sa, "commands.tick.status.sprinting", 15*time.Second))
 		sendCommand(t, pwb, "tick sprint 25")
 		blines := collectCmd(t, pwb, sb, "B-INT")
@@ -309,7 +310,7 @@ func TestTickingStateParity(t *testing.T) {
 
 		// A sprints again; B's step fails mid-sprint (the game is not
 		// frozen while it runs), and B's stop cuts the sprint short.
-		sendCommand(t, pwa, "tick sprint 6000")
+		sendCommand(t, pwa, "tick sprint 2000000")
 		drainA(waitKey(t, sa, "commands.tick.status.sprinting", 15*time.Second))
 		bphase("tick step 5", "B-STEPFAIL")
 		// /tick query mid-sprint: the status line says sprinting and

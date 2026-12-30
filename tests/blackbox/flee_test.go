@@ -52,6 +52,9 @@ func fleePump(t *testing.T, c net.Conn, pr *protocol.Reader, pw *protocol.Writer
 				b.VarInt(id)
 				_ = pw.WritePacket(server.IDPlayTeleportConfirmSB, b.Bytes())
 			}
+		case server.IDPlayChunkBatchDone:
+			// Without this, no further column arrives.
+			_ = ackChunkBatch(pw)
 		case server.IDPlaySystemChatCB:
 			obs.chats = append(obs.chats, chatTextBlackbox(t, p.Data))
 		}

@@ -89,6 +89,8 @@ func TestNegativeFractionalChunkWindowParity(t *testing.T) {
 				if err := c.SendPacket(server.IDPlayClientTickEndSB, nil); err != nil {
 					t.Fatal(err)
 				}
+				// Commands do not wait for the tick that applies the move.
+				awaitPacketTick(t, c)
 				x, z = readPosition("0"), readPosition("2")
 				if x == -1 && z == -16.5 {
 					break

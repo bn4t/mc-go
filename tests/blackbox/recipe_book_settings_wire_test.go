@@ -158,6 +158,8 @@ func TestRecipeBookSeenWireParity(t *testing.T) {
 				var seen protocol.Buffer
 				seen.VarInt(step.display)
 				sendChatWirePacket(t, peer, server.IDPlayRecipeBookSeenRecipeSB, seen.Bytes())
+				// The save must not overtake the packet.
+				awaitPacketTick(t, peer)
 				var saved bool
 				for _, p := range capturePlayCommand(t, peer, "save-all flush", server.IDPlayRecipeBookAdd, server.IDPlayRecipeBookRemove) {
 					if p.ID == server.IDPlayRecipeBookAdd || p.ID == server.IDPlayRecipeBookRemove {

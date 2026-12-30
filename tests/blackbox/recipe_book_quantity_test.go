@@ -187,9 +187,15 @@ func TestRecipeBookPlacementQuantityParity(t *testing.T) {
 
 					oak := recipeQuantityStack(recipeQuantityPlanks[0], trial.count)
 					last := recipeQuantityStack(recipeQuantityPlanks[trial.lastIngredient], trial.count)
-					wantGrid := [9]string{oak, oak, "-", oak, last, "-", "-", "-", "-"}
-					if grid != wantGrid {
-						t.Errorf("step %d grid = %v, want %v", i+1, grid, wantGrid)
+					// Vanilla visits the ingredients in an order that differs
+					// between runs, so the odd plank can land in any cell.
+					filled := []string{grid[0], grid[1], grid[3], grid[4]}
+					wantFilled := []string{oak, oak, oak, last}
+					slices.Sort(filled)
+					slices.Sort(wantFilled)
+					empty := grid[2] + grid[5] + grid[6] + grid[7] + grid[8]
+					if !slices.Equal(filled, wantFilled) || empty != "-----" {
+						t.Errorf("step %d grid = %v, want %v in the first two rows and columns", i+1, grid, wantFilled)
 					}
 					var wantInventory [36]noteUseStack
 					for slot, count := range trial.remaining {

@@ -25,7 +25,7 @@ func TestDefaultSpawnHeightUsesResidentFullColumn(t *testing.T) {
 	s.simulationAction(func() {
 		check := func(stage string, wantY int, wantCalls int32) {
 			t.Helper()
-			if got := s.defaultSpawnHeightOwned(d, x, z); got != wantY {
+			if got := s.defaultSpawnHeightOwned(d, x, z, nil); got != wantY {
 				t.Errorf("%s height = %d, want %d", stage, got, wantY)
 			}
 			if got := provider.calls.Load(); got != wantCalls {
@@ -50,6 +50,18 @@ func TestDefaultSpawnHeightUsesResidentFullColumn(t *testing.T) {
 
 		delete(forced, key)
 		check("resident without ticket", d.minY, 1)
+
+		// A joining player's prepared columns reach three chunks out.
+		joining := &Session{}
+		joining.dim.Store(d)
+		for _, tc := range []struct {
+			chunk, want int
+		}{{cx + 3, -49}, {cx + 4, d.minY}} {
+			joining.setPos(float64(tc.chunk*16)+8, -60, float64(cz*16)+8, 0, 0, true)
+			if got := s.defaultSpawnHeightOwned(d, x, z, joining); got != tc.want {
+				t.Errorf("joining in chunk %d height = %d, want %d", tc.chunk, got, tc.want)
+			}
+		}
 	})
 }
 
